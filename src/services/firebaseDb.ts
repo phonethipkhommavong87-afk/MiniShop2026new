@@ -4,6 +4,7 @@ import {
   doc,
   getDoc,
   getDocFromServer,
+  getDocs,
   getFirestore,
   initializeFirestore,
   onSnapshot,
@@ -34,6 +35,7 @@ import {
   DiscountVoucher,
   OrderRecord,
   Product,
+  SavedBankAccount,
   StoreChatMessage,
   StoreCreditTransaction,
   StoreProfile,
@@ -267,6 +269,7 @@ export async function ensureAndLoadUserCloudAccount(
 
   let hydratedProfile: CustomerProfile = {
     ...fallbackProfile,
+    firebaseUid: uid,
     customerId: safeCustomerId,
     fullName: safeDisplayName,
     phone: safePhone,
@@ -276,6 +279,7 @@ export async function ensureAndLoadUserCloudAccount(
   if (existingPrivateSnap.exists()) {
     const d = existingPrivateSnap.data();
     hydratedProfile = {
+      firebaseUid: uid,
       customerId:
         typeof d.customerId === 'string' && d.customerId.length >= 3
           ? d.customerId
@@ -570,19 +574,106 @@ export async function saveUserWorkspaceToCloud(
   }
 }
 
+export async function resolveCustomerUidByCustomerId(
+  customerId: string
+): Promise<string | null> {
+  const safeId = sanitizeId(customerId, '');
+  if (!safeId) return null;
+  try {
+    const q = query(collection(db, 'users'), where('customerId', '==', safeId));
+    const snap = await getDocs(q);
+    if (!snap.empty) {
+      return snap.docs[0].id;
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'users');
+  }
+  return null;
+}
+
+export async function pushNotificationToCustomerCloud(
+  targetUidInput: string | undefined,
+  customerId: string,
+  notification: AppNotification
+): Promise<void> {
+  const uid = targetUidInput || (await resolveCustomerUidByCustomerId(customerId));
+  if (!uid) return;
+  const statePath = `users/${uid}/state/workspace`;
+  const stateRef = doc(db, 'users', uid, 'state', 'workspace');
+  try {
+    const snap = await getDoc(stateRef);
+    if (!snap.exists()) return;
+    const data = snap.data();
+    const existingList: AppNotification[] = Array.isArray(data.notifications)
+      ? (data.notifications as AppNotification[])
+      : [];
+    const nextList = [
+      notification,
+      ...existingList.filter((item) => item.id !== notification.id),
+    ].slice(0, 50);
+    await updateDoc(stateRef, {
+      notifications: stripUndefinedDeep(nextList),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, statePath);
+  }
+}
+
+export async function adminUpdateCustomerKycInCloud(
+  targetUidInput: string | undefined,
+  customerId: string,
+  nextKyc: CustomerKycData,
+  nextBankAccounts?: SavedBankAccount[],
+  notification?: AppNotification
+): Promise<void> {
+  const uid = targetUidInput || (await resolveCustomerUidByCustomerId(customerId));
+  if (!uid) return;
+  const privatePath = `users/${uid}/private/profile`;
+  const privateRef = doc(db, 'users', uid, 'private', 'profile');
+  const publicRef = doc(db, 'users', uid);
+  try {
+    const patch: Record<string, unknown> = {
+      kyc: stripUndefinedDeep(nextKyc),
+      updatedAt: serverTimestamp(),
+    };
+    if (nextKyc.fullName?.trim()) {
+      patch.fullName = trimMax(nextKyc.fullName, 120);
+    }
+    if (Array.isArray(nextBankAccounts)) {
+      patch.bankAccounts = stripUndefinedDeep(nextBankAccounts.slice(0, 1));
+    }
+    await updateDoc(privateRef, patch);
+    // Touch public user anchor updatedAt so Admin's realtime users list re-hydrates immediately
+    await updateDoc(publicRef, {
+      updatedAt: serverTimestamp(),
+    }).catch(() => {});
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, privatePath);
+  }
+
+  if (notification) {
+    await pushNotificationToCustomerCloud(uid, customerId, notification);
+  }
+}
+
 export async function saveOrderToCloud(
   ownerUid: string,
   order: OrderRecord
-): Promise<void> {
+): Promise<string | null> {
   const orderId = sanitizeId(order.orderId, 'MS');
   const orderPath = `orders/${orderId}`;
   const orderRef = doc(db, 'orders', orderId);
   try {
     const snap = await getDoc(orderRef);
     const existing = snap.exists() ? snap.data() : null;
+    const resolvedOwnerUid: string =
+      typeof existing?.ownerUid === 'string' && existing.ownerUid
+        ? existing.ownerUid
+        : ownerUid;
     const payload = stripUndefinedDeep({
       orderId,
-      ownerUid: existing?.ownerUid || ownerUid,
+      ownerUid: resolvedOwnerUid,
       customerId: existing?.customerId || sanitizeId(order.customerId, '100'),
       customerName: trimMax(order.customerName, 120, 'Customer'),
       customerPhone: trimMax(order.customerPhone, 32, '0200000000'),
@@ -662,8 +753,10 @@ export async function saveOrderToCloud(
       updatedAt: serverTimestamp(),
     });
     await setDoc(orderRef, payload);
+    return resolvedOwnerUid;
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, orderPath);
+    return null;
   }
 }
 
@@ -1184,6 +1277,7 @@ export function subscribeCloudRealtime(
                 if (privSnap.exists()) {
                   const d = privSnap.data();
                   return {
+                    firebaseUid: userDoc.id,
                     customerId:
                       typeof d.customerId === 'string'
                         ? d.customerId
@@ -1241,6 +1335,7 @@ export function subscribeCloudRealtime(
                 // fallback to public fields if private doc not yet initialized
               }
               return {
+                firebaseUid: userDoc.id,
                 customerId: String(pub.customerId || userDoc.id),
                 fullName: String(pub.displayName || 'Mini Shop Member'),
                 phone: '-',

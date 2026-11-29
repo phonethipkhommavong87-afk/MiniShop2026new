@@ -11,6 +11,7 @@ import {
   Mail,
   MessageSquare,
   RefreshCw,
+  ShieldCheck,
   Store,
   Users,
   XCircle,
@@ -77,12 +78,19 @@ interface AdminBackendSectionProps {
     nextKyc: CustomerKycData,
     nextBankAccounts: SavedBankAccount[]
   ) => void;
+  onApproveCustomerKyc?: (customerId: string) => void;
+  onRejectCustomerKyc?: (customerId: string, reason: string) => void;
   // Orders & Bills
   orders: OrderRecord[];
   onOpenReceipt: (order: OrderRecord) => void;
   onConfirmBankPaymentReceived: (orderId: string) => void;
   onRejectBankPayment: (orderId: string) => void;
   onUpdateOrderTrackingStatus: (orderId: string, status: OrderTrackingStatus) => void;
+  onAdminUpdateOrderStage?: (
+    orderId: string,
+    stage: 'paid' | 'packing' | 'shipping' | 'delivered' | 'cancelled',
+    note?: string
+  ) => void;
   onAdminSetOrderOutcome: (
     orderId: string,
     outcome: 'completed' | 'cancelled',
@@ -135,11 +143,14 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
   registeredCustomers,
   onResetCustomerPassword,
   onAdminUpdateCustomerKyc,
+  onApproveCustomerKyc,
+  onRejectCustomerKyc,
   orders,
   onOpenReceipt,
   onConfirmBankPaymentReceived,
   onRejectBankPayment,
   onUpdateOrderTrackingStatus,
+  onAdminUpdateOrderStage,
   onAdminSetOrderOutcome,
   onMarkOrderOutOfStockRefund,
   onUploadShippingBill,
@@ -168,6 +179,9 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
   const pendingOrders = orders.filter((o) => o.paymentStatus === 'ລໍຖ້າຊຳລະ');
   const awaitingApprovalOrders = pendingOrders.filter(
     (o) => o.paymentApprovalState !== 'rejected'
+  );
+  const pendingKycCustomers = registeredCustomers.filter(
+    (c) => c.kyc?.status === 'pending'
   );
   const [activeTab, setActiveTab] = useState<AdminTabId>(() =>
     awaitingApprovalOrders.length > 0 ? 'payments' : 'orders'
@@ -243,7 +257,11 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
     {
       id: 'customers',
       label: t.tabCustomers,
-      count: registeredCustomers.length,
+      count:
+        pendingKycCustomers.length > 0
+          ? pendingKycCustomers.length
+          : registeredCustomers.length,
+      urgent: pendingKycCustomers.length > 0,
       icon: <Users className="w-3.5 h-3.5 shrink-0" />,
     },
     {
@@ -445,6 +463,54 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
           </div>
         )}
 
+        {/* LIVE REAL-TIME PENDING KYC APPROVAL BANNER */}
+        {pendingKycCustomers.length > 0 && activeTab !== 'customers' && (
+          <div
+            role="alert"
+            className="rounded-2xl border-2 border-indigo-300 bg-gradient-to-r from-indigo-50 via-[#F8FAFF] to-sky-50 p-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0 animate-pulse">
+                <ShieldCheck className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <p className="font-display text-sm font-extrabold text-indigo-950 flex items-center gap-2">
+                  <span>
+                    {language === 'th'
+                      ? 'มีคำขอยืนยันตัวตน (KYC) รออนุมัติ'
+                      : language === 'en'
+                      ? 'Pending KYC Verification Requests'
+                      : language === 'zh'
+                      ? '有待审核的实名认证 (KYC) 申请'
+                      : 'ມີຄຳຂໍຢືນຢັນຕົວຕົນ (KYC) ລໍຖ້າອະນຸມັດ'}
+                  </span>
+                  <span className="font-mono-tabular text-xs font-extrabold px-2 py-0.5 rounded-lg bg-rose-500 text-white">
+                    {pendingKycCustomers.length}
+                  </span>
+                </p>
+                <p className="text-xs text-indigo-900/80 truncate">
+                  {pendingKycCustomers
+                    .map((c) => c.kyc?.fullName || c.fullName)
+                    .join(', ')}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveTab('customers')}
+              className="px-4 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              {language === 'th'
+                ? 'เปิดตรวจสอบ KYC →'
+                : language === 'en'
+                ? 'Review KYC →'
+                : language === 'zh'
+                ? '立即审核 KYC →'
+                : 'ເປີດກວດສອບ KYC →'}
+            </button>
+          </div>
+        )}
+
         {workspaceFeedback && (
           <div
             className={`text-xs px-4 py-3 rounded-xl border ${
@@ -467,6 +533,7 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
             initialSearchQuery={orderLookupInitialQuery}
             onOpenReceipt={onOpenReceipt}
             onUpdateOrderTrackingStatus={onUpdateOrderTrackingStatus}
+            onAdminUpdateOrderStage={onAdminUpdateOrderStage}
             onAdminSetOrderOutcome={onAdminSetOrderOutcome}
             onConfirmBankPaymentReceived={onConfirmBankPaymentReceived}
             onMarkOrderOutOfStockRefund={onMarkOrderOutOfStockRefund}
@@ -487,7 +554,7 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
           />
         )}
 
-        {/* TAB 3: Registered Customers Directory + KYC Inspection/Edit */}
+        {/* TAB 3: Registered Customers Directory + KYC Inspection/Edit/Approve/Reject */}
         {activeTab === 'customers' && (
           <AdminCustomersTab
             language={language}
@@ -497,6 +564,8 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
             onResetCustomerPassword={onResetCustomerPassword}
             onInspectCustomerOrders={handleJumpToCustomerOrders}
             onAdminUpdateCustomerKyc={onAdminUpdateCustomerKyc}
+            onApproveCustomerKyc={onApproveCustomerKyc}
+            onRejectCustomerKyc={onRejectCustomerKyc}
           />
         )}
 
@@ -513,6 +582,7 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
             onConfirmBankPaymentReceived={onConfirmBankPaymentReceived}
             onRejectBankPayment={onRejectBankPayment}
             onUpdateOrderTrackingStatus={onUpdateOrderTrackingStatus}
+            onAdminUpdateOrderStage={onAdminUpdateOrderStage}
             onOpenReceipt={onOpenReceipt}
           />
         )}

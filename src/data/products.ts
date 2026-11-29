@@ -11,6 +11,7 @@ import {
   buildEveryday50Products,
   buildReviewVideoForProduct,
 } from './everydayProducts50';
+import { buildEverydayExtraProducts } from './everydayProductsExtra';
 
 export const STORE_LOGO_URL = '/assets/aistudio/IMG_6175_8e7a3a83.png';
 export const HERO_BANNER_URL = '/src/assets/images/hero_minishop_collection_1795798107284.jpg';
@@ -966,34 +967,72 @@ function buildMixedCatalogProducts(): Product[] {
     }
   }
 
-  // 50 brand-new unique everyday & electronics products (iPhone, Smart TV, Computers, Appliances, etc.)
+  // 50 everyday & electronics products + 57 additional everyday essentials (TV, Phones, Computers, Clothing, Shoes, Jackets, Bedding, Bottles, Kitchen)
   const everyday50 = buildEveryday50Products(
     COLOR_PRESETS,
     getDefaultSizesForCategory
   );
+  const everydayExtra57 = buildEverydayExtraProducts(
+    COLOR_PRESETS,
+    getDefaultSizesForCategory
+  );
 
-  // Interleave original unique products and 50 new everyday products so home feed has zero duplicates & rich variety
-  const combined: Product[] = [];
-  const maxLen = Math.max(originalUnique.length, everyday50.length);
+  // Interleave all 3 catalogs evenly so home feed & store shelves have rich variety across categories without clustering
+  const interleaved: Product[] = [];
+  const maxLen = Math.max(
+    everydayExtra57.length,
+    everyday50.length,
+    originalUnique.length
+  );
   for (let i = 0; i < maxLen; i++) {
-    if (everyday50[i]) combined.push(everyday50[i]);
-    if (originalUnique[i]) combined.push(originalUnique[i]);
+    if (everydayExtra57[i]) interleaved.push(everydayExtra57[i]);
+    if (everyday50[i]) interleaved.push(everyday50[i]);
+    if (originalUnique[i]) interleaved.push(originalUnique[i]);
   }
 
-  // Attach AI Unboxing/Review Short Videos (3-10s) to 50 products spread evenly across stores & menus
-  let videoAssignedCount = 0;
-  for (let i = 0; i < combined.length && videoAssignedCount < 50; i++) {
-    // Alternate nicely across products so ~50 items across different stores have AI review videos
-    if (i < 50 || videoAssignedCount < 50) {
-      combined[i] = {
-        ...combined[i],
-        reviewVideo: buildReviewVideoForProduct(combined[i], videoAssignedCount),
-      };
-      videoAssignedCount++;
-    }
-  }
+  // Distribute randomly/interleaved across ALL 36 stores (st-01 .. st-36), guarantee realistic market full+discount price,
+  // and attach a product presentation/review video to EVERY SINGLE product (100% coverage)
+  const DISCOUNT_CYCLE = [15, 18, 20, 22, 25, 28, 16, 24, 30, 19];
+  const finalized: Product[] = interleaved.map((prod, idx) => {
+    // Coprime stride (11 mod 36) ensures every 36 products cover all 36 stores evenly without repeating category clusters
+    const assignedStoreNum = ((idx * 11 + 5) % 36) + 1;
+    const assignedStoreId = `st-${String(assignedStoreNum).padStart(2, '0')}`;
 
-  return combined;
+    const hasDiscount =
+      typeof prod.originalPrice === 'number' &&
+      prod.originalPrice > prod.price &&
+      typeof prod.discountPercent === 'number' &&
+      prod.discountPercent > 0;
+
+    const discountPercent = hasDiscount
+      ? prod.discountPercent!
+      : DISCOUNT_CYCLE[idx % DISCOUNT_CYCLE.length];
+    const originalPrice = hasDiscount
+      ? prod.originalPrice!
+      : roundKipPrice(prod.price / (1 - discountPercent / 100));
+
+    const tags = Array.from(
+      new Set<Exclude<CollectionFilter, 'all'>>([
+        ...(prod.collectionTags || []),
+        'promotion',
+      ])
+    );
+
+    const enriched: Product = {
+      ...prod,
+      storeId: assignedStoreId,
+      originalPrice,
+      discountPercent,
+      collectionTags: tags,
+    };
+
+    return {
+      ...enriched,
+      reviewVideo: buildReviewVideoForProduct(enriched, idx),
+    };
+  });
+
+  return finalized;
 }
 
 export const DEFAULT_PRODUCTS: Product[] = buildMixedCatalogProducts();

@@ -1,7 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   Building2,
   Check,
+  CheckCircle2,
+  Clock,
   Eye,
   EyeOff,
   KeyRound,
@@ -14,6 +17,7 @@ import {
   User,
   Wallet,
   X,
+  XCircle,
 } from 'lucide-react';
 import {
   AppLanguage,
@@ -47,6 +51,8 @@ interface AdminCustomersTabProps {
     nextKyc: CustomerKycData,
     nextBankAccounts: SavedBankAccount[]
   ) => void;
+  onApproveCustomerKyc?: (customerId: string) => void;
+  onRejectCustomerKyc?: (customerId: string, reason: string) => void;
 }
 
 export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
@@ -57,6 +63,8 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
   onResetCustomerPassword,
   onInspectCustomerOrders,
   onAdminUpdateCustomerKyc,
+  onApproveCustomerKyc,
+  onRejectCustomerKyc,
 }) => {
   const t = ADMIN_I18N[language] || ADMIN_I18N.lo;
   const { formatPrice } = useCurrency();
@@ -67,6 +75,136 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
   const [resetSuccessId, setResetSuccessId] = useState<string | null>(null);
   const [kycModalCustomer, setKycModalCustomer] = useState<CustomerProfile | null>(null);
   const [kycDraft, setKycDraft] = useState<CustomerKycData | null>(null);
+  const [rejectTargetCustomer, setRejectTargetCustomer] = useState<CustomerProfile | null>(null);
+  const [rejectReasonDraft, setRejectReasonDraft] = useState('');
+  const [rejectReasonError, setRejectReasonError] = useState('');
+  const [zoomPhotoUrl, setZoomPhotoUrl] = useState<string | null>(null);
+
+  const kycUi = useMemo(() => {
+    if (language === 'th') {
+      return {
+        queueTitle: 'รายการคำขอยืนยันตัวตน (KYC) รออนุมัติ',
+        queueSubtitle: 'ตรวจสอบเอกสารและรูปใบหน้าให้ครบถ้วนก่อนกดอนุมัติ หรือกดปฏิเสธพร้อมระบุเหตุผลส่งไปยังกล่องแจ้งเตือนลูกค้า',
+        pendingBadge: 'รอตรวจสอบอนุมัติ',
+        verifiedBadge: 'KYC อนุมัติแล้ว',
+        rejectedBadge: 'ถูกปฏิเสธ KYC',
+        unverifiedBadge: 'ยังไม่ยืนยัน KYC',
+        approveBtn: 'อนุมัติ KYC',
+        rejectBtn: 'ปฏิเสธ (ระบุเหตุผล)',
+        submittedLabel: 'ส่งคำขอเมื่อ',
+        docSelfieLabel: 'รูปถ่ายคู่เอกสาร',
+        liveFaceLabel: 'รูปสแกนใบหน้าสด',
+        rejectModalTitle: 'ปฏิเสธคำขอยืนยันตัวตน (KYC)',
+        rejectModalSubtitle: 'กรุณาระบุเหตุผลหรือสิ่งที่ลูกค้าต้องแก้ไข ข้อความนี้จะส่งเข้ากล่องแจ้งเตือนของลูกค้าทันที',
+        quickReasonsLabel: 'เลือกเหตุผลด่วน:',
+        quickReasons: [
+          'รูปถ่ายเอกสารไม่ชัดเจน กรุณาถ่ายใหม่ในที่สว่าง',
+          'ชื่อ-นามสกุลหรือเลขเอกสารไม่ตรงกับข้อมูลที่กรอก',
+          'รูปสแกนใบหน้าไม่ตรงกับรูปบนเอกสารยืนยันตัวตน',
+          'ชื่อบัญชีหรือเลขบัญชีธนาคารไม่ตรงกับชื่อผู้ยืนยันตัวตน',
+        ],
+        commentLabel: 'เหตุผล / คำแนะนำสำหรับลูกค้า *',
+        commentPlaceholder: 'พิมพ์เหตุผลที่ปฏิเสธ เช่น เอกสารเบลอไม่เห็นเลขบัตร หรือ ข้อมูลไม่ตรงกัน...',
+        commentRequiredErr: 'กรุณากรอกเหตุผลที่ปฏิเสธเพื่อให้ลูกค้าทราบและนำไปแก้ไขได้ถูกต้อง',
+        confirmRejectBtn: 'ยืนยันปฏิเสธและส่งแจ้งเตือนลูกค้า',
+        cancelBtn: 'ยกเลิก',
+        lastRejectReason: 'เหตุผลที่ปฏิเสธล่าสุด:',
+      };
+    }
+    if (language === 'en') {
+      return {
+        queueTitle: 'Pending KYC Verification Requests',
+        queueSubtitle: 'Review identity documents and live face photos before approving, or reject with a reason sent directly to customer notifications.',
+        pendingBadge: 'Pending Approval',
+        verifiedBadge: 'KYC Verified',
+        rejectedBadge: 'KYC Rejected',
+        unverifiedBadge: 'Unverified KYC',
+        approveBtn: 'Approve KYC',
+        rejectBtn: 'Reject with Reason',
+        submittedLabel: 'Submitted',
+        docSelfieLabel: 'Document Selfie',
+        liveFaceLabel: 'Live Face Scan',
+        rejectModalTitle: 'Reject KYC Request',
+        rejectModalSubtitle: 'Enter a clear rejection reason. This comment will be delivered directly to the customer notification inbox.',
+        quickReasonsLabel: 'Quick reasons:',
+        quickReasons: [
+          'Document photo is blurry or unreadable — please retake in bright lighting',
+          'Full name or document number does not match the ID card',
+          'Live face scan does not match the identity document',
+          'Bank account name/number does not match the applicant',
+        ],
+        commentLabel: 'Rejection Reason / Comment for Customer *',
+        commentPlaceholder: 'Enter reason for rejection (e.g., blurry document, mismatched name)...',
+        commentRequiredErr: 'Please enter a rejection reason so the customer knows what to fix.',
+        confirmRejectBtn: 'Confirm Reject & Notify Customer',
+        cancelBtn: 'Cancel',
+        lastRejectReason: 'Last rejection reason:',
+      };
+    }
+    if (language === 'zh') {
+      return {
+        queueTitle: '待审核实名认证 (KYC) 列表',
+        queueSubtitle: '请核对证件照与人脸识别照片后批准，或拒绝并填写原因发送至客户通知箱。',
+        pendingBadge: '待审核',
+        verifiedBadge: 'KYC 已通过',
+        rejectedBadge: 'KYC 已拒绝',
+        unverifiedBadge: '未认证 KYC',
+        approveBtn: '批准 KYC',
+        rejectBtn: '拒绝并填写原因',
+        submittedLabel: '提交时间',
+        docSelfieLabel: '手持证件照',
+        liveFaceLabel: '实时人脸照片',
+        rejectModalTitle: '拒绝实名认证 (KYC)',
+        rejectModalSubtitle: '请填写拒绝原因，系统将立即发送至客户通知箱以便其修改重交。',
+        quickReasonsLabel: '快捷原因：',
+        quickReasons: [
+          '证件照片模糊不清，请在光线充足处重新拍摄',
+          '填写的姓名或证件号码与证件不一致',
+          '人脸照片与身份证件照片不匹配',
+          '银行账户姓名或账号与申请人信息不一致',
+        ],
+        commentLabel: '拒绝原因 / 给客户的修改说明 *',
+        commentPlaceholder: '请输入拒绝原因...',
+        commentRequiredErr: '请填写拒绝原因以便客户修改。',
+        confirmRejectBtn: '确认拒绝并通知客户',
+        cancelBtn: '取消',
+        lastRejectReason: '上次拒绝原因：',
+      };
+    }
+    return {
+      queueTitle: 'ລາຍການຄຳຂໍຢືນຢັນຕົວຕົນ (KYC) ລໍຖ້າອະນຸມັດ',
+      queueSubtitle: 'ກວດສອບເອກະສານ ແລະ ຮູບໃບໜ້າໃຫ້ຄົບຖ້ວນກ່ອນກົດອະນຸມັດ ຫຼື ກົດປະຕິເສດພ້ອມລະບຸເຫດຜົນສົ່ງໄປຍັງກ່ອງແຈ້ງເຕືອນລູກຄ້າ',
+      pendingBadge: 'ລໍຖ້າກວດສອບອະນຸມັດ',
+      verifiedBadge: 'KYC ອະນຸມັດແລ້ວ',
+      rejectedBadge: 'ຖືກປະຕິເສດ KYC',
+      unverifiedBadge: 'ຍັງບໍ່ຢືນຢັນ KYC',
+      approveBtn: 'ອະນຸມັດ KYC',
+      rejectBtn: 'ປະຕິເສດ (ລະບຸເຫດຜົນ)',
+      submittedLabel: 'ສົ່ງຄຳຂໍເມື່ອ',
+      docSelfieLabel: 'ຮູບຖືເອກະສານ',
+      liveFaceLabel: 'ຮູບສະແກນໃບໜ້າສົດ',
+      rejectModalTitle: 'ປະຕິເສດຄຳຂໍຢືນຢັນຕົວຕົນ (KYC)',
+      rejectModalSubtitle: 'ກະລຸນາລະບຸເຫດຜົນ ຫຼື ສິ່ງທີ່ລູກຄ້າຕ້ອງແກ້ໄຂ ຂໍ້ຄວາມນີ້ຈະສົ່ງເຂົ້າກ່ອງແຈ້ງເຕືອນຂອງລູກຄ້າທັນທີ',
+      quickReasonsLabel: 'ເລືອກເຫດຜົນດ່ວນ:',
+      quickReasons: [
+        'ເອກະສານບໍ່ຊັດເຈນ ກະລຸນາຖ່າຍໃໝ່ໃນບ່ອນທີ່ມີແສງສະຫວ່າງພຽງພໍ',
+        'ຊື່-ນາມສະກຸນ ຫຼື ເລກເອກະສານບໍ່ກົງກັບຂໍ້ມູນທີ່ປ້ອນ',
+        'ຮູບສະແກນໃບໜ້າບໍ່ກົງກັບຮູບເທິງເອກະສານຢືນຢັນຕົວຕົນ',
+        'ຂໍ້ມູນບັນຊີທະນາຄານບໍ່ກົງກັບຊື່ຜູ້ຢືນຢັນຕົວຕົນ',
+      ],
+      commentLabel: 'ເຫດຜົນ / ຄຳແນະນຳສຳລັບລູກຄ້າ *',
+      commentPlaceholder: 'ພິມເຫດຜົນທີ່ປະຕິເສດ ເຊັ່ນ ເອກະສານບໍ່ຊັດເຈນ ຫຼື ຂໍ້ມູນບໍ່ກົງກັນ...',
+      commentRequiredErr: 'ກະລຸນາປ້ອນເຫດຜົນທີ່ປະຕິເສດ ເພື່ອໃຫ້ລູກຄ້າຮັບຊາບ ແລະ ນຳໄປແກ້ໄຂໄດ້ຖືກຕ້ອງ',
+      confirmRejectBtn: 'ຢືນຢັນປະຕິເສດ ແລະ ສົ່ງແຈ້ງເຕືອນລູກຄ້າ',
+      cancelBtn: 'ຍົກເລີກ',
+      lastRejectReason: 'ເຫດຜົນທີ່ປະຕິເສດຫຼ້າສຸດ:',
+    };
+  }, [language]);
+
+  const pendingKycCustomers = useMemo(
+    () => customers.filter((c) => c.kyc?.status === 'pending'),
+    [customers]
+  );
 
   const mergedCustomers = useMemo(() => {
     const knownIds = new Set(customers.map((c) => c.customerId));
@@ -135,8 +273,149 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
     window.setTimeout(() => setResetSuccessId(null), 2500);
   };
 
+  const handleConfirmRejectKyc = () => {
+    if (!rejectTargetCustomer || !onRejectCustomerKyc) return;
+    const trimmed = rejectReasonDraft.trim();
+    if (!trimmed) {
+      setRejectReasonError(kycUi.commentRequiredErr);
+      return;
+    }
+    onRejectCustomerKyc(rejectTargetCustomer.customerId, trimmed);
+    setRejectTargetCustomer(null);
+    setRejectReasonDraft('');
+    setRejectReasonError('');
+  };
+
   return (
     <div className="space-y-5">
+      {/* Pending KYC Approval Queue */}
+      {pendingKycCustomers.length > 0 && (
+        <div className="rounded-2xl border-2 border-amber-400 bg-gradient-to-br from-amber-50 via-[#FFFDF5] to-white p-5 shadow-sm space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-amber-200/80">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0 shadow-xs animate-pulse">
+                <ShieldCheck className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="font-display text-base sm:text-lg font-extrabold text-amber-950 flex flex-wrap items-center gap-2">
+                  <span>{kycUi.queueTitle}</span>
+                  <span className="font-mono-tabular text-xs font-extrabold px-2 py-0.5 rounded-lg bg-amber-500 text-white">
+                    {pendingKycCustomers.length}
+                  </span>
+                </h3>
+                <p className="text-xs text-amber-900/85 mt-0.5">
+                  {kycUi.queueSubtitle}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {pendingKycCustomers.map((customer) => {
+              const kyc = customer.kyc!;
+              return (
+                <div
+                  key={`pending-kyc-${customer.customerId}`}
+                  className="bg-white rounded-2xl border border-amber-200 p-4 space-y-3.5 shadow-xs"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-bold text-sm text-slate-900">
+                          {kyc.fullName || customer.fullName}
+                        </span>
+                        <span className="font-mono-tabular text-[11px] font-bold px-2 py-0.5 rounded-md bg-sky-50 text-sky-800 border border-sky-200">
+                          {customer.customerId}
+                        </span>
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-bold">
+                          <Clock className="w-3 h-3" />
+                          <span>{kycUi.pendingBadge}</span>
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-600 font-mono-tabular mt-1">
+                        {customer.phone} · {kyc.countryLabel} · {kyc.docType.toUpperCase()} {kyc.docNumber}
+                      </p>
+                      <p className="text-[11px] text-slate-500 mt-0.5">
+                        {kyc.bankName}: <strong>{kyc.bankAccountName}</strong> ({kyc.bankAccountNumber})
+                      </p>
+                      {(kyc.submittedAt || kyc.verifiedAt) && (
+                        <p className="text-[11px] text-amber-800 mt-0.5 font-mono-tabular">
+                          {kycUi.submittedLabel}: {kyc.submittedAt || kyc.verifiedAt}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Document & Live Face Scan Preview */}
+                  <div className="grid grid-cols-2 gap-2.5">
+                    {kyc.docSelfiePhotoUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setZoomPhotoUrl(kyc.docSelfiePhotoUrl)}
+                        className="group relative rounded-xl overflow-hidden border border-sky-200 text-left cursor-pointer"
+                      >
+                        <img
+                          src={kyc.docSelfiePhotoUrl}
+                          alt={kycUi.docSelfieLabel}
+                          className="w-full h-32 object-cover group-hover:scale-105 transition-transform"
+                        />
+                        <span className="absolute bottom-1.5 left-1.5 px-2 py-0.5 rounded-md bg-slate-900/75 text-white text-[10px] font-semibold">
+                          {kycUi.docSelfieLabel}
+                        </span>
+                      </button>
+                    )}
+                    {kyc.liveFacePhotoUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setZoomPhotoUrl(kyc.liveFacePhotoUrl)}
+                        className="group relative rounded-xl overflow-hidden border border-sky-200 text-left cursor-pointer"
+                      >
+                        <img
+                          src={kyc.liveFacePhotoUrl}
+                          alt={kycUi.liveFaceLabel}
+                          className="w-full h-32 object-cover group-hover:scale-105 transition-transform"
+                        />
+                        <span className="absolute bottom-1.5 left-1.5 px-2 py-0.5 rounded-md bg-slate-900/75 text-white text-[10px] font-semibold">
+                          {kycUi.liveFaceLabel}
+                        </span>
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Approve / Reject Action Buttons */}
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    {onApproveCustomerKyc && (
+                      <button
+                        type="button"
+                        onClick={() => onApproveCustomerKyc(customer.customerId)}
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
+                      >
+                        <CheckCircle2 className="w-4 h-4 shrink-0" />
+                        <span>{kycUi.approveBtn}</span>
+                      </button>
+                    )}
+                    {onRejectCustomerKyc && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRejectTargetCustomer(customer);
+                          setRejectReasonDraft('');
+                          setRejectReasonError('');
+                        }}
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border-2 border-rose-300 text-xs font-bold transition-colors cursor-pointer"
+                      >
+                        <XCircle className="w-4 h-4 shrink-0" />
+                        <span>{kycUi.rejectBtn}</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Header & Search */}
       <div className="bg-white border border-sky-200 rounded-2xl p-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -227,12 +506,18 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                               <span
                                 title={
                                   customer.kyc?.status === 'verified'
-                                    ? 'ຢືນຢັນຕົວຕົນແລ້ວ'
-                                    : 'ຍັງບໍ່ຢືນຢັນຕົວຕົນ'
+                                    ? kycUi.verifiedBadge
+                                    : customer.kyc?.status === 'pending'
+                                    ? kycUi.pendingBadge
+                                    : customer.kyc?.status === 'rejected'
+                                    ? kycUi.rejectedBadge
+                                    : kycUi.unverifiedBadge
                                 }
                                 className={`w-2.5 h-2.5 rounded-full shrink-0 ${
                                   customer.kyc?.status === 'verified'
                                     ? 'bg-emerald-500'
+                                    : customer.kyc?.status === 'pending'
+                                    ? 'bg-amber-500 animate-pulse'
                                     : 'bg-rose-500'
                                 }`}
                               />
@@ -248,12 +533,20 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                                 className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold ${
                                   customer.kyc?.status === 'verified'
                                     ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                    : customer.kyc?.status === 'pending'
+                                    ? 'bg-amber-50 text-amber-800 border border-amber-300'
+                                    : customer.kyc?.status === 'rejected'
+                                    ? 'bg-rose-100 text-rose-800 border border-rose-300'
                                     : 'bg-rose-50 text-rose-700 border border-rose-200'
                                 }`}
                               >
                                 {customer.kyc?.status === 'verified'
-                                  ? 'KYC ຢືນຢັນແລ້ວ'
-                                  : 'ຍັງບໍ່ຢືນຢັນ KYC'}
+                                  ? kycUi.verifiedBadge
+                                  : customer.kyc?.status === 'pending'
+                                  ? kycUi.pendingBadge
+                                  : customer.kyc?.status === 'rejected'
+                                  ? kycUi.rejectedBadge
+                                  : kycUi.unverifiedBadge}
                               </span>
                               {(customer.storeCreditBalance || 0) > 0 && (
                                 <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-sky-50 text-sky-800 border border-sky-200 text-[10px] font-bold font-mono-tabular">
@@ -275,6 +568,12 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                                 </button>
                               )}
                             </div>
+                            {customer.kyc?.status === 'rejected' &&
+                              customer.kyc.rejectionReason && (
+                                <p className="text-[10px] text-rose-700 bg-rose-50 border border-rose-200 rounded-md px-2 py-1 mt-1 line-clamp-2">
+                                  {kycUi.lastRejectReason} {customer.kyc.rejectionReason}
+                                </p>
+                              )}
                           </div>
                         </div>
                         {customer.addresses && customer.addresses.length > 0 && (
@@ -587,7 +886,38 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
               </div>
             </div>
 
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="flex flex-wrap justify-end gap-2 pt-2">
+              {kycDraft.status === 'pending' && onRejectCustomerKyc && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = kycModalCustomer;
+                    setKycModalCustomer(null);
+                    setKycDraft(null);
+                    setRejectTargetCustomer(target);
+                    setRejectReasonDraft('');
+                    setRejectReasonError('');
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-300 text-xs font-bold cursor-pointer"
+                >
+                  <XCircle className="w-3.5 h-3.5" />
+                  <span>{kycUi.rejectBtn}</span>
+                </button>
+              )}
+              {kycDraft.status === 'pending' && onApproveCustomerKyc && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onApproveCustomerKyc(kycModalCustomer.customerId);
+                    setKycModalCustomer(null);
+                    setKycDraft(null);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>{kycUi.approveBtn}</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {
@@ -596,7 +926,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                 }}
                 className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 cursor-pointer"
               >
-                ຍົກເລີກ
+                {kycUi.cancelBtn}
               </button>
               <button
                 type="button"
@@ -607,8 +937,8 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                     bankName: kycDraft.bankName,
                     accountName: kycDraft.bankAccountName,
                     accountNumber: kycDraft.bankAccountNumber,
-                    createdAt: kycDraft.verifiedAt,
-                    lockedByKyc: true,
+                    createdAt: kycDraft.verifiedAt || new Date().toLocaleString('lo-LA'),
+                    lockedByKyc: kycDraft.status === 'verified',
                   };
                   onAdminUpdateCustomerKyc(
                     kycModalCustomer.customerId,
@@ -624,6 +954,153 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                 <span>ບັນທຶກການແກ້ໄຂໂດຍແອັດມິນ</span>
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Mandatory Reject KYC Reason Pop-up Modal */}
+      {rejectTargetCustomer && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => {
+            setRejectTargetCustomer(null);
+            setRejectReasonDraft('');
+            setRejectReasonError('');
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-3xl border-2 border-rose-200 max-w-lg w-full p-6 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-3 pb-3 border-b border-rose-100">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+                  <AlertTriangle className="w-5 h-5" />
+                </div>
+                <div>
+                  <h4 className="font-display text-base sm:text-lg font-bold text-rose-950">
+                    {kycUi.rejectModalTitle}
+                  </h4>
+                  <p className="text-xs text-slate-600 mt-0.5">
+                    {rejectTargetCustomer.kyc?.fullName || rejectTargetCustomer.fullName} ·{' '}
+                    <span className="font-mono-tabular font-semibold">
+                      {rejectTargetCustomer.customerId}
+                    </span>
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setRejectTargetCustomer(null);
+                  setRejectReasonDraft('');
+                  setRejectReasonError('');
+                }}
+                className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-xs text-slate-600 leading-relaxed">
+              {kycUi.rejectModalSubtitle}
+            </p>
+
+            {/* Quick-fill Reason Chips */}
+            <div className="space-y-1.5">
+              <p className="text-[11px] font-bold text-slate-700">
+                {kycUi.quickReasonsLabel}
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {kycUi.quickReasons.map((chip) => (
+                  <button
+                    key={chip}
+                    type="button"
+                    onClick={() => {
+                      setRejectReasonDraft(chip);
+                      setRejectReasonError('');
+                    }}
+                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition-colors text-left cursor-pointer ${
+                      rejectReasonDraft === chip
+                        ? 'bg-rose-600 text-white border-rose-600'
+                        : 'bg-rose-50/70 text-rose-900 border-rose-200 hover:bg-rose-100'
+                    }`}
+                  >
+                    {chip}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Required Comment Textarea */}
+            <div className="space-y-1.5">
+              <label className="block text-xs font-bold text-slate-800">
+                {kycUi.commentLabel}
+              </label>
+              <textarea
+                rows={3}
+                value={rejectReasonDraft}
+                onChange={(e) => {
+                  setRejectReasonDraft(e.target.value);
+                  if (rejectReasonError) setRejectReasonError('');
+                }}
+                placeholder={kycUi.commentPlaceholder}
+                className="w-full px-3.5 py-2.5 text-xs sm:text-sm bg-[#FFF9FA] border border-rose-200 rounded-xl focus:outline-none focus:bg-white focus:border-rose-500 resize-none"
+              />
+              {rejectReasonError && (
+                <p className="text-xs font-semibold text-rose-700">
+                  {rejectReasonError}
+                </p>
+              )}
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setRejectTargetCustomer(null);
+                  setRejectReasonDraft('');
+                  setRejectReasonError('');
+                }}
+                className="px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 cursor-pointer"
+              >
+                {kycUi.cancelBtn}
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmRejectKyc}
+                className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
+              >
+                <XCircle className="w-4 h-4" />
+                <span>{kycUi.confirmRejectBtn}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Photo Lightbox Zoom */}
+      {zoomPhotoUrl && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setZoomPhotoUrl(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative max-w-2xl w-full bg-white rounded-2xl p-2 shadow-2xl"
+          >
+            <button
+              type="button"
+              onClick={() => setZoomPhotoUrl(null)}
+              className="absolute top-3 right-3 p-2 rounded-full bg-slate-900/75 text-white hover:bg-slate-900 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+            <img
+              src={zoomPhotoUrl}
+              alt="KYC preview"
+              className="w-full max-h-[80vh] object-contain rounded-xl"
+            />
           </div>
         </div>
       )}

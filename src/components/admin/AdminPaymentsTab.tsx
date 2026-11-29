@@ -38,6 +38,7 @@ import {
   sanitizeImageUrl,
 } from '../../utils/safeImage';
 import { verifyAdminPassword } from '../../services/adminAuthService';
+import { resolveOrderStage } from '../CartOrderStatusPanels';
 
 export const DEFAULT_ADMIN_QR_IMAGE =
   '/assets/aistudio/WhatsApp_Image_2026-11-28_at_08.01.45_043ab09f.jpeg';
@@ -53,6 +54,11 @@ interface AdminPaymentsTabProps {
   onConfirmBankPaymentReceived: (orderId: string) => void;
   onRejectBankPayment: (orderId: string) => void;
   onUpdateOrderTrackingStatus: (orderId: string, status: OrderTrackingStatus) => void;
+  onAdminUpdateOrderStage?: (
+    orderId: string,
+    stage: 'paid' | 'packing' | 'shipping' | 'delivered' | 'cancelled',
+    note?: string
+  ) => void;
   onOpenReceipt: (order: OrderRecord) => void;
 }
 
@@ -86,10 +92,15 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
   onConfirmBankPaymentReceived,
   onRejectBankPayment,
   onUpdateOrderTrackingStatus,
+  onAdminUpdateOrderStage,
   onOpenReceipt,
 }) => {
   const t = ADMIN_I18N[language] || ADMIN_I18N.lo;
   const qrInputRef = useRef<HTMLInputElement | null>(null);
+  const [stageDrafts, setStageDrafts] = useState<
+    Record<string, 'paid' | 'packing' | 'shipping' | 'delivered' | 'cancelled'>
+  >({});
+  const [confirmedStageId, setConfirmedStageId] = useState<string | null>(null);
 
   const bankIsBound = isRealBankConfigured(bankSettings);
 
@@ -1247,7 +1258,55 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
             </p>
           ) : (
             <div className="space-y-3 max-h-[520px] overflow-y-auto pr-1">
-              {paidOrders.map((order) => (
+              {paidOrders.map((order) => {
+                const resolvedStage = resolveOrderStage(order);
+                const currentStage: 'paid' | 'packing' | 'shipping' | 'delivered' | 'cancelled' =
+                  resolvedStage === 'pending_payment' ? 'paid' : resolvedStage;
+                const draftStage = stageDrafts[order.orderId] ?? currentStage;
+                const isJustConfirmed = confirmedStageId === order.orderId;
+
+                const stageLabels =
+                  language === 'th'
+                    ? {
+                        paid: '1. ชำระเงินสำเร็จ',
+                        packing: '2. กำลังแพ็กสินค้า',
+                        shipping: '3. อยู่ระหว่างการจัดส่ง',
+                        delivered: '4. จัดส่งสำเร็จ',
+                        cancelled: 'ยกเลิกคำสั่งซื้อ',
+                        confirmBtn: 'ยืนยัน',
+                        saved: 'อัปเดตแล้ว',
+                      }
+                    : language === 'en'
+                    ? {
+                        paid: '1. Payment Confirmed',
+                        packing: '2. Packing',
+                        shipping: '3. In Transit',
+                        delivered: '4. Delivered',
+                        cancelled: 'Cancelled',
+                        confirmBtn: 'Confirm',
+                        saved: 'Updated',
+                      }
+                    : language === 'zh'
+                    ? {
+                        paid: '1. 支付成功',
+                        packing: '2. 正在打包',
+                        shipping: '3. 配送中',
+                        delivered: '4. 已送达',
+                        cancelled: '已取消',
+                        confirmBtn: '确认',
+                        saved: '已更新',
+                      }
+                    : {
+                        paid: '1. ຊຳລະເງິນສຳເລັດ',
+                        packing: '2. ກຳລັງແພັກສິນຄ້າ',
+                        shipping: '3. ຢູ່ລະຫວ່າງການຈັດສົ່ງ',
+                        delivered: '4. ຈັດສົ່ງສຳເລັດ',
+                        cancelled: 'ຍົກເລີກຄຳສັ່ງຊື້',
+                        confirmBtn: 'ຢືນຢັນ',
+                        saved: 'ອັບເດດແລ້ວ',
+                      };
+
+                return (
                 <div
                   key={order.orderId}
                   className="p-3.5 rounded-xl bg-[#F6FBFE] border border-sky-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
@@ -1270,38 +1329,74 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
                     <select
                       aria-label={`${t.updateOrderAriaPrefix} ${order.orderId}`}
-                      value={order.trackingStatus}
+                      value={draftStage}
                       onChange={(e) =>
-                        onUpdateOrderTrackingStatus(
-                          order.orderId,
-                          e.target.value as OrderTrackingStatus
-                        )
+                        setStageDrafts((prev) => ({
+                          ...prev,
+                          [order.orderId]: e.target.value as
+                            | 'paid'
+                            | 'packing'
+                            | 'shipping'
+                            | 'delivered'
+                            | 'cancelled',
+                        }))
                       }
-                      className="px-3 py-2 text-xs font-medium bg-white border border-sky-200 rounded-xl focus:outline-none focus:border-sky-500"
+                      className="px-3 py-2 text-xs font-semibold bg-white border border-sky-200 rounded-xl focus:outline-none focus:border-sky-500"
                     >
-                      <option value="ຮ້ານຄ້າຮັບອໍເດີ້ແລ້ວ">
-                        {t.stagePaid}
-                      </option>
-                      <option value="ກຳລັງກຽມອໍເດີ້">{t.stagePacking}</option>
-                      <option value="ກຳລັງຈັດສົ່ງ">{t.stageShipping}</option>
-                      <option value="ອໍເດີ້ເຖິງປາຍທາງແລ້ວ">
-                        {t.stageDelivered}
-                      </option>
+                      <option value="paid">{stageLabels.paid}</option>
+                      <option value="packing">{stageLabels.packing}</option>
+                      <option value="shipping">{stageLabels.shipping}</option>
+                      <option value="delivered">{stageLabels.delivered}</option>
+                      <option value="cancelled">{stageLabels.cancelled}</option>
                     </select>
                     <button
                       type="button"
+                      onClick={() => {
+                        if (onAdminUpdateOrderStage) {
+                          onAdminUpdateOrderStage(order.orderId, draftStage);
+                        } else {
+                          const fallbackMap: Record<
+                            'paid' | 'packing' | 'shipping' | 'delivered' | 'cancelled',
+                            OrderTrackingStatus
+                          > = {
+                            paid: 'ຮ້ານຄ້າຮັບອໍເດີ້ແລ້ວ',
+                            packing: 'ກຳລັງກຽມອໍເດີ້',
+                            shipping: 'ກຳລັງຢູ່ໃນການຈັດສົ່ງ',
+                            delivered: 'ອໍເດີ້ເຖິງປາຍທາງແລ້ວ',
+                            cancelled: order.trackingStatus,
+                          };
+                          onUpdateOrderTrackingStatus(
+                            order.orderId,
+                            fallbackMap[draftStage]
+                          );
+                        }
+                        setConfirmedStageId(order.orderId);
+                        window.setTimeout(() => {
+                          setConfirmedStageId((curr) =>
+                            curr === order.orderId ? null : curr
+                          );
+                        }, 2500);
+                      }}
+                      className="inline-flex items-center gap-1 px-3 py-2 text-xs font-bold text-white bg-sky-600 hover:bg-sky-700 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>{isJustConfirmed ? stageLabels.saved : stageLabels.confirmBtn}</span>
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => onOpenReceipt(order)}
-                      className="p-2 text-sky-700 bg-white hover:bg-sky-50 border border-sky-200 rounded-xl transition-colors"
+                      className="p-2 text-sky-700 bg-white hover:bg-sky-50 border border-sky-200 rounded-xl transition-colors cursor-pointer"
                       title={t.viewReceiptBtn}
                     >
                       <FileText className="w-4 h-4" />
                     </button>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>

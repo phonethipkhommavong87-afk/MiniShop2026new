@@ -5,6 +5,7 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  Clock,
   FileText,
   Globe,
   Lock,
@@ -52,43 +53,76 @@ export const KycVerificationView: React.FC<KycVerificationViewProps> = ({
 }) => {
   const existingKyc = currentCustomer?.kyc;
   const isVerifiedLocked = existingKyc?.status === 'verified' && existingKyc.locked;
+  const isPendingReview = existingKyc?.status === 'pending';
+  const isRejected = existingKyc?.status === 'rejected';
 
-  // Step fields
-  const [fullName, setFullName] = useState(currentCustomer?.fullName || '');
-  const [docType, setDocType] = useState<KycDocumentType | ''>('');
+  // Step fields (pre-fill from previous submission if rejected so customer can quickly revise)
+  const [fullName, setFullName] = useState(
+    existingKyc?.fullName || currentCustomer?.fullName || ''
+  );
+  const [docType, setDocType] = useState<KycDocumentType | ''>(
+    existingKyc?.docType || ''
+  );
   const [docDropdownOpen, setDocDropdownOpen] = useState(false);
-  const [docNumber, setDocNumber] = useState('');
+  const [docNumber, setDocNumber] = useState(existingKyc?.docNumber || '');
 
   // Document selfie (Upload OR Camera)
-  const [docSelfiePhotoUrl, setDocSelfiePhotoUrl] = useState('');
+  const [docSelfiePhotoUrl, setDocSelfiePhotoUrl] = useState(
+    existingKyc?.docSelfiePhotoUrl || ''
+  );
   const docUploadRef = useRef<HTMLInputElement | null>(null);
   const docCameraInputRef = useRef<HTMLInputElement | null>(null);
 
   // Live Face Scan ONLY (strictly camera stream, NO gallery upload!)
-  const [liveFacePhotoUrl, setLiveFacePhotoUrl] = useState('');
+  const [liveFacePhotoUrl, setLiveFacePhotoUrl] = useState(
+    existingKyc?.liveFacePhotoUrl || ''
+  );
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
 
   // Bank Binding (Warning + 4 banks hiding unselected + Name letters-only + Number digits-only + Confirm)
-  const [selectedBankId, setSelectedBankId] = useState<CustomerBankId | ''>('');
-  const [bankAccountName, setBankAccountName] = useState('');
-  const [bankAccountNumber, setBankAccountNumber] = useState('');
+  const [selectedBankId, setSelectedBankId] = useState<CustomerBankId | ''>(
+    existingKyc?.bankId || ''
+  );
+  const [bankAccountName, setBankAccountName] = useState(
+    existingKyc?.bankAccountName || ''
+  );
+  const [bankAccountNumber, setBankAccountNumber] = useState(
+    existingKyc?.bankAccountNumber || ''
+  );
   const [bankConfirmed, setBankConfirmed] = useState(false);
 
   // Personal info
-  const [birthDate, setBirthDate] = useState('');
-  const [gender, setGender] = useState<'male' | 'female' | ''>('');
-  const [age, setAge] = useState('');
-  const [addressVillage, setAddressVillage] = useState('');
-  const [addressDistrict, setAddressDistrict] = useState('');
-  const [addressProvince, setAddressProvince] = useState('');
-  const [religion, setReligion] = useState('');
+  const [birthDate, setBirthDate] = useState(existingKyc?.birthDate || '');
+  const [gender, setGender] = useState<'male' | 'female' | ''>(
+    existingKyc?.gender || ''
+  );
+  const [age, setAge] = useState(existingKyc?.age ? String(existingKyc.age) : '');
+  const [addressVillage, setAddressVillage] = useState(
+    existingKyc?.addressVillage || ''
+  );
+  const [addressDistrict, setAddressDistrict] = useState(
+    existingKyc?.addressDistrict || ''
+  );
+  const [addressProvince, setAddressProvince] = useState(
+    existingKyc?.addressProvince || ''
+  );
+  const [religion, setReligion] = useState(existingKyc?.religion || '');
 
   // Multilingual world country search
-  const [countryQuery, setCountryQuery] = useState('');
-  const [selectedCountry, setSelectedCountry] = useState<WorldCountry | null>(null);
+  const [countryQuery, setCountryQuery] = useState(
+    existingKyc?.countryLabel || ''
+  );
+  const [selectedCountry, setSelectedCountry] = useState<WorldCountry | null>(() => {
+    if (!existingKyc?.countryCode) return null;
+    return (
+      searchWorldCountries(existingKyc.countryCode).find(
+        (c) => c.code === existingKyc.countryCode
+      ) || null
+    );
+  });
 
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -234,8 +268,16 @@ export const KycVerificationView: React.FC<KycVerificationViewProps> = ({
       return;
     }
 
+    const nowLabel = new Date().toLocaleString('lo-LA', {
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+
     const kycRecord: CustomerKycData = {
-      status: 'verified',
+      status: 'pending',
       fullName: fullName.trim(),
       docType,
       docNumber: docNumber.trim(),
@@ -254,14 +296,10 @@ export const KycVerificationView: React.FC<KycVerificationViewProps> = ({
       religion: religion.trim(),
       countryCode: selectedCountry.code,
       countryLabel: `${selectedCountry.lo} (${selectedCountry.en})`,
-      verifiedAt: new Date().toLocaleString('lo-LA', {
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit',
-      }),
-      locked: true,
+      submittedAt: nowLabel,
+      verifiedAt: '',
+      rejectionReason: undefined,
+      locked: false,
     };
 
     onSubmitKyc(kycRecord);
@@ -362,8 +400,99 @@ export const KycVerificationView: React.FC<KycVerificationViewProps> = ({
             </div>
           </div>
         </div>
+      ) : isPendingReview && existingKyc ? (
+        <div className="bg-white border-2 border-amber-300 rounded-3xl p-6 sm:p-8 space-y-5 shadow-sm">
+          <div className="flex items-center gap-3.5 pb-4 border-b border-amber-100">
+            <div className="w-14 h-14 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-center shrink-0">
+              <Clock className="w-7 h-7 text-amber-600 animate-pulse" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse inline-block" />
+                <h2 className="font-display text-lg font-extrabold text-amber-950">
+                  {language === 'th'
+                    ? 'ส่งคำขอยืนยันตัวตนแล้ว — รอแอดมินตรวจสอบอนุมัติ'
+                    : language === 'en'
+                    ? 'KYC Submitted — Pending Admin Approval'
+                    : language === 'zh'
+                    ? '实名认证已提交 — 等待管理员审核'
+                    : 'ສົ່ງຄຳຂໍຢືນຢັນຕົວຕົນແລ້ວ — ລໍຖ້າແອັດມິນກວດສອບອະນຸມັດ'}
+                </h2>
+              </div>
+              <p className="text-xs text-slate-600 mt-0.5">
+                {language === 'th' ? 'ส่งคำขอเมื่อ:' : 'ສົ່ງຄຳຂໍເມື່ອ:'}{' '}
+                {existingKyc.submittedAt || '-'}
+              </p>
+            </div>
+          </div>
+
+          <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900 leading-relaxed font-semibold">
+            {language === 'th'
+              ? 'คำขอยืนยันตัวตนของคุณถูกส่งไปยังหน้ารายการรออนุมัติของแอดมินเรียบร้อยแล้ว เมื่อแอดมินตรวจสอบและอนุมัติ (หรือแจ้งให้แก้ไข) ระบบจะส่งข้อความเข้ากล่องแจ้งเตือนของคุณทันที'
+              : language === 'en'
+              ? 'Your identity verification request has been sent to the Admin review queue. You will receive an instant notification once reviewed.'
+              : language === 'zh'
+              ? '您的实名认证申请已发送至管理员待审核列表，审核结果将第一时间推送到您的消息通知中心。'
+              : 'ຄຳຂໍຢືນຢັນຕົວຕົນຂອງທ່ານຖືກສົ່ງໄປຍັງໜ້າລາຍການລໍຖ້າອະນຸມັດຂອງແອັດມິນແລ້ວ ເມື່ອແອັດມິນກວດສອບສຳເລັດ ລະບົບຈະແຈ້ງເຕືອນເຂົ້າກ່ອງແຈ້ງເຕືອນຂອງທ່ານທັນທີ'}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs bg-sky-50/50 border border-sky-100 rounded-2xl p-4">
+            <div>
+              <span className="text-slate-500">ຊື່-ນາມສະກຸນແທ້:</span>
+              <p className="font-bold text-slate-900 mt-0.5">{existingKyc.fullName}</p>
+            </div>
+            <div>
+              <span className="text-slate-500">ເອກະສານຢືນຢັນຕົວຕົນ:</span>
+              <p className="font-bold text-slate-900 mt-0.5 font-mono-tabular">
+                {DOC_TYPES.find((d) => d.id === existingKyc.docType)?.label} ·{' '}
+                {existingKyc.docNumber}
+              </p>
+            </div>
+            <div>
+              <span className="text-slate-500">ບັນຊີທະນາຄານທີ່ຍື່ນຜູກ:</span>
+              <p className="font-bold text-slate-900 mt-0.5">
+                {existingKyc.bankName} · {existingKyc.bankAccountName}
+              </p>
+              <p className="font-mono-tabular text-sky-700 font-bold">
+                {existingKyc.bankAccountNumber}
+              </p>
+            </div>
+            <div>
+              <span className="text-slate-500">ສັນຊາດ / ປະເທດ:</span>
+              <p className="font-bold text-slate-900 mt-0.5">{existingKyc.countryLabel}</p>
+            </div>
+          </div>
+        </div>
       ) : (
         <form onSubmit={handleSubmit} className="space-y-5">
+          {isRejected && existingKyc && (
+            <div className="p-4 sm:p-5 rounded-3xl bg-rose-50 border-2 border-rose-300 space-y-2 shadow-xs">
+              <div className="flex items-center gap-2 text-rose-800 font-extrabold text-sm">
+                <AlertCircle className="w-5 h-5 text-rose-600 shrink-0" />
+                <span>
+                  {language === 'th'
+                    ? 'คำขอยืนยันตัวตนครั้งก่อนถูกปฏิเสธโดยแอดมิน — กรุณาแก้ไขและส่งใหม่'
+                    : language === 'en'
+                    ? 'Previous KYC Submission Rejected — Please Revise & Resubmit'
+                    : language === 'zh'
+                    ? '上次实名认证未通过 — 请修改后重新提交'
+                    : 'ຄຳຂໍຢືນຢັນຕົວຕົນຄັ້ງກ່ອນຖືກປະຕິເສດໂດຍແອັດມິນ — ກະລຸນາແກ້ໄຂ ແລະ ສົ່ງໃໝ່'}
+                </span>
+              </div>
+              {existingKyc.rejectionReason && (
+                <div className="px-3.5 py-2.5 rounded-2xl bg-white border border-rose-200 text-xs sm:text-sm text-rose-900 font-bold">
+                  {language === 'th' ? 'เหตุผลจากแอดมิน: ' : 'ເຫດຜົນຈາກແອັດມິນ: '}
+                  {existingKyc.rejectionReason}
+                </div>
+              )}
+              {existingKyc.reviewedAt && (
+                <p className="text-[11px] text-rose-600 font-mono-tabular">
+                  {existingKyc.reviewedAt}
+                </p>
+              )}
+            </div>
+          )}
+
           {/* Section 1: Real Name + ID Document */}
           <div className="bg-white border border-sky-100 rounded-3xl p-5 sm:p-6 shadow-xs space-y-4">
             <h2 className="text-sm font-bold text-sky-950 flex items-center gap-2">

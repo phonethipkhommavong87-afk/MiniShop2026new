@@ -700,56 +700,119 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                 </button>
               )}
 
-              {onOpenKyc && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (isKycVerified && currentCustomer.kyc?.locked) {
-                      setKycLockedNotice((prev) => !prev);
-                      return;
-                    }
-                    onOpenKyc();
-                  }}
-                  className={`p-4 rounded-2xl border flex items-center justify-between gap-3 text-left transition-all ${
-                    isKycVerified
-                      ? 'bg-emerald-50/50 border-emerald-200'
-                      : 'bg-gradient-to-r from-sky-50/90 to-indigo-50/50 hover:from-sky-100/70 border-sky-200'
-                  }`}
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="relative w-12 h-12 rounded-xl bg-white border border-sky-200 p-1 flex items-center justify-center shrink-0 shadow-xs">
-                      <img
-                        src={LOGO_KYC_URL}
-                        alt="ຢືນຢັນຕົວຕົນ KYC"
-                        className="w-full h-full object-contain"
-                      />
-                      <span
-                        className={`absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full border-2 border-white ${
-                          isKycVerified ? 'bg-emerald-500' : 'bg-rose-500'
-                        }`}
-                      />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-slate-900">ຢືນຢັນຕົວຕົນ</p>
-                      {isKycVerified ? (
-                        <p className="text-xs font-extrabold text-emerald-700 flex items-center gap-1 mt-0.5">
-                          <Lock className="w-3 h-3" />
-                          <span>ຢືນຢັນສຳເລັດ (ລັອກຖາວອນ)</span>
+              {onOpenKyc && (() => {
+                const kycStatus = currentCustomer.kyc?.status;
+                const isKycPending = kycStatus === 'pending';
+                const isKycRejected = kycStatus === 'rejected';
+                const kycRejectionReason = currentCustomer.kyc?.rejectionReason;
+                return (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (isKycVerified && currentCustomer.kyc?.locked) {
+                        setKycLockedNotice((prev) => !prev);
+                        return;
+                      }
+                      onOpenKyc();
+                    }}
+                    className={`p-4 rounded-2xl border flex items-center justify-between gap-3 text-left transition-all ${
+                      isKycVerified
+                        ? 'bg-emerald-50/50 border-emerald-200'
+                        : isKycPending
+                        ? 'bg-amber-50/70 hover:bg-amber-50 border-amber-300'
+                        : isKycRejected
+                        ? 'bg-rose-50/70 hover:bg-rose-50 border-rose-300'
+                        : 'bg-gradient-to-r from-sky-50/90 to-indigo-50/50 hover:from-sky-100/70 border-sky-200'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="relative w-12 h-12 rounded-xl bg-white border border-sky-200 p-1 flex items-center justify-center shrink-0 shadow-xs">
+                        <img
+                          src={LOGO_KYC_URL}
+                          alt="ຢືນຢັນຕົວຕົນ KYC"
+                          className="w-full h-full object-contain"
+                        />
+                        <span
+                          className={`absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full border-2 border-white ${
+                            isKycVerified
+                              ? 'bg-emerald-500'
+                              : isKycPending
+                              ? 'bg-amber-500 animate-pulse'
+                              : 'bg-rose-500'
+                          }`}
+                        />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-slate-900">
+                          {language === 'th'
+                            ? 'ยืนยันตัวตน (KYC)'
+                            : language === 'en'
+                            ? 'Identity Verification (KYC)'
+                            : language === 'zh'
+                            ? '实名认证 (KYC)'
+                            : 'ຢືນຢັນຕົວຕົນ (KYC)'}
                         </p>
-                      ) : (
-                        <p className="text-xs font-semibold text-rose-600 mt-0.5">
-                          ກົດເພື່ອຢືນຢັນຕົວຕົນ KYC
-                        </p>
-                      )}
+                        {isKycVerified ? (
+                          <p className="text-xs font-extrabold text-emerald-700 flex items-center gap-1 mt-0.5">
+                            <Lock className="w-3 h-3 shrink-0" />
+                            <span className="truncate">
+                              {language === 'th'
+                                ? 'ยืนยันตัวตนสำเร็จ (อนุมัติแล้ว)'
+                                : language === 'en'
+                                ? 'Verified & Approved'
+                                : language === 'zh'
+                                ? '已审核通过'
+                                : 'ຢືນຢັນສຳເລັດ (ອະນຸມັດແລ້ວ)'}
+                            </span>
+                          </p>
+                        ) : isKycPending ? (
+                          <p className="text-xs font-bold text-amber-800 mt-0.5 truncate">
+                            {language === 'th'
+                              ? 'รอแอดมินตรวจสอบอนุมัติ'
+                              : language === 'en'
+                              ? 'Pending Admin Approval'
+                              : language === 'zh'
+                              ? '等待管理员审核'
+                              : 'ລໍຖ້າແອັດມິນກວດສອບອະນຸມັດ'}
+                          </p>
+                        ) : isKycRejected ? (
+                          <div className="mt-0.5 space-y-0.5">
+                            <p className="text-xs font-bold text-rose-700 truncate">
+                              {language === 'th'
+                                ? 'ถูกปฏิเสธ — กดเพื่อแก้ไขและส่งใหม่'
+                                : language === 'en'
+                                ? 'Rejected — Tap to revise & resubmit'
+                                : language === 'zh'
+                                ? '已驳回 — 点击修改重交'
+                                : 'ຖືກປະຕິເສດ — ກົດເພື່ອແກ້ໄຂ ແລະ ສົ່ງໃໝ່'}
+                            </p>
+                            {kycRejectionReason && (
+                              <p className="text-[11px] text-rose-600 line-clamp-1">
+                                {kycRejectionReason}
+                              </p>
+                            )}
+                          </div>
+                        ) : (
+                          <p className="text-xs font-semibold text-rose-600 mt-0.5">
+                            {language === 'th'
+                              ? 'กดเพื่อยืนยันตัวตน KYC'
+                              : language === 'en'
+                              ? 'Tap to verify KYC'
+                              : language === 'zh'
+                              ? '点击进行实名认证'
+                              : 'ກົດເພື່ອຢືນຢັນຕົວຕົນ KYC'}
+                          </p>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                  {isKycVerified ? (
-                    <Lock className="w-4 h-4 text-emerald-600 shrink-0" />
-                  ) : (
-                    <ChevronRight className="w-4 h-4 text-sky-600 shrink-0" />
-                  )}
-                </button>
-              )}
+                    {isKycVerified ? (
+                      <Lock className="w-4 h-4 text-emerald-600 shrink-0" />
+                    ) : (
+                      <ChevronRight className="w-4 h-4 text-sky-600 shrink-0" />
+                    )}
+                  </button>
+                );
+              })()}
             </div>
 
             {kycLockedNotice && isKycVerified && (

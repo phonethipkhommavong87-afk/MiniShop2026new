@@ -207,7 +207,7 @@ export type KycDocumentType =
   | 'driver_license';
 
 export interface CustomerKycData {
-  status: 'unverified' | 'verified';
+  status: 'unverified' | 'pending' | 'verified' | 'rejected';
   fullName: string;
   docType: KycDocumentType;
   docNumber: string;
@@ -226,7 +226,10 @@ export interface CustomerKycData {
   religion: string;
   countryCode: string;
   countryLabel: string;
+  submittedAt?: string;
   verifiedAt: string;
+  reviewedAt?: string;
+  rejectionReason?: string;
   locked: boolean;
 }
 
@@ -254,6 +257,7 @@ export interface DiscountVoucher {
 }
 
 export interface CustomerProfile {
+  firebaseUid?: string;
   customerId: string;
   fullName: string;
   phone: string;
@@ -339,7 +343,8 @@ export type AppNotificationType =
   | 'order_cancelled'
   | 'review_comment'
   | 'store_chat'
-  | 'daily_promo';
+  | 'daily_promo'
+  | 'kyc_status';
 
 export type AppNotificationTarget =
   | {
@@ -357,6 +362,9 @@ export type AppNotificationTarget =
     }
   | {
       kind: 'promotions';
+    }
+  | {
+      kind: 'kyc';
     };
 
 export interface AppNotificationHistoryEntry {

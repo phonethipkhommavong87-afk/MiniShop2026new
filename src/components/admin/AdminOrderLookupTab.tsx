@@ -45,6 +45,11 @@ interface AdminOrderLookupTabProps {
   initialSearchQuery?: string;
   onOpenReceipt: (order: OrderRecord) => void;
   onUpdateOrderTrackingStatus: (orderId: string, status: OrderTrackingStatus) => void;
+  onAdminUpdateOrderStage?: (
+    orderId: string,
+    stage: 'paid' | 'packing' | 'shipping' | 'delivered' | 'cancelled',
+    note?: string
+  ) => void;
   onAdminSetOrderOutcome: (
     orderId: string,
     outcome: 'completed' | 'cancelled',
@@ -65,6 +70,7 @@ export const AdminOrderLookupTab: React.FC<AdminOrderLookupTabProps> = ({
   initialSearchQuery = '',
   onOpenReceipt,
   onUpdateOrderTrackingStatus,
+  onAdminUpdateOrderStage,
   onAdminSetOrderOutcome,
   onConfirmBankPaymentReceived,
   onMarkOrderOutOfStockRefund,
@@ -78,6 +84,10 @@ export const AdminOrderLookupTab: React.FC<AdminOrderLookupTabProps> = ({
   const [activeChatOrder, setActiveChatOrder] = useState<OrderRecord | null>(null);
   const [adminReplyText, setAdminReplyText] = useState('');
   const [noteInputs, setNoteInputs] = useState<Record<string, string>>({});
+  const [stageDrafts, setStageDrafts] = useState<
+    Record<string, 'paid' | 'packing' | 'shipping' | 'delivered' | 'cancelled'>
+  >({});
+  const [confirmedStageId, setConfirmedStageId] = useState<string | null>(null);
   const [billUploadStatus, setBillUploadStatus] = useState<Record<string, string>>({});
 
   const handleShippingBillFileChange = async (
@@ -536,92 +546,169 @@ export const AdminOrderLookupTab: React.FC<AdminOrderLookupTabProps> = ({
                     </table>
                   </div>
 
-                  {/* Retroactive Admin Status Controls */}
-                  <div className="pt-3 border-t border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                    <div className="flex-1 flex flex-wrap items-center gap-2">
-                      <input
-                        type="text"
-                        value={noteVal}
-                        onChange={(e) =>
-                          setNoteInputs((prev) => ({
-                            ...prev,
-                            [order.orderId]: e.target.value,
-                          }))
-                        }
-                        placeholder={t.adminNotePlaceholder}
-                        className="flex-1 min-w-[200px] px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-sky-500"
-                      />
+                  {/* Admin 4-Stage + Cancel Order Status Sync Controls with Explicit Confirm Button */}
+                  {(() => {
+                    const currentEditableStage:
+                      | 'paid'
+                      | 'packing'
+                      | 'shipping'
+                      | 'delivered'
+                      | 'cancelled' =
+                      stage === 'pending_payment' ? 'paid' : stage;
+                    const selectedStage =
+                      stageDrafts[order.orderId] ?? currentEditableStage;
 
-                      <select
-                        value={order.trackingStatus}
-                        onChange={(e) =>
-                          onUpdateOrderTrackingStatus(
-                            order.orderId,
-                            e.target.value as OrderTrackingStatus
-                          )
-                        }
-                        aria-label={`${t.shippingStatusAriaPrefix} ${order.orderId}`}
-                        className="px-2.5 py-1.5 text-xs font-medium bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-sky-500"
-                      >
-                        {ORDER_TRACKING_STEPS.map((step) => (
-                          <option key={step} value={step}>
-                            {step}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
+                    const stageOptions: Array<{
+                      value: 'paid' | 'packing' | 'shipping' | 'delivered' | 'cancelled';
+                      label: string;
+                    }> =
+                      language === 'th'
+                        ? [
+                            { value: 'paid', label: 'ชำระเงินสำเร็จ (Payment Confirmed)' },
+                            { value: 'packing', label: 'กำลังแพ็กสินค้า (Packing)' },
+                            { value: 'shipping', label: 'อยู่ระหว่างการจัดส่ง (In Transit)' },
+                            { value: 'delivered', label: 'จัดส่งสำเร็จ (Delivered)' },
+                            { value: 'cancelled', label: 'ยกเลิก (Cancelled)' },
+                          ]
+                        : language === 'en'
+                        ? [
+                            { value: 'paid', label: 'Payment Confirmed' },
+                            { value: 'packing', label: 'Packing' },
+                            { value: 'shipping', label: 'In Transit / Shipping' },
+                            { value: 'delivered', label: 'Delivered / Completed' },
+                            { value: 'cancelled', label: 'Cancelled' },
+                          ]
+                        : language === 'zh'
+                        ? [
+                            { value: 'paid', label: '支付成功 (Payment Confirmed)' },
+                            { value: 'packing', label: '正在打包 (Packing)' },
+                            { value: 'shipping', label: '配送中 (In Transit)' },
+                            { value: 'delivered', label: '已送达完成 (Delivered)' },
+                            { value: 'cancelled', label: '已取消 (Cancelled)' },
+                          ]
+                        : [
+                            { value: 'paid', label: 'ຊຳລະເງິນສຳເລັດ (Payment Confirmed)' },
+                            { value: 'packing', label: 'ກຳລັງແພັກສິນຄ້າ (Packing)' },
+                            { value: 'shipping', label: 'ຢູ່ລະຫວ່າງການຈັດສົ່ງ (In Transit)' },
+                            { value: 'delivered', label: 'ຈັດສົ່ງສຳເລັດ (Delivered)' },
+                            { value: 'cancelled', label: 'ຍົກເລີກ (Cancelled)' },
+                          ];
 
-                    <div className="flex flex-wrap items-center gap-2 shrink-0">
-                      {stage === 'pending_payment' && (
-                        <button
-                          type="button"
-                          onClick={() => onConfirmBankPaymentReceived(order.orderId)}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-lg transition-colors whitespace-nowrap"
-                        >
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                          <span>{t.confirmPaidShortBtn}</span>
-                        </button>
-                      )}
+                    const handleConfirmStage = () => {
+                      const trimmedNote = noteVal.trim() || undefined;
+                      if (onAdminUpdateOrderStage) {
+                        onAdminUpdateOrderStage(order.orderId, selectedStage, trimmedNote);
+                      } else if (selectedStage === 'delivered') {
+                        onAdminSetOrderOutcome(order.orderId, 'completed', trimmedNote);
+                      } else if (selectedStage === 'cancelled') {
+                        onAdminSetOrderOutcome(order.orderId, 'cancelled', trimmedNote);
+                      } else {
+                        const trackingFallback: OrderTrackingStatus =
+                          selectedStage === 'paid'
+                            ? 'ຮ້ານຄ້າຮັບອໍເດີ້ແລ້ວ'
+                            : selectedStage === 'packing'
+                            ? 'ກຳລັງກຽມອໍເດີ້'
+                            : 'ກຳລັງຢູ່ໃນການຈັດສົ່ງ';
+                        onUpdateOrderTrackingStatus(order.orderId, trackingFallback);
+                      }
+                      setConfirmedStageId(order.orderId);
+                      window.setTimeout(() => {
+                        setConfirmedStageId((prev) => (prev === order.orderId ? null : prev));
+                      }, 2500);
+                    };
 
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onAdminSetOrderOutcome(
-                            order.orderId,
-                            'completed',
-                            noteVal.trim() || undefined
-                          )
-                        }
-                        className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold rounded-lg transition-colors whitespace-nowrap ${
-                          stage === 'delivered'
-                            ? 'bg-emerald-700 text-white'
-                            : 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                        }`}
-                      >
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        <span>{t.markCompletedRetroBtn}</span>
-                      </button>
+                    return (
+                      <div className="pt-3 border-t border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                        <div className="flex-1 flex flex-wrap items-center gap-2">
+                          <input
+                            type="text"
+                            value={noteVal}
+                            onChange={(e) =>
+                              setNoteInputs((prev) => ({
+                                ...prev,
+                                [order.orderId]: e.target.value,
+                              }))
+                            }
+                            placeholder={t.adminNotePlaceholder}
+                            className="flex-1 min-w-[180px] px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-sky-500"
+                          />
 
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onAdminSetOrderOutcome(
-                            order.orderId,
-                            'cancelled',
-                            noteVal.trim() || undefined
-                          )
-                        }
-                        className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold rounded-lg transition-colors whitespace-nowrap ${
-                          stage === 'cancelled'
-                            ? 'bg-rose-700 text-white'
-                            : 'bg-rose-600 hover:bg-rose-700 text-white'
-                        }`}
-                      >
-                        <XCircle className="w-3.5 h-3.5" />
-                        <span>{t.markCancelledRetroBtn}</span>
-                      </button>
-                    </div>
-                  </div>
+                          <select
+                            value={selectedStage}
+                            onChange={(e) =>
+                              setStageDrafts((prev) => ({
+                                ...prev,
+                                [order.orderId]: e.target.value as
+                                  | 'paid'
+                                  | 'packing'
+                                  | 'shipping'
+                                  | 'delivered'
+                                  | 'cancelled',
+                              }))
+                            }
+                            aria-label={`${t.shippingStatusAriaPrefix} ${order.orderId}`}
+                            className="px-3 py-2 text-xs font-bold bg-[#F8FCFF] border border-sky-300 text-sky-950 rounded-xl focus:outline-none focus:border-sky-600"
+                          >
+                            {stageOptions.map((opt) => (
+                              <option key={opt.value} value={opt.value}>
+                                {opt.label}
+                              </option>
+                            ))}
+                          </select>
+
+                          <button
+                            type="button"
+                            onClick={handleConfirmStage}
+                            className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl transition-colors whitespace-nowrap shadow-xs cursor-pointer ${
+                              selectedStage === 'cancelled'
+                                ? 'bg-rose-600 hover:bg-rose-700 text-white'
+                                : 'bg-sky-600 hover:bg-sky-700 text-white'
+                            }`}
+                          >
+                            {selectedStage === 'cancelled' ? (
+                              <XCircle className="w-3.5 h-3.5" />
+                            ) : (
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                            )}
+                            <span>
+                              {language === 'th'
+                                ? 'ยืนยันอัปเดตสถานะ'
+                                : language === 'en'
+                                ? 'Confirm Status'
+                                : language === 'zh'
+                                ? '确认更新状态'
+                                : 'ຢືນຢັນອັບເດດສະຖານະ'}
+                            </span>
+                          </button>
+
+                          {confirmedStageId === order.orderId && (
+                            <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg">
+                              {language === 'th'
+                                ? 'อัปเดตสำเร็จ!'
+                                : language === 'en'
+                                ? 'Updated!'
+                                : language === 'zh'
+                                ? '已更新!'
+                                : 'ອັບເດດສຳເລັດ!'}
+                            </span>
+                          )}
+                        </div>
+
+                        {stage === 'pending_payment' && (
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => onConfirmBankPaymentReceived(order.orderId)}
+                              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              <span>{t.confirmPaidShortBtn}</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
 
                   {(order.deliveredAt || order.cancelledAt || order.adminStatusNote) && (
                     <div className="text-[11px] text-slate-500 flex flex-wrap items-center gap-3">

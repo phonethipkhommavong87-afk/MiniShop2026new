@@ -8,6 +8,7 @@ import {
   ChevronUp,
   MessageCircle,
   Package,
+  ShieldCheck,
   Sparkles,
   Star,
   Trash2,
@@ -79,6 +80,7 @@ const UI_COPY: Record<
       review_comment: 'ดูรีวิว',
       store_chat: 'เปิดแชตร้าน',
       daily_promo: 'ดูโปรโมชั่น',
+      kyc_status: 'ไปหน้ายืนยันตัวตน KYC',
     },
   },
   lo: {
@@ -107,6 +109,7 @@ const UI_COPY: Record<
       review_comment: 'ເບິ່ງຣີວິວ',
       store_chat: 'ເປີດແຊັດຮ້ານ',
       daily_promo: 'ເບິ່ງໂປຣໂມຊັນ',
+      kyc_status: 'ໄປໜ້າຢືນຢັນຕົວຕົນ KYC',
     },
   },
   en: {
@@ -135,6 +138,7 @@ const UI_COPY: Record<
       review_comment: 'View review',
       store_chat: 'Open chat',
       daily_promo: 'View promo',
+      kyc_status: 'Open KYC verification',
     },
   },
   zh: {
@@ -163,6 +167,7 @@ const UI_COPY: Record<
       review_comment: '查看评价',
       store_chat: '进入聊天',
       daily_promo: '查看优惠',
+      kyc_status: '查看实名认证',
     },
   },
 };
@@ -222,6 +227,13 @@ function getTypeStyle(type: AppNotificationType): {
         boxClass: 'bg-indigo-50 text-indigo-700 border-indigo-200',
         badgeClass: 'bg-indigo-600 text-white',
         linkClass: 'text-indigo-700',
+      };
+    case 'kyc_status':
+      return {
+        icon: <ShieldCheck className="w-4 h-4" />,
+        boxClass: 'bg-rose-50 text-rose-700 border-rose-200',
+        badgeClass: 'bg-rose-600 text-white',
+        linkClass: 'text-rose-700',
       };
     case 'daily_promo':
     default:
