@@ -8,8 +8,10 @@ import {
   initializeFirestore,
   onSnapshot,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
+  updateDoc,
   where,
   type Firestore,
 } from 'firebase/firestore';
@@ -29,6 +31,7 @@ import {
   CartItem,
   CustomerKycData,
   CustomerProfile,
+  DiscountVoucher,
   OrderRecord,
   Product,
   StoreChatMessage,
@@ -303,7 +306,10 @@ export async function ensureAndLoadUserCloudAccount(
         ? (d.storeCreditHistory.slice(0, 50) as StoreCreditTransaction[])
         : undefined,
       savedVoucherCodes: Array.isArray(d.savedVoucherCodes)
-        ? (d.savedVoucherCodes.slice(0, 30) as string[])
+        ? (d.savedVoucherCodes.slice(0, 500) as string[])
+        : undefined,
+      usedVoucherCodes: Array.isArray(d.usedVoucherCodes)
+        ? (d.usedVoucherCodes.slice(0, 200) as string[])
         : undefined,
       kyc: d.kyc && typeof d.kyc === 'object' ? (d.kyc as CustomerKycData) : undefined,
     };
@@ -455,13 +461,20 @@ export async function saveUserProfileToCloud(
     }
     if (Array.isArray(profile.savedVoucherCodes)) {
       privPayload.savedVoucherCodes = profile.savedVoucherCodes
-        .slice(0, 30)
+        .slice(0, 500)
+        .map((code) => trimMax(code, 64));
+    }
+    if (Array.isArray(profile.usedVoucherCodes)) {
+      privPayload.usedVoucherCodes = profile.usedVoucherCodes
+        .slice(0, 200)
         .map((code) => trimMax(code, 64));
     }
     if (profile.kyc) {
       privPayload.kyc = stripUndefinedDeep(profile.kyc);
     }
-    // Only preserve/write storeCredit fields cleanly so non-admin users never violate affectedKeys allowlist
+    // Preserve/write storeCredit fields cleanly:
+    // Admin can set any non-negative balance; non-admin customers preserve existing balance during standard profile edits
+    // (checkout deductions use deductCustomerCheckoutBenefitsInCloud for exact monotonic affectedKeys matching)
     if (isCurrentAdmin) {
       if (typeof profile.storeCreditBalance === 'number') {
         privPayload.storeCreditBalance = Math.max(0, profile.storeCreditBalance);
@@ -483,6 +496,50 @@ export async function saveUserProfileToCloud(
     await setDoc(privateRef, privPayload);
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, privatePath);
+  }
+}
+
+// Targeted atomic update for checkout auto-deductions (strictly matches Firestore Action A/B allowlists)
+export async function deductCustomerCheckoutBenefitsInCloud(
+  uid: string,
+  params: {
+    storeCreditDeducted: number;
+    nextStoreCreditBalance?: number;
+    nextStoreCreditHistory?: StoreCreditTransaction[];
+    nextSavedVoucherCodes?: string[];
+    nextUsedVoucherCodes?: string[];
+  }
+): Promise<void> {
+  const privatePath = `users/${uid}/private/profile`;
+  const privateRef = doc(db, 'users', uid, 'private', 'profile');
+  try {
+    const patch: Record<string, unknown> = {
+      updatedAt: serverTimestamp(),
+    };
+    if (
+      params.storeCreditDeducted > 0 &&
+      typeof params.nextStoreCreditBalance === 'number'
+    ) {
+      patch.storeCreditBalance = Math.max(0, params.nextStoreCreditBalance);
+      if (Array.isArray(params.nextStoreCreditHistory)) {
+        patch.storeCreditHistory = stripUndefinedDeep(
+          params.nextStoreCreditHistory.slice(0, 50)
+        );
+      }
+    }
+    if (Array.isArray(params.nextSavedVoucherCodes)) {
+      patch.savedVoucherCodes = params.nextSavedVoucherCodes
+        .slice(0, 500)
+        .map((c) => trimMax(c, 64));
+    }
+    if (Array.isArray(params.nextUsedVoucherCodes)) {
+      patch.usedVoucherCodes = params.nextUsedVoucherCodes
+        .slice(0, 200)
+        .map((c) => trimMax(c, 64));
+    }
+    await updateDoc(privateRef, patch);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, privatePath);
   }
 }
 
@@ -916,12 +973,88 @@ export async function saveBankSettingsToCloud(
   }
 }
 
+// ==================== GLOBAL DISCOUNT VOUCHERS (FIRESTORE `vouchers` COLLECTION) ====================
+
+export async function saveVoucherToCloud(voucher: DiscountVoucher): Promise<void> {
+  const voucherId = sanitizeId(voucher.id, 'vch');
+  const voucherPath = `vouchers/${voucherId}`;
+  const ref = doc(db, 'vouchers', voucherId);
+  try {
+    const snap = await getDoc(ref);
+    const existing = snap.exists() ? snap.data() : null;
+    const safeMaxUses = Math.max(1, Math.round(Number(voucher.maxUses) || 1));
+    const safeUsedCount = Math.min(
+      safeMaxUses,
+      Math.max(0, Math.round(Number(voucher.usedCount) || 0))
+    );
+    const payload = stripUndefinedDeep({
+      id: voucherId,
+      code: trimMax(voucher.code.trim(), 64, '#minishop0000000'),
+      maxUses: safeMaxUses,
+      usedCount: safeUsedCount,
+      startDate: trimMax(voucher.startDate || '', 32),
+      endDate: trimMax(voucher.endDate || '', 32),
+      discountAmount: Math.max(0, Math.round(Number(voucher.discountAmount) || 0)),
+      status: voucher.status === 'inactive' ? 'inactive' : 'active',
+      createdAtLabel: voucher.createdAt ? trimMax(voucher.createdAt, 64) : undefined,
+      updatedAtLabel: voucher.updatedAt ? trimMax(voucher.updatedAt, 64) : undefined,
+      createdAt: existing?.createdAt || serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    await setDoc(ref, payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, voucherPath);
+  }
+}
+
+export async function deleteVoucherFromCloud(voucherId: string): Promise<void> {
+  const safeId = sanitizeId(voucherId, 'vch');
+  const voucherPath = `vouchers/${safeId}`;
+  try {
+    await deleteDoc(doc(db, 'vouchers', safeId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, voucherPath);
+  }
+}
+
+export async function redeemVoucherInCloud(
+  voucherId: string
+): Promise<{ ok: boolean; reason?: string }> {
+  const safeId = sanitizeId(voucherId, 'vch');
+  const voucherPath = `vouchers/${safeId}`;
+  const ref = doc(db, 'vouchers', safeId);
+  try {
+    return await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists()) {
+        return { ok: false, reason: 'not_found' };
+      }
+      const d = snap.data();
+      const status = d.status === 'inactive' ? 'inactive' : 'active';
+      const maxUses = typeof d.maxUses === 'number' ? d.maxUses : 1;
+      const usedCount = typeof d.usedCount === 'number' ? d.usedCount : 0;
+      if (status !== 'active' || usedCount >= maxUses) {
+        return { ok: false, reason: 'exhausted' };
+      }
+      tx.update(ref, {
+        usedCount: usedCount + 1,
+        updatedAt: serverTimestamp(),
+      });
+      return { ok: true };
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, voucherPath);
+    return { ok: false, reason: 'error' };
+  }
+}
+
 export interface CloudRealtimeCallbacks {
   onPrivateProfile: (profile: Partial<CustomerProfile>) => void;
   onWorkspaceState: (state: CloudWorkspaceState) => void;
   onOrders: (orders: OrderRecord[]) => void;
   onStores: (stores: StoreProfile[]) => void;
   onProducts: (products: Product[]) => void;
+  onVouchers?: (vouchers: DiscountVoucher[]) => void;
   onBankSettings: (settings: BankAccountSettings) => void;
   onAllCustomers?: (customers: CustomerProfile[]) => void;
 }
@@ -965,7 +1098,10 @@ export function subscribeCloudRealtime(
             ? (d.storeCreditHistory.slice(0, 50) as StoreCreditTransaction[])
             : undefined,
           savedVoucherCodes: Array.isArray(d.savedVoucherCodes)
-            ? (d.savedVoucherCodes.slice(0, 30) as string[])
+            ? (d.savedVoucherCodes.slice(0, 500) as string[])
+            : undefined,
+          usedVoucherCodes: Array.isArray(d.usedVoucherCodes)
+            ? (d.usedVoucherCodes.slice(0, 200) as string[])
             : undefined,
           kyc: d.kyc && typeof d.kyc === 'object' ? (d.kyc as CustomerKycData) : undefined,
         });
@@ -1090,7 +1226,10 @@ export function subscribeCloudRealtime(
                       ? (d.storeCreditHistory.slice(0, 50) as StoreCreditTransaction[])
                       : undefined,
                     savedVoucherCodes: Array.isArray(d.savedVoucherCodes)
-                      ? (d.savedVoucherCodes.slice(0, 30) as string[])
+                      ? (d.savedVoucherCodes.slice(0, 500) as string[])
+                      : undefined,
+                    usedVoucherCodes: Array.isArray(d.usedVoucherCodes)
+                      ? (d.usedVoucherCodes.slice(0, 200) as string[])
                       : undefined,
                     kyc:
                       d.kyc && typeof d.kyc === 'object'
@@ -1151,6 +1290,40 @@ export function subscribeCloudRealtime(
       }
     )
   );
+
+  // Global Discount Vouchers: synced live across Admin & ALL customer accounts via Firestore onSnapshot
+  if (callbacks.onVouchers) {
+    const onVouchers = callbacks.onVouchers;
+    unsubs.push(
+      onSnapshot(
+        collection(db, 'vouchers'),
+        (snap) => {
+          const list: DiscountVoucher[] = snap.docs.map((docSnap) => {
+            const d = docSnap.data();
+            return {
+              id: typeof d.id === 'string' ? d.id : docSnap.id,
+              code: typeof d.code === 'string' ? d.code : docSnap.id,
+              maxUses: typeof d.maxUses === 'number' ? d.maxUses : 1,
+              usedCount: typeof d.usedCount === 'number' ? d.usedCount : 0,
+              startDate: typeof d.startDate === 'string' ? d.startDate : '',
+              endDate: typeof d.endDate === 'string' ? d.endDate : '',
+              discountAmount:
+                typeof d.discountAmount === 'number' ? d.discountAmount : 0,
+              status: d.status === 'inactive' ? 'inactive' : 'active',
+              createdAt:
+                typeof d.createdAtLabel === 'string' ? d.createdAtLabel : '',
+              updatedAt:
+                typeof d.updatedAtLabel === 'string' ? d.updatedAtLabel : undefined,
+            };
+          });
+          onVouchers(list);
+        },
+        (error) => {
+          handleFirestoreError(error, OperationType.LIST, 'vouchers');
+        }
+      )
+    );
+  }
 
   unsubs.push(
     onSnapshot(

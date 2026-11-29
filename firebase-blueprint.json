@@ -130,7 +130,11 @@
         },
         "savedVoucherCodes": {
           "type": "array",
-          "description": "Bounded list of up to 30 saved voucher codes."
+          "description": "Bounded list of up to 500 saved voucher codes collected in Profile."
+        },
+        "usedVoucherCodes": {
+          "type": "array",
+          "description": "Bounded list of up to 200 voucher codes already redeemed by this customer."
         },
         "kyc": {
           "type": "object"
@@ -866,6 +870,73 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "VoucherDocument": {
+      "title": "VoucherDocument",
+      "description": "Global discount voucher created by Admin and readable/redeemable by all authenticated customers across devices.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "maxUses": {
+          "type": "number"
+        },
+        "usedCount": {
+          "type": "number"
+        },
+        "startDate": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "endDate": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "discountAmount": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "inactive"]
+        },
+        "createdAtLabel": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "updatedAtLabel": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "code",
+        "maxUses",
+        "usedCount",
+        "startDate",
+        "endDate",
+        "discountAmount",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -900,6 +971,10 @@
     "/products/{productId}": {
       "schema": { "$ref": "#/entities/ProductDocument" },
       "description": "Shared product catalog items managed by Admin."
+    },
+    "/vouchers/{voucherId}": {
+      "schema": { "$ref": "#/entities/VoucherDocument" },
+      "description": "Global discount vouchers created by Admin, readable by all customers, and atomically decremented (+1 usedCount) upon checkout redemption."
     },
     "/settings/{settingId}": {
       "schema": { "$ref": "#/entities/BankSettingDocument" },

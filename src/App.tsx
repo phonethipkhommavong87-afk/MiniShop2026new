@@ -63,15 +63,19 @@ import {
   registerWithPhoneAndPassword,
 } from './services/firebaseAuth';
 import {
+  deductCustomerCheckoutBenefitsInCloud,
   deleteOrderFromCloud,
+  deleteVoucherFromCloud,
   ensureAndLoadUserCloudAccount,
   isAppAdminUser,
+  redeemVoucherInCloud,
   saveBankSettingsToCloud,
   saveOrderToCloud,
   saveProductToCloud,
   saveStoreToCloud,
   saveUserProfileToCloud,
   saveUserWorkspaceToCloud,
+  saveVoucherToCloud,
   subscribeCloudRealtime,
 } from './services/firebaseDb';
 import {
@@ -497,9 +501,7 @@ export default function App() {
   const [products, setProducts] = useState<Product[]>(() =>
     readStorage<Product[]>(STORAGE_KEYS.PRODUCTS, DEFAULT_PRODUCTS)
   );
-  const [vouchers, setVouchers] = useState<DiscountVoucher[]>(() =>
-    readStorage<DiscountVoucher[]>(STORAGE_KEYS.VOUCHERS, [])
-  );
+  const [vouchers, setVouchers] = useState<DiscountVoucher[]>([]);
   const [selectedGameTopUp, setSelectedGameTopUp] =
     useState<GameTopUpItem | null>(null);
   const [activeStoreChat, setActiveStoreChat] = useState<{
@@ -645,6 +647,7 @@ export default function App() {
         STORAGE_KEYS.ORDERS,
         STORAGE_KEYS.NOTIFICATIONS,
         STORAGE_KEYS.COUPON_CLAIMED,
+        STORAGE_KEYS.VOUCHERS,
         ...LEGACY_TEST_ORDER_KEYS,
       ].forEach((key) => localStorage.removeItem(key));
     } catch {
@@ -652,14 +655,10 @@ export default function App() {
     }
   }, []);
 
-  // Persist non-account storefront display cache only (zero customer accounts in Local Storage)
+  // Persist non-account storefront display cache only (zero customer accounts or vouchers in Local Storage)
   useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.PRODUCTS, JSON.stringify(products));
   }, [products]);
-
-  useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.VOUCHERS, JSON.stringify(vouchers));
-  }, [vouchers]);
 
   // Enforce 3-day login session expiry (checks periodically and when returning to the tab)
   useEffect(() => {
@@ -1091,6 +1090,7 @@ export default function App() {
         ) {
           setCurrentCustomerId(null);
           setSessionExpiresAt(null);
+          setVouchers([]);
         }
         return;
       }
@@ -1289,6 +1289,9 @@ export default function App() {
             },
             onBankSettings: (cloudBank) => {
               setBankSettings(normalizeBankSettings(cloudBank));
+            },
+            onVouchers: (cloudVouchers) => {
+              setVouchers(cloudVouchers);
             },
           });
         })
@@ -2107,6 +2110,9 @@ export default function App() {
           ? prev.map((v) => (v.id === voucher.id ? voucher : v))
           : [voucher, ...prev];
       });
+      if (isAppAdminUser(firebaseUserRef.current)) {
+        saveVoucherToCloud(voucher).catch(() => {});
+      }
       showToast(`ບັນທຶກບັດສ່ວນຫຼຸດ ${voucher.code} ຮຽບຮ້ອຍແລ້ວ`);
     },
     [showToast]
@@ -2115,6 +2121,9 @@ export default function App() {
   const handleDeleteVoucher = useCallback(
     (voucherId: string) => {
       setVouchers((prev) => prev.filter((v) => v.id !== voucherId));
+      if (isAppAdminUser(firebaseUserRef.current)) {
+        deleteVoucherFromCloud(voucherId).catch(() => {});
+      }
       showToast('ລຶບບັດສ່ວນຫຼຸດຮຽບຮ້ອຍແລ້ວ');
     },
     [showToast]
@@ -3661,6 +3670,7 @@ export default function App() {
     setSessionExpiresAt(null);
     setCart([]);
     setOrders([]);
+    setVouchers([]);
     setNotifications([]);
     setWelcomeCouponClaimed(false);
     setIsCartOpen(false);
@@ -3677,6 +3687,7 @@ export default function App() {
       localStorage.removeItem(STORAGE_KEYS.CUSTOMERS);
       localStorage.removeItem(STORAGE_KEYS.CURRENT_CUSTOMER_ID);
       localStorage.removeItem(STORAGE_KEYS.AUTH_SESSION_EXPIRES_AT);
+      localStorage.removeItem(STORAGE_KEYS.VOUCHERS);
     } catch {
       // ignore storage cleanup errors
     }
@@ -3891,6 +3902,13 @@ export default function App() {
       return {
         ok: false,
         message: 'ລົ້ມເຫຼວ — ບັດສ່ວນຫຼຸດນີ້ໝົດອາຍຸ ຫຼື ຖືກໃຊ້ຄົບສິດແລ້ວ',
+      };
+    }
+    const usedCodes = currentCustomer.usedVoucherCodes || [];
+    if (usedCodes.some((c) => c.toLowerCase() === found.code.toLowerCase())) {
+      return {
+        ok: false,
+        message: 'ລົ້ມເຫຼວ — ທ່ານໃຊ້ບັດສ່ວນຫຼຸດນີ້ໄປແລ້ວ ບໍ່ສາມາດເກັບຊ້ຳໄດ້',
       };
     }
     const existingCodes = currentCustomer.savedVoucherCodes || [];
@@ -4377,8 +4395,9 @@ export default function App() {
 
       if (pendingConfirm.kind === 'create-order') {
         const { draft } = pendingConfirm;
-        if (currentCustomer && draft.saveAddress) {
-          addAddressToCustomer(currentCustomer.customerId, {
+        let savedNewAddress: SavedAddress | null = null;
+        if (currentCustomer && draft.saveAddress && currentCustomer.addresses.length < 3) {
+          savedNewAddress = {
             label: draft.addressLabel,
             carrierId: draft.carrierId,
             province: draft.province,
@@ -4387,17 +4406,64 @@ export default function App() {
             branchName: draft.branchName,
             addressDetail: draft.addressDetail,
             shippingBranch: draft.shippingBranch,
-          });
+            id: `ADR-${Math.floor(1000 + Math.random() * 9000)}`,
+          };
+          const addressUpdatedCustomer: CustomerProfile = {
+            ...currentCustomer,
+            addresses: [...currentCustomer.addresses, savedNewAddress].slice(0, 3),
+          };
+          setRegisteredCustomers((prev) =>
+            prev.map((c) =>
+              c.customerId === currentCustomer.customerId && c.addresses.length < 3
+                ? { ...c, addresses: [...c.addresses, savedNewAddress!] }
+                : c
+            )
+          );
+          if (hasServerCustomerSessionRef.current) {
+            void syncCustomerAccountToServer({ profile: addressUpdatedCustomer });
+          }
+          if (
+            isEligibleFirebaseCustomer(firebaseUserRef.current) &&
+            firebaseUserRef.current
+          ) {
+            await saveUserProfileToCloud(
+              firebaseUserRef.current.uid,
+              addressUpdatedCustomer
+            ).catch(() => {});
+          }
+          if (token && workspaceConfig.spreadsheetId) {
+            appendAddressToSheet(
+              token,
+              workspaceConfig.spreadsheetId,
+              currentCustomer.customerId,
+              addressUpdatedCustomer.phone,
+              savedNewAddress
+            ).catch(() => {});
+          }
         }
 
         const checkoutItems =
           draft.selectedItems.length > 0 ? draft.selectedItems : cart;
         const totals = calculateCheckoutTotals(checkoutItems, activeDiscountRate);
 
-        const voucherDiscount = Math.max(
-          0,
-          Math.min(totals.total, draft.voucherDiscountAmount || 0)
+        const normalizedVoucherCode = (draft.voucherCodeUsed || '').trim();
+        const usedVoucherSet = new Set(
+          (currentCustomer?.usedVoucherCodes || []).map((c) => c.toLowerCase())
         );
+        const matchedVoucher = normalizedVoucherCode
+          ? vouchers.find(
+              (v) =>
+                v.code.toLowerCase() === normalizedVoucherCode.toLowerCase() &&
+                isVoucherValidNow(v) &&
+                !usedVoucherSet.has(v.code.toLowerCase())
+            ) || null
+          : null;
+        const voucherDiscount = matchedVoucher
+          ? Math.max(0, Math.min(totals.total, matchedVoucher.discountAmount || 0))
+          : 0;
+        const redeemedVoucherCode =
+          voucherDiscount > 0 && matchedVoucher ? matchedVoucher.code : undefined;
+
         const afterVoucher = Math.max(0, totals.total - voucherDiscount);
         const availableCredit = Math.max(
           0,
@@ -4434,9 +4500,9 @@ export default function App() {
             `WELCOME15 (-₭${totals.discountAmount.toLocaleString('en-US')})`
           );
         }
-        if (voucherDiscount > 0 && draft.voucherCodeUsed) {
+        if (voucherDiscount > 0 && redeemedVoucherCode) {
           noteParts.push(
-            `ບັດສ່ວນຫຼຸດ ${draft.voucherCodeUsed} (-₭${voucherDiscount.toLocaleString('en-US')})`
+            `ບັດສ່ວນຫຼຸດ ${redeemedVoucherCode} (-₭${voucherDiscount.toLocaleString('en-US')})`
           );
         }
         if (creditUsed > 0) {
@@ -4488,8 +4554,7 @@ export default function App() {
           systemFee: totals.systemFee,
           shippingFee: totals.shippingFee,
           storeCreditUsed: creditUsed > 0 ? creditUsed : undefined,
-          voucherCodeUsed:
-            voucherDiscount > 0 ? draft.voucherCodeUsed : undefined,
+          voucherCodeUsed: redeemedVoucherCode,
           voucherDiscountAmount:
             voucherDiscount > 0 ? voucherDiscount : undefined,
           total: finalTotal,
@@ -4514,39 +4579,97 @@ export default function App() {
           receiptVerifyCode,
         };
 
-        // Deduct Store Credit if used
-        if (currentCustomer && creditUsed > 0) {
-          const deductTx: StoreCreditTransaction = {
-            id: `CRED-USE-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`,
-            type: 'order_deduct',
-            amount: -creditUsed,
-            orderId,
-            note: `ໃຊ້ຍອດສະສົມຫັກຫຼຸດໃນຄຳສັ່ງຊື້ #${orderId}`,
-            createdAt: new Date().toLocaleString('lo-LA'),
-            timestamp: Date.now(),
-          };
+        // Atomically deduct Store Credit and mark redeemed Voucher as used (removed from savedVoucherCodes + added to usedVoucherCodes)
+        if (currentCustomer && (creditUsed > 0 || redeemedVoucherCode)) {
+          const nextStoreCreditBalance =
+            creditUsed > 0
+              ? Math.max(0, (currentCustomer.storeCreditBalance || 0) - creditUsed)
+              : currentCustomer.storeCreditBalance || 0;
+          const deductTx: StoreCreditTransaction | null =
+            creditUsed > 0
+              ? {
+                  id: `CRED-USE-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`,
+                  type: 'order_deduct',
+                  amount: -creditUsed,
+                  orderId,
+                  note: `ໃຊ້ຍອດສະສົມຫັກຫຼຸດໃນຄຳສັ່ງຊື້ #${orderId}`,
+                  createdAt: new Date().toLocaleString('lo-LA'),
+                  timestamp: Date.now(),
+                }
+              : null;
+          const nextStoreCreditHistory = deductTx
+            ? [deductTx, ...(currentCustomer.storeCreditHistory || [])]
+            : currentCustomer.storeCreditHistory || [];
+
+          const redeemedLower = redeemedVoucherCode?.toLowerCase();
+          const nextSavedVoucherCodes = redeemedLower
+            ? (currentCustomer.savedVoucherCodes || []).filter(
+                (c) => c.toLowerCase() !== redeemedLower
+              )
+            : currentCustomer.savedVoucherCodes || [];
+          const prevUsedCodes = currentCustomer.usedVoucherCodes || [];
+          const nextUsedVoucherCodes =
+            redeemedVoucherCode &&
+            !prevUsedCodes.some((c) => c.toLowerCase() === redeemedLower)
+              ? [redeemedVoucherCode, ...prevUsedCodes]
+              : prevUsedCodes;
+
+          const updatedAddresses = savedNewAddress
+            ? [...currentCustomer.addresses, savedNewAddress].slice(0, 3)
+            : currentCustomer.addresses;
+
           const updatedCustomer: CustomerProfile = {
             ...currentCustomer,
-            storeCreditBalance: Math.max(
-              0,
-              (currentCustomer.storeCreditBalance || 0) - creditUsed
-            ),
-            storeCreditHistory: [
-              deductTx,
-              ...(currentCustomer.storeCreditHistory || []),
-            ],
+            addresses: updatedAddresses,
+            storeCreditBalance: nextStoreCreditBalance,
+            storeCreditHistory: nextStoreCreditHistory,
+            savedVoucherCodes: nextSavedVoucherCodes,
+            usedVoucherCodes: nextUsedVoucherCodes,
           };
+
           setRegisteredCustomers((prev) =>
             prev.map((c) =>
-              c.customerId === currentCustomer.customerId ? updatedCustomer : c
+              c.customerId === currentCustomer.customerId
+                ? {
+                    ...c,
+                    storeCreditBalance: nextStoreCreditBalance,
+                    storeCreditHistory: nextStoreCreditHistory,
+                    savedVoucherCodes: nextSavedVoucherCodes,
+                    usedVoucherCodes: nextUsedVoucherCodes,
+                  }
+                : c
             )
           );
-          syncProfileMutation(updatedCustomer);
+
+          if (hasServerCustomerSessionRef.current) {
+            void syncCustomerAccountToServer({ profile: updatedCustomer });
+          }
+          if (
+            isEligibleFirebaseCustomer(firebaseUserRef.current) &&
+            firebaseUserRef.current
+          ) {
+            await deductCustomerCheckoutBenefitsInCloud(
+              firebaseUserRef.current.uid,
+              {
+                storeCreditDeducted: creditUsed,
+                nextStoreCreditBalance:
+                  creditUsed > 0 ? nextStoreCreditBalance : undefined,
+                nextStoreCreditHistory:
+                  creditUsed > 0 ? nextStoreCreditHistory : undefined,
+                nextSavedVoucherCodes: redeemedVoucherCode
+                  ? nextSavedVoucherCodes
+                  : undefined,
+                nextUsedVoucherCodes: redeemedVoucherCode
+                  ? nextUsedVoucherCodes
+                  : undefined,
+              }
+            ).catch(() => {});
+          }
         }
 
-        // Increment voucher usage count if applied
-        if (voucherDiscount > 0 && draft.voucherCodeUsed) {
-          const usedCodeLower = draft.voucherCodeUsed.toLowerCase();
+        // Atomically increment global voucher usage count in Firestore + local state
+        if (redeemedVoucherCode && matchedVoucher) {
+          const usedCodeLower = redeemedVoucherCode.toLowerCase();
           setVouchers((prev) =>
             prev.map((v) =>
               v.code.toLowerCase() === usedCodeLower
@@ -4554,6 +4677,12 @@ export default function App() {
                 : v
             )
           );
+          if (
+            isEligibleFirebaseCustomer(firebaseUserRef.current) &&
+            firebaseUserRef.current
+          ) {
+            redeemVoucherInCloud(matchedVoucher.id).catch(() => {});
+          }
         }
 
         setOrders((prev) => {
@@ -5245,6 +5374,7 @@ export default function App() {
                   setShowAuthGate(true);
                 }}
                 onOpenStoreCredit={() => navigateTo('credit')}
+                onOpenVouchers={() => navigateTo('vouchers')}
                 onOpenKyc={() => navigateTo('kyc')}
                 onUpdateAvatar={handleUpdateCustomerAvatar}
                 onUpdateAvatarFrame={handleUpdateCustomerAvatarFrame}

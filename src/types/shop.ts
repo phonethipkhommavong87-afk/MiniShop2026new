@@ -269,6 +269,7 @@ export interface CustomerProfile {
   storeCreditBalance?: number;
   storeCreditHistory?: StoreCreditTransaction[];
   savedVoucherCodes?: string[];
+  usedVoucherCodes?: string[];
   kyc?: CustomerKycData;
 }
 

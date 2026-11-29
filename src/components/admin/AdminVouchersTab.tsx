@@ -176,14 +176,16 @@ export const AdminVouchersTab: React.FC<AdminVouchersTabProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             <div className="space-y-1.5">
               <label className="text-xs font-bold text-slate-700">
-                ລະຫັດບັດສ່ວນຫຼຸດ (ສຸ່ມອັດຕະໂນມັດບໍ່ຊ້ຳກັນ)
+                ລະຫັດບັດສ່ວນຫຼຸດ (ສຸ່ມອັດຕະໂນມັດ ຫຼື ພິມລະຫັດເອງ)
               </label>
               <div className="flex items-center gap-2">
                 <input
                   type="text"
-                  readOnly
+                  required
                   value={codeDraft}
-                  className="flex-1 px-3 py-2 text-sm font-mono-tabular font-bold text-sky-900 bg-sky-50 border border-sky-200 rounded-xl"
+                  onChange={(e) => setCodeDraft(e.target.value)}
+                  placeholder="#minishop1234567"
+                  className="flex-1 px-3 py-2 text-sm font-mono-tabular font-bold text-sky-900 bg-sky-50 border border-sky-200 rounded-xl focus:outline-none focus:bg-white focus:border-sky-500"
                 />
                 <button
                   type="button"

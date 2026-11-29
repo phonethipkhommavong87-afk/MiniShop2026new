@@ -42,6 +42,7 @@ interface CustomerProfileSectionProps {
   onGoHome?: () => void;
   onOpenAuth: () => void;
   onOpenStoreCredit?: () => void;
+  onOpenVouchers?: () => void;
   onOpenKyc?: () => void;
   onUpdateAvatar: (avatarDataUrl: string) => void;
   onUpdateAvatarFrame: (frameColor: string) => void;
@@ -100,6 +101,7 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
   onGoHome,
   onOpenAuth,
   onOpenStoreCredit,
+  onOpenVouchers,
   onOpenKyc,
   onUpdateAvatar,
   onUpdateAvatarFrame,
@@ -632,7 +634,7 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
               </div>
             )}
             {/* Store Credit (ຍອດສະສົມ) + KYC Verification (ຢືນຢັນຕົວຕົນ) Cards inside Profile */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-4 border-t border-sky-100">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 pt-4 border-t border-sky-100">
               {onOpenStoreCredit && (
                 <button
                   type="button"
@@ -655,6 +657,46 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                     </div>
                   </div>
                   <ChevronRight className="w-4 h-4 text-emerald-600 shrink-0" />
+                </button>
+              )}
+
+              {onOpenVouchers && (
+                <button
+                  type="button"
+                  onClick={onOpenVouchers}
+                  className="p-4 rounded-2xl bg-gradient-to-r from-rose-50/90 to-orange-50/50 hover:from-rose-100/70 hover:to-orange-50 border border-rose-200 flex items-center justify-between gap-3 text-left transition-all"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-12 h-12 rounded-xl bg-white border border-rose-200 p-1 flex items-center justify-center shrink-0 shadow-xs overflow-hidden">
+                      <img
+                        src="/assets/aistudio/images__7__afa2f825.jpg"
+                        alt="ບັດສ່ວນຫຼຸດ"
+                        className="w-full h-full object-contain"
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-rose-950">
+                        {language === 'th'
+                          ? 'บัตรส่วนลดของฉัน'
+                          : language === 'en'
+                          ? 'My Vouchers'
+                          : language === 'zh'
+                          ? '我的优惠券'
+                          : 'ບັດສ່ວນຫຼຸດຂອງຂ້ອຍ'}
+                      </p>
+                      <p className="font-mono-tabular text-base font-extrabold text-rose-700 truncate">
+                        {(currentCustomer.savedVoucherCodes || []).length}{' '}
+                        {language === 'th'
+                          ? 'ใบ'
+                          : language === 'en'
+                          ? 'saved'
+                          : language === 'zh'
+                          ? '张'
+                          : 'ໃບ'}
+                      </p>
+                    </div>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-rose-600 shrink-0" />
                 </button>
               )}
 

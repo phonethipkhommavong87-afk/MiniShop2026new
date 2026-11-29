@@ -186,6 +186,14 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
   const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
   const [editingCartKey, setEditingCartKey] = useState<string | null>(null);
   const [useStoreCredit, setUseStoreCredit] = useState<boolean>(false);
+  const [creditMode, setCreditMode] = useState<'all' | 'custom'>('all');
+  const [customCreditInput, setCustomCreditInput] = useState<string>('');
+  const [confirmedCreditAmount, setConfirmedCreditAmount] = useState<number>(0);
+  const [creditFeedback, setCreditFeedback] = useState<{
+    ok: boolean;
+    text: string;
+  } | null>(null);
+  const [stagedVoucherCode, setStagedVoucherCode] = useState<string>('');
   const [selectedVoucherCode, setSelectedVoucherCode] = useState<string>('');
   const [voucherInput, setVoucherInput] = useState<string>('');
   const [voucherFeedback, setVoucherFeedback] = useState<{
@@ -393,32 +401,44 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
     0,
     currentCustomer?.storeCreditBalance || 0
   );
+  const usedVoucherSet = useMemo(
+    () =>
+      new Set(
+        (currentCustomer?.usedVoucherCodes || []).map((c) => c.toLowerCase())
+      ),
+    [currentCustomer]
+  );
   const savedValidVouchers = useMemo(() => {
     const savedSet = new Set(
       (currentCustomer?.savedVoucherCodes || []).map((c) => c.toLowerCase())
     );
     return vouchers.filter(
-      (v) => savedSet.has(v.code.toLowerCase()) && isVoucherValidNow(v)
+      (v) =>
+        savedSet.has(v.code.toLowerCase()) &&
+        !usedVoucherSet.has(v.code.toLowerCase()) &&
+        isVoucherValidNow(v)
     );
-  }, [vouchers, currentCustomer]);
+  }, [vouchers, currentCustomer, usedVoucherSet]);
 
   const activeVoucher = useMemo(() => {
     if (!selectedVoucherCode) return null;
+    if (usedVoucherSet.has(selectedVoucherCode.toLowerCase())) return null;
     const found = vouchers.find(
       (v) =>
         v.code.toLowerCase() === selectedVoucherCode.toLowerCase() &&
         isVoucherValidNow(v)
     );
     return found || null;
-  }, [vouchers, selectedVoucherCode]);
+  }, [vouchers, selectedVoucherCode, usedVoucherSet]);
 
   const voucherDeduction = activeVoucher
     ? Math.min(totals.total, Math.max(0, activeVoucher.discountAmount))
     : 0;
   const totalAfterVoucher = Math.max(0, totals.total - voucherDeduction);
+  const maxUsableCredit = Math.min(availableStoreCredit, totalAfterVoucher);
   const storeCreditDeduction =
-    useStoreCredit && availableStoreCredit > 0
-      ? Math.min(availableStoreCredit, totalAfterVoucher)
+    useStoreCredit && availableStoreCredit > 0 && confirmedCreditAmount > 0
+      ? Math.min(confirmedCreditAmount, maxUsableCredit)
       : 0;
   const finalPayableTotal = Math.max(0, totalAfterVoucher - storeCreditDeduction);
   const remainingCreditAfterOrder = Math.max(
@@ -560,6 +580,11 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
       voucherDiscountAmount: voucherDeduction,
     });
     setUseStoreCredit(false);
+    setCreditMode('all');
+    setCustomCreditInput('');
+    setConfirmedCreditAmount(0);
+    setCreditFeedback(null);
+    setStagedVoucherCode('');
     setSelectedVoucherCode('');
     setVoucherInput('');
     setVoucherFeedback(null);
@@ -1963,49 +1988,284 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
                 </p>
               </div>
 
-              {/* Store Credit Deduction Option (when balance > 0) */}
-              {availableStoreCredit > 0 && (
-                <div className="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="w-10 h-10 rounded-xl bg-white border border-emerald-200 p-1 flex items-center justify-center shrink-0 shadow-2xs overflow-hidden">
-                        <img
-                          src={LOGO_STORE_CREDIT_URL}
-                          alt="ຍອດສະສົມ"
-                          className="w-full h-full object-contain"
-                        />
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-xs font-bold text-emerald-950">
-                          ໃຊ້ຍອດສະສົມຫຼຸດລາຄາ ({formatPrice(availableStoreCredit)})
-                        </p>
-                        <p className="text-[11px] text-emerald-800">
-                          {useStoreCredit
-                            ? `ຫັກ ${formatPrice(storeCreditDeduction)} · ຄົງເຫຼືອໃນຍອດສະສົມ ${formatPrice(remainingCreditAfterOrder)}`
-                            : 'ເປີດໃຊ້ເພື່ອຫັກຫຼຸດໃນຄຳສັ່ງຊື້ນີ້ທັນທີ'}
-                        </p>
-                      </div>
+              {/* 1. Points / Accumulated Store Credit Deduction Section */}
+              <div className="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-3">
+                <div className="flex items-center justify-between gap-2.5">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-10 h-10 rounded-xl bg-white border border-emerald-200 p-1 flex items-center justify-center shrink-0 shadow-2xs overflow-hidden">
+                      <img
+                        src={LOGO_STORE_CREDIT_URL}
+                        alt="ຍອດສະສົມ"
+                        className="w-full h-full object-contain"
+                      />
                     </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-emerald-950">
+                        {language === 'th'
+                          ? 'พอยต์ / ยอดเงินสะสมคงเหลือ'
+                          : language === 'en'
+                          ? 'Points / Accumulated Balance'
+                          : language === 'zh'
+                          ? '积分 / 累计余额'
+                          : 'ພອຍ / ຍອດເງິນສະສົມຄົງເຫຼືອ'}
+                      </p>
+                      <p className="font-mono-tabular text-sm font-extrabold text-emerald-700">
+                        {formatPrice(availableStoreCredit)}
+                      </p>
+                    </div>
+                  </div>
 
+                  {/* Use / Don't Use Choice */}
+                  <div className="inline-flex items-center gap-1.5 shrink-0">
                     <button
                       type="button"
-                      onClick={() => setUseStoreCredit((prev) => !prev)}
-                      className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-colors shrink-0 ${
+                      onClick={() => {
+                        setUseStoreCredit(false);
+                        setConfirmedCreditAmount(0);
+                        setCreditFeedback(null);
+                      }}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
+                        !useStoreCredit
+                          ? 'bg-slate-800 text-white border-slate-800'
+                          : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                      }`}
+                    >
+                      {language === 'th'
+                        ? 'ไม่ใช้'
+                        : language === 'en'
+                        ? 'Do not use'
+                        : language === 'zh'
+                        ? '不使用'
+                        : 'ບໍ່ໃຊ້'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={availableStoreCredit <= 0}
+                      onClick={() => {
+                        setUseStoreCredit(true);
+                        setCreditMode('all');
+                        setCustomCreditInput(String(maxUsableCredit));
+                        setCreditFeedback(null);
+                      }}
+                      className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-colors disabled:opacity-45 disabled:cursor-not-allowed ${
                         useStoreCredit
-                          ? 'bg-emerald-600 text-white border-emerald-600'
+                          ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
                           : 'bg-white text-emerald-800 border-emerald-300 hover:bg-emerald-100'
                       }`}
                     >
-                      {useStoreCredit ? 'ກຳລັງໃຊ້ຍອດສະສົມ ✓' : 'ໃຊ້ຍອດສະສົມ'}
+                      {language === 'th'
+                        ? 'ใช้'
+                        : language === 'en'
+                        ? 'Use'
+                        : language === 'zh'
+                        ? '使用'
+                        : 'ໃຊ້'}
                     </button>
                   </div>
                 </div>
-              )}
 
-              {/* Discount Voucher Selection (Right after Store Credit) */}
+                {availableStoreCredit <= 0 ? (
+                  <p className="text-[11px] text-emerald-800/80">
+                    {language === 'th'
+                      ? 'ยังไม่มีพอยต์หรือยอดเงินสะสมสำหรับหักส่วนลดในขณะนี้'
+                      : language === 'en'
+                      ? 'You currently have no accumulated balance available to redeem.'
+                      : language === 'zh'
+                      ? '当前暂无可抵扣的积分或累计余额。'
+                      : 'ຍັງບໍ່ມີພອຍ ຫຼື ຍອດເງິນສະສົມສຳລັບຫັກສ່ວນຫຼຸດໃນຂະນະນີ້'}
+                  </p>
+                ) : (
+                  useStoreCredit && (
+                    <div className="pt-2.5 border-t border-emerald-200/80 space-y-2.5">
+                      {/* Sub-options: Use All vs Custom Amount */}
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCreditMode('all');
+                            setCustomCreditInput(String(maxUsableCredit));
+                            setCreditFeedback(null);
+                          }}
+                          className={`px-3 py-2 rounded-xl text-xs font-bold border text-left transition-all ${
+                            creditMode === 'all'
+                              ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                              : 'bg-white text-emerald-900 border-emerald-200 hover:bg-emerald-100/60'
+                          }`}
+                        >
+                          <p className="leading-tight">
+                            {language === 'th'
+                              ? 'ใช้ทั้งหมด'
+                              : language === 'en'
+                              ? 'Use All'
+                              : language === 'zh'
+                              ? '全部使用'
+                              : 'ໃຊ້ທັງໝົດ'}
+                          </p>
+                          <p
+                            className={`font-mono-tabular text-[11px] mt-0.5 ${
+                              creditMode === 'all'
+                                ? 'text-emerald-100'
+                                : 'text-emerald-700'
+                            }`}
+                          >
+                            {formatPrice(maxUsableCredit)}
+                          </p>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCreditMode('custom');
+                            if (!customCreditInput) {
+                              setCustomCreditInput(String(maxUsableCredit));
+                            }
+                            setCreditFeedback(null);
+                          }}
+                          className={`px-3 py-2 rounded-xl text-xs font-bold border text-left transition-all ${
+                            creditMode === 'custom'
+                              ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                              : 'bg-white text-emerald-900 border-emerald-200 hover:bg-emerald-100/60'
+                          }`}
+                        >
+                          <p className="leading-tight">
+                            {language === 'th'
+                              ? 'ระบุจำนวนเอง'
+                              : language === 'en'
+                              ? 'Custom Amount'
+                              : language === 'zh'
+                              ? '自定义金额'
+                              : 'ລະບຸຈຳນວນເອງ'}
+                          </p>
+                          <p
+                            className={`text-[11px] mt-0.5 ${
+                              creditMode === 'custom'
+                                ? 'text-emerald-100'
+                                : 'text-emerald-700'
+                            }`}
+                          >
+                            {language === 'th'
+                              ? 'พิมพ์จำนวน (กีบ)'
+                              : language === 'en'
+                              ? 'Enter amount (LAK)'
+                              : language === 'zh'
+                              ? '输入金额 (基普)'
+                              : 'ພິມຈຳນວນ (ກີບ)'}
+                          </p>
+                        </button>
+                      </div>
+
+                      {/* Custom input + Confirm Button */}
+                      <div className="flex items-center gap-2">
+                        <div className="relative flex-1">
+                          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-emerald-700 font-mono-tabular">
+                            ₭
+                          </span>
+                          <input
+                            type="number"
+                            min={0}
+                            max={maxUsableCredit}
+                            step={1000}
+                            disabled={creditMode === 'all'}
+                            value={
+                              creditMode === 'all'
+                                ? String(maxUsableCredit)
+                                : customCreditInput
+                            }
+                            onChange={(e) => {
+                              setCreditMode('custom');
+                              setCustomCreditInput(e.target.value);
+                              setCreditFeedback(null);
+                            }}
+                            placeholder={String(maxUsableCredit)}
+                            className="w-full pl-7 pr-3 py-2 text-xs font-mono-tabular font-bold bg-white border border-emerald-300 rounded-xl focus:outline-none focus:border-emerald-600 disabled:bg-emerald-100/50 disabled:text-emerald-900"
+                          />
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const requested =
+                              creditMode === 'all'
+                                ? maxUsableCredit
+                                : Math.round(Number(customCreditInput) || 0);
+                            if (requested <= 0) {
+                              setConfirmedCreditAmount(0);
+                              setCreditFeedback({
+                                ok: false,
+                                text:
+                                  language === 'th'
+                                    ? 'กรุณาระบุจำนวนยอดสะสมมากกว่า 0'
+                                    : language === 'en'
+                                    ? 'Please enter an amount greater than 0.'
+                                    : language === 'zh'
+                                    ? '请输入大于 0 的抵扣金额。'
+                                    : 'ກະລຸນາລະບຸຈຳນວນຍອດສະສົມຫຼາຍກວ່າ 0',
+                              });
+                              return;
+                            }
+                            if (requested > availableStoreCredit) {
+                              setCreditFeedback({
+                                ok: false,
+                                text:
+                                  language === 'th'
+                                    ? `ยอดที่ระบุเกินยอดสะสมที่มีอยู่ (สูงสุด ${formatPrice(availableStoreCredit)})`
+                                    : language === 'en'
+                                    ? `Amount exceeds your available balance (max ${formatPrice(availableStoreCredit)}).`
+                                    : language === 'zh'
+                                    ? `输入金额超过可用余额（最高 ${formatPrice(availableStoreCredit)}）。`
+                                    : `ຍອດທີ່ລະບຸເກີນຍອດສະສົມທີ່ມີຢູ່ (ສູງສຸດ ${formatPrice(availableStoreCredit)})`,
+                              });
+                              return;
+                            }
+                            const applied = Math.min(requested, maxUsableCredit);
+                            setConfirmedCreditAmount(applied);
+                            setCustomCreditInput(String(applied));
+                            const remainAfter = Math.max(
+                              0,
+                              availableStoreCredit - applied
+                            );
+                            setCreditFeedback({
+                              ok: true,
+                              text:
+                                language === 'th'
+                                  ? `ยืนยันหักยอดสะสม -${formatPrice(applied)} แล้ว · คงเหลือหลังสั่งซื้อ ${formatPrice(remainAfter)}`
+                                  : language === 'en'
+                                  ? `Confirmed -${formatPrice(applied)} deduction · Remaining: ${formatPrice(remainAfter)}`
+                                  : language === 'zh'
+                                  ? `已确认抵扣 -${formatPrice(applied)} · 下单后余额 ${formatPrice(remainAfter)}`
+                                  : `ຢືນຢັນຫັກຍອດສະສົມ -${formatPrice(applied)} ແລ້ວ · ຄົງເຫຼືອຫຼັງສັ່ງຊື້ ${formatPrice(remainAfter)}`,
+                            });
+                          }}
+                          className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold whitespace-nowrap shrink-0 shadow-xs transition-colors"
+                        >
+                          {language === 'th'
+                            ? 'ยืนยัน'
+                            : language === 'en'
+                            ? 'Confirm'
+                            : language === 'zh'
+                            ? '确认'
+                            : 'ຢືນຢັນ'}
+                        </button>
+                      </div>
+
+                      {creditFeedback && (
+                        <p
+                          className={`text-[11px] font-bold ${
+                            creditFeedback.ok ? 'text-emerald-700' : 'text-rose-700'
+                          }`}
+                        >
+                          {creditFeedback.text}
+                        </p>
+                      )}
+                    </div>
+                  )
+                )}
+              </div>
+
+              {/* 2. Discount Voucher / Promo Code Section (Saved Picker + Direct Input + Max 1 per Order + Confirm) */}
               <div className="p-4 rounded-2xl bg-rose-50/45 border border-rose-200 space-y-3">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
                     <div className="w-8 h-8 rounded-lg bg-white border border-rose-200 p-0.5 flex items-center justify-center shrink-0 overflow-hidden">
                       <img
                         src={LOGO_VOUCHER_URL}
@@ -2013,94 +2273,220 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
                         className="w-full h-full object-contain"
                       />
                     </div>
-                    <p className="text-xs font-bold text-rose-950">ເລືອກບັດສ່ວນຫຼຸດ</p>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-rose-950">
+                        {language === 'th'
+                          ? 'บัตรส่วนลด / คูปอง'
+                          : language === 'en'
+                          ? 'Discount Voucher / Promo Code'
+                          : language === 'zh'
+                          ? '优惠券 / 折扣码'
+                          : 'ບັດສ່ວນຫຼຸດ / ຄູປອງ'}
+                      </p>
+                      <p className="text-[10px] text-rose-700/80 font-semibold">
+                        {language === 'th'
+                          ? 'เลือกใช้ได้สูงสุด 1 ใบ (1 รหัส) ต่อ 1 รายการสั่งซื้อ'
+                          : language === 'en'
+                          ? 'Maximum 1 voucher (1 code) per order'
+                          : language === 'zh'
+                          ? '每笔订单最多使用 1 张优惠券（1 个折扣码）'
+                          : 'ເລືອກໃຊ້ໄດ້ສູງສຸດ 1 ໃບ (1 ລະຫັດ) ຕໍ່ 1 ລາຍການສັ່ງຊື້'}
+                      </p>
+                    </div>
                   </div>
                   {activeVoucher && (
                     <button
                       type="button"
                       onClick={() => {
                         setSelectedVoucherCode('');
+                        setStagedVoucherCode('');
                         setVoucherFeedback(null);
                       }}
-                      className="text-[11px] font-semibold text-rose-700 hover:underline"
+                      className="text-[11px] font-bold text-rose-700 hover:underline shrink-0"
                     >
-                      ຍົກເລີກການໃຊ້ບັດ
+                      {language === 'th'
+                        ? 'ยกเลิกบัตร'
+                        : language === 'en'
+                        ? 'Remove'
+                        : language === 'zh'
+                        ? '取消使用'
+                        : 'ຍົກເລີກບັດ'}
                     </button>
                   )}
                 </div>
 
-                {savedValidVouchers.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5">
-                    {savedValidVouchers.map((v) => {
-                      const isPicked =
-                        selectedVoucherCode.toLowerCase() === v.code.toLowerCase();
-                      return (
-                        <button
-                          key={v.id}
-                          type="button"
-                          onClick={() => {
-                            setSelectedVoucherCode(isPicked ? '' : v.code);
-                            setVoucherFeedback(
-                              isPicked
-                                ? null
-                                : {
-                                    ok: true,
-                                    text: `ໃຊ້ບັດ ${v.code} ຫຼຸດ ${formatPrice(v.discountAmount)} ສຳເລັດ`,
-                                  }
-                            );
-                          }}
-                          className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all font-mono-tabular ${
-                            isPicked
-                              ? 'bg-rose-600 text-white border-rose-600 shadow-xs'
-                              : 'bg-white text-rose-800 border-rose-200 hover:bg-rose-50'
-                          }`}
-                        >
-                          {v.code} (-{formatPrice(v.discountAmount)})
-                        </button>
-                      );
-                    })}
+                {/* Saved Vouchers from Profile (Single Select) */}
+                {savedValidVouchers.length > 0 ? (
+                  <div className="space-y-1.5">
+                    <p className="text-[11px] font-semibold text-slate-600">
+                      {language === 'th'
+                        ? `บัตรส่วนลดที่บันทึกไว้ในโปรไฟล์ (${savedValidVouchers.length} ใบ) — เลือก 1 ใบแล้วกดยืนยัน:`
+                        : language === 'en'
+                        ? `Saved vouchers from Profile (${savedValidVouchers.length}) — pick 1 & confirm:`
+                        : language === 'zh'
+                        ? `个人资料已保存优惠券 (${savedValidVouchers.length} 张) — 选择 1 张并确认：`
+                        : `ບັດສ່ວນຫຼຸດທີ່ບັນທຶກໄວ້ໃນໂປຣໄຟລ໌ (${savedValidVouchers.length} ໃບ) — ເລືອກ 1 ໃບແລ້ວກົດຢືນຢັນ:`}
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {savedValidVouchers.map((v) => {
+                        const isConfirmed =
+                          activeVoucher?.code.toLowerCase() === v.code.toLowerCase();
+                        const isStaged =
+                          !isConfirmed &&
+                          stagedVoucherCode.toLowerCase() === v.code.toLowerCase();
+                        return (
+                          <button
+                            key={v.id}
+                            type="button"
+                            onClick={() => {
+                              setStagedVoucherCode(v.code);
+                              setVoucherInput('');
+                              setVoucherFeedback(null);
+                            }}
+                            className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all font-mono-tabular ${
+                              isConfirmed
+                                ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                                : isStaged
+                                ? 'bg-rose-600 text-white border-rose-600 shadow-xs'
+                                : 'bg-white text-rose-800 border-rose-200 hover:bg-rose-50'
+                            }`}
+                          >
+                            {isConfirmed ? '✓ ' : ''}
+                            {v.code} (-{formatPrice(v.discountAmount)})
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
+                ) : (
+                  <p className="text-[11px] text-slate-500">
+                    {language === 'th'
+                      ? 'ยังไม่มีบัตรส่วนลดที่บันทึกไว้ในโปรไฟล์ สามารถกรอกรหัสส่วนลดใหม่ด้านล่างได้เลย'
+                      : language === 'en'
+                      ? 'No saved vouchers in Profile yet. Enter a promo code directly below.'
+                      : language === 'zh'
+                      ? '个人资料中暂无已保存优惠券，可直接在下方输入折扣码。'
+                      : 'ຍັງບໍ່ມີບັດສ່ວນຫຼຸດທີ່ບັນທຶກໄວ້ໃນໂປຣໄຟລ໌ ສາມາດປ້ອນລະຫັດສ່ວນຫຼຸດໃໝ່ດ້ານລຸ່ມໄດ້ເລີຍ'}
+                  </p>
                 )}
 
+                {/* Direct Voucher Code Input + Confirm Button (Confirms either typed code OR selected saved voucher) */}
                 <div className="flex gap-2">
                   <input
                     type="text"
                     value={voucherInput}
                     onChange={(e) => {
                       setVoucherInput(e.target.value);
+                      if (e.target.value.trim()) {
+                        setStagedVoucherCode('');
+                      }
                       setVoucherFeedback(null);
                     }}
-                    placeholder="ພິມລະຫັດບັດສ່ວນຫຼຸດ ເຊັ່ນ #minishop1234567"
+                    placeholder={
+                      language === 'th'
+                        ? 'พิมพ์รหัสส่วนลดใหม่ เช่น #minishop1234567'
+                        : language === 'en'
+                        ? 'Enter promo code e.g. #minishop1234567'
+                        : language === 'zh'
+                        ? '输入新折扣码，如 #minishop1234567'
+                        : 'ພິມລະຫັດບັດສ່ວນຫຼຸດໃໝ່ ເຊັ່ນ #minishop1234567'
+                    }
                     className="flex-1 px-3 py-2 text-xs font-mono-tabular bg-white border border-rose-200 rounded-xl focus:outline-none focus:border-rose-500"
                   />
                   <button
                     type="button"
                     onClick={() => {
-                      const trimmed = voucherInput.trim();
-                      if (!trimmed) return;
-                      const match = vouchers.find(
-                        (v) =>
-                          v.code.toLowerCase() === trimmed.toLowerCase() &&
-                          isVoucherValidNow(v)
-                      );
-                      if (match) {
-                        onClaimVoucher?.(match.code);
-                        setSelectedVoucherCode(match.code);
-                        setVoucherInput('');
-                        setVoucherFeedback({
-                          ok: true,
-                          text: `ສຳເລັດ — ຫຼຸດທັນທີ ${formatPrice(match.discountAmount)}`,
-                        });
-                      } else {
+                      const candidate = (
+                        voucherInput.trim() || stagedVoucherCode.trim()
+                      ).trim();
+                      if (!candidate) {
                         setVoucherFeedback({
                           ok: false,
-                          text: 'ລົ້ມເຫຼວ — ລະຫັດບັດສ່ວນຫຼຸດບໍ່ຖືກຕ້ອງ ຫຼື ໝົດອາຍຸ',
+                          text:
+                            language === 'th'
+                              ? 'กรุณาเลือกบัตรส่วนลดหรือพิมพ์รหัสส่วนลดก่อนกดยืนยัน'
+                              : language === 'en'
+                              ? 'Please select a voucher or enter a code before confirming.'
+                              : language === 'zh'
+                              ? '请先选择优惠券或输入折扣码后再确认。'
+                              : 'ກະລຸນາເລືອກບັດສ່ວນຫຼຸດ ຫຼື ພິມລະຫັດກ່ອນກົດຢືນຢັນ',
                         });
+                        return;
                       }
+                      const normalizedWithHash = candidate.startsWith('#')
+                        ? candidate
+                        : `#${candidate}`;
+                      const matchedAny = vouchers.find(
+                        (v) =>
+                          v.code.toLowerCase() === candidate.toLowerCase() ||
+                          v.code.toLowerCase() === normalizedWithHash.toLowerCase()
+                      );
+                      if (!matchedAny) {
+                        setVoucherFeedback({
+                          ok: false,
+                          text:
+                            language === 'th'
+                              ? 'ไม่พบรหัสบัตรส่วนลดนี้ในระบบ กรุณาตรวจสอบรหัสอีกครั้ง'
+                              : language === 'en'
+                              ? 'Voucher code not found. Please check and try again.'
+                              : language === 'zh'
+                              ? '未找到该折扣码，请核对后重试。'
+                              : 'ລົ້ມເຫຼວ — ບໍ່ພົບລະຫັດບັດສ່ວນຫຼຸດນີ້ໃນລະບົບ',
+                        });
+                        return;
+                      }
+                      if (usedVoucherSet.has(matchedAny.code.toLowerCase())) {
+                        setVoucherFeedback({
+                          ok: false,
+                          text:
+                            language === 'th'
+                              ? `คุณใช้บัตรส่วนลด ${matchedAny.code} ไปแล้ว ไม่สามารถใช้ซ้ำได้`
+                              : language === 'en'
+                              ? `You have already redeemed ${matchedAny.code}.`
+                              : language === 'zh'
+                              ? `您已使用过优惠券 ${matchedAny.code}，无法重复使用。`
+                              : `ທ່ານໃຊ້ບັດສ່ວນຫຼຸດ ${matchedAny.code} ໄປແລ້ວ ບໍ່ສາມາດໃຊ້ຊ້ຳໄດ້`,
+                        });
+                        return;
+                      }
+                      if (!isVoucherValidNow(matchedAny)) {
+                        setVoucherFeedback({
+                          ok: false,
+                          text:
+                            language === 'th'
+                              ? 'บัตรส่วนลดนี้หมดอายุ ปิดใช้งาน หรือสิทธิ์เต็มแล้ว'
+                              : language === 'en'
+                              ? 'This voucher is expired, inactive, or fully redeemed.'
+                              : language === 'zh'
+                              ? '该优惠券已过期、停用或已领完。'
+                              : 'ລົ້ມເຫຼວ — ບັດສ່ວນຫຼຸດນີ້ໝົດອາຍຸ ຫຼື ສິດເຕັມແລ້ວ',
+                        });
+                        return;
+                      }
+                      setSelectedVoucherCode(matchedAny.code);
+                      setStagedVoucherCode(matchedAny.code);
+                      setVoucherInput('');
+                      setVoucherFeedback({
+                        ok: true,
+                        text:
+                          language === 'th'
+                            ? `ยืนยันใช้บัตรส่วนลด ${matchedAny.code} แล้ว · ลดทันที -${formatPrice(matchedAny.discountAmount)}`
+                            : language === 'en'
+                            ? `Applied ${matchedAny.code} · Instant discount -${formatPrice(matchedAny.discountAmount)}`
+                            : language === 'zh'
+                            ? `已确认使用 ${matchedAny.code} · 立减 -${formatPrice(matchedAny.discountAmount)}`
+                            : `ສຳເລັດ — ຢືນຢັນໃຊ້ບັດ ${matchedAny.code} ຫຼຸດທັນທີ -${formatPrice(matchedAny.discountAmount)}`,
+                      });
                     }}
-                    className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold whitespace-nowrap shrink-0"
+                    className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold whitespace-nowrap shrink-0 shadow-xs transition-colors"
                   >
-                    ໃຊ້ລະຫັດ
+                    {language === 'th'
+                      ? 'ยืนยัน'
+                      : language === 'en'
+                      ? 'Confirm'
+                      : language === 'zh'
+                      ? '确认'
+                      : 'ຢືນຢັນ'}
                   </button>
                 </div>
 

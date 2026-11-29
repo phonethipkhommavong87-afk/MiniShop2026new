@@ -47,11 +47,22 @@ export const VouchersView: React.FC<VouchersViewProps> = ({
   } | null>(null);
 
   const savedCodes = currentCustomer?.savedVoucherCodes || [];
+  const usedCodeSet = useMemo(
+    () =>
+      new Set(
+        (currentCustomer?.usedVoucherCodes || []).map((c) => c.toLowerCase())
+      ),
+    [currentCustomer?.usedVoucherCodes]
+  );
 
   const savedVoucherCards = useMemo(() => {
     const codeSet = new Set(savedCodes.map((c) => c.toLowerCase()));
-    return vouchers.filter((v) => codeSet.has(v.code.toLowerCase()));
-  }, [vouchers, savedCodes]);
+    return vouchers.filter(
+      (v) =>
+        codeSet.has(v.code.toLowerCase()) &&
+        !usedCodeSet.has(v.code.toLowerCase())
+    );
+  }, [vouchers, savedCodes, usedCodeSet]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();

@@ -131,7 +131,7 @@ service cloud.firestore {
           'avatarUrl', 'avatarFrameColor', 'otpVerified',
           'termsAccepted', 'termsAcceptedAt', 'registeredAt',
           'addresses', 'bankAccounts', 'storeCreditBalance',
-          'storeCreditHistory', 'savedVoucherCodes', 'kyc',
+          'storeCreditHistory', 'savedVoucherCodes', 'usedVoucherCodes', 'kyc',
           'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.ownerUid) &&
@@ -155,9 +155,10 @@ service cloud.firestore {
         data.registeredAt.size() <= 64 &&
         isValidMapList(data.addresses, 3) &&
         isValidMapList(data.bankAccounts, 1) &&
-        isValidOptionalNumber(data, 'storeCreditBalance') &&
+        (!('storeCreditBalance' in data) || (data.storeCreditBalance is number && data.storeCreditBalance >= 0)) &&
         (!('storeCreditHistory' in data) || isValidMapList(data.storeCreditHistory, 50)) &&
-        (!('savedVoucherCodes' in data) || isValidStringList(data.savedVoucherCodes, 30)) &&
+        (!('savedVoucherCodes' in data) || isValidStringList(data.savedVoucherCodes, 500)) &&
+        (!('usedVoucherCodes' in data) || isValidStringList(data.usedVoucherCodes, 200)) &&
         (!('kyc' in data) || data.kyc is map) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
@@ -393,6 +394,40 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidVoucher(data, voucherId) {
+      return data.keys().hasAll([
+          'id', 'code', 'maxUses', 'usedCount', 'startDate', 'endDate',
+          'discountAmount', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'code', 'maxUses', 'usedCount', 'startDate', 'endDate',
+          'discountAmount', 'status', 'createdAtLabel', 'updatedAtLabel',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == voucherId &&
+        data.code is string &&
+        data.code.size() >= 1 &&
+        data.code.size() <= 64 &&
+        data.maxUses is number &&
+        data.maxUses >= 1 &&
+        data.usedCount is number &&
+        data.usedCount >= 0 &&
+        data.usedCount <= data.maxUses &&
+        data.startDate is string &&
+        data.startDate.size() <= 32 &&
+        data.endDate is string &&
+        data.endDate.size() <= 32 &&
+        data.discountAmount is number &&
+        data.discountAmount >= 0 &&
+        data.status is string &&
+        data.status in ['active', 'inactive'] &&
+        isValidOptionalString(data, 'createdAtLabel', 64) &&
+        isValidOptionalString(data, 'updatedAtLabel', 64) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     function isValidBankSetting(data) {
       return data.keys().hasAll([
           'bankId', 'bankName', 'accountName', 'accountNumber',
@@ -530,7 +565,7 @@ service cloud.firestore {
           get(/databases/$(database)/documents/users/$(userId)).data.uid == userId;
       }
 
-      // 2a. PII Private Profile (phone, up to 3 addresses, up to 1 bank account, KYC, store credit)
+      // 2a. PII Private Profile (phone, up to 3 addresses, up to 1 bank account, KYC, store credit, saved/used vouchers)
       match /private/{docId} {
         allow get: if isValidId(userId) && isValidId(docId) && (
           (isAuthenticatedCustomer() && request.auth.uid == userId && parentUserExists()) || isAdmin()
@@ -541,6 +576,7 @@ service cloud.firestore {
           docId == 'profile' &&
           request.auth.uid == userId &&
           isValidUserPrivateProfile(incoming(), userId) &&
+          (!('storeCreditBalance' in incoming()) || incoming().storeCreditBalance == 0) &&
           incoming().createdAt == request.time &&
           incoming().updatedAt == request.time &&
           parentUserExists();
@@ -553,14 +589,28 @@ service cloud.firestore {
           incoming().registeredAt == existing().registeredAt &&
           incoming().createdAt == existing().createdAt &&
           incoming().updatedAt == request.time && (
+            // Tier 1: Admin full operational override (KYC approval, refund store credit top-ups)
             isAdmin() || (
               request.auth.uid == userId &&
-              parentUserExists() &&
-              incoming().diff(existing()).affectedKeys().hasOnly([
-                'fullName', 'phone', 'avatarUrl', 'avatarFrameColor',
-                'termsAccepted', 'termsAcceptedAt', 'addresses', 'bankAccounts',
-                'savedVoucherCodes', 'kyc', 'updatedAt'
-              ])
+              parentUserExists() && (
+                // Action A: Standard customer profile & voucher wallet edits (cannot modify storeCreditBalance)
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'fullName', 'phone', 'avatarUrl', 'avatarFrameColor',
+                  'termsAccepted', 'termsAcceptedAt', 'addresses', 'bankAccounts',
+                  'savedVoucherCodes', 'usedVoucherCodes', 'kyc', 'updatedAt'
+                ]) ||
+                // Action B: Checkout auto-deduction (can ONLY deduct storeCreditBalance monotonically, never increase)
+                (
+                  ('storeCreditBalance' in existing()) &&
+                  ('storeCreditBalance' in incoming()) &&
+                  incoming().storeCreditBalance >= 0 &&
+                  incoming().storeCreditBalance <= existing().storeCreditBalance &&
+                  incoming().diff(existing()).affectedKeys().hasOnly([
+                    'storeCreditBalance', 'storeCreditHistory',
+                    'savedVoucherCodes', 'usedVoucherCodes', 'updatedAt'
+                  ])
+                )
+              )
             )
           );
         allow delete: if isAdmin() && isValidId(userId) && isValidId(docId);
@@ -612,12 +662,26 @@ service cloud.firestore {
         isValidId(orderId) &&
         isValidOrder(incoming(), orderId) &&
         incoming().ownerUid == request.auth.uid &&
-        incoming().paymentStatus == 'ລໍຖ້າຊຳລະ' &&
-        incoming().fulfillmentStage == 'pending_payment' &&
-        (!('paymentApprovalState' in incoming()) || incoming().paymentApprovalState == 'waiting') &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
-        exists(/databases/$(database)/documents/users/$(request.auth.uid));
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) && (
+          // Standard bank transfer order starts strictly pending_payment
+          (
+            incoming().paymentStatus == 'ລໍຖ້າຊຳລະ' &&
+            incoming().fulfillmentStage == 'pending_payment' &&
+            (!('paymentApprovalState' in incoming()) || incoming().paymentApprovalState == 'waiting')
+          ) ||
+          // Fully covered 0-payable order paid via verified store credit or discount voucher
+          (
+            incoming().total == 0 &&
+            incoming().paymentStatus == 'ຈ່າຍແລ້ວ' &&
+            incoming().fulfillmentStage == 'paid' &&
+            incoming().paymentApprovalState == 'approved' && (
+              (('storeCreditUsed' in incoming()) && incoming().storeCreditUsed > 0) ||
+              (('voucherDiscountAmount' in incoming()) && incoming().voucherDiscountAmount > 0)
+            )
+          )
+        );
       allow update: if isAuthenticatedCustomer() &&
         isValidId(orderId) &&
         isValidOrder(incoming(), orderId) &&
@@ -740,7 +804,34 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(productId);
     }
 
-    // 7. Shared Receiving Bank & LAO QR Settings (Readable by authenticated users, writable only by Admin)
+    // 7. Global Discount Vouchers (Readable by all signed-in accounts; created/edited/deleted by Admin; redeemed +1 by customers)
+    match /vouchers/{voucherId} {
+      allow get: if isSignedIn() && isValidId(voucherId);
+      allow list: if isSignedIn() && resource.data.id is string;
+      allow create: if isAdmin() &&
+        isValidId(voucherId) &&
+        isValidVoucher(incoming(), voucherId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAuthenticatedCustomer() &&
+        isValidId(voucherId) &&
+        isValidVoucher(incoming(), voucherId) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          // Tier 1: Admin full voucher management
+          isAdmin() || (
+            // Tier 2: Authenticated customer checkout redemption (strictly +1 usedCount while active & under maxUses)
+            existing().status == 'active' &&
+            existing().usedCount < existing().maxUses &&
+            incoming().usedCount == existing().usedCount + 1 &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['usedCount', 'updatedAt'])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(voucherId);
+    }
+
+    // 8. Shared Receiving Bank & LAO QR Settings (Readable by authenticated users, writable only by Admin)
     match /settings/{settingId} {
       allow get: if isSignedIn() && isValidId(settingId);
       allow list: if false;
@@ -757,7 +848,7 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // 8. Admin Email Approval Requests (Created by verified user, approved/rejected strictly by root admin)
+    // 9. Admin Email Approval Requests (Created by verified user, approved/rejected strictly by root admin)
     match /adminApprovalRequests/{requestId} {
       allow get: if isValidId(requestId) && isVerifiedUser() && (
         isRootAdmin() || existing().requesterUid == request.auth.uid
@@ -791,7 +882,7 @@ service cloud.firestore {
       allow delete: if isRootAdmin() && isValidId(requestId);
     }
 
-    // 9. Owner-Approved Admin Access Keys (Non-listable 256-bit PBKDF2 lookup keys; zero PII or passwords)
+    // 10. Owner-Approved Admin Access Keys (Non-listable 256-bit PBKDF2 lookup keys; zero PII or passwords)
     match /adminAccessKeys/{keyHash} {
       allow get: if isValidSha256Hex(keyHash);
       allow list: if false;
