@@ -1,0 +1,523 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Camera,
+  CheckCircle2,
+  FileText,
+  ImagePlus,
+  LogOut,
+  Paperclip,
+  RotateCcw,
+  Send,
+  Star,
+  X,
+} from 'lucide-react';
+import {
+  AppLanguage,
+  Product,
+  StoreProfile,
+  SupportChatSession,
+} from '../types/shop';
+import { StoreLogoAvatar } from './StoreLogoAvatar';
+import {
+  adminCloseChat,
+  appendMessageToSession,
+  fetchSessionsFromServer,
+  formatChatClock,
+  formatFileSize,
+  getOrCreateSupportSession,
+  prepareChatAttachment,
+  readSupportSessions,
+  submitChatFeedback,
+  SUPPORT_CHAT_UPDATED_EVENT,
+} from '../services/supportChatService';
+import { useCurrency } from '../context/CurrencyContext';
+import { getLocalizedProductName } from '../i18n/translations';
+
+interface StoreChatModalProps {
+  store: StoreProfile;
+  product?: Product | null;
+  language: AppLanguage;
+  customerId?: string;
+  customerName?: string;
+  customerPhone?: string;
+  onClose: () => void;
+}
+
+export const StoreChatModal: React.FC<StoreChatModalProps> = ({
+  store,
+  product,
+  language,
+  customerId,
+  customerName,
+  customerPhone,
+  onClose,
+}) => {
+  const { formatPrice } = useCurrency();
+  const resolvedCustomerId = customerId || 'GUEST-USER';
+  const resolvedCustomerName = customerName || 'ลูกค้า Mini Shop';
+  const resolvedCustomerPhone = customerPhone || '-';
+
+  const [session, setSession] = useState<SupportChatSession>(() =>
+    getOrCreateSupportSession({
+      channel: 'store',
+      storeId: store.id,
+      storeName: store.name,
+      customerId: resolvedCustomerId,
+      customerName: resolvedCustomerName,
+      customerPhone: resolvedCustomerPhone,
+    })
+  );
+
+  const [inputText, setInputText] = useState('');
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [showCloseConfirm, setShowCloseConfirm] = useState(false);
+  const [showRatingModal, setShowRatingModal] = useState(false);
+  const [ratingStars, setRatingStars] = useState(5);
+  const [ratingComment, setRatingComment] = useState('');
+  const [ratingDone, setRatingDone] = useState(false);
+  const endRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const syncLocal = () => {
+      const latest = readSupportSessions().find(
+        (s) => s.sessionId === session.sessionId
+      );
+      if (latest) setSession(latest);
+    };
+    window.addEventListener(SUPPORT_CHAT_UPDATED_EVENT, syncLocal);
+    window.addEventListener('storage', syncLocal);
+    const timer = window.setInterval(() => {
+      void fetchSessionsFromServer().then((list) => {
+        const latest = list.find((s) => s.sessionId === session.sessionId);
+        if (latest) setSession(latest);
+      });
+    }, 3500);
+    return () => {
+      window.removeEventListener(SUPPORT_CHAT_UPDATED_EVENT, syncLocal);
+      window.removeEventListener('storage', syncLocal);
+      window.clearInterval(timer);
+    };
+  }, [session.sessionId]);
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [session.messages.length]);
+
+  const isClosed = session.status === 'closed';
+
+  const handleSendText = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = inputText.trim();
+    if (!trimmed || isClosed) return;
+    setInputText('');
+
+    const now = Date.now();
+    const updated = appendMessageToSession(session.sessionId, {
+      id: `stmsg-${now}-${Math.random().toString(36).slice(2, 6)}`,
+      sender: 'customer',
+      senderRole: 'customer',
+      channel: 'store',
+      sessionId: session.sessionId,
+      storeId: store.id,
+      storeName: store.name,
+      text: trimmed,
+      timeLabel: formatChatClock(),
+      timestamp: now,
+      customerId: resolvedCustomerId,
+      customerName: resolvedCustomerName,
+      customerPhone: resolvedCustomerPhone,
+    });
+    if (updated) setSession(updated);
+  };
+
+  const handleAttachFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || isClosed) return;
+    setUploadError(null);
+    try {
+      const prepared = await prepareChatAttachment(file);
+      const now = Date.now();
+      const updated = appendMessageToSession(session.sessionId, {
+        id: `stmsg-${now}-${Math.random().toString(36).slice(2, 6)}`,
+        sender: 'customer',
+        senderRole: 'customer',
+        channel: 'store',
+        sessionId: session.sessionId,
+        storeId: store.id,
+        storeName: store.name,
+        text:
+          prepared.attachmentType === 'image'
+            ? `ส่งรูปภาพ: ${prepared.attachmentName}`
+            : `ส่งไฟล์แนบ: ${prepared.attachmentName}`,
+        timeLabel: formatChatClock(),
+        timestamp: now,
+        customerId: resolvedCustomerId,
+        customerName: resolvedCustomerName,
+        customerPhone: resolvedCustomerPhone,
+        ...prepared,
+      });
+      if (updated) setSession(updated);
+    } catch (err) {
+      setUploadError(
+        err instanceof Error ? err.message : 'ไม่สามารถแนบไฟล์นี้ได้'
+      );
+    }
+  };
+
+  const handleSendProductInquiry = () => {
+    if (!product || isClosed) return;
+    const prodName = getLocalizedProductName(product, language);
+    const now = Date.now();
+    const updated = appendMessageToSession(session.sessionId, {
+      id: `stmsg-${now}-prod`,
+      sender: 'customer',
+      senderRole: 'customer',
+      channel: 'store',
+      sessionId: session.sessionId,
+      storeId: store.id,
+      storeName: store.name,
+      text: `สอบถามสินค้า: ${prodName} (${formatPrice(product.price)}) มีพร้อมส่งไหมครับ?`,
+      timeLabel: formatChatClock(),
+      timestamp: now,
+      customerId: resolvedCustomerId,
+      customerName: resolvedCustomerName,
+      customerPhone: resolvedCustomerPhone,
+    });
+    if (updated) setSession(updated);
+  };
+
+  const handleConfirmEndChat = () => {
+    setShowCloseConfirm(false);
+    const closed = adminCloseChat(session.sessionId);
+    if (closed) setSession(closed);
+    setShowRatingModal(true);
+  };
+
+  const handleSubmitRating = (skip: boolean) => {
+    if (!skip) {
+      const updated = submitChatFeedback(session.sessionId, {
+        rating: ratingStars,
+        comment: ratingComment.trim(),
+        submittedAt: new Date().toLocaleString('th-TH'),
+      });
+      if (updated) setSession(updated);
+      setRatingDone(true);
+      window.setTimeout(() => {
+        setShowRatingModal(false);
+        onClose();
+      }, 800);
+    } else {
+      setShowRatingModal(false);
+      onClose();
+    }
+  };
+
+  const handleRestartStoreChat = () => {
+    const fresh = getOrCreateSupportSession({
+      channel: 'store',
+      storeId: store.id,
+      storeName: store.name,
+      customerId: resolvedCustomerId,
+      customerName: resolvedCustomerName,
+      customerPhone: resolvedCustomerPhone,
+      forceNew: true,
+    });
+    setSession(fresh);
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+      <div className="bg-white rounded-3xl border border-sky-200 w-full max-w-lg shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+        {/* Header */}
+        <div className="px-4 py-3.5 bg-gradient-to-r from-[#0284C7] to-[#38BDF8] text-white flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <StoreLogoAvatar store={store} size="sm" />
+            <div className="min-w-0">
+              <h3 className="font-display text-sm sm:text-base font-bold truncate">
+                {store.name}
+              </h3>
+              <p className="text-[11px] text-sky-50 truncate">
+                แชตกับทางร้านโดยตรง · ตอบกลับจากระบบหลังบ้าน
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            {!isClosed && (
+              <button
+                type="button"
+                onClick={() => setShowCloseConfirm(true)}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/15 hover:bg-rose-500 text-white text-[11px] font-bold border border-white/25 cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>ปิดแชต</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="ปิดหน้าต่าง"
+              className="p-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Referenced Product Mini Banner */}
+        {product && (
+          <div className="px-4 py-2.5 bg-[#F2F9FF] border-b border-sky-100 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <img
+                src={product.image}
+                alt={product.name}
+                className="w-10 h-10 rounded-xl object-contain bg-white border border-sky-200 p-0.5 shrink-0"
+              />
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-slate-800 truncate">
+                  {getLocalizedProductName(product, language)}
+                </p>
+                <p className="text-[11px] font-bold text-sky-700 font-mono-tabular">
+                  {formatPrice(product.price)}
+                </p>
+              </div>
+            </div>
+            {!isClosed && (
+              <button
+                type="button"
+                onClick={handleSendProductInquiry}
+                className="px-2.5 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-bold shrink-0 cursor-pointer"
+              >
+                ส่งถามสินค้านี้
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Messages */}
+        <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-[#F8FCFF] min-h-[260px]">
+          {session.messages.map((msg) => {
+            const isCustomer = msg.sender === 'customer';
+            return (
+              <div
+                key={msg.id}
+                className={`flex flex-col ${
+                  isCustomer ? 'items-end' : 'items-start'
+                }`}
+              >
+                <span className="text-[10px] text-slate-400 mb-0.5 px-1">
+                  {isCustomer ? resolvedCustomerName : store.name} ·{' '}
+                  {msg.timeLabel}
+                </span>
+                <div
+                  className={`max-w-[84%] rounded-2xl px-3.5 py-2 text-xs sm:text-sm leading-relaxed break-words space-y-2 ${
+                    isCustomer
+                      ? 'bg-sky-600 text-white rounded-br-sm'
+                      : 'bg-white text-slate-800 border border-sky-100 rounded-bl-sm shadow-2xs'
+                  }`}
+                >
+                  {msg.text && <p>{msg.text}</p>}
+                  {msg.attachmentUrl && msg.attachmentType === 'image' && (
+                    <img
+                      src={msg.attachmentUrl}
+                      alt={msg.attachmentName || 'image'}
+                      className="max-h-44 rounded-lg object-contain"
+                    />
+                  )}
+                  {msg.attachmentUrl && msg.attachmentType === 'file' && (
+                    <a
+                      href={msg.attachmentUrl}
+                      download={msg.attachmentName || 'file'}
+                      className="flex items-center gap-1.5 text-xs underline"
+                    >
+                      <FileText className="w-3.5 h-3.5" />
+                      <span>
+                        {msg.attachmentName} (
+                        {formatFileSize(msg.attachmentSizeBytes || 0)})
+                      </span>
+                    </a>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+          <div ref={endRef} />
+        </div>
+
+        {uploadError && (
+          <div className="px-4 py-2 bg-rose-50 text-rose-700 text-xs font-semibold border-t border-rose-200">
+            {uploadError}
+          </div>
+        )}
+
+        {/* Input */}
+        {isClosed ? (
+          <div className="p-3.5 bg-slate-50 border-t border-sky-100 flex items-center justify-between gap-2">
+            <span className="text-xs text-slate-600 font-semibold">
+              แชตร้านค้านี้ถูกปิดแล้ว
+            </span>
+            <button
+              type="button"
+              onClick={handleRestartStoreChat}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-sky-600 text-white text-xs font-bold cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>เริ่มแชตใหม่</span>
+            </button>
+          </div>
+        ) : (
+          <form
+            onSubmit={handleSendText}
+            className="p-3 bg-white border-t border-sky-100 flex items-center gap-1.5"
+          >
+            <label
+              title="แนบรูปภาพ"
+              className="p-2 rounded-xl text-sky-700 hover:bg-sky-50 border border-sky-100 cursor-pointer shrink-0"
+            >
+              <ImagePlus className="w-4 h-4" />
+              <input
+                type="file"
+                accept="image/*"
+                onChange={handleAttachFile}
+                className="hidden"
+              />
+            </label>
+            <label
+              title="ถ่ายรูป"
+              className="p-2 rounded-xl text-sky-700 hover:bg-sky-50 border border-sky-100 cursor-pointer shrink-0"
+            >
+              <Camera className="w-4 h-4" />
+              <input
+                type="file"
+                accept="image/*"
+                capture="environment"
+                onChange={handleAttachFile}
+                className="hidden"
+              />
+            </label>
+            <label
+              title="แนบไฟล์ (สูงสุด 100 MB)"
+              className="p-2 rounded-xl text-sky-700 hover:bg-sky-50 border border-sky-100 cursor-pointer shrink-0"
+            >
+              <Paperclip className="w-4 h-4" />
+              <input
+                type="file"
+                onChange={handleAttachFile}
+                className="hidden"
+              />
+            </label>
+            <input
+              type="text"
+              value={inputText}
+              onChange={(e) => setInputText(e.target.value)}
+              placeholder={`พิมพ์ข้อความถึง ${store.name}...`}
+              className="flex-1 min-w-0 px-3 py-2 text-xs sm:text-sm border border-sky-200 rounded-xl focus:outline-none focus:border-sky-500"
+            />
+            <button
+              type="submit"
+              disabled={!inputText.trim()}
+              className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 disabled:bg-slate-300 text-white text-xs font-bold shrink-0 cursor-pointer"
+            >
+              <Send className="w-3.5 h-3.5" />
+              <span>ส่ง</span>
+            </button>
+          </form>
+        )}
+      </div>
+
+      {/* Close Confirmation */}
+      {showCloseConfirm && (
+        <div className="fixed inset-0 z-60 bg-slate-900/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-sky-200 max-w-xs w-full p-5 space-y-4 shadow-xl">
+            <h4 className="font-display font-bold text-slate-900">
+              ยืนยันการปิดแชตร้านค้า?
+            </h4>
+            <p className="text-xs text-slate-600">
+              คุณต้องการออกจากการสนทนากับ {store.name} ใช่หรือไม่
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowCloseConfirm(false)}
+                className="px-3.5 py-1.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 cursor-pointer"
+              >
+                ยกเลิก
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmEndChat}
+                className="px-3.5 py-1.5 rounded-xl bg-rose-600 text-white text-xs font-bold cursor-pointer"
+              >
+                สืบต่อ / ออก
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Rating Modal */}
+      {showRatingModal && (
+        <div className="fixed inset-0 z-60 bg-slate-900/55 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-sky-200 max-w-sm w-full p-5 space-y-4 shadow-xl">
+            {ratingDone ? (
+              <div className="py-4 text-center space-y-2">
+                <CheckCircle2 className="w-10 h-10 text-emerald-500 mx-auto" />
+                <p className="font-bold text-slate-900 text-sm">
+                  ส่งคะแนนประเมินร้านค้าเรียบร้อยแล้ว!
+                </p>
+              </div>
+            ) : (
+              <>
+                <h4 className="font-display font-bold text-slate-900 text-center">
+                  ให้คะแนนการบริการของ {store.name}
+                </h4>
+                <div className="flex justify-center gap-1.5">
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <button
+                      key={star}
+                      type="button"
+                      onClick={() => setRatingStars(star)}
+                      className="p-1 cursor-pointer"
+                    >
+                      <Star
+                        className={`w-7 h-7 ${
+                          star <= ratingStars
+                            ? 'fill-amber-400 text-amber-400'
+                            : 'text-slate-300'
+                        }`}
+                      />
+                    </button>
+                  ))}
+                </div>
+                <textarea
+                  rows={2}
+                  value={ratingComment}
+                  onChange={(e) => setRatingComment(e.target.value)}
+                  placeholder="ความคิดเห็นเพิ่มเติม (ไม่บังคับ)..."
+                  className="w-full px-3 py-2 text-xs border border-sky-200 rounded-xl"
+                />
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleSubmitRating(true)}
+                    className="px-3.5 py-1.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 cursor-pointer"
+                  >
+                    ข้าม
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSubmitRating(false)}
+                    className="px-4 py-1.5 rounded-xl bg-sky-600 text-white text-xs font-bold cursor-pointer"
+                  >
+                    ส่งคะแนน
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

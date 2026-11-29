@@ -1,0 +1,483 @@
+import React, { useState } from 'react';
+import {
+  Calendar,
+  Check,
+  Copy,
+  Edit3,
+  Plus,
+  RefreshCw,
+  Save,
+  Ticket,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { AppLanguage, DiscountVoucher } from '../../types/shop';
+import { useCurrency } from '../../context/CurrencyContext';
+
+interface AdminVouchersTabProps {
+  language: AppLanguage;
+  vouchers: DiscountVoucher[];
+  onSaveVoucher: (voucher: DiscountVoucher) => void;
+  onDeleteVoucher: (voucherId: string) => void;
+}
+
+function generateUniqueVoucherCode(existing: DiscountVoucher[]): string {
+  const existingSet = new Set(existing.map((v) => v.code.toLowerCase()));
+  for (let i = 0; i < 100; i += 1) {
+    const digits = String(Math.floor(1000000 + Math.random() * 9000000));
+    const candidate = `#minishop${digits}`;
+    if (!existingSet.has(candidate.toLowerCase())) {
+      return candidate;
+    }
+  }
+  return `#minishop${String(Date.now()).slice(-7)}`;
+}
+
+export const AdminVouchersTab: React.FC<AdminVouchersTabProps> = ({
+  vouchers,
+  onSaveVoucher,
+  onDeleteVoucher,
+}) => {
+  const { formatPrice } = useCurrency();
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const nextMonthStr = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
+    .toISOString()
+    .slice(0, 10);
+
+  const [showCreateForm, setShowCreateForm] = useState(false);
+  const [codeDraft, setCodeDraft] = useState(() =>
+    generateUniqueVoucherCode(vouchers)
+  );
+  const [maxUses, setMaxUses] = useState('50');
+  const [startDate, setStartDate] = useState(todayStr);
+  const [endDate, setEndDate] = useState(nextMonthStr);
+  const [discountAmount, setDiscountAmount] = useState('25000');
+
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editDraft, setEditDraft] = useState<DiscountVoucher | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
+
+  const openCreateForm = () => {
+    setCodeDraft(generateUniqueVoucherCode(vouchers));
+    setMaxUses('50');
+    setStartDate(todayStr);
+    setEndDate(nextMonthStr);
+    setDiscountAmount('25000');
+    setShowCreateForm(true);
+  };
+
+  const handleCreateSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanMax = Math.max(1, Math.round(Number(maxUses) || 1));
+    const cleanDiscount = Math.max(1000, Math.round(Number(discountAmount) || 0));
+    const finalCode = codeDraft.trim() || generateUniqueVoucherCode(vouchers);
+
+    const created: DiscountVoucher = {
+      id: `vch-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      code: finalCode,
+      maxUses: cleanMax,
+      usedCount: 0,
+      startDate: startDate || todayStr,
+      endDate: endDate || nextMonthStr,
+      discountAmount: cleanDiscount,
+      status: 'active',
+      createdAt: new Date().toLocaleString('th-TH'),
+    };
+    onSaveVoucher(created);
+    setShowCreateForm(false);
+    setFeedbackMsg(`สร้างและเปิดใช้งานบัตรส่วนลด ${created.code} เรียบร้อยแล้ว`);
+    window.setTimeout(() => setFeedbackMsg(null), 3500);
+  };
+
+  const startEditing = (v: DiscountVoucher) => {
+    setEditingId(v.id);
+    setEditDraft({ ...v });
+  };
+
+  const saveEdit = () => {
+    if (!editDraft) return;
+    onSaveVoucher({
+      ...editDraft,
+      maxUses: Math.max(editDraft.usedCount, Math.round(Number(editDraft.maxUses) || 1)),
+      discountAmount: Math.max(1000, Math.round(Number(editDraft.discountAmount) || 0)),
+      updatedAt: new Date().toLocaleString('th-TH'),
+    });
+    setEditingId(null);
+    setEditDraft(null);
+    setFeedbackMsg(`อัปเดตบัตรส่วนลด ${editDraft.code} เรียบร้อยแล้ว`);
+    window.setTimeout(() => setFeedbackMsg(null), 3000);
+  };
+
+  const handleCopyCode = (v: DiscountVoucher) => {
+    navigator.clipboard?.writeText(v.code).catch(() => {});
+    setCopiedId(v.id);
+    window.setTimeout(() => setCopiedId(null), 1800);
+  };
+
+  return (
+    <div className="space-y-5">
+      {/* Header */}
+      <div className="bg-white border border-sky-200 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4 shadow-xs">
+        <div className="flex items-center gap-3">
+          <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-sky-500 to-blue-600 text-white flex items-center justify-center shadow-sm shrink-0">
+            <Ticket className="w-5 h-5" />
+          </div>
+          <div>
+            <h3 className="font-display text-lg font-bold text-slate-900">
+              จัดการบัตรส่วนลด (Discount Vouchers)
+            </h3>
+            <p className="text-xs text-slate-500">
+              ระบบสุ่มรหัสอัตโนมัติรูปแบบ #minishopXXXXXXX — เปิดใช้งานทันทีให้ลูกค้าทุกคนนำไปใช้ลดราคาได้
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={openCreateForm}
+          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#0284C7] to-[#2563EB] hover:from-[#0369A1] hover:to-[#1D4ED8] text-white text-xs font-bold shadow-sm cursor-pointer"
+        >
+          <Plus className="w-4 h-4" />
+          <span>สร้างบัตรส่วนลด</span>
+        </button>
+      </div>
+
+      {feedbackMsg && (
+        <div className="px-4 py-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-800 flex items-center gap-2">
+          <Check className="w-4 h-4 shrink-0" />
+          <span>{feedbackMsg}</span>
+        </div>
+      )}
+
+      {/* Create Voucher Form */}
+      {showCreateForm && (
+        <form
+          onSubmit={handleCreateSubmit}
+          className="bg-white border-2 border-sky-300 rounded-2xl p-5 sm:p-6 space-y-4 shadow-md"
+        >
+          <div className="flex items-center justify-between">
+            <h4 className="font-display text-base font-bold text-sky-950">
+              สร้างบัตรส่วนลดใหม่
+            </h4>
+            <button
+              type="button"
+              onClick={() => setShowCreateForm(false)}
+              className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-slate-700">
+                รหัสบัตรส่วนลด (สุ่มอัตโนมัติไม่ซ้ำใคร)
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  readOnly
+                  value={codeDraft}
+                  className="flex-1 px-3 py-2 text-sm font-mono-tabular font-bold text-sky-900 bg-sky-50 border border-sky-200 rounded-xl"
+                />
+                <button
+                  type="button"
+                  onClick={() => setCodeDraft(generateUniqueVoucherCode(vouchers))}
+                  title="สุ่มรหัสใหม่"
+                  className="p-2 rounded-xl bg-sky-100 hover:bg-sky-200 text-sky-800 cursor-pointer"
+                >
+                  <RefreshCw className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-slate-700">
+                จำนวนเงินส่วนลด (กีบ) *
+              </label>
+              <input
+                type="number"
+                min="1000"
+                step="1000"
+                required
+                value={discountAmount}
+                onChange={(e) => setDiscountAmount(e.target.value)}
+                className="w-full px-3 py-2 text-sm font-mono-tabular bg-white border border-sky-200 rounded-xl focus:outline-none focus:border-sky-500"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-slate-700">
+                จำนวนสิทธิ์ที่ใช้ได้ (ครั้ง) *
+              </label>
+              <input
+                type="number"
+                min="1"
+                required
+                value={maxUses}
+                onChange={(e) => setMaxUses(e.target.value)}
+                className="w-full px-3 py-2 text-sm font-mono-tabular bg-white border border-sky-200 rounded-xl focus:outline-none focus:border-sky-500"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-slate-700 flex items-center gap-1">
+                <Calendar className="w-3.5 h-3.5 text-sky-600" />
+                <span>วันที่เริ่มใช้งาน *</span>
+              </label>
+              <input
+                type="date"
+                required
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+                className="w-full px-3 py-2 text-xs font-mono-tabular bg-white border border-sky-200 rounded-xl focus:outline-none focus:border-sky-500"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-slate-700 flex items-center gap-1">
+                <Calendar className="w-3.5 h-3.5 text-rose-500" />
+                <span>วันหมดอายุ *</span>
+              </label>
+              <input
+                type="date"
+                required
+                value={endDate}
+                onChange={(e) => setEndDate(e.target.value)}
+                className="w-full px-3 py-2 text-xs font-mono-tabular bg-white border border-sky-200 rounded-xl focus:outline-none focus:border-sky-500"
+              />
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setShowCreateForm(false)}
+              className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 cursor-pointer"
+            >
+              ยกเลิก
+            </button>
+            <button
+              type="submit"
+              className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold cursor-pointer"
+            >
+              <Check className="w-4 h-4" />
+              <span>ยืนยันสร้างและเปิดใช้งาน</span>
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* Vouchers List */}
+      {vouchers.length === 0 ? (
+        <div className="bg-white border border-sky-100 rounded-2xl p-10 text-center space-y-2">
+          <Ticket className="w-9 h-9 text-sky-300 mx-auto" />
+          <p className="text-sm font-bold text-slate-700">
+            ยังไม่มีบัตรส่วนลดในระบบ
+          </p>
+          <p className="text-xs text-slate-500">
+            กดปุ่ม "สร้างบัตรส่วนลด" ด้านบนเพื่อสุ่มรหัส #minishopXXXXXXX ใบแรก
+          </p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {vouchers.map((v) => {
+            const isEditing = editingId === v.id && editDraft;
+            const isExhausted = v.usedCount >= v.maxUses;
+            const isActive = v.status === 'active' && !isExhausted;
+
+            return (
+              <div
+                key={v.id}
+                className="bg-white border border-sky-200 rounded-2xl p-4 sm:p-5 space-y-3 shadow-xs"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-mono-tabular text-base font-extrabold text-sky-900 tracking-tight">
+                        {v.code}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleCopyCode(v)}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 text-[11px] font-bold border border-sky-200 cursor-pointer"
+                      >
+                        {copiedId === v.id ? (
+                          <Check className="w-3 h-3 text-emerald-600" />
+                        ) : (
+                          <Copy className="w-3 h-3" />
+                        )}
+                        <span>{copiedId === v.id ? 'คัดลอกแล้ว' : 'คัดลอก'}</span>
+                      </button>
+                    </div>
+                    <p className="text-sm font-bold text-emerald-700 font-mono-tabular">
+                      ส่วนลด {formatPrice(v.discountAmount)}
+                    </p>
+                  </div>
+
+                  <span
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold shrink-0 ${
+                      isActive
+                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                        : 'bg-slate-100 text-slate-600 border border-slate-200'
+                    }`}
+                  >
+                    {isExhausted
+                      ? 'สิทธิ์เต็มแล้ว'
+                      : v.status === 'active'
+                      ? 'ใช้งานได้'
+                      : 'ปิดใช้งาน'}
+                  </span>
+                </div>
+
+                {isEditing ? (
+                  <div className="p-3.5 rounded-xl bg-[#F6FBFE] border border-sky-200 space-y-3">
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div>
+                        <label className="text-[11px] font-semibold text-slate-600">
+                          ส่วนลด (กีบ)
+                        </label>
+                        <input
+                          type="number"
+                          min="1000"
+                          value={editDraft.discountAmount}
+                          onChange={(e) =>
+                            setEditDraft({
+                              ...editDraft,
+                              discountAmount: Number(e.target.value) || 0,
+                            })
+                          }
+                          className="w-full px-2.5 py-1.5 text-xs font-mono-tabular bg-white border border-sky-200 rounded-lg"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[11px] font-semibold text-slate-600">
+                          จำนวนสิทธิ์สูงสุด
+                        </label>
+                        <input
+                          type="number"
+                          min={editDraft.usedCount}
+                          value={editDraft.maxUses}
+                          onChange={(e) =>
+                            setEditDraft({
+                              ...editDraft,
+                              maxUses: Number(e.target.value) || 1,
+                            })
+                          }
+                          className="w-full px-2.5 py-1.5 text-xs font-mono-tabular bg-white border border-sky-200 rounded-lg"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[11px] font-semibold text-slate-600">
+                          วันเริ่ม
+                        </label>
+                        <input
+                          type="date"
+                          value={editDraft.startDate}
+                          onChange={(e) =>
+                            setEditDraft({
+                              ...editDraft,
+                              startDate: e.target.value,
+                            })
+                          }
+                          className="w-full px-2.5 py-1.5 text-xs font-mono-tabular bg-white border border-sky-200 rounded-lg"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[11px] font-semibold text-slate-600">
+                          วันหมดอายุ
+                        </label>
+                        <input
+                          type="date"
+                          value={editDraft.endDate}
+                          onChange={(e) =>
+                            setEditDraft({
+                              ...editDraft,
+                              endDate: e.target.value,
+                            })
+                          }
+                          className="w-full px-2.5 py-1.5 text-xs font-mono-tabular bg-white border border-sky-200 rounded-lg"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2">
+                      <select
+                        value={editDraft.status}
+                        onChange={(e) =>
+                          setEditDraft({
+                            ...editDraft,
+                            status: e.target.value as 'active' | 'inactive',
+                          })
+                        }
+                        className="px-2.5 py-1.5 text-xs font-semibold bg-white border border-sky-200 rounded-lg"
+                      >
+                        <option value="active">สถานะ: ใช้งานได้</option>
+                        <option value="inactive">สถานะ: ปิดใช้งาน</option>
+                      </select>
+
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingId(null);
+                            setEditDraft(null);
+                          }}
+                          className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-bold text-slate-600 cursor-pointer"
+                        >
+                          ยกเลิก
+                        </button>
+                        <button
+                          type="button"
+                          onClick={saveEdit}
+                          className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg bg-sky-600 text-white text-xs font-bold cursor-pointer"
+                        >
+                          <Save className="w-3.5 h-3.5" />
+                          <span>บันทึก</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-2 text-xs text-slate-600">
+                    <div className="flex items-center justify-between">
+                      <span>ใช้ไปแล้ว / จำนวนสิทธิ์:</span>
+                      <span className="font-mono-tabular font-bold text-slate-900">
+                        {v.usedCount} / {v.maxUses} ครั้ง
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span>ระยะเวลาใช้งาน:</span>
+                      <span className="font-mono-tabular text-slate-800">
+                        {v.startDate} ถึง {v.endDate}
+                      </span>
+                    </div>
+                    <div className="pt-2 border-t border-slate-100 flex items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => startEditing(v)}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 font-bold cursor-pointer"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                        <span>แก้ไข</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDeleteVoucher(v.id)}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>ลบ</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};
