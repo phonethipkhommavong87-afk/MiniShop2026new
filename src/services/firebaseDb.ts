@@ -14,7 +14,6 @@ import {
   type Firestore,
 } from 'firebase/firestore';
 import { User } from 'firebase/auth';
-import firebaseConfig from '../../firebase-applet-config.json';
 import { auth, firebaseApp } from './firebaseAuth';
 import {
   AppLanguage,
@@ -27,17 +26,15 @@ import {
   StoreProfile,
 } from '../types/shop';
 
-// CRITICAL: Must pass firebaseConfig.firestoreDatabaseId so the app targets the provisioned database.
+// Connects directly to the default Cloud Firestore database of minishop-real-project.
 // experimentalAutoDetectLongPolling allows Firestore to connect smoothly across restrictive mobile carriers/firewalls without VPN.
 function createResilientFirestore(): Firestore {
   try {
-    return initializeFirestore(
-      firebaseApp,
-      { experimentalAutoDetectLongPolling: true },
-      firebaseConfig.firestoreDatabaseId
-    );
+    return initializeFirestore(firebaseApp, {
+      experimentalAutoDetectLongPolling: true,
+    });
   } catch {
-    return getFirestore(firebaseApp, firebaseConfig.firestoreDatabaseId);
+    return getFirestore(firebaseApp);
   }
 }
 

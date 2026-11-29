@@ -46,20 +46,9 @@ const FIREBASE_CERTS_URL =
   'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
 
 function loadFirebaseProjectId(): string {
-  try {
-    const cfgPath = path.resolve(__dirname, 'firebase-applet-config.json');
-    if (fs.existsSync(cfgPath)) {
-      const parsed = JSON.parse(fs.readFileSync(cfgPath, 'utf8')) as {
-        projectId?: unknown;
-      };
-      if (typeof parsed.projectId === 'string' && parsed.projectId.trim()) {
-        return parsed.projectId.trim();
-      }
-    }
-  } catch {
-    // ignore missing/invalid config file
-  }
-  return '';
+  const fromEnv = getCleanEnv('FIREBASE_PROJECT_ID');
+  if (fromEnv) return fromEnv;
+  return 'minishop-real-project';
 }
 
 const FIREBASE_PROJECT_ID = loadFirebaseProjectId();

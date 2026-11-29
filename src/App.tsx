@@ -483,9 +483,7 @@ export default function App() {
   const [catalogCollection, setCatalogCollection] = useState<CollectionFilter>('all');
   const [catalogSearchQuery, setCatalogSearchQuery] = useState('');
   const [isScanModalOpen, setIsScanModalOpen] = useState(false);
-  const [welcomeCouponClaimed, setWelcomeCouponClaimed] = useState<boolean>(() =>
-    readStorage<boolean>(STORAGE_KEYS.COUPON_CLAIMED, false)
-  );
+  const [welcomeCouponClaimed, setWelcomeCouponClaimed] = useState<boolean>(false);
 
   // Products, Stores, Vouchers, Game Top-Up, Store Chat & Cart State
   const [stores, setStores] = useState<StoreProfile[]>(() => getAllStores());
@@ -501,9 +499,7 @@ export default function App() {
     store: StoreProfile;
     product?: Product | null;
   } | null>(null);
-  const [cart, setCart] = useState<CartItem[]>(() =>
-    readStorage<CartItem[]>(STORAGE_KEYS.CART, [])
-  );
+  const [cart, setCart] = useState<CartItem[]>([]);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [cartHubTab, setCartHubTab] = useState<CartHubTab>('cart');
   const [cartInitialStep, setCartInitialStep] = useState<'cart' | 'checkout'>('cart');
@@ -511,64 +507,22 @@ export default function App() {
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  // Customer Accounts & 3-Day Auth Session State
-  const [registeredCustomers, setRegisteredCustomers] = useState<CustomerProfile[]>(() => {
-    migrateOwnerAdminIdOnce();
-    return readStorage<CustomerProfile[]>(STORAGE_KEYS.CUSTOMERS, []);
-  });
-  const [termsAcceptedCustomerIds, setTermsAcceptedCustomerIds] = useState<string[]>(() =>
-    readStorage<string[]>(STORAGE_KEYS.TERMS_ACCEPTED_IDS, [])
-  );
-  const [sessionExpiresAt, setSessionExpiresAt] = useState<number | null>(() => {
-    const savedId = readStorage<string | null>(STORAGE_KEYS.CURRENT_CUSTOMER_ID, null);
-    if (!savedId) return null;
-    const savedExpiry = readStorage<number | null>(
-      STORAGE_KEYS.AUTH_SESSION_EXPIRES_AT,
-      null
-    );
-    if (typeof savedExpiry === 'number' && Number.isFinite(savedExpiry)) {
-      return savedExpiry > Date.now() ? savedExpiry : null;
-    }
-    return Date.now() + AUTH_SESSION_DURATION_MS;
-  });
-  const [currentCustomerId, setCurrentCustomerId] = useState<string | null>(() => {
-    const savedId = readStorage<string | null>(STORAGE_KEYS.CURRENT_CUSTOMER_ID, null);
-    if (!savedId) return null;
-    const savedExpiry = readStorage<number | null>(
-      STORAGE_KEYS.AUTH_SESSION_EXPIRES_AT,
-      null
-    );
-    if (
-      typeof savedExpiry === 'number' &&
-      Number.isFinite(savedExpiry) &&
-      savedExpiry <= Date.now()
-    ) {
-      return null;
-    }
-    return savedId;
-  });
+  // Customer Accounts & Auth Session State (Strictly Cloud Firebase Auth + Firestore — Zero Local Storage)
+  const [registeredCustomers, setRegisteredCustomers] = useState<CustomerProfile[]>([]);
+  const [termsAcceptedCustomerIds, setTermsAcceptedCustomerIds] = useState<string[]>([]);
+  const [sessionExpiresAt, setSessionExpiresAt] = useState<number | null>(null);
+  const [currentCustomerId, setCurrentCustomerId] = useState<string | null>(null);
 
-  // Orders & Active Payment / Tracking State (Purge all prior test orders/bills)
-  const [orders, setOrders] = useState<OrderRecord[]>(() => {
-    try {
-      LEGACY_TEST_ORDER_KEYS.forEach((legacyKey) => {
-        localStorage.removeItem(legacyKey);
-      });
-    } catch {
-      // ignore storage errors
-    }
-    return readStorage<OrderRecord[]>(STORAGE_KEYS.ORDERS, []);
-  });
+  // Orders & Active Payment / Tracking State (Synced from Cloud Firestore — Zero Local Storage)
+  const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [pendingPaymentOrderId, setPendingPaymentOrderId] = useState<string | null>(null);
   const [activeTrackingOrderId, setActiveTrackingOrderId] = useState<string | null>(null);
   const [receiptOrderId, setReceiptOrderId] = useState<string | null>(null);
   const [flyingCartItems, setFlyingCartItems] = useState<FlyingCartItem[]>([]);
   const [cartPulseKey, setCartPulseKey] = useState(0);
 
-  // Notifications Center State & iPhone Sound Mode
-  const [notifications, setNotifications] = useState<AppNotification[]>(() =>
-    readStorage<AppNotification[]>(STORAGE_KEYS.NOTIFICATIONS, [])
-  );
+  // Notifications Center State & iPhone Sound Mode (Synced from Cloud Firestore)
+  const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() =>
     isNotificationSoundEnabled()
   );
@@ -672,7 +626,26 @@ export default function App() {
     };
   }, []);
 
-  // Persist non-sensitive shop data
+  // Purge any legacy customer account/session keys from Local Storage on boot
+  useEffect(() => {
+    try {
+      [
+        STORAGE_KEYS.CUSTOMERS,
+        STORAGE_KEYS.CURRENT_CUSTOMER_ID,
+        STORAGE_KEYS.AUTH_SESSION_EXPIRES_AT,
+        STORAGE_KEYS.TERMS_ACCEPTED_IDS,
+        STORAGE_KEYS.CART,
+        STORAGE_KEYS.ORDERS,
+        STORAGE_KEYS.NOTIFICATIONS,
+        STORAGE_KEYS.COUPON_CLAIMED,
+        ...LEGACY_TEST_ORDER_KEYS,
+      ].forEach((key) => localStorage.removeItem(key));
+    } catch {
+      // ignore storage cleanup errors
+    }
+  }, []);
+
+  // Persist non-account storefront display cache only (zero customer accounts in Local Storage)
   useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.PRODUCTS, JSON.stringify(products));
   }, [products]);
@@ -680,36 +653,6 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.VOUCHERS, JSON.stringify(vouchers));
   }, [vouchers]);
-
-  useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.CART, JSON.stringify(cart));
-  }, [cart]);
-
-  useEffect(() => {
-    const safeCustomers = registeredCustomers.map((c) => ({ ...c, password: '' }));
-    localStorage.setItem(STORAGE_KEYS.CUSTOMERS, JSON.stringify(safeCustomers));
-  }, [registeredCustomers]);
-
-  useEffect(() => {
-    localStorage.setItem(
-      STORAGE_KEYS.CURRENT_CUSTOMER_ID,
-      JSON.stringify(currentCustomerId)
-    );
-  }, [currentCustomerId]);
-
-  useEffect(() => {
-    localStorage.setItem(
-      STORAGE_KEYS.AUTH_SESSION_EXPIRES_AT,
-      JSON.stringify(sessionExpiresAt)
-    );
-  }, [sessionExpiresAt]);
-
-  useEffect(() => {
-    localStorage.setItem(
-      STORAGE_KEYS.TERMS_ACCEPTED_IDS,
-      JSON.stringify(termsAcceptedCustomerIds)
-    );
-  }, [termsAcceptedCustomerIds]);
 
   // Enforce 3-day login session expiry (checks periodically and when returning to the tab)
   useEffect(() => {
@@ -758,10 +701,6 @@ export default function App() {
   }, [currentCustomerId, sessionExpiresAt, language]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.ORDERS, JSON.stringify(orders));
-  }, [orders]);
-
-  useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.BANK_SETTINGS, JSON.stringify(bankSettings));
   }, [bankSettings]);
 
@@ -775,13 +714,6 @@ export default function App() {
       JSON.stringify(workspaceConfig)
     );
   }, [workspaceConfig]);
-
-  useEffect(() => {
-    localStorage.setItem(
-      STORAGE_KEYS.COUPON_CLAIMED,
-      JSON.stringify(welcomeCouponClaimed)
-    );
-  }, [welcomeCouponClaimed]);
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.LANGUAGE, JSON.stringify(language));
@@ -799,10 +731,6 @@ export default function App() {
 
   useEffect(() => {
     notificationsRef.current = notifications;
-    localStorage.setItem(
-      STORAGE_KEYS.NOTIFICATIONS,
-      JSON.stringify(notifications)
-    );
   }, [notifications]);
 
   useEffect(() => {
@@ -3295,11 +3223,28 @@ export default function App() {
         notifications: [],
       };
 
-      const { profile, workspace } = await ensureAndLoadUserCloudAccount(
-        user,
-        initialProfile,
-        initialWorkspace
-      );
+      let profile: CustomerProfile;
+      let workspace: {
+        cart: CartItem[];
+        welcomeCouponClaimed: boolean;
+        language: AppLanguage;
+        notifications: AppNotification[];
+      };
+      try {
+        const hydrated = await ensureAndLoadUserCloudAccount(
+          user,
+          initialProfile,
+          initialWorkspace
+        );
+        profile = hydrated.profile;
+        workspace = hydrated.workspace;
+      } catch {
+        throw new Error(
+          language === 'th'
+            ? 'สร้างบัญชีใน Firebase Authentication สำเร็จแล้ว แต่ไม่สามารถบันทึกข้อมูลลง Firestore (minishop-real-project) ได้ กรุณาตรวจสอบว่าได้สร้าง Firestore Database และเผยแพร่ Security Rules ใน Firebase Console แล้ว'
+            : 'ສ້າງບັນຊີໃນ Firebase Authentication ສຳເລັດແລ້ວ ແຕ່ບໍ່ສາມາດບັນທຶກຂໍ້ມູນລົງ Firestore (minishop-real-project) ໄດ້ ກະລຸນາກວດສອບການຕັ້ງຄ່າ Firestore Database ແລະ Security Rules ໃນ Firebase Console'
+        );
+      }
 
       if (adminSession.authenticated) {
         void logoutAdminAccount();
@@ -3378,11 +3323,28 @@ export default function App() {
         notifications: [],
       };
 
-      const { profile, workspace } = await ensureAndLoadUserCloudAccount(
-        user,
-        fallbackProfile,
-        fallbackWorkspace
-      );
+      let profile: CustomerProfile;
+      let workspace: {
+        cart: CartItem[];
+        welcomeCouponClaimed: boolean;
+        language: AppLanguage;
+        notifications: AppNotification[];
+      };
+      try {
+        const hydrated = await ensureAndLoadUserCloudAccount(
+          user,
+          fallbackProfile,
+          fallbackWorkspace
+        );
+        profile = hydrated.profile;
+        workspace = hydrated.workspace;
+      } catch {
+        throw new Error(
+          language === 'th'
+            ? 'เข้าสู่ระบบ Firebase Authentication สำเร็จแล้ว แต่ไม่สามารถดึงข้อมูลจาก Firestore (minishop-real-project) ได้ กรุณาตรวจสอบว่าได้สร้าง Firestore Database และเผยแพร่ Security Rules ใน Firebase Console แล้ว'
+            : 'ເຂົ້າສູ່ລະບົບ Firebase Authentication ສຳເລັດແລ້ວ ແຕ່ບໍ່ສາມາດດຶງຂໍ້ມູນຈາກ Firestore (minishop-real-project) ໄດ້ ກະລຸນາກວດສອບການຕັ້ງຄ່າ Firestore Database ແລະ Security Rules ໃນ Firebase Console'
+        );
+      }
 
       if (
         adminSession.authenticated &&
