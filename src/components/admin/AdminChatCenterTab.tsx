@@ -18,14 +18,16 @@ import {
   adminAcceptChat,
   adminCloseChat,
   appendMessageToSession,
-  fetchSessionsFromServer,
   formatChatClock,
   formatFileSize,
   markSessionReadByAdmin,
   prepareChatAttachment,
   readSupportSessions,
+  startFirestoreChatSync,
   SUPPORT_CHAT_UPDATED_EVENT,
 } from '../../services/supportChatService';
+import { auth } from '../../services/firebaseAuth';
+import { isAppAdminUser } from '../../services/firebaseDb';
 
 interface AdminChatCenterTabProps {
   language: AppLanguage;
@@ -45,19 +47,22 @@ export const AdminChatCenterTab: React.FC<AdminChatCenterTabProps> = ({
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    const syncLocal = () => setSessions(readSupportSessions());
-    window.addEventListener(SUPPORT_CHAT_UPDATED_EVENT, syncLocal);
-    window.addEventListener('storage', syncLocal);
-    void fetchSessionsFromServer().then(setSessions);
+    const syncMemory = () => setSessions(readSupportSessions());
+    window.addEventListener(SUPPORT_CHAT_UPDATED_EVENT, syncMemory);
 
-    const timer = window.setInterval(() => {
-      void fetchSessionsFromServer().then(setSessions);
-    }, 3500);
+    let unsubFirestore: (() => void) | null = null;
+    const currentUser = auth.currentUser;
+    if (currentUser && isAppAdminUser(currentUser)) {
+      unsubFirestore = startFirestoreChatSync({
+        mode: 'admin',
+        uid: currentUser.uid,
+        onUpdate: (liveSessions) => setSessions(liveSessions),
+      });
+    }
 
     return () => {
-      window.removeEventListener(SUPPORT_CHAT_UPDATED_EVENT, syncLocal);
-      window.removeEventListener('storage', syncLocal);
-      window.clearInterval(timer);
+      window.removeEventListener(SUPPORT_CHAT_UPDATED_EVENT, syncMemory);
+      if (unsubFirestore) unsubFirestore();
     };
   }, []);
 

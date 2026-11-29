@@ -11,6 +11,7 @@ import {
   Maximize2,
   Phone,
   Plus,
+  ShieldCheck,
   Smartphone,
   Trash2,
   Truck,
@@ -25,6 +26,10 @@ import { PageNavBar } from './PageNavBar';
 import { ShippingLocationSelector } from './ShippingLocationSelector';
 import { useCurrency } from '../context/CurrencyContext';
 import { LOGO_KYC_URL, LOGO_STORE_CREDIT_URL } from '../data/brandLogos';
+import {
+  isAdminPhoneNumber,
+  PRIMARY_ADMIN_MEMBER_ID,
+} from '../services/firebaseAuth';
 
 const ADMIN_SWITCH_LOGO_URL = '/assets/aistudio/images__2__27efdbd2.jpg';
 const MAX_SAVED_ADDRESSES = 3;
@@ -44,6 +49,7 @@ interface CustomerProfileSectionProps {
   onUpdatePhone: (newPhone: string) => void;
   onAddAddress: (address: Omit<SavedAddress, 'id'>) => void;
   onDeleteAddress: (addressId: string) => void;
+  isAdminAccount?: boolean;
   onSwitchToAdminMode?: () => void;
 }
 
@@ -101,6 +107,7 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
   onUpdatePhone,
   onAddAddress,
   onDeleteAddress,
+  isAdminAccount,
   onSwitchToAdminMode,
 }) => {
   const t = TRANSLATIONS[language];
@@ -108,6 +115,12 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
   const avatarInputRef = useRef<HTMLInputElement>(null);
   const [kycLockedNotice, setKycLockedNotice] = useState(false);
   const isKycVerified = currentCustomer?.kyc?.status === 'verified';
+  const isAdmin = Boolean(
+    isAdminAccount || isAdminPhoneNumber(currentCustomer?.phone)
+  );
+  const displayMemberId = isAdmin
+    ? PRIMARY_ADMIN_MEMBER_ID
+    : currentCustomer?.customerId || '';
 
   // Lightbox for large profile photo & frame picker modal
   const [showLargeAvatar, setShowLargeAvatar] = useState(false);
@@ -363,13 +376,40 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                   </div>
                 </div>
 
-                {/* Member Name + Phone + Edit Triggers */}
+                {/* Member Name + Role Status Badge + Persistent Member ID + Edit Triggers */}
                 <div className="space-y-2.5 min-w-0">
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
                       <h3 className="font-display text-lg sm:text-xl font-bold text-slate-900 break-words">
                         {currentCustomer.fullName}
                       </h3>
+                      {isAdmin ? (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-gradient-to-r from-[#0284C7] to-[#2563EB] text-white text-[11px] font-extrabold shadow-xs">
+                          <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                          <span>
+                            {language === 'th'
+                              ? 'แอดมิน (Admin)'
+                              : language === 'en'
+                              ? 'Admin'
+                              : language === 'zh'
+                              ? '管理员 (Admin)'
+                              : 'ແອັດມິນ (Admin)'}
+                          </span>
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-slate-100 border border-slate-200 text-slate-700 text-[11px] font-bold">
+                          <User className="w-3 h-3 text-sky-600 shrink-0" />
+                          <span>
+                            {language === 'th'
+                              ? 'สมาชิกทั่วไป (Member)'
+                              : language === 'en'
+                              ? 'Member'
+                              : language === 'zh'
+                              ? '普通会员 (Member)'
+                              : 'ສະມາຊິກທົ່ວໄປ (Member)'}
+                          </span>
+                        </span>
+                      )}
                       <button
                         type="button"
                         onClick={handleOpenNameEditor}
@@ -382,7 +422,16 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
 
                     <div className="flex flex-wrap items-center gap-2 mt-1.5">
                       <span className="text-xs text-slate-600 font-mono-tabular">
-                        {currentCustomer.phone} · ID: {currentCustomer.customerId}
+                        {currentCustomer.phone} ·{' '}
+                        <span
+                          className={
+                            isAdmin
+                              ? 'font-extrabold text-sky-700 bg-sky-50 border border-sky-200 px-1.5 py-0.5 rounded-md'
+                              : 'font-semibold text-slate-800'
+                          }
+                        >
+                          {isAdmin ? `[${displayMemberId}]` : `ID: ${displayMemberId}`}
+                        </span>
                       </span>
                       <button
                         type="button"
@@ -672,43 +721,48 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
           </div>
         )}
 
-        {onSwitchToAdminMode && (
+        {isAdmin && onSwitchToAdminMode && (
           <button
             type="button"
             onClick={onSwitchToAdminMode}
-            className="w-full bg-white hover:bg-sky-50/70 border border-sky-200 hover:border-sky-400 rounded-2xl p-4 sm:p-5 shadow-xs transition-all flex items-center justify-between gap-4 text-left group"
+            className="w-full bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#2563EB] hover:from-[#0369A1] hover:to-[#1D4ED8] text-white rounded-2xl p-4 sm:p-5 shadow-md shadow-sky-900/15 transition-all flex items-center justify-between gap-4 text-left group cursor-pointer"
           >
             <div className="flex items-center gap-3.5 min-w-0">
-              <div className="w-12 h-12 rounded-2xl bg-white border border-sky-200 overflow-hidden flex items-center justify-center shrink-0 p-1 shadow-2xs">
+              <div className="w-12 h-12 rounded-2xl bg-white border border-sky-200 overflow-hidden flex items-center justify-center shrink-0 p-1 shadow-xs">
                 <img
                   src={ADMIN_SWITCH_LOGO_URL}
-                  alt="Admin Mode Logo"
+                  alt="Admin Panel Logo"
                   referrerPolicy="no-referrer"
                   className="w-full h-full object-contain"
                 />
               </div>
               <div className="min-w-0">
-                <p className="font-display text-sm sm:text-base font-bold text-sky-950 truncate">
+                <div className="flex items-center gap-2">
+                  <p className="font-display text-sm sm:text-base font-extrabold text-white truncate">
+                    {language === 'th'
+                      ? 'โหมดจัดการร้านค้า (Admin Panel)'
+                      : language === 'en'
+                      ? 'Store Management (Admin Panel)'
+                      : language === 'zh'
+                      ? '店铺管理后台 (Admin Panel)'
+                      : 'ໂໝດຈັດການຮ້ານຄ້າ (Admin Panel)'}
+                  </p>
+                  <span className="px-2 py-0.5 rounded-md bg-white/20 text-[10px] font-bold font-mono-tabular shrink-0">
+                    [{PRIMARY_ADMIN_MEMBER_ID}]
+                  </span>
+                </div>
+                <p className="text-xs text-sky-100 mt-0.5 line-clamp-1">
                   {language === 'th'
-                    ? 'สลับไปโหมดแอดมิน'
+                    ? 'เข้าดูแชตลูกค้าทั้งหมด อนุมัติยอดชำระเงิน และจัดการออเดอร์แบบ Real-time'
                     : language === 'en'
-                    ? 'Switch to Admin Mode'
+                    ? 'Manage live customer chats, approve payments & track all orders in real time'
                     : language === 'zh'
-                    ? '切换至管理员模式'
-                    : 'ສະຫຼັບໄປໂໝດແອັດມິນ'}
-                </p>
-                <p className="text-xs text-slate-500 mt-0.5 line-clamp-1">
-                  {language === 'th'
-                    ? 'จัดการคำสั่งซื้อ ตรวจสอบการชำระเงิน อัปเดตสถานะจัดส่ง และสินค้า'
-                    : language === 'en'
-                    ? 'Manage orders, verify payments, update delivery status & inventory'
-                    : language === 'zh'
-                    ? '管理订单、核实收款、更新配送状态及商品库存'
-                    : 'ຈັດການຄຳສັ່ງຊື້ ກວດສອບການຊຳລະເງິນ ອັບເດດສະຖານະຈັດສົ່ງ ແລະ ສິນຄ້າ'}
+                    ? '实时回复客户聊天、审核付款并管理所有订单'
+                    : 'ເຂົ້າເບິ່ງແຊັດລູກຄ້າທັງໝົດ ອະນຸມັດຍອດຊຳລະເງິນ ແລະ ຈັດການອໍເດີ້ແບບ Real-time'}
                 </p>
               </div>
             </div>
-            <ChevronRight className="w-5 h-5 text-slate-400 group-hover:text-sky-700 group-hover:translate-x-0.5 transition-all shrink-0" />
+            <ChevronRight className="w-5 h-5 text-white/80 group-hover:text-white group-hover:translate-x-0.5 transition-all shrink-0" />
           </button>
         )}
       </div>

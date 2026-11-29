@@ -6,10 +6,35 @@ import {
   SupportChatSession,
 } from '../types/shop';
 import { compressImageFileToDataUrl } from '../utils/safeImage';
+import { auth } from './firebaseAuth';
+import {
+  subscribeAllChatsFromCloud,
+  subscribeChatSessionByIdFromCloud,
+  subscribeCustomerChatsFromCloud,
+  upsertChatSessionToCloud,
+} from './firebaseDb';
 
-export const SUPPORT_CHAT_STORAGE_KEY = 'minishop_support_sessions_v1';
 export const SUPPORT_CHAT_UPDATED_EVENT = 'minishop-support-chat-updated';
 export const MAX_CHAT_FILE_BYTES = 100 * 1024 * 1024; // 100 MB
+
+// Purge any legacy localStorage chat keys on boot — Live Chat lives strictly in Firebase Firestore (`chats` collection).
+try {
+  if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
+    localStorage.removeItem('minishop_support_sessions_v1');
+    localStorage.removeItem('minishop_store_chat_v1');
+  }
+} catch {
+  // ignore storage access restrictions
+}
+
+// Pure in-memory reactive cache hydrated strictly from Firebase Firestore `onSnapshot` (ZERO localStorage)
+let inMemorySessions: SupportChatSession[] = [];
+
+function emitChatUpdate(): void {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(SUPPORT_CHAT_UPDATED_EVENT));
+  }
+}
 
 export function formatChatClock(): string {
   return new Date().toLocaleTimeString('lo-LA', {
@@ -25,105 +50,98 @@ export function formatFileSize(bytes: number): string {
 }
 
 export function readSupportSessions(): SupportChatSession[] {
-  try {
-    const raw = localStorage.getItem(SUPPORT_CHAT_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed as SupportChatSession[];
-  } catch {
-    return [];
-  }
+  return inMemorySessions;
 }
 
-export function saveSupportSessions(sessions: SupportChatSession[]): void {
-  const capped = sessions
+export function clearInMemorySupportSessions(): void {
+  inMemorySessions = [];
+  emitChatUpdate();
+}
+
+export function setInMemorySupportSessions(sessions: SupportChatSession[]): void {
+  inMemorySessions = sessions
     .slice()
     .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
-    .slice(0, 80);
-  try {
-    localStorage.setItem(SUPPORT_CHAT_STORAGE_KEY, JSON.stringify(capped));
-  } catch {
-    // Trim oldest attachment payloads if storage quota is tight
-    const trimmed = capped.slice(0, 40).map((s) => ({
-      ...s,
-      messages: s.messages.slice(-40),
-    }));
-    try {
-      localStorage.setItem(SUPPORT_CHAT_STORAGE_KEY, JSON.stringify(trimmed));
-    } catch {
-      // ignore quota error
-    }
-  }
-  window.dispatchEvent(new CustomEvent(SUPPORT_CHAT_UPDATED_EVENT));
+    .slice(0, 120);
+  emitChatUpdate();
 }
 
-export async function syncSessionToServer(session: SupportChatSession): Promise<void> {
-  try {
-    await fetch('/api/support-chat/sessions', {
-      method: 'POST',
-      credentials: 'include',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Requested-With': 'XMLHttpRequest',
-      },
-      body: JSON.stringify({ session }),
-    });
-  } catch {
-    // Graceful localStorage fallback when static/offline
-  }
+function mergeSessionIntoMemory(session: SupportChatSession): SupportChatSession[] {
+  const next = [
+    session,
+    ...inMemorySessions.filter((item) => item.sessionId !== session.sessionId),
+  ]
+    .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
+    .slice(0, 120);
+  inMemorySessions = next;
+  emitChatUpdate();
+  return next;
 }
 
-export async function fetchSessionsFromServer(): Promise<SupportChatSession[]> {
-  try {
-    const res = await fetch('/api/support-chat/sessions', {
-      credentials: 'include',
-      cache: 'no-store',
-    });
-    const ct = (res.headers.get('content-type') || '').toLowerCase();
-    if (!res.ok || !ct.includes('application/json')) {
-      return readSupportSessions();
-    }
-    const data = (await res.json()) as { sessions?: SupportChatSession[] };
-    if (!Array.isArray(data.sessions)) return readSupportSessions();
+/**
+ * Starts a real-time Firestore `onSnapshot` listener on the `chats` collection.
+ * - For Admin (`02097315462` / bootstrapped email): listens to ALL customer chat rooms live.
+ * - For Customer: listens to all chat rooms owned by `uid` live.
+ */
+export function startFirestoreChatSync(params: {
+  mode: 'admin' | 'customer';
+  uid: string;
+  onUpdate?: (sessions: SupportChatSession[]) => void;
+}): () => void {
+  const handleSnapshot = (remoteSessions: SupportChatSession[]) => {
+    setInMemorySupportSessions(remoteSessions);
+    params.onUpdate?.(inMemorySessions);
+  };
 
-    // Merge server sessions with local sessions by updatedAt (keep newest)
-    const localList = readSupportSessions();
-    const map = new Map<string, SupportChatSession>();
-    for (const s of localList) {
-      map.set(s.sessionId, s);
-    }
-    for (const s of data.sessions) {
-      const existing = map.get(s.sessionId);
-      if (
-        !existing ||
-        (s.updatedAt || 0) >= (existing.updatedAt || 0) ||
-        s.messages.length > existing.messages.length
-      ) {
-        map.set(s.sessionId, s);
-      }
-    }
-    const merged = Array.from(map.values()).sort(
-      (a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)
-    );
-    saveSupportSessions(merged);
-    return merged;
-  } catch {
-    return readSupportSessions();
+  if (params.mode === 'admin') {
+    return subscribeAllChatsFromCloud(handleSnapshot);
   }
+  return subscribeCustomerChatsFromCloud(params.uid, handleSnapshot);
+}
+
+/**
+ * Subscribes directly to a single Firestore chat room (`chats/{sessionId}`) via `onSnapshot`
+ * so replies from Admin or Customer appear instantaneously without page refresh.
+ */
+export function subscribeChatSessionRealtime(
+  sessionId: string,
+  onSession: (session: SupportChatSession) => void
+): () => void {
+  return subscribeChatSessionByIdFromCloud(sessionId, (remote) => {
+    if (!remote) return;
+    mergeSessionIntoMemory(remote);
+    onSession(remote);
+  });
 }
 
 export function upsertSupportSession(
   session: SupportChatSession
 ): SupportChatSession[] {
-  const current = readSupportSessions();
-  const next = [
-    session,
-    ...current.filter((item) => item.sessionId !== session.sessionId),
-  ];
-  saveSupportSessions(next);
-  void syncSessionToServer(session);
+  const ownerUid = session.ownerUid || auth.currentUser?.uid;
+  const enriched: SupportChatSession = ownerUid
+    ? { ...session, ownerUid }
+    : session;
+  const next = mergeSessionIntoMemory(enriched);
+  void upsertChatSessionToCloud(enriched, ownerUid).catch(() => {
+    // Firestore errors are logged by handleFirestoreError
+  });
   return next;
+}
+
+export function findExistingOpenSession(params: {
+  channel: 'support' | 'store';
+  customerId: string;
+  storeId?: string;
+}): SupportChatSession | null {
+  const uid = auth.currentUser?.uid;
+  const existing = inMemorySessions.find(
+    (s) =>
+      s.channel === params.channel &&
+      s.status !== 'closed' &&
+      (uid ? s.ownerUid === uid || s.customerId === params.customerId : s.customerId === params.customerId) &&
+      (params.channel === 'support' || s.storeId === params.storeId)
+  );
+  return existing || null;
 }
 
 export function getOrCreateSupportSession(params: {
@@ -135,23 +153,22 @@ export function getOrCreateSupportSession(params: {
   storeName?: string;
   forceNew?: boolean;
 }): SupportChatSession {
-  const all = readSupportSessions();
   if (!params.forceNew) {
-    const existing = all.find(
-      (s) =>
-        s.channel === params.channel &&
-        s.customerId === params.customerId &&
-        s.status !== 'closed' &&
-        (params.channel === 'support' || s.storeId === params.storeId)
-    );
+    const existing = findExistingOpenSession({
+      channel: params.channel,
+      customerId: params.customerId,
+      storeId: params.storeId,
+    });
     if (existing) return existing;
   }
 
   const now = Date.now();
+  const safeCustomerKey = (params.customerId || 'member').replace(/[^a-zA-Z0-9_-]/g, '');
+  const safeStoreKey = (params.storeId || 'shop').replace(/[^a-zA-Z0-9_-]/g, '');
   const sessionId =
     params.channel === 'store'
-      ? `store-${params.storeId || 'shop'}-${params.customerId}-${now}`
-      : `sup-${params.customerId}-${now}`;
+      ? `store-${safeStoreKey}-${safeCustomerKey}-${now}`
+      : `sup-${safeCustomerKey}-${now}`;
 
   const welcomeMsg: StoreChatMessage =
     params.channel === 'support'
@@ -187,6 +204,7 @@ export function getOrCreateSupportSession(params: {
 
   const created: SupportChatSession = {
     sessionId,
+    ownerUid: auth.currentUser?.uid,
     channel: params.channel,
     storeId: params.storeId,
     storeName: params.channel === 'store' ? params.storeName : 'ແອັດມິນ',
@@ -209,15 +227,14 @@ export function appendMessageToSession(
   message: StoreChatMessage,
   overrides?: Partial<SupportChatSession>
 ): SupportChatSession | null {
-  const all = readSupportSessions();
-  const target = all.find((s) => s.sessionId === sessionId);
+  const target = inMemorySessions.find((s) => s.sessionId === sessionId);
   if (!target) return null;
 
   const isFromCustomer = message.sender === 'customer';
   const updated: SupportChatSession = {
     ...target,
     ...overrides,
-    messages: [...target.messages, message],
+    messages: [...target.messages, message].slice(-200),
     unreadByAdmin: isFromCustomer
       ? (target.unreadByAdmin || 0) + 1
       : overrides?.unreadByAdmin ?? target.unreadByAdmin ?? 0,
@@ -229,8 +246,7 @@ export function appendMessageToSession(
 }
 
 export function requestHumanAgent(sessionId: string): SupportChatSession | null {
-  const all = readSupportSessions();
-  const target = all.find((s) => s.sessionId === sessionId);
+  const target = inMemorySessions.find((s) => s.sessionId === sessionId);
   if (!target) return null;
 
   const now = Date.now();
@@ -253,7 +269,7 @@ export function requestHumanAgent(sessionId: string): SupportChatSession | null 
     ...target,
     status: 'waiting_agent',
     unreadByAdmin: (target.unreadByAdmin || 0) + 1,
-    messages: [...target.messages, noticeMsg],
+    messages: [...target.messages, noticeMsg].slice(-200),
     updatedAt: now,
   };
   upsertSupportSession(updated);
@@ -264,8 +280,7 @@ export function adminAcceptChat(
   sessionId: string,
   adminProfileName: string
 ): SupportChatSession | null {
-  const all = readSupportSessions();
-  const target = all.find((s) => s.sessionId === sessionId);
+  const target = inMemorySessions.find((s) => s.sessionId === sessionId);
   if (!target) return null;
 
   const cleanName = adminProfileName.trim() || 'ແອັດມິນ';
@@ -291,7 +306,7 @@ export function adminAcceptChat(
     status: 'agent_active',
     assignedAdminName: cleanName,
     unreadByAdmin: 0,
-    messages: [...target.messages, joinMsg],
+    messages: [...target.messages, joinMsg].slice(-200),
     updatedAt: now,
   };
   upsertSupportSession(updated);
@@ -302,8 +317,7 @@ export function adminCloseChat(
   sessionId: string,
   closedByName?: string
 ): SupportChatSession | null {
-  const all = readSupportSessions();
-  const target = all.find((s) => s.sessionId === sessionId);
+  const target = inMemorySessions.find((s) => s.sessionId === sessionId);
   if (!target) return null;
 
   const now = Date.now();
@@ -328,7 +342,7 @@ export function adminCloseChat(
     ...target,
     status: 'closed',
     unreadByAdmin: 0,
-    messages: [...target.messages, closeMsg],
+    messages: [...target.messages, closeMsg].slice(-200),
     updatedAt: now,
   };
   upsertSupportSession(updated);
@@ -339,8 +353,7 @@ export function submitChatFeedback(
   sessionId: string,
   feedback: SupportChatFeedback
 ): SupportChatSession | null {
-  const all = readSupportSessions();
-  const target = all.find((s) => s.sessionId === sessionId);
+  const target = inMemorySessions.find((s) => s.sessionId === sessionId);
   if (!target) return null;
 
   const updated: SupportChatSession = {
@@ -354,14 +367,14 @@ export function submitChatFeedback(
 }
 
 export function markSessionReadByAdmin(sessionId: string): void {
-  const all = readSupportSessions();
-  const idx = all.findIndex((s) => s.sessionId === sessionId);
-  if (idx === -1 || !all[idx].unreadByAdmin) return;
-  const updated = { ...all[idx], unreadByAdmin: 0 };
-  const next = [...all];
-  next[idx] = updated;
-  saveSupportSessions(next);
-  void syncSessionToServer(updated);
+  const target = inMemorySessions.find((s) => s.sessionId === sessionId);
+  if (!target || !target.unreadByAdmin) return;
+  const updated: SupportChatSession = {
+    ...target,
+    unreadByAdmin: 0,
+    updatedAt: Date.now(),
+  };
+  upsertSupportSession(updated);
 }
 
 export async function prepareChatAttachment(file: File): Promise<{
@@ -376,7 +389,8 @@ export async function prepareChatAttachment(file: File): Promise<{
 
   const isImage = file.type.startsWith('image/');
   if (isImage) {
-    const dataUrl = await compressImageFileToDataUrl(file, 960, 0.82);
+    // Compress images cleanly so they fit well within Firestore document size limits for instant cross-device delivery
+    const dataUrl = await compressImageFileToDataUrl(file, 720, 0.72);
     return {
       attachmentUrl: dataUrl,
       attachmentName: file.name,
@@ -385,9 +399,7 @@ export async function prepareChatAttachment(file: File): Promise<{
     };
   }
 
-  // For non-image files up to 100 MB: use object URL for large files (>1.5MB) so localStorage doesn't blow up,
-  // and base64 Data URL for smaller files.
-  if (file.size <= 1.5 * 1024 * 1024) {
+  if (file.size <= 150 * 1024) {
     const dataUrl = await new Promise<string>((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve(String(reader.result || ''));

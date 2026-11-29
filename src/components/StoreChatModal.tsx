@@ -21,13 +21,13 @@ import { StoreLogoAvatar } from './StoreLogoAvatar';
 import {
   adminCloseChat,
   appendMessageToSession,
-  fetchSessionsFromServer,
   formatChatClock,
   formatFileSize,
   getOrCreateSupportSession,
   prepareChatAttachment,
   readSupportSessions,
   submitChatFeedback,
+  subscribeChatSessionRealtime,
   SUPPORT_CHAT_UPDATED_EVENT,
 } from '../services/supportChatService';
 import { useCurrency } from '../context/CurrencyContext';
@@ -78,24 +78,22 @@ export const StoreChatModal: React.FC<StoreChatModalProps> = ({
   const endRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    const syncLocal = () => {
+    const syncMemory = () => {
       const latest = readSupportSessions().find(
         (s) => s.sessionId === session.sessionId
       );
       if (latest) setSession(latest);
     };
-    window.addEventListener(SUPPORT_CHAT_UPDATED_EVENT, syncLocal);
-    window.addEventListener('storage', syncLocal);
-    const timer = window.setInterval(() => {
-      void fetchSessionsFromServer().then((list) => {
-        const latest = list.find((s) => s.sessionId === session.sessionId);
-        if (latest) setSession(latest);
-      });
-    }, 3500);
+    window.addEventListener(SUPPORT_CHAT_UPDATED_EVENT, syncMemory);
+    const unsubFirestore = subscribeChatSessionRealtime(
+      session.sessionId,
+      (remote) => {
+        setSession(remote);
+      }
+    );
     return () => {
-      window.removeEventListener(SUPPORT_CHAT_UPDATED_EVENT, syncLocal);
-      window.removeEventListener('storage', syncLocal);
-      window.clearInterval(timer);
+      window.removeEventListener(SUPPORT_CHAT_UPDATED_EVENT, syncMemory);
+      unsubFirestore();
     };
   }, [session.sessionId]);
 

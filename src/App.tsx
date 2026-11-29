@@ -48,8 +48,11 @@ import {
   getCartItemKey,
 } from './data/pricing';
 import {
+  PRIMARY_ADMIN_MEMBER_ID,
   extractPhoneFromAuthEmail,
+  generateRandomNumericMemberId,
   initAuth,
+  isAdminPhoneNumber,
   isEligibleFirebaseCustomer,
   getAccessToken,
   googleCustomerSignIn,
@@ -62,7 +65,7 @@ import {
 import {
   deleteOrderFromCloud,
   ensureAndLoadUserCloudAccount,
-  isVerifiedBootstrappedAdmin,
+  isAppAdminUser,
   saveBankSettingsToCloud,
   saveOrderToCloud,
   saveProductToCloud,
@@ -71,6 +74,10 @@ import {
   saveUserWorkspaceToCloud,
   subscribeCloudRealtime,
 } from './services/firebaseDb';
+import {
+  clearInMemorySupportSessions,
+  startFirestoreChatSync,
+} from './services/supportChatService';
 import {
   CustomerSessionSnapshot,
   SharedStorefrontSnapshot,
@@ -931,7 +938,10 @@ export default function App() {
       void syncCustomerAccountToServer({ profile: updatedProfile });
     }
     const fbUser = firebaseUserRef.current;
-    if (isEligibleFirebaseCustomer(fbUser) && fbUser) {
+    const isOwnProfile =
+      !currentCustomerIdRef.current ||
+      updatedProfile.customerId === currentCustomerIdRef.current;
+    if (isEligibleFirebaseCustomer(fbUser) && fbUser && isOwnProfile) {
       saveUserProfileToCloud(fbUser.uid, updatedProfile).catch(() => {});
     }
   }, []);
@@ -1044,9 +1054,12 @@ export default function App() {
     });
   }, []);
 
-  // Observe Firebase Auth & attach real-time Firestore cloud sync listeners across devices
+  // Observe Firebase Auth & attach real-time Firestore cloud sync listeners (orders, profile, chats) across devices
   useEffect(() => {
     let unsubCloud: (() => void) | null = null;
+    let unsubChats: (() => void) | null = null;
+    let hasReceivedInitialOrders = false;
+
     const unsubAuth = observeFirebaseAuth((user) => {
       if (isClearingResetAuthRef.current) {
         if (user) {
@@ -1060,10 +1073,17 @@ export default function App() {
         unsubCloud();
         unsubCloud = null;
       }
+      if (unsubChats) {
+        unsubChats();
+        unsubChats = null;
+      }
+      hasReceivedInitialOrders = false;
+
       if (isPhoneAuthInProgressRef.current) {
         return;
       }
       if (!user) {
+        clearInMemorySupportSessions();
         if (
           !hasServerCustomerSessionRef.current &&
           currentCustomerIdRef.current &&
@@ -1076,13 +1096,18 @@ export default function App() {
       }
       if (!isEligibleFirebaseCustomer(user)) return;
 
+      const isUserAdmin = isAppAdminUser(user);
       const phoneFromEmail = extractPhoneFromAuthEmail(user.email);
       const existingLocal = registeredCustomersRef.current.find(
         (c) => c.customerId === currentCustomerIdRef.current
       );
       const fallbackProfile: CustomerProfile = existingLocal || {
-        customerId: `CUS-${user.uid.slice(0, 10).toUpperCase()}`,
-        fullName: user.displayName || user.email?.split('@')[0] || 'Mini Shop Member',
+        customerId: isUserAdmin
+          ? PRIMARY_ADMIN_MEMBER_ID
+          : generateRandomNumericMemberId(),
+        fullName: isUserAdmin
+          ? user.displayName || 'Admin'
+          : user.displayName || user.email?.split('@')[0] || 'Mini Shop Member',
         phone: phoneFromEmail || '0200000000',
         password: '',
         avatarUrl: user.photoURL || undefined,
@@ -1098,6 +1123,12 @@ export default function App() {
         language: languageRef.current,
         notifications: notificationsRef.current,
       };
+
+      // Attach real-time Firestore Live Chat listener (Admin sees all chats, Customer sees own chats)
+      unsubChats = startFirestoreChatSync({
+        mode: isUserAdmin ? 'admin' : 'customer',
+        uid: user.uid,
+      });
 
       void ensureAndLoadUserCloudAccount(user, fallbackProfile, fallbackWorkspace)
         .then(({ profile, workspace }) => {
@@ -1170,13 +1201,81 @@ export default function App() {
               }, 60);
             },
             onOrders: (cloudOrders) => {
+              const sortedCloud = [...cloudOrders].sort(
+                (a, b) => (b.orderTimestamp || 0) - (a.orderTimestamp || 0)
+              );
+
               setOrders((prev) => {
+                if (hasReceivedInitialOrders) {
+                  const prevMap = new Map(prev.map((o) => [o.orderId, o]));
+                  // Notify customer instantly if Admin just approved/rejected payment on another device
+                  for (const nextOrder of sortedCloud) {
+                    const oldOrder = prevMap.get(nextOrder.orderId);
+                    if (
+                      oldOrder &&
+                      oldOrder.paymentStatus === 'ລໍຖ້າຊຳລະ' &&
+                      nextOrder.paymentStatus === 'ຈ່າຍແລ້ວ'
+                    ) {
+                      playIphoneNotificationSound();
+                      setToastMessage(
+                        languageRef.current === 'th'
+                          ? `ออเดอร์ #${nextOrder.orderId} ได้รับการอนุมัติการชำระเงินแล้ว!`
+                          : `ອໍເດີ້ #${nextOrder.orderId} ໄດ້ຮັບການອະນຸມັດການຊຳລະເງິນແລ້ວ!`
+                      );
+                      break;
+                    }
+                    if (
+                      oldOrder &&
+                      oldOrder.paymentApprovalState !== 'rejected' &&
+                      nextOrder.paymentApprovalState === 'rejected'
+                    ) {
+                      playIphoneNotificationSound();
+                      setToastMessage(
+                        languageRef.current === 'th'
+                          ? `ออเดอร์ #${nextOrder.orderId} ต้องตรวจสอบการชำระเงินใหม่`
+                          : `ອໍເດີ້ #${nextOrder.orderId} ຕ້ອງກວດສອບການຊຳລະເງິນໃໝ່`
+                      );
+                      break;
+                    }
+                    if (isUserAdmin && !oldOrder) {
+                      playIphoneNotificationSound();
+                      setToastMessage(
+                        languageRef.current === 'th'
+                          ? `มีออเดอร์ใหม่เข้ามา #${nextOrder.orderId}`
+                          : `ມີອໍເດີ້ໃໝ່ເຂົ້າມາ #${nextOrder.orderId}`
+                      );
+                      break;
+                    }
+                  }
+                }
+                hasReceivedInitialOrders = true;
+
+                if (!hasServerCustomerSessionRef.current) {
+                  return sortedCloud;
+                }
                 const byId = new Map<string, OrderRecord>();
                 prev.forEach((o) => byId.set(o.orderId, o));
-                cloudOrders.forEach((o) => byId.set(o.orderId, o));
+                sortedCloud.forEach((o) => byId.set(o.orderId, o));
                 return Array.from(byId.values()).sort(
                   (a, b) => (b.orderTimestamp || 0) - (a.orderTimestamp || 0)
                 );
+              });
+            },
+            onAllCustomers: (cloudCustomers) => {
+              if (!isUserAdmin) return;
+              setRegisteredCustomers((prev) => {
+                const byId = new Map<string, CustomerProfile>();
+                cloudCustomers.forEach((c) => byId.set(c.customerId, c));
+                // Keep richer local details for currently active profile
+                prev.forEach((c) => {
+                  const existing = byId.get(c.customerId);
+                  if (!existing) {
+                    byId.set(c.customerId, c);
+                  } else if (c.customerId === currentCustomerIdRef.current) {
+                    byId.set(c.customerId, { ...existing, ...c });
+                  }
+                });
+                return Array.from(byId.values());
               });
             },
             onStores: (cloudStores) => {
@@ -1201,6 +1300,7 @@ export default function App() {
     return () => {
       unsubAuth();
       if (unsubCloud) unsubCloud();
+      if (unsubChats) unsubChats();
     };
   }, [firebaseSyncNonce]);
 
@@ -1344,19 +1444,9 @@ export default function App() {
     []
   );
 
-  // Listen for instant live order, receiving bank & expense updates across tabs (localStorage + BroadcastChannel)
+  // Listen for receiving bank & expense updates across tabs (Orders sync exclusively via Firestore onSnapshot)
   useEffect(() => {
     const handleStorageSync = (e: StorageEvent) => {
-      if (e.key === STORAGE_KEYS.ORDERS && e.newValue) {
-        try {
-          const remoteOrders = JSON.parse(e.newValue) as OrderRecord[];
-          if (Array.isArray(remoteOrders)) {
-            setOrders(remoteOrders);
-          }
-        } catch {
-          // ignore parse error
-        }
-      }
       if (e.key === STORAGE_KEYS.BANK_SETTINGS && e.newValue) {
         try {
           const remoteBank = JSON.parse(
@@ -1736,7 +1826,7 @@ export default function App() {
       setBankSettings(normalized);
       broadcastLiveUpdate({ type: 'bank_updated', bankSettings: normalized });
       void syncAdminStorefrontToServer({ bankSettings: normalized });
-      if (isVerifiedBootstrappedAdmin(firebaseUserRef.current)) {
+      if (isAppAdminUser(firebaseUserRef.current)) {
         saveBankSettingsToCloud(normalized).catch(() => {});
       }
       showToast((ADMIN_I18N[language] || ADMIN_I18N.lo).toastBankSaved);
@@ -1817,7 +1907,7 @@ export default function App() {
 
       if (updatedOrder) {
         void syncAdminOrderToServer(updatedOrder);
-        if (isVerifiedBootstrappedAdmin(firebaseUserRef.current)) {
+        if (isAppAdminUser(firebaseUserRef.current)) {
           saveOrderToCloud(firebaseUserRef.current!.uid, updatedOrder).catch(() => {});
         }
       }
@@ -1899,7 +1989,7 @@ export default function App() {
       });
       if (updatedOrder) {
         void syncAdminOrderToServer(updatedOrder);
-        if (isVerifiedBootstrappedAdmin(firebaseUserRef.current)) {
+        if (isAppAdminUser(firebaseUserRef.current)) {
           saveOrderToCloud(firebaseUserRef.current!.uid, updatedOrder).catch(() => {});
         }
       }
@@ -1962,7 +2052,7 @@ export default function App() {
       );
       if (updatedOrder) {
         void syncAdminOrderToServer(updatedOrder);
-        if (isVerifiedBootstrappedAdmin(firebaseUserRef.current)) {
+        if (isAppAdminUser(firebaseUserRef.current)) {
           saveOrderToCloud(firebaseUserRef.current!.uid, updatedOrder).catch(() => {});
         }
       }
@@ -1989,7 +2079,7 @@ export default function App() {
       const nextStores = saveStoreProfile(updatedStore);
       setStores(nextStores);
       void syncAdminStorefrontToServer({ stores: nextStores });
-      if (isVerifiedBootstrappedAdmin(firebaseUserRef.current)) {
+      if (isAppAdminUser(firebaseUserRef.current)) {
         saveStoreToCloud(updatedStore).catch(() => {});
       }
       showToast(
@@ -2053,7 +2143,7 @@ export default function App() {
         return next;
       });
       void syncAdminOrderToServer(updatedOrder);
-      if (isVerifiedBootstrappedAdmin(firebaseUserRef.current)) {
+      if (isAppAdminUser(firebaseUserRef.current)) {
         saveOrderToCloud(firebaseUserRef.current!.uid, updatedOrder).catch(() => {});
       }
 
@@ -2120,7 +2210,7 @@ export default function App() {
         return next;
       });
       void syncAdminOrderToServer(updatedOrder);
-      if (isVerifiedBootstrappedAdmin(firebaseUserRef.current)) {
+      if (isAppAdminUser(firebaseUserRef.current)) {
         saveOrderToCloud(firebaseUserRef.current!.uid, updatedOrder).catch(() => {});
       }
 
@@ -2178,7 +2268,7 @@ export default function App() {
       );
       setProducts(nextProducts);
       void syncAdminStorefrontToServer({ products: nextProducts });
-      if (isVerifiedBootstrappedAdmin(firebaseUserRef.current)) {
+      if (isAppAdminUser(firebaseUserRef.current)) {
         saveProductToCloud(updated).catch(() => {});
       }
       showToast(
@@ -2193,7 +2283,7 @@ export default function App() {
       const nextProducts = [newProduct, ...productsRef.current];
       setProducts(nextProducts);
       void syncAdminStorefrontToServer({ products: nextProducts });
-      if (isVerifiedBootstrappedAdmin(firebaseUserRef.current)) {
+      if (isAppAdminUser(firebaseUserRef.current)) {
         saveProductToCloud(newProduct).catch(() => {});
       }
       showToast(
@@ -2244,7 +2334,7 @@ export default function App() {
 
       if (updatedOrder) {
         void syncAdminOrderToServer(updatedOrder);
-        if (isVerifiedBootstrappedAdmin(firebaseUserRef.current)) {
+        if (isAppAdminUser(firebaseUserRef.current)) {
           saveOrderToCloud(firebaseUserRef.current!.uid, updatedOrder).catch(() => {});
         }
       }
@@ -2538,6 +2628,10 @@ export default function App() {
         handleAdminExpired();
         return;
       }
+      // Phone Admin (02097315462) & verified bootstrapped Admin authenticate directly via Firebase Auth
+      if (isAppAdminUser(firebaseUserRef.current)) {
+        return;
+      }
       const fresh = await fetchAdminSession();
       if (!fresh.authenticated) {
         setAdminSession({ authenticated: false });
@@ -2566,7 +2660,7 @@ export default function App() {
     };
   }, [adminSession.authenticated, adminSession.expiresAt, language]);
 
-  // Strict guard: never allow rendering Admin view without valid server-verified session
+  // Strict guard: never allow rendering Admin view without valid verified session
   useEffect(() => {
     if (activeView === 'admin' && !adminSession.authenticated) {
       setActiveView('profile');
@@ -2575,6 +2669,25 @@ export default function App() {
   }, [activeView, adminSession.authenticated]);
 
   const handleRequestSwitchToAdminMode = useCallback(async () => {
+    if (isAppAdminUser(firebaseUserRef.current)) {
+      const activeProfile = registeredCustomersRef.current.find(
+        (c) => c.customerId === currentCustomerIdRef.current
+      );
+      setAdminSession({
+        authenticated: true,
+        adminId: PRIMARY_ADMIN_MEMBER_ID,
+        displayName:
+          activeProfile?.fullName ||
+          firebaseUserRef.current?.displayName ||
+          'Admin',
+        expiresAt: Date.now() + AUTH_SESSION_DURATION_MS,
+      });
+      setViewHistory((prev) => [...prev, activeViewRef.current]);
+      setActiveView('admin');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
     const fresh = await fetchAdminSession();
     setAdminSession(fresh);
     if (
@@ -3203,10 +3316,13 @@ export default function App() {
       hasServerCustomerSessionRef.current = false;
       void logoutCustomerOnServer();
 
-      const uniqueCustomerId = `CUS-${user.uid.slice(0, 10).toUpperCase()}`;
+      const isPhoneAdmin = isAdminPhoneNumber(canonicalPhone);
+      const uniqueCustomerId = isPhoneAdmin
+        ? PRIMARY_ADMIN_MEMBER_ID
+        : generateRandomNumericMemberId();
       const initialProfile: CustomerProfile = {
         customerId: uniqueCustomerId,
-        fullName: cleanName,
+        fullName: cleanName || (isPhoneAdmin ? 'Admin' : 'Mini Shop Member'),
         phone: canonicalPhone,
         password: '',
         avatarUrl: data.avatarUrl,
@@ -3246,7 +3362,7 @@ export default function App() {
         );
       }
 
-      if (adminSession.authenticated) {
+      if (adminSession.authenticated && !isPhoneAdmin) {
         void logoutAdminAccount();
         setAdminSession({ authenticated: false });
       }
@@ -3304,9 +3420,14 @@ export default function App() {
       hasServerCustomerSessionRef.current = false;
       void logoutCustomerOnServer();
 
+      const isPhoneAdmin = isAdminPhoneNumber(canonicalPhone);
       const fallbackProfile: CustomerProfile = {
-        customerId: `CUS-${user.uid.slice(0, 10).toUpperCase()}`,
-        fullName: user.displayName || 'Mini Shop Member',
+        customerId: isPhoneAdmin
+          ? PRIMARY_ADMIN_MEMBER_ID
+          : generateRandomNumericMemberId(),
+        fullName: isPhoneAdmin
+          ? user.displayName || 'Admin'
+          : user.displayName || 'Mini Shop Member',
         phone: canonicalPhone,
         password: '',
         avatarUrl: user.photoURL || undefined,
@@ -3397,9 +3518,14 @@ export default function App() {
     hasServerCustomerSessionRef.current = false;
     await logoutCustomerOnServer();
 
+    const isGoogleAdmin = isAppAdminUser(user);
     const fallbackProfile: CustomerProfile = {
-      customerId: `CUS-${user.uid.slice(0, 10).toUpperCase()}`,
-      fullName: user.displayName || user.email?.split('@')[0] || 'Mini Shop Member',
+      customerId: isGoogleAdmin
+        ? PRIMARY_ADMIN_MEMBER_ID
+        : generateRandomNumericMemberId(),
+      fullName: isGoogleAdmin
+        ? user.displayName || 'Admin'
+        : user.displayName || user.email?.split('@')[0] || 'Mini Shop Member',
       phone: '0200000000',
       password: '',
       avatarUrl: user.photoURL || undefined,
@@ -3525,6 +3651,7 @@ export default function App() {
     }
     hasServerCustomerSessionRef.current = false;
     void logoutCustomerOnServer();
+    clearInMemorySupportSessions();
     if (firebaseUserRef.current) {
       void logoutGoogle().catch(() => {});
     }
@@ -5099,39 +5226,48 @@ export default function App() {
           />
         )}
 
-        {activeView === 'profile' && (
-          <div className="pb-12">
-            <CustomerProfileSection
-              currentCustomer={currentCustomer}
-              registeredCustomers={registeredCustomers}
-              language={language}
-              onBack={handleGoBack}
-              onGoHome={() => navigateTo('home')}
-              onOpenAuth={() => {
-                setAuthGateMode('choice');
-                setShowAuthGate(true);
-              }}
-              onOpenStoreCredit={() => navigateTo('credit')}
-              onOpenKyc={() => navigateTo('kyc')}
-              onUpdateAvatar={handleUpdateCustomerAvatar}
-              onUpdateAvatarFrame={handleUpdateCustomerAvatarFrame}
-              onUpdateFullName={handleUpdateCustomerFullName}
-              onUpdatePhone={handleUpdateCustomerPhone}
-              onAddAddress={(addr) => {
-                addAddressToCustomer(currentCustomer.customerId, addr);
-              }}
-              onDeleteAddress={deleteCustomerAddress}
-              onSwitchToAdminMode={handleRequestSwitchToAdminMode}
-            />
+        {activeView === 'profile' && (() => {
+          const isCurrentUserAdmin = Boolean(
+            isAppAdminUser(firebaseUser) ||
+              isAdminPhoneNumber(currentCustomer.phone)
+          );
+          return (
+            <div className="pb-12">
+              <CustomerProfileSection
+                currentCustomer={currentCustomer}
+                registeredCustomers={registeredCustomers}
+                language={language}
+                isAdminAccount={isCurrentUserAdmin}
+                onBack={handleGoBack}
+                onGoHome={() => navigateTo('home')}
+                onOpenAuth={() => {
+                  setAuthGateMode('choice');
+                  setShowAuthGate(true);
+                }}
+                onOpenStoreCredit={() => navigateTo('credit')}
+                onOpenKyc={() => navigateTo('kyc')}
+                onUpdateAvatar={handleUpdateCustomerAvatar}
+                onUpdateAvatarFrame={handleUpdateCustomerAvatarFrame}
+                onUpdateFullName={handleUpdateCustomerFullName}
+                onUpdatePhone={handleUpdateCustomerPhone}
+                onAddAddress={(addr) => {
+                  addAddressToCustomer(currentCustomer.customerId, addr);
+                }}
+                onDeleteAddress={deleteCustomerAddress}
+                onSwitchToAdminMode={
+                  isCurrentUserAdmin ? handleRequestSwitchToAdminMode : undefined
+                }
+              />
 
-            <PaymentWalletSection
-              currentCustomer={currentCustomer}
-              language={language}
-              onAddBankAccount={handleAddCustomerBankAccount}
-              onDeleteBankAccount={handleDeleteCustomerBankAccount}
-            />
-          </div>
-        )}
+              <PaymentWalletSection
+                currentCustomer={currentCustomer}
+                language={language}
+                onAddBankAccount={handleAddCustomerBankAccount}
+                onDeleteBankAccount={handleDeleteCustomerBankAccount}
+              />
+            </div>
+          );
+        })()}
 
         {activeView === 'admin' && adminSession.authenticated && (
           <div className="pb-12">
@@ -5157,9 +5293,8 @@ export default function App() {
                         : 'ໂໝດແອັດມິນ (Admin Mode)'}
                     </p>
                     <p className="text-[11px] text-sky-200 font-mono-tabular">
-                      {adminSession.displayName
-                        ? `${adminSession.displayName} · `
-                        : ''}
+                      {currentCustomer.fullName || adminSession.displayName || 'Admin'}
+                      {' · '}
                       ID: {adminSession.adminId || currentCustomer.customerId}
                     </p>
                   </div>
@@ -5206,6 +5341,7 @@ export default function App() {
             <AdminBackendSection
               language={language}
               adminDisplayName={
+                currentCustomer.fullName ||
                 adminSession.displayName ||
                 adminSession.adminId ||
                 OWNER_ADMIN_ID
@@ -5398,9 +5534,14 @@ export default function App() {
         onLoginWithCredentials={handleLoginWithCredentials}
         onCompleteRegistration={handleCompleteRegistration}
         onGoogleCustomerSignIn={handleGoogleCustomerSignIn}
-        onOpenAdminLogin={() => {
-          void handleRequestSwitchToAdminMode();
-        }}
+        onOpenAdminLogin={
+          isAppAdminUser(firebaseUser) ||
+          isAdminPhoneNumber(currentCustomer.phone)
+            ? () => {
+                void handleRequestSwitchToAdminMode();
+              }
+            : undefined
+        }
         onClose={() => setShowAuthGate(false)}
       />
 

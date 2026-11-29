@@ -14,16 +14,28 @@ import {
   type Firestore,
 } from 'firebase/firestore';
 import { User } from 'firebase/auth';
-import { auth, firebaseApp } from './firebaseAuth';
+import {
+  auth,
+  firebaseApp,
+  generateRandomNumericMemberId,
+  isAdminPhoneNumber,
+  isPhoneAdminUser,
+  PRIMARY_ADMIN_MEMBER_ID,
+} from './firebaseAuth';
 import {
   AppLanguage,
   AppNotification,
   BankAccountSettings,
   CartItem,
+  CustomerKycData,
   CustomerProfile,
   OrderRecord,
   Product,
+  StoreChatMessage,
+  StoreCreditTransaction,
   StoreProfile,
+  SupportChatFeedback,
+  SupportChatSession,
 } from '../types/shop';
 
 // Connects directly to the default Cloud Firestore database of minishop-real-project.
@@ -106,12 +118,20 @@ async function testConnection() {
 }
 void testConnection();
 
-export function isVerifiedBootstrappedAdmin(user: User | null): boolean {
+export function isVerifiedBootstrappedAdmin(user: User | null | undefined): boolean {
   return Boolean(
     user &&
       user.emailVerified &&
       user.email?.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL
   );
+}
+
+/**
+ * Returns true if the signed-in Firebase Auth user is an authorized App Admin:
+ * either the primary Phone Admin (02097315462) or the bootstrapped email admin.
+ */
+export function isAppAdminUser(user: User | null | undefined): boolean {
+  return isVerifiedBootstrappedAdmin(user) || isPhoneAdminUser(user);
 }
 
 // Defensive payload sanitizers strictly aligned with firebase-blueprint.json boundaries
@@ -123,6 +143,11 @@ function trimMax(value: unknown, maxLen: number, fallback = ''): string {
 function sanitizeId(raw: string, fallbackPrefix: string): string {
   const cleaned = raw.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
   return cleaned.length >= 3 ? cleaned : `${fallbackPrefix}-${Date.now()}`;
+}
+
+function sanitizeChatId(raw: string): string {
+  const cleaned = raw.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 120);
+  return cleaned.length >= 3 ? cleaned : `chat-${Date.now()}`;
 }
 
 function stripUndefinedDeep<T>(input: T): T {
@@ -167,6 +192,9 @@ export async function ensureAndLoadUserCloudAccount(
   const privateRef = doc(db, 'users', uid, 'private', 'profile');
   const stateRef = doc(db, 'users', uid, 'state', 'workspace');
 
+  const isPhoneAdmin =
+    isPhoneAdminUser(user) || isAdminPhoneNumber(fallbackProfile.phone);
+
   let existingUserSnap;
   try {
     existingUserSnap = await getDoc(userRef);
@@ -174,11 +202,30 @@ export async function ensureAndLoadUserCloudAccount(
     handleFirestoreError(error, OperationType.GET, userPath);
   }
 
-  const safeCustomerId = sanitizeId(fallbackProfile.customerId, 'CUS');
+  const existingPublicData = existingUserSnap.exists() ? existingUserSnap.data() : null;
+
+  // CRITICAL: Preserve any existing Firestore customerId so Member ID is NEVER regenerated on login.
+  // Only generate a brand-new ID on first-ever account creation!
+  let resolvedInitialCustomerId: string;
+  if (typeof existingPublicData?.customerId === 'string' && existingPublicData.customerId.length >= 3) {
+    resolvedInitialCustomerId = existingPublicData.customerId;
+  } else if (isPhoneAdmin) {
+    resolvedInitialCustomerId = PRIMARY_ADMIN_MEMBER_ID;
+  } else if (/^\d{6,8}$/.test(fallbackProfile.customerId || '')) {
+    resolvedInitialCustomerId = fallbackProfile.customerId;
+  } else {
+    resolvedInitialCustomerId = generateRandomNumericMemberId();
+  }
+
+  const safeCustomerId = sanitizeId(resolvedInitialCustomerId, '100');
+  const defaultNameForRole = isPhoneAdmin ? 'Admin' : 'Mini Shop Member';
   const safeDisplayName = trimMax(
-    fallbackProfile.fullName || user.displayName || 'Mini Shop Member',
+    (typeof existingPublicData?.displayName === 'string' && existingPublicData.displayName.trim()) ||
+      fallbackProfile.fullName ||
+      user.displayName ||
+      defaultNameForRole,
     120,
-    'Mini Shop Member'
+    defaultNameForRole
   );
   const safePhone = trimMax(
     fallbackProfile.phone && fallbackProfile.phone.length >= 6
@@ -226,8 +273,14 @@ export async function ensureAndLoadUserCloudAccount(
   if (existingPrivateSnap.exists()) {
     const d = existingPrivateSnap.data();
     hydratedProfile = {
-      customerId: typeof d.customerId === 'string' ? d.customerId : safeCustomerId,
-      fullName: typeof d.fullName === 'string' ? d.fullName : safeDisplayName,
+      customerId:
+        typeof d.customerId === 'string' && d.customerId.length >= 3
+          ? d.customerId
+          : safeCustomerId,
+      fullName:
+        typeof d.fullName === 'string' && d.fullName.trim()
+          ? d.fullName
+          : safeDisplayName,
       phone: typeof d.phone === 'string' ? d.phone : safePhone,
       password: fallbackProfile.password || '',
       avatarUrl: typeof d.avatarUrl === 'string' ? d.avatarUrl : safeAvatar || undefined,
@@ -244,6 +297,15 @@ export async function ensureAndLoadUserCloudAccount(
           : fallbackProfile.registeredAt,
       addresses: Array.isArray(d.addresses) ? d.addresses.slice(0, 3) : [],
       bankAccounts: Array.isArray(d.bankAccounts) ? d.bankAccounts.slice(0, 1) : [],
+      storeCreditBalance:
+        typeof d.storeCreditBalance === 'number' ? d.storeCreditBalance : undefined,
+      storeCreditHistory: Array.isArray(d.storeCreditHistory)
+        ? (d.storeCreditHistory.slice(0, 50) as StoreCreditTransaction[])
+        : undefined,
+      savedVoucherCodes: Array.isArray(d.savedVoucherCodes)
+        ? (d.savedVoucherCodes.slice(0, 30) as string[])
+        : undefined,
+      kyc: d.kyc && typeof d.kyc === 'object' ? (d.kyc as CustomerKycData) : undefined,
     };
   } else {
     const privatePayload: Record<string, unknown> = {
@@ -351,7 +413,7 @@ export async function saveUserProfileToCloud(
     const existingPublic = userSnap.exists() ? userSnap.data() : null;
     const publicPayload: Record<string, unknown> = {
       uid,
-      customerId: existingPublic?.customerId || sanitizeId(profile.customerId, 'CUS'),
+      customerId: existingPublic?.customerId || sanitizeId(profile.customerId, '100'),
       displayName: safeDisplayName,
       createdAt: existingPublic?.createdAt || serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -368,9 +430,10 @@ export async function saveUserProfileToCloud(
   try {
     const privSnap = await getDoc(privateRef);
     const existingPriv = privSnap.exists() ? privSnap.data() : null;
+    const isCurrentAdmin = isAppAdminUser(auth.currentUser);
     const privPayload: Record<string, unknown> = {
       ownerUid: uid,
-      customerId: existingPriv?.customerId || sanitizeId(profile.customerId, 'CUS'),
+      customerId: existingPriv?.customerId || sanitizeId(profile.customerId, '100'),
       fullName: safeDisplayName,
       phone: safePhone,
       otpVerified: true,
@@ -390,6 +453,33 @@ export async function saveUserProfileToCloud(
     if (profile.termsAcceptedAt) {
       privPayload.termsAcceptedAt = trimMax(profile.termsAcceptedAt, 64);
     }
+    if (Array.isArray(profile.savedVoucherCodes)) {
+      privPayload.savedVoucherCodes = profile.savedVoucherCodes
+        .slice(0, 30)
+        .map((code) => trimMax(code, 64));
+    }
+    if (profile.kyc) {
+      privPayload.kyc = stripUndefinedDeep(profile.kyc);
+    }
+    // Only preserve/write storeCredit fields cleanly so non-admin users never violate affectedKeys allowlist
+    if (isCurrentAdmin) {
+      if (typeof profile.storeCreditBalance === 'number') {
+        privPayload.storeCreditBalance = Math.max(0, profile.storeCreditBalance);
+      }
+      if (Array.isArray(profile.storeCreditHistory)) {
+        privPayload.storeCreditHistory = stripUndefinedDeep(
+          profile.storeCreditHistory.slice(0, 50)
+        );
+      }
+    } else {
+      if (existingPriv && typeof existingPriv.storeCreditBalance === 'number') {
+        privPayload.storeCreditBalance = existingPriv.storeCreditBalance;
+      }
+      if (existingPriv && Array.isArray(existingPriv.storeCreditHistory)) {
+        privPayload.storeCreditHistory = existingPriv.storeCreditHistory;
+      }
+    }
+
     await setDoc(privateRef, privPayload);
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, privatePath);
@@ -408,7 +498,7 @@ export async function saveUserWorkspaceToCloud(
     const existing = snap.exists() ? snap.data() : null;
     await setDoc(stateRef, {
       ownerUid: uid,
-      customerId: existing?.customerId || sanitizeId(customerId, 'CUS'),
+      customerId: existing?.customerId || sanitizeId(customerId, '100'),
       cart: stripUndefinedDeep((workspace.cart || []).slice(0, 50)),
       welcomeCouponClaimed: Boolean(workspace.welcomeCouponClaimed),
       language: workspace.language,
@@ -436,7 +526,7 @@ export async function saveOrderToCloud(
     const payload = stripUndefinedDeep({
       orderId,
       ownerUid: existing?.ownerUid || ownerUid,
-      customerId: existing?.customerId || sanitizeId(order.customerId, 'CUS'),
+      customerId: existing?.customerId || sanitizeId(order.customerId, '100'),
       customerName: trimMax(order.customerName, 120, 'Customer'),
       customerPhone: trimMax(order.customerPhone, 32, '0200000000'),
       orderDate: trimMax(order.orderDate, 64),
@@ -455,6 +545,17 @@ export async function saveOrderToCloud(
       systemFee:
         typeof order.systemFee === 'number' ? Math.max(0, order.systemFee) : undefined,
       shippingFee: Math.max(0, Number(order.shippingFee) || 0),
+      storeCreditUsed:
+        typeof order.storeCreditUsed === 'number'
+          ? Math.max(0, order.storeCreditUsed)
+          : undefined,
+      voucherCodeUsed: order.voucherCodeUsed
+        ? trimMax(order.voucherCodeUsed, 64)
+        : undefined,
+      voucherDiscountAmount:
+        typeof order.voucherDiscountAmount === 'number'
+          ? Math.max(0, order.voucherDiscountAmount)
+          : undefined,
       total: Math.max(0, Number(order.total) || 0),
       cartItemKeys: order.cartItemKeys ? order.cartItemKeys.slice(0, 50) : undefined,
       paymentMethod: order.paymentMethod,
@@ -482,6 +583,20 @@ export async function saveOrderToCloud(
       paymentSlipNote: order.paymentSlipNote
         ? trimMax(order.paymentSlipNote, 200)
         : undefined,
+      shippingBillImageUrl: order.shippingBillImageUrl
+        ? trimMax(order.shippingBillImageUrl, 350000)
+        : undefined,
+      shippingBillUploadedAt: order.shippingBillUploadedAt
+        ? trimMax(order.shippingBillUploadedAt, 64)
+        : undefined,
+      outOfStockRefunded:
+        typeof order.outOfStockRefunded === 'boolean'
+          ? order.outOfStockRefunded
+          : undefined,
+      outOfStockRefundAmount:
+        typeof order.outOfStockRefundAmount === 'number'
+          ? Math.max(0, order.outOfStockRefundAmount)
+          : undefined,
       review: order.review,
       trackingStatus: order.trackingStatus,
       syncedToSheet: order.syncedToSheet,
@@ -503,6 +618,209 @@ export async function deleteOrderFromCloud(orderId: string): Promise<void> {
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, orderPath);
   }
+}
+
+// ==================== REAL-TIME LIVE CHAT (FIRESTORE `chats` COLLECTION) ====================
+
+function sanitizeChatMessageForFirestore(msg: StoreChatMessage): StoreChatMessage {
+  const safeAttachmentUrl =
+    typeof msg.attachmentUrl === 'string' &&
+    !msg.attachmentUrl.startsWith('blob:') &&
+    msg.attachmentUrl.length <= 220000
+      ? msg.attachmentUrl
+      : undefined;
+
+  return stripUndefinedDeep({
+    ...msg,
+    id: trimMax(msg.id || `msg-${Date.now()}`, 96),
+    text: trimMax(msg.text || '', 4000),
+    timeLabel: trimMax(msg.timeLabel || '', 32),
+    customerId: msg.customerId ? trimMax(msg.customerId, 64) : undefined,
+    customerName: msg.customerName ? trimMax(msg.customerName, 120) : undefined,
+    customerPhone: msg.customerPhone ? trimMax(msg.customerPhone, 32) : undefined,
+    storeId: msg.storeId ? trimMax(msg.storeId, 128) : undefined,
+    storeName: msg.storeName ? trimMax(msg.storeName, 120) : undefined,
+    adminProfileName: msg.adminProfileName
+      ? trimMax(msg.adminProfileName, 120)
+      : undefined,
+    attachmentUrl: safeAttachmentUrl,
+    attachmentName: msg.attachmentName ? trimMax(msg.attachmentName, 200) : undefined,
+    attachmentType: safeAttachmentUrl ? msg.attachmentType : undefined,
+    attachmentSizeBytes:
+      typeof msg.attachmentSizeBytes === 'number' ? msg.attachmentSizeBytes : undefined,
+    orderCard: msg.orderCard
+      ? {
+          ...msg.orderCard,
+          paymentSlipUrl: undefined,
+          shippingBillImageUrl: undefined,
+        }
+      : undefined,
+  });
+}
+
+function hydrateChatDoc(docId: string, data: Record<string, unknown>): SupportChatSession {
+  const createdAtMs =
+    typeof data.createdAtMs === 'number' ? data.createdAtMs : Date.now();
+  const updatedAtMs =
+    typeof data.updatedAtMs === 'number' ? data.updatedAtMs : createdAtMs;
+
+  return {
+    sessionId: typeof data.sessionId === 'string' ? data.sessionId : docId,
+    ownerUid: typeof data.ownerUid === 'string' ? data.ownerUid : undefined,
+    channel: data.channel === 'store' ? 'store' : 'support',
+    storeId: typeof data.storeId === 'string' ? data.storeId : undefined,
+    storeName: typeof data.storeName === 'string' ? data.storeName : undefined,
+    customerId: typeof data.customerId === 'string' ? data.customerId : '1000000',
+    customerName:
+      typeof data.customerName === 'string' ? data.customerName : 'Mini Shop Member',
+    customerPhone: typeof data.customerPhone === 'string' ? data.customerPhone : '-',
+    status:
+      data.status === 'waiting_agent' ||
+      data.status === 'agent_active' ||
+      data.status === 'closed'
+        ? data.status
+        : 'ai',
+    assignedAdminName:
+      typeof data.assignedAdminName === 'string' ? data.assignedAdminName : undefined,
+    unreadByAdmin:
+      typeof data.unreadByAdmin === 'number' && data.unreadByAdmin >= 0
+        ? data.unreadByAdmin
+        : 0,
+    messages: Array.isArray(data.messages)
+      ? (data.messages as StoreChatMessage[])
+      : [],
+    feedback:
+      data.feedback && typeof data.feedback === 'object'
+        ? (data.feedback as SupportChatFeedback)
+        : undefined,
+    createdAt: createdAtMs,
+    updatedAt: updatedAtMs,
+  };
+}
+
+export async function upsertChatSessionToCloud(
+  session: SupportChatSession,
+  ownerUidOverride?: string
+): Promise<void> {
+  const currentUid = auth.currentUser?.uid;
+  if (!currentUid) return;
+
+  const safeId = sanitizeChatId(session.sessionId);
+  const chatPath = `chats/${safeId}`;
+  const chatRef = doc(db, 'chats', safeId);
+
+  try {
+    const snap = await getDoc(chatRef);
+    const existing = snap.exists() ? snap.data() : null;
+    const resolvedOwnerUid =
+      (typeof existing?.ownerUid === 'string' && existing.ownerUid) ||
+      ownerUidOverride ||
+      session.ownerUid ||
+      currentUid;
+
+    const isCurrentAdmin = isAppAdminUser(auth.currentUser);
+    const sanitizedMessages = (session.messages || [])
+      .slice(-200)
+      .map(sanitizeChatMessageForFirestore);
+
+    const payload: Record<string, unknown> = stripUndefinedDeep({
+      sessionId: safeId,
+      ownerUid: resolvedOwnerUid,
+      channel: existing?.channel || (session.channel === 'store' ? 'store' : 'support'),
+      storeId:
+        existing?.storeId !== undefined
+          ? existing.storeId
+          : session.storeId
+          ? trimMax(session.storeId, 128)
+          : undefined,
+      storeName:
+        existing?.storeName !== undefined
+          ? existing.storeName
+          : session.storeName
+          ? trimMax(session.storeName, 120)
+          : undefined,
+      customerId: existing?.customerId || sanitizeId(session.customerId, '100'),
+      customerName: trimMax(session.customerName || 'Mini Shop Member', 120, 'Member'),
+      customerPhone: trimMax(session.customerPhone || '-', 32, '-'),
+      status: session.status || 'ai',
+      assignedAdminName: isCurrentAdmin
+        ? session.assignedAdminName
+          ? trimMax(session.assignedAdminName, 120)
+          : existing?.assignedAdminName
+        : existing?.assignedAdminName,
+      unreadByAdmin: Math.max(0, Number(session.unreadByAdmin) || 0),
+      messages: sanitizedMessages,
+      feedback: session.feedback ? stripUndefinedDeep(session.feedback) : existing?.feedback,
+      createdAtMs:
+        typeof existing?.createdAtMs === 'number'
+          ? existing.createdAtMs
+          : session.createdAt || Date.now(),
+      updatedAtMs: session.updatedAt || Date.now(),
+      createdAt: existing?.createdAt || serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+
+    await setDoc(chatRef, payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, chatPath);
+  }
+}
+
+export function subscribeCustomerChatsFromCloud(
+  uid: string,
+  callback: (sessions: SupportChatSession[]) => void
+): () => void {
+  const chatsQuery = query(collection(db, 'chats'), where('ownerUid', '==', uid));
+  return onSnapshot(
+    chatsQuery,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => hydrateChatDoc(d.id, d.data()))
+        .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+      callback(list);
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.LIST, 'chats');
+    }
+  );
+}
+
+export function subscribeAllChatsFromCloud(
+  callback: (sessions: SupportChatSession[]) => void
+): () => void {
+  return onSnapshot(
+    collection(db, 'chats'),
+    (snap) => {
+      const list = snap.docs
+        .map((d) => hydrateChatDoc(d.id, d.data()))
+        .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+      callback(list);
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.LIST, 'chats');
+    }
+  );
+}
+
+export function subscribeChatSessionByIdFromCloud(
+  sessionId: string,
+  callback: (session: SupportChatSession | null) => void
+): () => void {
+  const safeId = sanitizeChatId(sessionId);
+  const chatPath = `chats/${safeId}`;
+  return onSnapshot(
+    doc(db, 'chats', safeId),
+    (snap) => {
+      if (!snap.exists()) {
+        callback(null);
+        return;
+      }
+      callback(hydrateChatDoc(snap.id, snap.data()));
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.GET, chatPath);
+    }
+  );
 }
 
 export async function saveStoreToCloud(store: StoreProfile): Promise<void> {
@@ -605,6 +923,7 @@ export interface CloudRealtimeCallbacks {
   onStores: (stores: StoreProfile[]) => void;
   onProducts: (products: Product[]) => void;
   onBankSettings: (settings: BankAccountSettings) => void;
+  onAllCustomers?: (customers: CustomerProfile[]) => void;
 }
 
 export function subscribeCloudRealtime(
@@ -613,7 +932,7 @@ export function subscribeCloudRealtime(
 ): () => void {
   const unsubs: Array<() => void> = [];
   const uid = user.uid;
-  const isAdminUser = isVerifiedBootstrappedAdmin(user);
+  const isAdminUser = isAppAdminUser(user);
 
   const privatePath = `users/${uid}/private/profile`;
   unsubs.push(
@@ -640,6 +959,15 @@ export function subscribeCloudRealtime(
           bankAccounts: Array.isArray(d.bankAccounts)
             ? d.bankAccounts.slice(0, 1)
             : [],
+          storeCreditBalance:
+            typeof d.storeCreditBalance === 'number' ? d.storeCreditBalance : undefined,
+          storeCreditHistory: Array.isArray(d.storeCreditHistory)
+            ? (d.storeCreditHistory.slice(0, 50) as StoreCreditTransaction[])
+            : undefined,
+          savedVoucherCodes: Array.isArray(d.savedVoucherCodes)
+            ? (d.savedVoucherCodes.slice(0, 30) as string[])
+            : undefined,
+          kyc: d.kyc && typeof d.kyc === 'object' ? (d.kyc as CustomerKycData) : undefined,
         });
       },
       (error) => {
@@ -676,6 +1004,9 @@ export function subscribeCloudRealtime(
     )
   );
 
+  // Real-time Orders sync via Firestore onSnapshot:
+  // Admin (02097315462 / bootstrapped email) receives ALL customer orders live;
+  // Customers receive all their own orders live (instant payment approval & tracking updates).
   const ordersPath = 'orders';
   const ordersQuery = isAdminUser
     ? collection(db, 'orders')
@@ -699,6 +1030,99 @@ export function subscribeCloudRealtime(
       }
     )
   );
+
+  // For Admin users, also hydrate registered customers list from Firestore in real time
+  if (isAdminUser && callbacks.onAllCustomers) {
+    const onAllCustomers = callbacks.onAllCustomers;
+    unsubs.push(
+      onSnapshot(
+        collection(db, 'users'),
+        (snap) => {
+          void Promise.all(
+            snap.docs.map(async (userDoc) => {
+              const pub = userDoc.data();
+              try {
+                const privSnap = await getDoc(
+                  doc(db, 'users', userDoc.id, 'private', 'profile')
+                );
+                if (privSnap.exists()) {
+                  const d = privSnap.data();
+                  return {
+                    customerId:
+                      typeof d.customerId === 'string'
+                        ? d.customerId
+                        : String(pub.customerId || userDoc.id),
+                    fullName:
+                      typeof d.fullName === 'string'
+                        ? d.fullName
+                        : String(pub.displayName || 'Mini Shop Member'),
+                    phone: typeof d.phone === 'string' ? d.phone : '-',
+                    password: '',
+                    avatarUrl:
+                      typeof d.avatarUrl === 'string'
+                        ? d.avatarUrl
+                        : typeof pub.avatarUrl === 'string'
+                        ? pub.avatarUrl
+                        : undefined,
+                    avatarFrameColor:
+                      typeof d.avatarFrameColor === 'string'
+                        ? d.avatarFrameColor
+                        : undefined,
+                    otpVerified:
+                      typeof d.otpVerified === 'boolean' ? d.otpVerified : true,
+                    termsAccepted:
+                      typeof d.termsAccepted === 'boolean' ? d.termsAccepted : true,
+                    termsAcceptedAt:
+                      typeof d.termsAcceptedAt === 'string'
+                        ? d.termsAcceptedAt
+                        : undefined,
+                    registeredAt:
+                      typeof d.registeredAt === 'string' ? d.registeredAt : '-',
+                    addresses: Array.isArray(d.addresses) ? d.addresses.slice(0, 3) : [],
+                    bankAccounts: Array.isArray(d.bankAccounts)
+                      ? d.bankAccounts.slice(0, 1)
+                      : [],
+                    storeCreditBalance:
+                      typeof d.storeCreditBalance === 'number'
+                        ? d.storeCreditBalance
+                        : undefined,
+                    storeCreditHistory: Array.isArray(d.storeCreditHistory)
+                      ? (d.storeCreditHistory.slice(0, 50) as StoreCreditTransaction[])
+                      : undefined,
+                    savedVoucherCodes: Array.isArray(d.savedVoucherCodes)
+                      ? (d.savedVoucherCodes.slice(0, 30) as string[])
+                      : undefined,
+                    kyc:
+                      d.kyc && typeof d.kyc === 'object'
+                        ? (d.kyc as CustomerKycData)
+                        : undefined,
+                  } as CustomerProfile;
+                }
+              } catch {
+                // fallback to public fields if private doc not yet initialized
+              }
+              return {
+                customerId: String(pub.customerId || userDoc.id),
+                fullName: String(pub.displayName || 'Mini Shop Member'),
+                phone: '-',
+                password: '',
+                avatarUrl: typeof pub.avatarUrl === 'string' ? pub.avatarUrl : undefined,
+                otpVerified: true,
+                registeredAt: '-',
+                addresses: [],
+                bankAccounts: [],
+              } as CustomerProfile;
+            })
+          ).then((customers) => {
+            onAllCustomers(customers);
+          });
+        },
+        (error) => {
+          handleFirestoreError(error, OperationType.LIST, 'users');
+        }
+      )
+    );
+  }
 
   unsubs.push(
     onSnapshot(

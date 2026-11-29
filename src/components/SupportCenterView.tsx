@@ -27,7 +27,6 @@ import {
   adminCloseChat,
   appendMessageToSession,
   askSupportAiReply,
-  fetchSessionsFromServer,
   formatChatClock,
   formatFileSize,
   getOrCreateSupportSession,
@@ -35,6 +34,7 @@ import {
   readSupportSessions,
   requestHumanAgent,
   submitChatFeedback,
+  subscribeChatSessionRealtime,
   SUPPORT_CHAT_UPDATED_EVENT,
 } from '../services/supportChatService';
 import { useCurrency } from '../context/CurrencyContext';
@@ -122,9 +122,9 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const prevStatusRef = useRef<SupportChatSession['status']>(session.status);
 
-  // Sync live updates (when Admin accepts, replies, or closes chat)
+  // Real-time Firestore onSnapshot sync (when Admin accepts, replies, or closes chat on another device)
   useEffect(() => {
-    const syncLocal = () => {
+    const syncMemory = () => {
       const latest = readSupportSessions().find(
         (s) => s.sessionId === session.sessionId
       );
@@ -132,20 +132,17 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
         setSession(latest);
       }
     };
-    window.addEventListener(SUPPORT_CHAT_UPDATED_EVENT, syncLocal);
-    window.addEventListener('storage', syncLocal);
-
-    const pollTimer = window.setInterval(() => {
-      void fetchSessionsFromServer().then((list) => {
-        const latest = list.find((s) => s.sessionId === session.sessionId);
-        if (latest) setSession(latest);
-      });
-    }, 3500);
+    window.addEventListener(SUPPORT_CHAT_UPDATED_EVENT, syncMemory);
+    const unsubFirestore = subscribeChatSessionRealtime(
+      session.sessionId,
+      (remote) => {
+        setSession(remote);
+      }
+    );
 
     return () => {
-      window.removeEventListener(SUPPORT_CHAT_UPDATED_EVENT, syncLocal);
-      window.removeEventListener('storage', syncLocal);
-      window.clearInterval(pollTimer);
+      window.removeEventListener(SUPPORT_CHAT_UPDATED_EVENT, syncMemory);
+      unsubFirestore();
     };
   }, [session.sessionId]);
 

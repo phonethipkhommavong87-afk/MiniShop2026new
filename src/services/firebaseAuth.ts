@@ -18,6 +18,9 @@ export const SCOPES = [
 ];
 
 export const PHONE_AUTH_EMAIL_DOMAIN = 'member.minishop.app';
+export const PRIMARY_ADMIN_PHONE = '02097315462';
+export const PRIMARY_ADMIN_MEMBER_ID = 'Admin-2005';
+export const PRIMARY_ADMIN_AUTH_EMAIL = `p.${PRIMARY_ADMIN_PHONE}@${PHONE_AUTH_EMAIL_DOMAIN}`;
 
 export const firebaseApp =
   getApps().length > 0 ? getApps()[0] : initializeApp(firebaseConfig);
@@ -81,6 +84,31 @@ export function extractPhoneFromAuthEmail(email: string | null | undefined): str
   if (!email) return null;
   const match = email.trim().match(/^p\.([0-9]{8,15})@member\.minishop\.app$/i);
   return match ? match[1] : null;
+}
+
+export function isAdminPhoneNumber(rawPhone: string | null | undefined): boolean {
+  if (!rawPhone) return false;
+  return normalizePhoneForAuth(rawPhone) === PRIMARY_ADMIN_PHONE;
+}
+
+export function isPhoneAdminUser(user: User | null | undefined): boolean {
+  if (!user?.email) return false;
+  return user.email.trim().toLowerCase() === PRIMARY_ADMIN_AUTH_EMAIL;
+}
+
+/**
+ * Generates a 6-8 digit numeric Member ID (strictly once on first-time customer registration).
+ */
+export function generateRandomNumericMemberId(): string {
+  const min = 1000000; // 7 digits (strictly within 6-8 digits)
+  const max = 9999999;
+  const range = max - min + 1;
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    const buf = new Uint32Array(1);
+    crypto.getRandomValues(buf);
+    return String(min + (buf[0] % range));
+  }
+  return String(min + Math.floor(Math.random() * range));
 }
 
 /**

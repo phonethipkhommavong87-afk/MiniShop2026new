@@ -39,8 +39,11 @@ import { AdminVouchersTab } from './admin/AdminVouchersTab';
 import { AdminChatCenterTab } from './admin/AdminChatCenterTab';
 import {
   readSupportSessions,
+  startFirestoreChatSync,
   SUPPORT_CHAT_UPDATED_EVENT,
 } from '../services/supportChatService';
+import { auth } from '../services/firebaseAuth';
+import { isAppAdminUser } from '../services/firebaseDb';
 import { LOGO_VOUCHER_URL } from '../data/brandLogos';
 
 type AdminTabId =
@@ -192,19 +195,29 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
   });
 
   useEffect(() => {
-    const syncChatBadges = () => {
-      const list = readSupportSessions();
+    const syncChatBadges = (list = readSupportSessions()) => {
       setUrgentChatAlerts(
         list.filter(
           (s) => s.status === 'waiting_agent' || (s.unreadByAdmin || 0) > 0
         ).length
       );
     };
-    window.addEventListener(SUPPORT_CHAT_UPDATED_EVENT, syncChatBadges);
-    window.addEventListener('storage', syncChatBadges);
+    const handleEvent = () => syncChatBadges();
+    window.addEventListener(SUPPORT_CHAT_UPDATED_EVENT, handleEvent);
+
+    let unsubChats: (() => void) | null = null;
+    const currentUser = auth.currentUser;
+    if (currentUser && isAppAdminUser(currentUser)) {
+      unsubChats = startFirestoreChatSync({
+        mode: 'admin',
+        uid: currentUser.uid,
+        onUpdate: (liveList) => syncChatBadges(liveList),
+      });
+    }
+
     return () => {
-      window.removeEventListener(SUPPORT_CHAT_UPDATED_EVENT, syncChatBadges);
-      window.removeEventListener('storage', syncChatBadges);
+      window.removeEventListener(SUPPORT_CHAT_UPDATED_EVENT, handleEvent);
+      if (unsubChats) unsubChats();
     };
   }, []);
 

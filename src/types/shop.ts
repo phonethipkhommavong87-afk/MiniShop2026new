@@ -121,6 +121,7 @@ export interface SupportChatFeedback {
 
 export interface SupportChatSession {
   sessionId: string;
+  ownerUid?: string;
   channel: 'support' | 'store';
   storeId?: string;
   storeName?: string;
