@@ -21,8 +21,6 @@ import {
   X,
   XCircle,
   SlidersHorizontal,
-  PiggyBank,
-  Ticket,
 } from 'lucide-react';
 import {
   AppLanguage,
@@ -68,6 +66,7 @@ import {
   compressImageFileToDataUrl,
   sanitizeImageUrl,
 } from '../utils/safeImage';
+import { LOGO_STORE_CREDIT_URL, LOGO_VOUCHER_URL } from '../data/brandLogos';
 
 export const OFFICIAL_RECEIVING_ACCOUNT_NAME = 'PHONETHIP KHAMMAVONG MR';
 export const OFFICIAL_RECEIVING_ACCOUNT_NUMBER = '0191213197000';
@@ -647,14 +646,14 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
 
       {voucherDeduction > 0 && activeVoucher && (
         <div className="flex items-center justify-between text-rose-600 font-semibold">
-          <span>บัตรส่วนลด ({activeVoucher.code})</span>
+          <span>ບັດສ່ວນຫຼຸດ ({activeVoucher.code})</span>
           <span className="font-mono-tabular">-{formatPrice(voucherDeduction)}</span>
         </div>
       )}
 
       {storeCreditDeduction > 0 && (
         <div className="flex items-center justify-between text-emerald-700 font-semibold">
-          <span>หักยอดสะสม (เหลือ {formatPrice(remainingCreditAfterOrder)})</span>
+          <span>ຫັກຍອດສະສົມ (ເຫຼືອ {formatPrice(remainingCreditAfterOrder)})</span>
           <span className="font-mono-tabular">
             -{formatPrice(storeCreditDeduction)}
           </span>
@@ -1406,20 +1405,20 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
                         <div className="mt-2.5 p-3 rounded-xl bg-white border border-sky-200 space-y-2.5">
                           <div className="flex items-center justify-between">
                             <p className="text-[11px] font-bold text-sky-950">
-                              แก้ไขสี / ขนาด / แบรนด์ก่อนชำระเงิน
+                              ແກ້ໄຂສີ / ຂະໜາດ / ແບຣນກ່ອນຊຳລະເງິນ
                             </p>
                             <button
                               type="button"
                               onClick={() => setEditingCartKey(null)}
                               className="text-[11px] font-bold text-sky-700 hover:underline"
                             >
-                              เสร็จสิ้น
+                              ສຳເລັດ
                             </button>
                           </div>
 
                           {/* Color */}
                           <div className="space-y-1">
-                            <p className="text-[10px] font-semibold text-slate-500">สีสินค้า:</p>
+                            <p className="text-[10px] font-semibold text-slate-500">ສີສິນຄ້າ:</p>
                             <div className="flex flex-wrap gap-1.5">
                               {item.product.variants.map((v) => {
                                 const isActive = v.id === item.variant.id;
@@ -1454,7 +1453,7 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
 
                           {/* Size */}
                           <div className="space-y-1">
-                            <p className="text-[10px] font-semibold text-slate-500">ขนาด:</p>
+                            <p className="text-[10px] font-semibold text-slate-500">ຂະໜາດ:</p>
                             <div className="flex flex-wrap gap-1.5">
                               {(item.product.sizes?.length
                                 ? item.product.sizes
@@ -1489,7 +1488,7 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
                           {/* Brand */}
                           {item.product.brandOptions && item.product.brandOptions.length > 0 && (
                             <div className="space-y-1">
-                              <p className="text-[10px] font-semibold text-slate-500">แบรนด์:</p>
+                              <p className="text-[10px] font-semibold text-slate-500">ແບຣນ:</p>
                               <div className="flex flex-wrap gap-1.5">
                                 {item.product.brandOptions.map((br) => {
                                   const isActive =
@@ -1572,7 +1571,7 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
                               className="inline-flex items-center gap-1 px-2 h-7 text-[11px] font-semibold text-sky-700 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-lg transition-colors whitespace-nowrap"
                             >
                               <SlidersHorizontal className="w-3 h-3 shrink-0" />
-                              <span>แก้ไขตัวเลือก</span>
+                              <span>ແກ້ໄຂຕົວເລືອກ</span>
                             </button>
                           )}
 
@@ -1951,33 +1950,39 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
 
               {/* Official Store Receiving Bank Account (Displayed Every Time on Checkout) */}
               <div className="p-4 rounded-2xl bg-gradient-to-r from-sky-50 to-cyan-50 border border-sky-200 space-y-1 text-xs">
-                <p className="font-bold text-sky-950">บัญชีธนาคารหลักสำหรับรับโอนเงิน</p>
+                <p className="font-bold text-sky-950">ບັນຊີທະນາຄານຫຼັກສຳລັບຮັບໂອນເງິນ</p>
                 <p className="text-slate-700">
-                  ชื่อบัญชี:{' '}
+                  ຊື່ບັນຊີ:{' '}
                   <strong className="text-slate-950">{adminReceivingBank.accountName}</strong>
                 </p>
                 <p className="text-slate-700 font-mono-tabular">
-                  เลขบัญชี:{' '}
+                  ເລກບັນຊີ:{' '}
                   <strong className="text-sky-800 text-sm">
                     {adminReceivingBank.accountNumber}
                   </strong>
                 </p>
               </div>
 
-              {/* Category 3.2: Store Credit Deduction Option (when balance > 0) */}
+              {/* Store Credit Deduction Option (when balance > 0) */}
               {availableStoreCredit > 0 && (
                 <div className="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <PiggyBank className="w-5 h-5 text-emerald-600 shrink-0" />
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-10 h-10 rounded-xl bg-white border border-emerald-200 p-1 flex items-center justify-center shrink-0 shadow-2xs overflow-hidden">
+                        <img
+                          src={LOGO_STORE_CREDIT_URL}
+                          alt="ຍອດສະສົມ"
+                          className="w-full h-full object-contain"
+                        />
+                      </div>
                       <div className="min-w-0">
                         <p className="text-xs font-bold text-emerald-950">
-                          ใช้ยอดสะสมลดราคา ({formatPrice(availableStoreCredit)})
+                          ໃຊ້ຍອດສະສົມຫຼຸດລາຄາ ({formatPrice(availableStoreCredit)})
                         </p>
                         <p className="text-[11px] text-emerald-800">
                           {useStoreCredit
-                            ? `หัก ${formatPrice(storeCreditDeduction)} · คงเหลือในยอดสะสม ${formatPrice(remainingCreditAfterOrder)}`
-                            : 'เปิดใช้เพื่อหักลดในคำสั่งซื้อนี้ทันที'}
+                            ? `ຫັກ ${formatPrice(storeCreditDeduction)} · ຄົງເຫຼືອໃນຍອດສະສົມ ${formatPrice(remainingCreditAfterOrder)}`
+                            : 'ເປີດໃຊ້ເພື່ອຫັກຫຼຸດໃນຄຳສັ່ງຊື້ນີ້ທັນທີ'}
                         </p>
                       </div>
                     </div>
@@ -1991,19 +1996,25 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
                           : 'bg-white text-emerald-800 border-emerald-300 hover:bg-emerald-100'
                       }`}
                     >
-                      {useStoreCredit ? 'กำลังใช้ยอดสะสม ✓' : 'ใช้ยอดสะสม'}
+                      {useStoreCredit ? 'ກຳລັງໃຊ້ຍອດສະສົມ ✓' : 'ໃຊ້ຍອດສະສົມ'}
                     </button>
                   </div>
                 </div>
               )}
 
-              {/* Category 3.3: Discount Voucher Selection (Right after Store Credit) */}
+              {/* Discount Voucher Selection (Right after Store Credit) */}
               <div className="p-4 rounded-2xl bg-rose-50/45 border border-rose-200 space-y-3">
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs font-bold text-rose-950 flex items-center gap-1.5">
-                    <Ticket className="w-4 h-4 text-rose-500" />
-                    <span>เลือกบัตรส่วนลด</span>
-                  </p>
+                  <div className="flex items-center gap-2">
+                    <div className="w-8 h-8 rounded-lg bg-white border border-rose-200 p-0.5 flex items-center justify-center shrink-0 overflow-hidden">
+                      <img
+                        src={LOGO_VOUCHER_URL}
+                        alt="ບັດສ່ວນຫຼຸດ"
+                        className="w-full h-full object-contain"
+                      />
+                    </div>
+                    <p className="text-xs font-bold text-rose-950">ເລືອກບັດສ່ວນຫຼຸດ</p>
+                  </div>
                   {activeVoucher && (
                     <button
                       type="button"
@@ -2013,7 +2024,7 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
                       }}
                       className="text-[11px] font-semibold text-rose-700 hover:underline"
                     >
-                      ยกเลิกการใช้บัตร
+                      ຍົກເລີກການໃຊ້ບັດ
                     </button>
                   )}
                 </div>
@@ -2034,7 +2045,7 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
                                 ? null
                                 : {
                                     ok: true,
-                                    text: `ใช้บัตร ${v.code} ลด ${formatPrice(v.discountAmount)} สำเร็จ`,
+                                    text: `ໃຊ້ບັດ ${v.code} ຫຼຸດ ${formatPrice(v.discountAmount)} ສຳເລັດ`,
                                   }
                             );
                           }}
@@ -2059,7 +2070,7 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
                       setVoucherInput(e.target.value);
                       setVoucherFeedback(null);
                     }}
-                    placeholder="พิมพ์รหัสบัตรส่วนลด เช่น #minishop1234567"
+                    placeholder="ພິມລະຫັດບັດສ່ວນຫຼຸດ ເຊັ່ນ #minishop1234567"
                     className="flex-1 px-3 py-2 text-xs font-mono-tabular bg-white border border-rose-200 rounded-xl focus:outline-none focus:border-rose-500"
                   />
                   <button
@@ -2078,18 +2089,18 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
                         setVoucherInput('');
                         setVoucherFeedback({
                           ok: true,
-                          text: `สำเร็จ — ลดทันที ${formatPrice(match.discountAmount)}`,
+                          text: `ສຳເລັດ — ຫຼຸດທັນທີ ${formatPrice(match.discountAmount)}`,
                         });
                       } else {
                         setVoucherFeedback({
                           ok: false,
-                          text: 'ล้มเหลว — รหัสบัตรส่วนลดไม่ถูกต้องหรือหมดอายุ',
+                          text: 'ລົ້ມເຫຼວ — ລະຫັດບັດສ່ວນຫຼຸດບໍ່ຖືກຕ້ອງ ຫຼື ໝົດອາຍຸ',
                         });
                       }
                     }}
                     className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold whitespace-nowrap shrink-0"
                   >
-                    ใช้รหัส
+                    ໃຊ້ລະຫັດ
                   </button>
                 </div>
 
@@ -2169,7 +2180,7 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
                   <QrCode className="w-4 h-4 shrink-0" />
                   <span>
                     {finalPayableTotal <= 0
-                      ? 'ยืนยันคำสั่งซื้อด้วยยอดสะสม (0 กีบ)'
+                      ? 'ຢືນຢັນຄຳສັ່ງຊື້ດ້ວຍຍອດສະສົມ (0 ກີບ)'
                       : t.confirmBankShowQrBtn}
                   </span>
                 </button>

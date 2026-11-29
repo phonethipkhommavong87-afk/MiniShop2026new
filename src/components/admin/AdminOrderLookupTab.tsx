@@ -92,7 +92,7 @@ export const AdminOrderLookupTab: React.FC<AdminOrderLookupTabProps> = ({
       onUploadShippingBill(orderId, dataUrl);
       setBillUploadStatus((prev) => ({
         ...prev,
-        [orderId]: 'อัปโหลดรูปภาพบิลขนส่งและแจ้งเตือนลูกค้าเรียบร้อยแล้ว',
+        [orderId]: 'ອັບໂຫຼດຮູບພາບບິນຂົນສົ່ງ ແລະ ແຈ້ງເຕືອນລູກຄ້າຮຽບຮ້ອຍແລ້ວ',
       }));
       window.setTimeout(() => {
         setBillUploadStatus((prev) => {
@@ -104,7 +104,7 @@ export const AdminOrderLookupTab: React.FC<AdminOrderLookupTabProps> = ({
     } catch {
       setBillUploadStatus((prev) => ({
         ...prev,
-        [orderId]: 'ไม่สามารถอัปโหลดรูปภาพบิลขนส่งได้ กรุณาลองใหม่',
+        [orderId]: 'ບໍ່ສາມາດອັບໂຫຼດຮູບພາບບິນຂົນສົ່ງໄດ້ ກະລຸນາລອງໃໝ່',
       }));
     }
   };
@@ -442,8 +442,8 @@ export const AdminOrderLookupTab: React.FC<AdminOrderLookupTabProps> = ({
                           )}
                           <span>
                             {order.shippingBillImageUrl
-                              ? 'เปลี่ยนบิลขนส่ง (อัปโหลดแล้ว)'
-                              : 'อัปโหลดรูปภาพบิลขนส่ง'}
+                              ? 'ປ່ຽນບິນຂົນສົ່ງ (ອັບໂຫຼດແລ້ວ)'
+                              : 'ອັບໂຫຼດຮູບພາບບິນຂົນສົ່ງ'}
                           </span>
                           <input
                             type="file"
@@ -463,13 +463,13 @@ export const AdminOrderLookupTab: React.FC<AdminOrderLookupTabProps> = ({
                             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
                           >
                             <PackageX className="w-3.5 h-3.5 text-amber-600" />
-                            <span>สินค้าหมด (คืนเงินเข้ายอดสะสม)</span>
+                            <span>ສິນຄ້າໝົດ (ຄືນເງິນເຂົ້າຍອດສະສົມ)</span>
                           </button>
                         )}
 
                       {order.outOfStockRefunded && (
                         <span className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold rounded-lg bg-amber-100 text-amber-900 border border-amber-300">
-                          คืนเข้ายอดสะสมแล้ว ({formatPrice(order.outOfStockRefundAmount || order.total)})
+                          ຄືນເຂົ້າຍອດສະສົມແລ້ວ ({formatPrice(order.outOfStockRefundAmount || order.total)})
                         </span>
                       )}
 

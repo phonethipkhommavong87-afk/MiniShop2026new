@@ -163,7 +163,7 @@ type PostLoginView =
   | 'terms';
 
 const STORAGE_KEYS = {
-  PRODUCTS: 'minishop_products_v5',
+  PRODUCTS: 'minishop_products_v6',
   CART: 'minishop_cart_v4',
   CUSTOMERS: 'minishop_customers_v2',
   CURRENT_CUSTOMER_ID: 'minishop_current_customer_id_v2',
@@ -175,6 +175,7 @@ const STORAGE_KEYS = {
   WORKSPACE_CONFIG: 'minishop_workspace_config_v2',
   COUPON_CLAIMED: 'minishop_coupon_claimed_v3',
   LANGUAGE: 'minishop_language_v1',
+  FORCE_LAO_MIGRATED: 'minishop_force_lao_v1',
   NOTIFICATIONS: 'minishop_notifications_v2',
   DAILY_PROMO_DATE: 'minishop_daily_promo_date_v1',
   ADMIN_EXPENSES: 'minishop_admin_expenses_v1',
@@ -455,9 +456,18 @@ export default function App() {
   const [splashAdKey, setSplashAdKey] = useState(0);
 
   // Language & Post-login Navigation & Coupon State
-  const [language, setLanguage] = useState<AppLanguage>(() =>
-    readStorage<AppLanguage>(STORAGE_KEYS.LANGUAGE, 'lo')
-  );
+  const [language, setLanguage] = useState<AppLanguage>(() => {
+    try {
+      if (localStorage.getItem(STORAGE_KEYS.FORCE_LAO_MIGRATED) !== 'done') {
+        localStorage.setItem(STORAGE_KEYS.LANGUAGE, JSON.stringify('lo'));
+        localStorage.setItem(STORAGE_KEYS.FORCE_LAO_MIGRATED, 'done');
+        return 'lo';
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return readStorage<AppLanguage>(STORAGE_KEYS.LANGUAGE, 'lo');
+  });
   const [activeView, setActiveView] = useState<PostLoginView>('home');
   const [viewHistory, setViewHistory] = useState<PostLoginView[]>([]);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
@@ -2040,7 +2050,7 @@ export default function App() {
       const nextStores = deleteStoreProfile(storeId);
       setStores(nextStores);
       void syncAdminStorefrontToServer({ stores: nextStores });
-      showToast('ลบร้านค้าออกจากระบบเรียบร้อยแล้ว');
+      showToast('ລຶບຮ້ານຄ້າອອກຈາກລະບົບຮຽບຮ້ອຍແລ້ວ');
     },
     [showToast]
   );
@@ -2053,7 +2063,7 @@ export default function App() {
           ? prev.map((v) => (v.id === voucher.id ? voucher : v))
           : [voucher, ...prev];
       });
-      showToast(`บันทึกบัตรส่วนลด ${voucher.code} เรียบร้อยแล้ว`);
+      showToast(`ບັນທຶກບັດສ່ວນຫຼຸດ ${voucher.code} ຮຽບຮ້ອຍແລ້ວ`);
     },
     [showToast]
   );
@@ -2061,7 +2071,7 @@ export default function App() {
   const handleDeleteVoucher = useCallback(
     (voucherId: string) => {
       setVouchers((prev) => prev.filter((v) => v.id !== voucherId));
-      showToast('ลบบัตรส่วนลดเรียบร้อยแล้ว');
+      showToast('ລຶບບັດສ່ວນຫຼຸດຮຽບຮ້ອຍແລ້ວ');
     },
     [showToast]
   );
@@ -2071,7 +2081,7 @@ export default function App() {
       const targetOrder = ordersRef.current.find((o) => o.orderId === orderId);
       if (!targetOrder || targetOrder.outOfStockRefunded) return;
       const refundAmount = Math.max(0, targetOrder.total || 0);
-      const nowStr = new Date().toLocaleString('th-TH');
+      const nowStr = new Date().toLocaleString('lo-LA');
 
       const updatedOrder: OrderRecord = {
         ...targetOrder,
@@ -2080,7 +2090,7 @@ export default function App() {
         paymentStatus: 'ຍົກເລີກແລ້ວ',
         fulfillmentStage: 'cancelled',
         cancelledAt: nowStr,
-        adminStatusNote: 'สินค้าหมด — คืนเงินเต็มจำนวนเข้ายอดสะสม (Store Credit)',
+        adminStatusNote: 'ສິນຄ້າໝົດ — ຄືນເງິນເຕັມຈຳນວນເຂົ້າຍອດສະສົມ (Store Credit)',
       };
 
       setOrders((prev) => {
@@ -2099,7 +2109,7 @@ export default function App() {
           type: 'refund_credit',
           amount: refundAmount,
           orderId,
-          note: 'ยอดที่คืนเงินในระบบนี้จะทำการใช้ในยอดคำสั่งซื้อครั้งต่อไป ไม่สามารถถอนออกได้',
+          note: 'ຍອດທີ່ຄືນເງິນໃນລະບົບນີ້ຈະທຳການໃຊ້ໃນຍອດຄຳສັ່ງຊື້ຄັ້ງຕໍ່ໄປ ບໍ່ສາມາດຖອນອອກໄດ້',
           createdAt: nowStr,
           timestamp: Date.now(),
         };
@@ -2135,7 +2145,7 @@ export default function App() {
         target: { kind: 'cart_tab', tab: 'history', orderId },
       });
 
-      showToast(`คืนเงินเข้ายอดสะสมสำหรับ #${orderId} เรียบร้อยแล้ว`);
+      showToast(`ຄືນເງິນເຂົ້າຍອດສະສົມສຳລັບ #${orderId} ຮຽບຮ້ອຍແລ້ວ`);
     },
     [broadcastLiveUpdate, pushNotification, showToast, syncProfileMutation]
   );
@@ -2144,7 +2154,7 @@ export default function App() {
     (orderId: string, billImageUrl: string) => {
       const targetOrder = ordersRef.current.find((o) => o.orderId === orderId);
       if (!targetOrder) return;
-      const nowStr = new Date().toLocaleString('th-TH');
+      const nowStr = new Date().toLocaleString('lo-LA');
       const updatedOrder: OrderRecord = {
         ...targetOrder,
         shippingBillImageUrl: billImageUrl,
@@ -2178,7 +2188,7 @@ export default function App() {
         target: { kind: 'cart_tab', tab: 'shipping', orderId, openReceipt: true },
       });
 
-      showToast(`อัปโหลดบิลขนส่งสำหรับ #${orderId} และแจ้งเตือนลูกค้าแล้ว`);
+      showToast(`ອັບໂຫຼດບິນຂົນສົ່ງສຳລັບ #${orderId} ແລະ ແຈ້ງເຕືອນລູກຄ້າແລ້ວ`);
     },
     [broadcastLiveUpdate, pushNotification, showToast]
   );
@@ -2202,7 +2212,7 @@ export default function App() {
           return updated;
         })
       );
-      showToast(`อัปเดตข้อมูล KYC และบัญชีของ ${customerId} เรียบร้อยแล้ว`);
+      showToast(`ອັບເດດຂໍ້ມູນ KYC ແລະ ບັນຊີຂອງ ${customerId} ຮຽບຮ້ອຍແລ້ວ`);
     },
     [showToast, syncProfileMutation]
   );
@@ -2672,13 +2682,13 @@ export default function App() {
       window.scrollTo({ top: 0, behavior: 'smooth' });
       const extra =
         summary.sheetSaved && summary.gmailSent
-          ? ' (บันทึก Gmail + Google Sheets แล้ว)'
+          ? ' (ບັນທຶກ Gmail + Google Sheets ແລ້ວ)'
           : summary.sheetSaved
-            ? ' (บันทึก Google Sheets แล้ว)'
+            ? ' (ບັນທຶກ Google Sheets ແລ້ວ)'
             : summary.gmailSent
-              ? ' (บันทึก Gmail แล้ว)'
+              ? ' (ບັນທຶກ Gmail ແລ້ວ)'
               : '';
-      showToast(`อนุมัติสิทธิ์แอดมิน ${session.adminId || ''} เรียบร้อยแล้ว${extra}`);
+      showToast(`ອະນຸມັດສິດແອັດມິນ ${session.adminId || ''} ຮຽບຮ້ອຍແລ້ວ${extra}`);
     },
     [showToast]
   );
@@ -3054,7 +3064,7 @@ export default function App() {
       }
       return prev.map((item, idx) => (idx === targetIdx ? updatedItem : item));
     });
-    showToast('อัปเดตตัวเลือกสินค้าในตะกร้าแล้ว');
+    showToast('ອັບເດດຕົວເລືອກສິນຄ້າໃນກະຕ່າແລ້ວ');
   };
 
   const removeCartItem = (
@@ -3727,7 +3737,7 @@ export default function App() {
   const handleDeleteCustomerBankAccount = (accountId: string) => {
     if (!currentCustomer) return;
     if (currentCustomer.kyc?.status === 'verified') {
-      showToast('บัญชีที่ผูกผ่านการยืนยันตัวตน (KYC) ไม่สามารถลบหรือแก้ไขได้');
+      showToast('ບັນຊີທີ່ຜູກຜ່ານການຢືນຢັນຕົວຕົນ (KYC) ບໍ່ສາມາດລຶບ ຫຼື ແກ້ໄຂໄດ້');
       return;
     }
     const updatedCustomer: CustomerProfile = {
@@ -3749,7 +3759,7 @@ export default function App() {
     rawCode: string
   ): { ok: boolean; message: string; voucher?: DiscountVoucher } => {
     if (!currentCustomer) {
-      return { ok: false, message: 'ล้มเหลว — กรุณาเข้าสู่ระบบก่อน' };
+      return { ok: false, message: 'ລົ້ມເຫຼວ — ກະລຸນາເຂົ້າສູ່ລະບົບກ່ອນ' };
     }
     const cleaned = rawCode.trim();
     const normalized = cleaned.startsWith('#') ? cleaned : `#${cleaned}`;
@@ -3761,13 +3771,13 @@ export default function App() {
     if (!found) {
       return {
         ok: false,
-        message: 'ล้มเหลว — ไม่พบรหัสบัตรส่วนลดนี้ในระบบ',
+        message: 'ລົ້ມເຫຼວ — ບໍ່ພົບລະຫັດບັດສ່ວນຫຼຸດນີ້ໃນລະບົບ',
       };
     }
     if (!isVoucherValidNow(found)) {
       return {
         ok: false,
-        message: 'ล้มเหลว — บัตรส่วนลดนี้หมดอายุหรือถูกใช้ครบสิทธิ์แล้ว',
+        message: 'ລົ້ມເຫຼວ — ບັດສ່ວນຫຼຸດນີ້ໝົດອາຍຸ ຫຼື ຖືກໃຊ້ຄົບສິດແລ້ວ',
       };
     }
     const existingCodes = currentCustomer.savedVoucherCodes || [];
@@ -3776,7 +3786,7 @@ export default function App() {
     ) {
       return {
         ok: true,
-        message: `สำเร็จ — คุณเก็บบัตรส่วนลด ${found.code} ไว้แล้ว พร้อมใช้ในหน้าชำระเงิน`,
+        message: `ສຳເລັດ — ທ່ານເກັບບັດສ່ວນຫຼຸດ ${found.code} ໄວ້ແລ້ວ ພ້ອມໃຊ້ໃນໜ້າຊຳລະເງິນ`,
         voucher: found,
       };
     }
@@ -3790,10 +3800,10 @@ export default function App() {
       )
     );
     syncProfileMutation(updatedCustomer);
-    showToast(`สำเร็จ — เก็บบัตรส่วนลด ${found.code} เรียบร้อยแล้ว`);
+    showToast(`ສຳເລັດ — ເກັບບັດສ່ວນຫຼຸດ ${found.code} ຮຽບຮ້ອຍແລ້ວ`);
     return {
       ok: true,
-      message: `สำเร็จ — เก็บบัตรส่วนลด ${found.code} แล้ว! ใช้ลดทันทีในหน้าชำระเงิน`,
+      message: `ສຳເລັດ — ເກັບບັດສ່ວນຫຼຸດ ${found.code} ແລ້ວ! ໃຊ້ຫຼຸດທັນທີໃນໜ້າຊຳລະເງິນ`,
       voucher: found,
     };
   };
@@ -3801,7 +3811,7 @@ export default function App() {
   const handleSubmitKyc = (kycData: CustomerKycData) => {
     if (!currentCustomer) return;
     if (currentCustomer.kyc?.status === 'verified' && currentCustomer.kyc.locked) {
-      showToast('ยืนยันตัวตนสำเร็จแล้ว ไม่สามารถส่งซ้ำได้');
+      showToast('ຢືນຢັນຕົວຕົນສຳເລັດແລ້ວ ບໍ່ສາມາດສົ່ງຊ້ຳໄດ້');
       return;
     }
     // Strict KYC rule: Delete all previously added bank accounts and keep ONLY the verified KYC bank account (permanently locked)
@@ -3811,7 +3821,7 @@ export default function App() {
       bankName: kycData.bankName,
       accountName: kycData.bankAccountName,
       accountNumber: kycData.bankAccountNumber,
-      createdAt: kycData.verifiedAt || new Date().toLocaleString('th-TH'),
+      createdAt: kycData.verifiedAt || new Date().toLocaleString('lo-LA'),
       lockedByKyc: true,
     };
     const updatedCustomer: CustomerProfile = {
@@ -3830,7 +3840,7 @@ export default function App() {
       )
     );
     syncProfileMutation(updatedCustomer);
-    showToast('ยืนยันตัวตน (KYC) สำเร็จแล้ว · ผูกบัญชีถาวรเรียบร้อย');
+    showToast('ຢືນຢັນຕົວຕົນ (KYC) ສຳເລັດແລ້ວ · ຜູກບັນຊີຖາວອນຮຽບຮ້ອຍ');
   };
 
   // Customer submits transfer slip proof -> remains Pending Payment until separate Admin site verifies
@@ -4313,12 +4323,12 @@ export default function App() {
         }
         if (voucherDiscount > 0 && draft.voucherCodeUsed) {
           noteParts.push(
-            `บัตรส่วนลด ${draft.voucherCodeUsed} (-₭${voucherDiscount.toLocaleString('en-US')})`
+            `ບັດສ່ວນຫຼຸດ ${draft.voucherCodeUsed} (-₭${voucherDiscount.toLocaleString('en-US')})`
           );
         }
         if (creditUsed > 0) {
           noteParts.push(
-            `ใช้ยอดสะสม (-₭${creditUsed.toLocaleString('en-US')})`
+            `ໃຊ້ຍອດສະສົມ (-₭${creditUsed.toLocaleString('en-US')})`
           );
         }
         const noteWithCoupon = noteParts.join(' · ');
@@ -4398,8 +4408,8 @@ export default function App() {
             type: 'order_deduct',
             amount: -creditUsed,
             orderId,
-            note: `ใช้ยอดสะสมหักลดในคำสั่งซื้อ #${orderId}`,
-            createdAt: new Date().toLocaleString('th-TH'),
+            note: `ໃຊ້ຍອດສະສົມຫັກຫຼຸດໃນຄຳສັ່ງຊື້ #${orderId}`,
+            createdAt: new Date().toLocaleString('lo-LA'),
             timestamp: Date.now(),
           };
           const updatedCustomer: CustomerProfile = {
@@ -4482,7 +4492,7 @@ export default function App() {
           setPendingPaymentOrderId(null);
           setCartHubTab('packing');
           setReceiptOrderId(orderId);
-          showToast(`ชำระด้วยยอดสะสม/บัตรส่วนลดครบยอดแล้ว (#${orderId})`);
+          showToast(`ຊຳລະດ້ວຍຍອດສະສົມ/ບັດສ່ວນຫຼຸດຄົບຍອດແລ້ວ (#${orderId})`);
         } else {
           setPendingPaymentOrderId(orderId);
           setCartHubTab('payment');
@@ -4668,7 +4678,7 @@ export default function App() {
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-sky-950 bg-white hover:bg-sky-50 rounded-xl transition-colors"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
-                  <span>กลับหน้าเข้าสู่ระบบ</span>
+                  <span>ກັບໜ້າເຂົ້າສູ່ລະບົບ</span>
                 </button>
                 <button
                   type="button"
@@ -4676,7 +4686,7 @@ export default function App() {
                   className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-rose-100 bg-rose-600/80 hover:bg-rose-600 rounded-xl transition-colors"
                 >
                   <LogOut className="w-3.5 h-3.5" />
-                  <span>ออกจากแอดมิน</span>
+                  <span>ອອກຈາກແອັດມິນ</span>
                 </button>
               </div>
             </div>

@@ -519,7 +519,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                   <div className="pt-1">
                     <p className="text-xs font-semibold text-slate-800 mb-2 flex items-center gap-1.5">
                       <Tag className="w-3.5 h-3.5 text-sky-600" />
-                      <span>เลือกแบรนด์สินค้า:</span>
+                      <span>ເລືອກແບຣນສິນຄ້າ:</span>
                       <span className="font-bold text-sky-700">
                         {selectedBrand || brands[0]}
                       </span>
@@ -885,10 +885,10 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                 <StoreLogoAvatar store={storeMeta.store} size="md" />
                 <div className="min-w-0">
                   <p className="text-sm font-bold text-sky-950 truncate">
-                    สอบถามข้อมูลสินค้ากับ {storeMeta.storeName}
+                    ສອບຖາມຂໍ້ມູນສິນຄ້າກັບ {storeMeta.storeName}
                   </p>
                   <p className="text-xs text-slate-600">
-                    แชตสอบถามสต็อก ไซส์ สี หรือรายละเอียดเพิ่มเติมได้โดยตรงกับทางร้าน
+                    ແຊັດສອບຖາມສະຕັອກ ໄຊສ໌ ສີ ຫຼື ລາຍລະອຽດເພີ່ມເຕີມໄດ້ໂດຍກົງກັບທາງຮ້ານ
                   </p>
                 </div>
               </div>
@@ -899,7 +899,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                 className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-sky-600 to-indigo-600 hover:from-sky-700 hover:to-indigo-700 text-white text-xs sm:text-sm font-bold shadow-sm transition-all whitespace-nowrap shrink-0"
               >
                 <MessageCircle className="w-4 h-4 shrink-0" />
-                <span>แชตกับทางร้าน</span>
+                <span>ແຊັດກັບທາງຮ້ານ</span>
               </button>
             </div>
           </div>
@@ -913,10 +913,10 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                 </span>
                 <div>
                   <h3 className="font-display text-base sm:text-lg font-bold text-slate-900">
-                    สินค้าคล้ายกันแนะนำสำหรับคุณ
+                    ສິນຄ້າຄ້າຍຄືກັນແນະນຳສຳລັບທ່ານ
                   </h3>
                   <p className="text-xs text-slate-500">
-                    เลื่อนลงเพื่อดูสินค้าใกล้เคียงเพิ่มเติมได้ไม่จำกัด
+                    ເລື່ອນລົງເພື່ອເບິ່ງສິນຄ້າໃກ້ຄຽງເພີ່ມເຕີມໄດ້ບໍ່ຈຳກັດ
                   </p>
                 </div>
               </div>
@@ -975,7 +975,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
               className="py-4 text-center flex flex-col items-center gap-2"
             >
               <span className="text-xs font-semibold text-sky-600">
-                กำลังโหลดสินค้าคล้ายกันเพิ่มเติม...
+                ກຳລັງໂຫຼດສິນຄ້າຄ້າຍຄືກັນເພີ່ມເຕີມ...
               </span>
               <PageNavBar
                 compact

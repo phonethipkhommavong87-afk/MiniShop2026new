@@ -23,26 +23,26 @@ const MAX_HISTORY_ITEMS = 10;
 
 // Popular phrase completions for instant inline ghost auto-complete
 const AUTOCOMPLETE_PHRASES: string[] = [
-  'เสื้อผ้า เสื้อแฟชั่น',
-  'เสื้อยืดโอเวอร์ไซส์ ผ้าคอตตอน',
-  'เสื้อเชิ้ต ทำงาน ลำลอง',
-  'กางเกงยีนส์ กางเกงแฟชั่น',
-  'รองเท้าผ้าใบ รองเท้าวิ่ง',
-  'กระเป๋าสะพาย กระเป๋าเดินทาง',
-  'iPhone 16 Pro Max ไทเทเนียม',
-  'iPhone 15 Plus รุ่นใหม่',
+  'ເສື້ອຜ້າ ເສື້ອແຟຊັ່ນ',
+  'ເສື້ອຢືດໂອເວີໄຊສ໌ ຜ້າຄອດຕອນ',
+  'ເສື້ອເຊີດ ໃສ່ເຮັດວຽກ ລຳລອງ',
+  'ໂສ້ງຢີນສ໌ ໂສ້ງແຟຊັ່ນ',
+  'ເກີບຜ້າໃບ ເກີບແລ່ນ',
+  'ກະເປົາສະພາຍ ກະເປົາເດີນທາງ',
+  'iPhone 16 Pro Max ໄທເທນຽມ',
+  'iPhone 15 Plus ລຸ້ນໃໝ່',
   'Samsung Galaxy S25 Ultra',
-  'ทีวี Smart TV 4K QLED',
-  'คอมพิวเตอร์ โน้ตบุ๊ก MacBook',
-  'โน้ตบุ๊กเกมมิ่ง RTX',
-  'สมาร์ทวอทช์ นาฬิกาอัจฉริยะ',
-  'หูฟังไร้สาย AirPods Pro',
-  'หม้อทอดไร้น้ำมัน อัจฉริยะ',
-  'เครื่องชงกาแฟ เอสเปรสโซ่',
-  'เครื่องดูดฝุ่นไร้สาย Dyson',
-  'ตู้เย็น เครื่องซักผ้า เครื่องใช้ไฟฟ้า',
-  'แก้วเก็บความเย็น สแตนเลส',
-  'ชุดเครื่องนอน ผ้าห่ม หมอน',
+  'ໂທລະພາບ Smart TV 4K QLED',
+  'ຄອມພິວເຕີ ໂນດບຸກ MacBook',
+  'ໂນດບຸກເກມມິ່ງ RTX',
+  'ໂມງອັດສະລິຍະ Smart Watch',
+  'ຫູຟັງໄຮ້ສາຍ AirPods Pro',
+  'ໝໍ້ທອດໄຮ້ນ້ຳມັນ ອັດສະລິຍະ',
+  'ເຄື່ອງຊົງກາເຟ ເອສເປຣສໂຊ',
+  'ເຄື່ອງດູດຝຸ່ນໄຮ້ສາຍ Dyson',
+  'ຕູ້ເຢັນ ເຄື່ອງຊັກຜ້າ ເຄື່ອງໃຊ້ໄຟຟ້າ',
+  'ຈອກເກັບຄວາມເຢັນ ສະແຕນເລດ',
+  'ຊຸດເຄື່ອງນອນ ຜ້າຫົ່ມ ໝອນ',
 ];
 
 function readSearchHistory(): string[] {
@@ -297,7 +297,7 @@ export const TopSearchBar: React.FC<TopSearchBarProps> = ({
                   </span>
                 </span>
                 <span className="text-[11px] font-bold text-sky-700 shrink-0">
-                  ค้นหาคำแนะนำ
+                  ຄົ້ນຫາຄຳແນະນຳ
                 </span>
               </button>
             )}
@@ -309,7 +309,7 @@ export const TopSearchBar: React.FC<TopSearchBarProps> = ({
                   <p className="text-[11px] font-bold text-slate-500 flex items-center gap-1.5">
                     <Clock className="w-3.5 h-3.5 text-sky-500" />
                     <span>
-                      ประวัติการค้นหาล่าสุด ({history.length}/{MAX_HISTORY_ITEMS})
+                      ປະຫວັດການຄົ້ນຫາຫຼ້າສຸດ ({history.length}/{MAX_HISTORY_ITEMS})
                     </span>
                   </p>
                 </div>
@@ -332,7 +332,7 @@ export const TopSearchBar: React.FC<TopSearchBarProps> = ({
                           e.stopPropagation();
                           removeHistoryItem(term);
                         }}
-                        aria-label={`ลบประวัติ ${term}`}
+                        aria-label={`ລຶບປະຫວັດ ${term}`}
                         className="p-0.5 rounded-md text-slate-400 hover:text-rose-600 hover:bg-white transition-colors"
                       >
                         <X className="w-3 h-3" />

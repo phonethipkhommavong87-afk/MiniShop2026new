@@ -75,7 +75,7 @@ async function getFirebasePublicCerts(): Promise<Record<string, string>> {
     headers: { Accept: 'application/json' },
   });
   if (!resp.ok) {
-    throw new Error('ไม่สามารถตรวจสอบใบรับรองความปลอดภัยของ Google ได้');
+    throw new Error('ບໍ່ສາມາດກວດສອບໃບຮັບຮອງຄວາມປອດໄພຂອງ Google ໄດ້');
   }
   const cacheControl = resp.headers.get('cache-control') || '';
   const maxAgeMatch = /max-age=(\d+)/i.exec(cacheControl);
@@ -995,7 +995,7 @@ async function startServer() {
       authenticated: true,
       adminId: session.adminId,
       phone: session.phoneNormalized,
-      displayName: session.displayName || 'แอดมิน',
+      displayName: session.displayName || 'ແອັດມິນ',
       expiresAt: session.exp,
     });
   });
@@ -1003,7 +1003,7 @@ async function startServer() {
   // Simple Phone + Password Admin Register (Category 6.1)
   app.post('/api/admin/register', (req, res) => {
     if (!verifyMutationOrigin(req)) {
-      res.status(403).json({ error: 'คำขอไม่ถูกต้อง' });
+      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
       return;
     }
     const { phone, password, displayName } = req.body as {
@@ -1015,14 +1015,14 @@ async function startServer() {
       typeof phone === 'string' ? normalizePhoneDigits(phone) : '';
     const cleanPassword =
       typeof password === 'string' ? normalizePasswordInput(password) : '';
-    const cleanName = sanitizeShortString(displayName, 80) || 'แอดมิน Mini Shop';
+    const cleanName = sanitizeShortString(displayName, 80) || 'ແອັດມິນ Mini Shop';
 
     if (cleanPhone.length < 8) {
-      res.status(400).json({ error: 'กรุณากรอกเบอร์โทรศัพท์อย่างน้อย 8 หลัก' });
+      res.status(400).json({ error: 'ກະລຸນາປ້ອນເບີໂທລະສັບຢ່າງໜ້ອຍ 8 ຫຼັກ' });
       return;
     }
     if (cleanPassword.length < 4 || cleanPassword.length > 128) {
-      res.status(400).json({ error: 'กรุณาตั้งรหัสผ่านอย่างน้อย 4 ตัวอักษร' });
+      res.status(400).json({ error: 'ກະລຸນາຕັ້ງລະຫັດຜ່ານຢ່າງໜ້ອຍ 4 ຕົວອັກສອນ' });
       return;
     }
 
@@ -1031,7 +1031,7 @@ async function startServer() {
     );
     if (existing) {
       res.status(409).json({
-        error: 'เบอร์โทรศัพท์นี้ลงทะเบียนบัญชีแอดมินแล้ว กรุณาเข้าสู่ระบบ',
+        error: 'ເບີໂທລະສັບນີ້ລົງທະບຽນບັນຊີແອັດມິນແລ້ວ ກະລຸນາເຂົ້າສູ່ລະບົບ',
       });
       return;
     }
@@ -1078,7 +1078,7 @@ async function startServer() {
   // Simple Phone + Password Admin Login (Category 6.1)
   app.post('/api/admin/login-phone', (req, res) => {
     if (!verifyMutationOrigin(req)) {
-      res.status(403).json({ error: 'คำขอไม่ถูกต้อง' });
+      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
       return;
     }
 
@@ -1086,9 +1086,9 @@ async function startServer() {
     const lockedSeconds = isIpLockedOut(ip);
     if (lockedSeconds > 0) {
       res.status(429).json({
-        error: `กรอกรหัสผ่านผิดเกินกำหนด กรุณารออีก ${Math.ceil(
+        error: `ປ້ອນລະຫັດຜ່ານຜິດເກີນກຳນົດ ກະລຸນາລໍຖ້າອີກ ${Math.ceil(
           lockedSeconds / 60
-        )} นาทีแล้วลองใหม่`,
+        )} ນາທີແລ້ວລອງໃໝ່`,
       });
       return;
     }
@@ -1103,7 +1103,7 @@ async function startServer() {
       typeof password === 'string' ? normalizePasswordInput(password) : '';
 
     if (cleanPhone.length < 8 || !cleanPassword) {
-      res.status(400).json({ error: 'กรุณากรอกเบอร์โทรศัพท์และรหัสผ่านให้ครบถ้วน' });
+      res.status(400).json({ error: 'ກະລຸນາປ້ອນເບີໂທລະສັບ ແລະ ລະຫັດຜ່ານໃຫ້ຄົບຖ້ວນ' });
       return;
     }
 
@@ -1120,7 +1120,7 @@ async function startServer() {
         matchedAdmin = {
           adminId: candidate.adminId,
           phoneNormalized: candidate.phoneNormalized,
-          displayName: candidate.displayName || 'แอดมิน',
+          displayName: candidate.displayName || 'ແອັດມິນ',
         };
         break;
       }
@@ -1139,7 +1139,7 @@ async function startServer() {
         matchedAdmin = {
           adminId: envCreds.adminId,
           phoneNormalized: envCreds.phoneNormalized,
-          displayName: 'แอดมินหลัก',
+          displayName: 'ແອັດມິນຫຼັກ',
         };
       }
     }
@@ -1147,7 +1147,7 @@ async function startServer() {
     if (!matchedAdmin) {
       recordFailedAdminAttempt(ip);
       res.status(401).json({
-        error: 'เบอร์โทรศัพท์หรือรหัสผ่านแอดมินไม่ถูกต้อง กรุณาตรวจสอบหรือสมัครบัญชีใหม่',
+        error: 'ເບີໂທລະສັບ ຫຼື ລະຫັດຜ່ານແອັດມິນບໍ່ຖືກຕ້ອງ ກະລຸນາກວດສອບ ຫຼື ສະໝັກບັນຊີໃໝ່',
       });
       return;
     }
@@ -1179,7 +1179,7 @@ async function startServer() {
 
   app.post('/api/admin/approval-requests', (req, res) => {
     if (!verifyMutationOrigin(req)) {
-      res.status(403).json({ error: 'คำขอไม่ถูกต้อง' });
+      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
       return;
     }
 
@@ -1187,7 +1187,7 @@ async function startServer() {
     const waitSec = checkApprovalRequestRateLimit(ip);
     if (waitSec > 0) {
       res.status(429).json({
-        error: `ส่งคำขออนุมัติบ่อยเกินไป กรุณารออีก ${Math.ceil(waitSec / 60)} นาทีแล้วลองใหม่`,
+        error: `ສົ່ງຄຳຂໍອະນຸມັດຖີ່ເກີນໄປ ກະລຸນາລໍຖ້າອີກ ${Math.ceil(waitSec / 60)} ນາທີແລ້ວລອງໃໝ່`,
       });
       return;
     }
@@ -1213,7 +1213,7 @@ async function startServer() {
     if (cleanPhone.length < 8 || cleanPassword.length < 6 || cleanAdminId.length < 3) {
       res.status(400).json({
         error:
-          'กรุณากรอกเบอร์โทรศัพท์ (อย่างน้อย 8 หลัก), รหัสผ่าน (อย่างน้อย 6 ตัวอักษร) และเลขไอดีแอดมินให้ครบถ้วน',
+          'ກະລຸນາປ້ອນເບີໂທລະສັບ (ຢ່າງໜ້ອຍ 8 ຫຼັກ), ລະຫັດຜ່ານ (ຢ່າງໜ້ອຍ 6 ຕົວອັກສອນ) ແລະ ເລກໄອດີແອັດມິນໃຫ້ຄົບຖ້ວນ',
       });
       return;
     }
@@ -1259,7 +1259,7 @@ async function startServer() {
   app.get('/api/admin/approval-requests/preview', (req, res) => {
     const rawToken = typeof req.query.token === 'string' ? req.query.token.trim() : '';
     if (!rawToken) {
-      res.status(400).json({ valid: false, error: 'ไม่พบรหัสยืนยันคำขออนุมัติ' });
+      res.status(400).json({ valid: false, error: 'ບໍ່ພົບລະຫັດຢືນຢັນຄຳຂໍອະນຸມັດ' });
       return;
     }
     pruneExpiredAdminApprovals();
@@ -1270,7 +1270,7 @@ async function startServer() {
     if (!record) {
       res.status(404).json({
         valid: false,
-        error: 'ลิงก์คำขออนุมัตินี้ไม่ถูกต้องหรือหมดอายุแล้ว',
+        error: 'ລິ້ງຄຳຂໍອະນຸມັດນີ້ບໍ່ຖືກຕ້ອງ ຫຼື ໝົດອາຍຸແລ້ວ',
       });
       return;
     }
@@ -1310,7 +1310,7 @@ async function startServer() {
 
   app.post('/api/admin/approval-requests/approve', async (req, res) => {
     if (!verifyMutationOrigin(req)) {
-      res.status(403).json({ error: 'คำขอไม่ถูกต้อง' });
+      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
       return;
     }
     const { token, idToken, spreadsheetId, spreadsheetUrl } = req.body as {
@@ -1320,12 +1320,12 @@ async function startServer() {
       spreadsheetUrl?: unknown;
     };
     if (typeof token !== 'string' || !token.trim()) {
-      res.status(400).json({ error: 'ไม่พบรหัสยืนยันคำขออนุมัติ' });
+      res.status(400).json({ error: 'ບໍ່ພົບລະຫັດຢືນຢັນຄຳຂໍອະນຸມັດ' });
       return;
     }
     if (typeof idToken !== 'string' || !idToken.trim()) {
       res.status(400).json({
-        error: 'กรุณายืนยันตัวตนด้วยบัญชี Google เจ้าของเว็บไซต์ก่อนอนุมัติ',
+        error: 'ກະລຸນາຢືນຢັນຕົວຕົນດ້ວຍບັນຊີ Google ເຈົ້າຂອງເວັບໄຊກ່ອນອະນຸມັດ',
       });
       return;
     }
@@ -1333,7 +1333,7 @@ async function startServer() {
     const verifiedOwner = await verifyOwnerFirebaseIdToken(idToken);
     if (!verifiedOwner) {
       res.status(403).json({
-        error: `เฉพาะอีเมลเจ้าของเว็บไซต์ (${OWNER_ADMIN_EMAIL}) เท่านั้นที่สามารถอนุมัติสิทธิ์แอดมินได้`,
+        error: `ສະເພາະອີເມວເຈົ້າຂອງເວັບໄຊ (${OWNER_ADMIN_EMAIL}) ເທົ່ານັ້ນທີ່ສາມາດອະນຸມັດສິດແອັດມິນໄດ້`,
       });
       return;
     }
@@ -1344,20 +1344,20 @@ async function startServer() {
       timingSafeStringEqual(item.tokenHash, candidateHash)
     );
     if (!record) {
-      res.status(404).json({ error: 'ไม่พบคำขออนุมัติหรือลิงก์หมดอายุแล้ว' });
+      res.status(404).json({ error: 'ບໍ່ພົບຄຳຂໍອະນຸມັດ ຫຼື ລິ້ງໝົດອາຍຸແລ້ວ' });
       return;
     }
     if (record.status !== 'pending') {
       res.status(409).json({
         error:
           record.status === 'approved'
-            ? 'คำขออนุมัตินี้ได้รับการยืนยันไปแล้ว'
-            : 'คำขออนุมัตินี้ถูกปฏิเสธไปแล้ว',
+            ? 'ຄຳຂໍອະນຸມັດນີ້ໄດ້ຮັບການຢືນຢັນໄປແລ້ວ'
+            : 'ຄຳຂໍອະນຸມັດນີ້ຖືກປະຕິເສດໄປແລ້ວ',
       });
       return;
     }
     if (Date.now() > record.expiresAt) {
-      res.status(410).json({ error: 'ลิงก์คำขออนุมัติหมดอายุแล้ว กรุณาส่งคำขอใหม่' });
+      res.status(410).json({ error: 'ລິ້ງຄຳຂໍອະນຸມັດໝົດອາຍຸແລ້ວ ກະລຸນາສົ່ງຄຳຂໍໃໝ່' });
       return;
     }
 
@@ -1415,7 +1415,7 @@ async function startServer() {
 
   app.post('/api/admin/approval-requests/reject', async (req, res) => {
     if (!verifyMutationOrigin(req)) {
-      res.status(403).json({ error: 'คำขอไม่ถูกต้อง' });
+      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
       return;
     }
     const { token, idToken } = req.body as {
@@ -1423,19 +1423,19 @@ async function startServer() {
       idToken?: unknown;
     };
     if (typeof token !== 'string' || !token.trim()) {
-      res.status(400).json({ error: 'ไม่พบรหัสคำขออนุมัติ' });
+      res.status(400).json({ error: 'ບໍ່ພົບລະຫັດຄຳຂໍອະນຸມັດ' });
       return;
     }
     if (typeof idToken !== 'string' || !idToken.trim()) {
       res.status(400).json({
-        error: 'กรุณายืนยันตัวตนด้วยบัญชี Google เจ้าของเว็บไซต์ก่อนปฏิเสธคำขอ',
+        error: 'ກະລຸນາຢືນຢັນຕົວຕົນດ້ວຍບັນຊີ Google ເຈົ້າຂອງເວັບໄຊກ່ອນປະຕິເສດຄຳຂໍ',
       });
       return;
     }
     const verifiedOwner = await verifyOwnerFirebaseIdToken(idToken);
     if (!verifiedOwner) {
       res.status(403).json({
-        error: `เฉพาะอีเมลเจ้าของเว็บไซต์ (${OWNER_ADMIN_EMAIL}) เท่านั้นที่สามารถปฏิเสธคำขอได้`,
+        error: `ສະເພາະອີເມວເຈົ້າຂອງເວັບໄຊ (${OWNER_ADMIN_EMAIL}) ເທົ່ານັ້ນທີ່ສາມາດປະຕິເສດຄຳຂໍໄດ້`,
       });
       return;
     }
@@ -1444,7 +1444,7 @@ async function startServer() {
       timingSafeStringEqual(item.tokenHash, candidateHash)
     );
     if (!record) {
-      res.status(404).json({ error: 'ไม่พบคำขออนุมัติ' });
+      res.status(404).json({ error: 'ບໍ່ພົບຄຳຂໍອະນຸມັດ' });
       return;
     }
     record.status = 'rejected';
@@ -1456,12 +1456,12 @@ async function startServer() {
 
   app.post('/api/admin/approval-requests/record-sheet', (req, res) => {
     if (!verifyMutationOrigin(req)) {
-      res.status(403).json({ error: 'คำขอไม่ถูกต้อง' });
+      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
       return;
     }
     const session = verifyAdminToken(extractAdminTokenFromReq(req));
     if (!session) {
-      res.status(401).json({ error: 'กรุณาเข้าสู่ระบบแอดมินก่อน' });
+      res.status(401).json({ error: 'ກະລຸນາເຂົ້າສູ່ລະບົບແອັດມິນກ່ອນ' });
       return;
     }
     const { spreadsheetId, spreadsheetUrl } = req.body as {
@@ -1493,13 +1493,13 @@ async function startServer() {
 
   app.post('/api/admin/claim', (req, res) => {
     if (!verifyMutationOrigin(req)) {
-      res.status(403).json({ error: 'คำขอไม่ถูกต้อง' });
+      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
       return;
     }
     const envCreds = getEnvAdminCredentials();
     if (envCreds || claimedAdminRecord || persistentDb.approvedAdmins.length > 0) {
       res.status(409).json({
-        error: 'บัญชีแอดมินหลักถูกตั้งค่าไว้เรียบร้อยแล้ว ไม่สามารถตั้งค่าซ้ำได้',
+        error: 'ບັນຊີແອັດມິນຫຼັກຖືກຕັ້ງຄ່າໄວ້ຮຽບຮ້ອຍແລ້ວ ບໍ່ສາມາດຕັ້ງຄ່າຊ້ຳໄດ້',
       });
       return;
     }
@@ -1525,7 +1525,7 @@ async function startServer() {
     if (cleanPhone.length < 8 || cleanPassword.length < 6 || cleanAdminId.length < 3) {
       res.status(400).json({
         error:
-          'กรุณากรอกเบอร์โทรศัพท์ (อย่างน้อย 8 หลัก), รหัสผ่าน (อย่างน้อย 6 ตัวอักษร) และเลขไอดีให้ครบถ้วน',
+          'ກະລຸນາປ້ອນເບີໂທລະສັບ (ຢ່າງໜ້ອຍ 8 ຫຼັກ), ລະຫັດຜ່ານ (ຢ່າງໜ້ອຍ 6 ຕົວອັກສອນ) ແລະ ເລກໄອດີໃຫ້ຄົບຖ້ວນ',
       });
       return;
     }
@@ -1564,7 +1564,7 @@ async function startServer() {
 
   app.post('/api/admin/login', (req, res) => {
     if (!verifyMutationOrigin(req)) {
-      res.status(403).json({ error: 'คำขอไม่ถูกต้อง' });
+      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
       return;
     }
 
@@ -1572,9 +1572,9 @@ async function startServer() {
     const lockedSeconds = isIpLockedOut(ip);
     if (lockedSeconds > 0) {
       res.status(429).json({
-        error: `กรอกข้อมูลแอดมินผิดเกินกำหนด กรุณารออีก ${Math.ceil(
+        error: `ປ້ອນຂໍ້ມູນແອັດມິນຜິດເກີນກຳນົດ ກະລຸນາລໍຖ້າອີກ ${Math.ceil(
           lockedSeconds / 60
-        )} นาทีแล้วลองใหม่`,
+        )} ນາທີແລ້ວລອງໃໝ່`,
       });
       return;
     }
@@ -1584,7 +1584,7 @@ async function startServer() {
     if (!envCreds && activeClaimedList.length === 0) {
       res.status(503).json({
         code: 'ADMIN_UNCLAIMED',
-        error: 'ยังไม่ได้ตั้งค่าบัญชีแอดมินหลัก กรุณาส่งคำขออนุมัติผ่านอีเมลเจ้าของเว็บก่อน',
+        error: 'ຍັງບໍ່ໄດ້ຕັ້ງຄ່າບັນຊີແອັດມິນຫຼັກ ກະລຸນາສົ່ງຄຳຂໍອະນຸມັດຜ່ານອີເມວເຈົ້າຂອງເວັບກ່ອນ',
       });
       return;
     }
@@ -1603,7 +1603,7 @@ async function startServer() {
 
     if (!cleanPassword || (!cleanPhone && !cleanAdminIdNorm)) {
       res.status(400).json({
-        error: 'กรุณากรอกรหัสผ่าน และกรอกเบอร์โทรศัพท์หรือเลขไอดีแอดมินอย่างน้อย 1 ช่อง',
+        error: 'ກະລຸນາປ້ອນລະຫັດຜ່ານ ແລະ ປ້ອນເບີໂທລະສັບ ຫຼື ເລກໄອດີແອັດມິນຢ່າງໜ້ອຍ 1 ຊ່ອງ',
       });
       return;
     }
@@ -1647,7 +1647,7 @@ async function startServer() {
       recordFailedAdminAttempt(ip);
       res.status(401).json({
         error:
-          'ข้อมูลไม่ถูกต้อง — กรุณาตรวจสอบเบอร์โทร/เลขไอดีแอดมิน และรหัสผ่าน หรือกดส่งคำขออนุมัติผ่านอีเมลเจ้าของเว็บก่อน',
+          'ຂໍ້ມູນບໍ່ຖືກຕ້ອງ — ກະລຸນາກວດສອບເບີໂທ/ເລກໄອດີແອັດມິນ ແລະ ລະຫັດຜ່ານ ຫຼື ກົດສົ່ງຄຳຂໍອະນຸມັດຜ່ານອີເມວເຈົ້າຂອງເວັບກ່ອນ',
       });
       return;
     }
@@ -1676,13 +1676,13 @@ async function startServer() {
 
   app.post('/api/admin/login-google', async (req, res) => {
     if (!verifyMutationOrigin(req)) {
-      res.status(403).json({ error: 'คำขอไม่ถูกต้อง' });
+      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
       return;
     }
 
     const { idToken } = req.body as { idToken?: unknown };
     if (typeof idToken !== 'string' || !idToken.trim()) {
-      res.status(400).json({ error: 'กรุณายืนยันตัวตนด้วยบัญชี Google เจ้าของร้าน' });
+      res.status(400).json({ error: 'ກະລຸນາຢືນຢັນຕົວຕົນດ້ວຍບັນຊີ Google ເຈົ້າຂອງຮ້ານ' });
       return;
     }
 
@@ -1690,7 +1690,7 @@ async function startServer() {
     if (!verifiedOwner) {
       res.status(403).json({
         error:
-          'บัญชี Google นี้ไม่มีสิทธิ์แอดมินเจ้าของร้าน กรุณาเลือกบัญชีเจ้าของร้านที่ลงทะเบียนไว้',
+          'ບັນຊີ Google ນີ້ບໍ່ມີສິດແອັດມິນເຈົ້າຂອງຮ້ານ ກະລຸນາເລືອກບັນຊີເຈົ້າຂອງຮ້ານທີ່ລົງທະບຽນໄວ້',
       });
       return;
     }
@@ -1730,7 +1730,7 @@ async function startServer() {
 
   app.post('/api/admin/reset-credentials', async (req, res) => {
     if (!verifyMutationOrigin(req)) {
-      res.status(403).json({ error: 'คำขอไม่ถูกต้อง' });
+      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
       return;
     }
 
@@ -1742,7 +1742,7 @@ async function startServer() {
     };
 
     if (typeof idToken !== 'string' || !idToken.trim()) {
-      res.status(400).json({ error: 'กรุณายืนยันตัวตนด้วยบัญชี Google เจ้าของร้านก่อน' });
+      res.status(400).json({ error: 'ກະລຸນາຢືນຢັນຕົວຕົນດ້ວຍບັນຊີ Google ເຈົ້າຂອງຮ້ານກ່ອນ' });
       return;
     }
 
@@ -1750,7 +1750,7 @@ async function startServer() {
     if (!verifiedOwner) {
       res.status(403).json({
         error:
-          'เฉพาะบัญชี Google เจ้าของร้านเท่านั้นที่สามารถตั้งค่ารหัสแอดมินใหม่ได้',
+          'ສະເພາະບັນຊີ Google ເຈົ້າຂອງຮ້ານເທົ່ານັ້ນທີ່ສາມາດຕັ້ງຄ່າລະຫັດແອັດມິນໃໝ່ໄດ້',
       });
       return;
     }
@@ -1771,7 +1771,7 @@ async function startServer() {
     if (cleanPhone.length < 8 || cleanPassword.length < 6 || cleanAdminId.length < 3) {
       res.status(400).json({
         error:
-          'กรุณากรอกเบอร์โทรศัพท์ (อย่างน้อย 8 หลัก), รหัสผ่าน (อย่างน้อย 6 ตัวอักษร) และเลขไอดีให้ครบถ้วน',
+          'ກະລຸນາປ້ອນເບີໂທລະສັບ (ຢ່າງໜ້ອຍ 8 ຫຼັກ), ລະຫັດຜ່ານ (ຢ່າງໜ້ອຍ 6 ຕົວອັກສອນ) ແລະ ເລກໄອດີໃຫ້ຄົບຖ້ວນ',
       });
       return;
     }
@@ -1816,14 +1816,14 @@ async function startServer() {
 
   app.post('/api/admin/verify-password', (req, res) => {
     if (!verifyMutationOrigin(req)) {
-      res.status(403).json({ error: 'คำขอไม่ถูกต้อง' });
+      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
       return;
     }
 
     const session = verifyAdminToken(extractAdminTokenFromReq(req));
     if (!session) {
       res.status(401).json({
-        error: 'เซสชันแอดมินหมดอายุ กรุณาเข้าสู่ระบบโหมดแอดมินใหม่อีกครั้ง',
+        error: 'ເຊສຊັນແອັດມິນໝົດອາຍຸ ກະລຸນາເຂົ້າສູ່ລະບົບໂໝດແອັດມິນໃໝ່ອີກຄັ້ງ',
       });
       return;
     }
@@ -1832,9 +1832,9 @@ async function startServer() {
     const lockedSeconds = isIpLockedOut(ip);
     if (lockedSeconds > 0) {
       res.status(429).json({
-        error: `กรอกรหัสผ่านผิดเกินกำหนด กรุณารออีก ${Math.ceil(
+        error: `ປ້ອນລະຫັດຜ່ານຜິດເກີນກຳນົດ ກະລຸນາລໍຖ້າອີກ ${Math.ceil(
           lockedSeconds / 60
-        )} นาทีแล้วลองใหม่`,
+        )} ນາທີແລ້ວລອງໃໝ່`,
       });
       return;
     }
@@ -1843,7 +1843,7 @@ async function startServer() {
     const cleanPassword =
       typeof password === 'string' ? normalizePasswordInput(password) : '';
     if (!cleanPassword) {
-      res.status(400).json({ error: 'กรุณากรอกรหัสผ่านแอดมินเพื่อยืนยัน' });
+      res.status(400).json({ error: 'ກະລຸນາປ້ອນລະຫັດຜ່ານແອັດມິນເພື່ອຢືນຢັນ' });
       return;
     }
 
@@ -1869,7 +1869,7 @@ async function startServer() {
     if (!valid) {
       recordFailedAdminAttempt(ip);
       res.status(401).json({
-        error: 'รหัสผ่านแอดมินไม่ถูกต้อง กรุณาลองใหม่อีกครั้ง',
+        error: 'ລະຫັດຜ່ານແອັດມິນບໍ່ຖືກຕ້ອງ ກະລຸນາລອງໃໝ່ອີກຄັ້ງ',
       });
       return;
     }
@@ -1880,7 +1880,7 @@ async function startServer() {
 
   app.post('/api/admin/logout', (req, res) => {
     if (!verifyMutationOrigin(req)) {
-      res.status(403).json({ error: 'คำขอไม่ถูกต้อง' });
+      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
       return;
     }
     res.setHeader(
@@ -1922,7 +1922,7 @@ async function startServer() {
 
   app.post('/api/customer/register', (req, res) => {
     if (!verifyMutationOrigin(req)) {
-      res.status(403).json({ error: 'คำขอไม่ถูกต้อง' });
+      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
       return;
     }
 
@@ -2019,7 +2019,7 @@ async function startServer() {
 
   app.post('/api/customer/login', (req, res) => {
     if (!verifyMutationOrigin(req)) {
-      res.status(403).json({ error: 'คำขอไม่ถูกต้อง' });
+      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
       return;
     }
 
@@ -2196,7 +2196,7 @@ async function startServer() {
 
   app.post('/api/customer/logout', (req, res) => {
     if (!verifyMutationOrigin(req)) {
-      res.status(403).json({ error: 'คำขอไม่ถูกต้อง' });
+      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
       return;
     }
     res.setHeader(
@@ -2208,18 +2208,18 @@ async function startServer() {
 
   app.put('/api/customer/sync', (req, res) => {
     if (!verifyMutationOrigin(req)) {
-      res.status(403).json({ error: 'คำขอไม่ถูกต้อง' });
+      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
       return;
     }
     const session = verifyCustomerToken(extractCustomerTokenFromReq(req));
     if (!session) {
-      res.status(401).json({ error: 'กรุณาเข้าสู่ระบบก่อนบันทึกข้อมูล' });
+      res.status(401).json({ error: 'ກະລຸນາເຂົ້າສູ່ລະບົບກ່ອນບັນທຶກຂໍ້ມູນ' });
       return;
     }
 
     const record = persistentDb.customers[session.customerId];
     if (!record) {
-      res.status(404).json({ error: 'ไม่พบบัญชีผู้ใช้' });
+      res.status(404).json({ error: 'ບໍ່ພົບບັນຊີຜູ້ໃຊ້' });
       return;
     }
 
@@ -2310,31 +2310,31 @@ async function startServer() {
 
   app.post('/api/customer/orders', (req, res) => {
     if (!verifyMutationOrigin(req)) {
-      res.status(403).json({ error: 'คำขอไม่ถูกต้อง' });
+      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
       return;
     }
     const session = verifyCustomerToken(extractCustomerTokenFromReq(req));
     if (!session) {
-      res.status(401).json({ error: 'กรุณาเข้าสู่ระบบก่อนทำรายการสั่งซื้อ' });
+      res.status(401).json({ error: 'ກະລຸນາເຂົ້າສູ່ລະບົບກ່ອນທຳລາຍການສັ່ງຊື້' });
       return;
     }
 
     const body = req.body as { order?: Record<string, unknown> };
     const incoming = body.order;
     if (!incoming || typeof incoming !== 'object') {
-      res.status(400).json({ error: 'ข้อมูลออเดอร์ไม่ถูกต้อง' });
+      res.status(400).json({ error: 'ຂໍ້ມູນອໍເດີ້ບໍ່ຖືກຕ້ອງ' });
       return;
     }
 
     const orderId = sanitizeShortString(incoming.orderId, 64);
     if (!orderId) {
-      res.status(400).json({ error: 'ไม่พบรหัสออเดอร์' });
+      res.status(400).json({ error: 'ບໍ່ພົບລະຫັດອໍເດີ້' });
       return;
     }
 
     const existing = persistentDb.orders[orderId];
     if (existing && existing.customerId !== session.customerId) {
-      res.status(403).json({ error: 'ไม่มีสิทธิ์แก้ไขออเดอร์ของผู้อื่น' });
+      res.status(403).json({ error: 'ບໍ່ມີສິດແກ້ໄຂອໍເດີ້ຂອງຜູ້ອື່ນ' });
       return;
     }
 
@@ -2397,12 +2397,12 @@ async function startServer() {
 
   app.delete('/api/customer/orders/:orderId', (req, res) => {
     if (!verifyMutationOrigin(req)) {
-      res.status(403).json({ error: 'คำขอไม่ถูกต้อง' });
+      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
       return;
     }
     const session = verifyCustomerToken(extractCustomerTokenFromReq(req));
     if (!session) {
-      res.status(401).json({ error: 'กรุณาเข้าสู่ระบบก่อน' });
+      res.status(401).json({ error: 'ກະລຸນາເຂົ້າສູ່ລະບົບກ່ອນ' });
       return;
     }
 
@@ -2413,11 +2413,11 @@ async function startServer() {
       return;
     }
     if (existing.customerId !== session.customerId) {
-      res.status(403).json({ error: 'ไม่มีสิทธิ์ลบออเดอร์ของผู้อื่น' });
+      res.status(403).json({ error: 'ບໍ່ມີສິດລຶບອໍເດີ້ຂອງຜູ້ອື່ນ' });
       return;
     }
     if (existing.paymentStatus === 'ຈ່າຍແລ້ວ') {
-      res.status(400).json({ error: 'ไม่สามารถลบออเดอร์ที่ชำระเงินแล้วได้' });
+      res.status(400).json({ error: 'ບໍ່ສາມາດລຶບອໍເດີ້ທີ່ຊຳລະເງິນແລ້ວໄດ້' });
       return;
     }
 
@@ -2433,7 +2433,7 @@ async function startServer() {
   app.get('/api/admin/sync', (req, res) => {
     const session = verifyAdminToken(extractAdminTokenFromReq(req));
     if (!session) {
-      res.status(401).json({ error: 'กรุณาเข้าสู่ระบบแอดมินก่อน' });
+      res.status(401).json({ error: 'ກະລຸນາເຂົ້າສູ່ລະບົບແອັດມິນກ່ອນ' });
       return;
     }
 
@@ -2455,19 +2455,19 @@ async function startServer() {
 
   app.put('/api/admin/orders/:orderId', (req, res) => {
     if (!verifyMutationOrigin(req)) {
-      res.status(403).json({ error: 'คำขอไม่ถูกต้อง' });
+      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
       return;
     }
     const session = verifyAdminToken(extractAdminTokenFromReq(req));
     if (!session) {
-      res.status(401).json({ error: 'กรุณาเข้าสู่ระบบแอดมินก่อน' });
+      res.status(401).json({ error: 'ກະລຸນາເຂົ້າສູ່ລະບົບແອັດມິນກ່ອນ' });
       return;
     }
 
     const orderId = sanitizeShortString(req.params.orderId, 64);
     const body = req.body as { order?: Record<string, unknown> };
     if (!orderId || !body.order || typeof body.order !== 'object') {
-      res.status(400).json({ error: 'ข้อมูลออเดอร์ไม่ถูกต้อง' });
+      res.status(400).json({ error: 'ຂໍ້ມູນອໍເດີ້ບໍ່ຖືກຕ້ອງ' });
       return;
     }
 
@@ -2482,12 +2482,12 @@ async function startServer() {
 
   app.put('/api/admin/storefront', (req, res) => {
     if (!verifyMutationOrigin(req)) {
-      res.status(403).json({ error: 'คำขอไม่ถูกต้อง' });
+      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
       return;
     }
     const session = verifyAdminToken(extractAdminTokenFromReq(req));
     if (!session) {
-      res.status(401).json({ error: 'กรุณาเข้าสู่ระบบแอดมินก่อน' });
+      res.status(401).json({ error: 'ກະລຸນາເຂົ້າສູ່ລະບົບແອັດມິນກ່ອນ' });
       return;
     }
 
@@ -2533,12 +2533,12 @@ async function startServer() {
 
   app.post('/api/admin/expenses', (req, res) => {
     if (!verifyMutationOrigin(req)) {
-      res.status(403).json({ error: 'คำขอไม่ถูกต้อง' });
+      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
       return;
     }
     const session = verifyAdminToken(extractAdminTokenFromReq(req));
     if (!session) {
-      res.status(401).json({ error: 'กรุณาเข้าสู่ระบบแอดมินก่อน' });
+      res.status(401).json({ error: 'ກະລຸນາເຂົ້າສູ່ລະບົບແອັດມິນກ່ອນ' });
       return;
     }
 
@@ -2567,7 +2567,7 @@ async function startServer() {
         : 'other';
     const amount = Number(body.amount);
     if (!title || !Number.isFinite(amount) || amount <= 0 || amount > 1_000_000_000_000) {
-      res.status(400).json({ error: 'กรุณากรอกชื่อรายการและจำนวนเงินรายจ่ายให้ถูกต้อง' });
+      res.status(400).json({ error: 'ກະລຸນາປ້ອນຊື່ລາຍການ ແລະ ຈຳນວນເງິນລາຍຈ່າຍໃຫ້ຖືກຕ້ອງ' });
       return;
     }
 
@@ -2599,18 +2599,18 @@ async function startServer() {
 
   app.delete('/api/admin/expenses/:expenseId', (req, res) => {
     if (!verifyMutationOrigin(req)) {
-      res.status(403).json({ error: 'คำขอไม่ถูกต้อง' });
+      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
       return;
     }
     const session = verifyAdminToken(extractAdminTokenFromReq(req));
     if (!session) {
-      res.status(401).json({ error: 'กรุณาเข้าสู่ระบบแอดมินก่อน' });
+      res.status(401).json({ error: 'ກະລຸນາເຂົ້າສູ່ລະບົບແອັດມິນກ່ອນ' });
       return;
     }
 
     const expenseId = sanitizeShortString(req.params.expenseId, 64);
     if (!expenseId) {
-      res.status(400).json({ error: 'ไม่พบรหัสรายการรายจ่าย' });
+      res.status(400).json({ error: 'ບໍ່ພົບລະຫັດລາຍການລາຍຈ່າຍ' });
       return;
     }
 
@@ -2623,26 +2623,26 @@ async function startServer() {
 
   app.post('/api/admin/customers/:customerId/reset-password', (req, res) => {
     if (!verifyMutationOrigin(req)) {
-      res.status(403).json({ error: 'คำขอไม่ถูกต้อง' });
+      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
       return;
     }
     const session = verifyAdminToken(extractAdminTokenFromReq(req));
     if (!session) {
-      res.status(401).json({ error: 'กรุณาเข้าสู่ระบบแอดมินก่อน' });
+      res.status(401).json({ error: 'ກະລຸນາເຂົ້າສູ່ລະບົບແອັດມິນກ່ອນ' });
       return;
     }
 
     const customerId = sanitizeShortString(req.params.customerId, 64);
     const record = persistentDb.customers[customerId];
     if (!record) {
-      res.status(404).json({ error: 'ไม่พบบัญชีลูกค้า' });
+      res.status(404).json({ error: 'ບໍ່ພົບບັນຊີລູກຄ້າ' });
       return;
     }
 
     const { newPassword } = req.body as { newPassword?: unknown };
     const cleanPass = typeof newPassword === 'string' ? newPassword : '';
     if (cleanPass.length < 4 || cleanPass.length > 128) {
-      res.status(400).json({ error: 'รหัสผ่านต้องมีอย่างน้อย 4 ตัวอักษร' });
+      res.status(400).json({ error: 'ລະຫັດຜ່ານຕ້ອງມີຢ່າງໜ້ອຍ 4 ຕົວອັກສອນ' });
       return;
     }
 
@@ -2781,17 +2781,17 @@ async function startServer() {
 
   app.post('/api/support-chat/sessions', (req, res) => {
     if (!verifyMutationOrigin(req)) {
-      res.status(403).json({ error: 'คำขอไม่ถูกต้อง' });
+      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
       return;
     }
     const { session } = req.body as { session?: Record<string, unknown> };
     if (!session || typeof session !== 'object') {
-      res.status(400).json({ error: 'ข้อมูลแชตไม่ถูกต้อง' });
+      res.status(400).json({ error: 'ຂໍ້ມູນແຊັດບໍ່ຖືກຕ້ອງ' });
       return;
     }
     const sessionId = sanitizeShortString(session.sessionId, 120);
     if (!sessionId) {
-      res.status(400).json({ error: 'ไม่พบรหัสเซสชันแชต' });
+      res.status(400).json({ error: 'ບໍ່ພົບລະຫັດເຊສຊັນແຊັດ' });
       return;
     }
     const rawMessages = Array.isArray(session.messages)
@@ -2831,20 +2831,20 @@ async function startServer() {
       };
       const cleanMessage = sanitizeShortString(message, 1500);
       if (!cleanMessage) {
-        res.status(400).json({ error: 'กรุณาพิมพ์ข้อความ' });
+        res.status(400).json({ error: 'ກະລຸນາພິມຂໍ້ຄວາມ' });
         return;
       }
 
       const ai = getGeminiClient();
       const lang = sanitizeLanguage(language);
       const langInstruction =
-        lang === 'lo'
-          ? 'Reply politely and concisely in Lao or Thai matching the customer message.'
-          : lang === 'en'
+        lang === 'en'
           ? 'Reply politely and concisely in English.'
           : lang === 'zh'
           ? 'Reply politely and concisely in Simplified Chinese.'
-          : 'Reply politely and concisely in Thai.';
+          : lang === 'th'
+          ? 'Reply politely and concisely in Thai.'
+          : 'Reply politely, naturally, and concisely in Lao language (ພາສາລາວ).';
 
       const orderSummary = Array.isArray(recentOrders)
         ? JSON.stringify(recentOrders.slice(0, 5))
@@ -2856,11 +2856,11 @@ async function startServer() {
         'Store facts you know:',
         '- Official receiving bank account: PHONETHIP KHAMMAVONG MR, Account Number: 0191213197000.',
         '- Shipping carriers: HAL and Anousith.',
-        '- Store Credit ("ยอดสะสม"): refunded automatically when an item is out of stock; used on next orders and cannot be withdrawn.',
-        '- Discount Vouchers ("บัตรส่วนลด"): code format #minishopXXXXXXX, claimable in the Vouchers menu and selectable at checkout.',
+        '- Store Credit ("ຍອດສະສົມ"): refunded automatically when an item is out of stock; used on next orders and cannot be withdrawn.',
+        '- Discount Vouchers ("ບັດສ່ວນຫຼຸດ"): code format #minishopXXXXXXX, claimable in the Vouchers menu and selectable at checkout.',
         '- Refunds policy: paid orders are not refundable in cash; out-of-stock refunds go to Store Credit.',
-        '- If the user asks for a live human agent, remind them they can tap "ฉันต้องการติดต่อกับพนักงานบริการ" at the top.',
-        `Customer Name: ${sanitizeShortString(customerName, 80) || 'ลูกค้า'}`,
+        '- If the user asks for a live human agent, remind them they can tap "ຂ້ອຍຕ້ອງການຕິດຕໍ່ກັບພະນັກງານບໍລິການ" at the top.',
+        `Customer Name: ${sanitizeShortString(customerName, 80) || 'ລູກຄ້າ'}`,
         `Recent Orders JSON: ${orderSummary}`,
         `Customer Message: ${cleanMessage}`,
         'Keep your answer under 4 short sentences. Do not invent order statuses not in Recent Orders JSON.',
@@ -2875,12 +2875,12 @@ async function startServer() {
       res.json({
         reply:
           reply ||
-          'ขอบคุณที่ติดต่อ Mini Shop ครับ สามารถเลือกหัวข้อช่วยเหลือด้านบน หรือพิมพ์รายละเอียดเพิ่มเติมได้เลยครับ',
+          'ຂອບໃຈທີ່ຕິດຕໍ່ Mini Shop ທ່ານສາມາດເລືອກຫົວຂໍ້ຊ່ວຍເຫຼືອດ້ານເທິງ ຫຼື ພິມລາຍລະອຽດເພີ່ມເຕີມໄດ້ເລີຍ',
       });
     } catch {
       res.json({
         reply:
-          'ได้รับข้อความของคุณแล้วครับ สามารถตรวจสอบรายละเอียดเพิ่มเติมผ่านหัวข้อช่วยเหลือด้านบน หรือกด "ฉันต้องการติดต่อกับพนักงานบริการ" เพื่อให้แอดมินช่วยดูแลโดยตรงได้เลยครับ',
+          'ໄດ້ຮັບຂໍ້ຄວາມຂອງທ່ານແລ້ວ ທ່ານສາມາດກວດສອບລາຍລະອຽດເພີ່ມເຕີມຜ່ານຫົວຂໍ້ຊ່ວຍເຫຼືອດ້ານເທິງ ຫຼື ກົດ "ຂ້ອຍຕ້ອງການຕິດຕໍ່ກັບພະນັກງານບໍລິການ" ເພື່ອໃຫ້ແອັດມິນຊ່ວຍດູແລໂດຍກົງໄດ້ເລີຍ',
       });
     }
   });

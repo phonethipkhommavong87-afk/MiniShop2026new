@@ -7,12 +7,12 @@ import {
   Plus,
   RefreshCw,
   Save,
-  Ticket,
   Trash2,
   X,
 } from 'lucide-react';
 import { AppLanguage, DiscountVoucher } from '../../types/shop';
 import { useCurrency } from '../../context/CurrencyContext';
+import { LOGO_VOUCHER_URL } from '../../data/brandLogos';
 
 interface AdminVouchersTabProps {
   language: AppLanguage;
@@ -82,11 +82,11 @@ export const AdminVouchersTab: React.FC<AdminVouchersTabProps> = ({
       endDate: endDate || nextMonthStr,
       discountAmount: cleanDiscount,
       status: 'active',
-      createdAt: new Date().toLocaleString('th-TH'),
+      createdAt: new Date().toLocaleString('lo-LA'),
     };
     onSaveVoucher(created);
     setShowCreateForm(false);
-    setFeedbackMsg(`สร้างและเปิดใช้งานบัตรส่วนลด ${created.code} เรียบร้อยแล้ว`);
+    setFeedbackMsg(`ສ້າງ ແລະ ເປີດໃຊ້ງານບັດສ່ວນຫຼຸດ ${created.code} ຮຽບຮ້ອຍແລ້ວ`);
     window.setTimeout(() => setFeedbackMsg(null), 3500);
   };
 
@@ -101,11 +101,11 @@ export const AdminVouchersTab: React.FC<AdminVouchersTabProps> = ({
       ...editDraft,
       maxUses: Math.max(editDraft.usedCount, Math.round(Number(editDraft.maxUses) || 1)),
       discountAmount: Math.max(1000, Math.round(Number(editDraft.discountAmount) || 0)),
-      updatedAt: new Date().toLocaleString('th-TH'),
+      updatedAt: new Date().toLocaleString('lo-LA'),
     });
     setEditingId(null);
     setEditDraft(null);
-    setFeedbackMsg(`อัปเดตบัตรส่วนลด ${editDraft.code} เรียบร้อยแล้ว`);
+    setFeedbackMsg(`ອັບເດດບັດສ່ວນຫຼຸດ ${editDraft.code} ຮຽບຮ້ອຍແລ້ວ`);
     window.setTimeout(() => setFeedbackMsg(null), 3000);
   };
 
@@ -120,15 +120,19 @@ export const AdminVouchersTab: React.FC<AdminVouchersTabProps> = ({
       {/* Header */}
       <div className="bg-white border border-sky-200 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4 shadow-xs">
         <div className="flex items-center gap-3">
-          <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-sky-500 to-blue-600 text-white flex items-center justify-center shadow-sm shrink-0">
-            <Ticket className="w-5 h-5" />
+          <div className="w-12 h-12 rounded-2xl bg-white border border-rose-200 p-1 flex items-center justify-center shadow-sm shrink-0 overflow-hidden">
+            <img
+              src={LOGO_VOUCHER_URL}
+              alt="ບັດສ່ວນຫຼຸດ"
+              className="w-full h-full object-contain"
+            />
           </div>
           <div>
             <h3 className="font-display text-lg font-bold text-slate-900">
-              จัดการบัตรส่วนลด (Discount Vouchers)
+              ຈັດການບັດສ່ວນຫຼຸດ (Discount Vouchers)
             </h3>
             <p className="text-xs text-slate-500">
-              ระบบสุ่มรหัสอัตโนมัติรูปแบบ #minishopXXXXXXX — เปิดใช้งานทันทีให้ลูกค้าทุกคนนำไปใช้ลดราคาได้
+              ລະບົບສຸ່ມລະຫັດອັດຕະໂນມັດຮູບແບບ #minishopXXXXXXX — ເປີດໃຊ້ງານທັນທີໃຫ້ລູກຄ້າທຸກຄົນນຳໄປໃຊ້ຫຼຸດລາຄາໄດ້
             </p>
           </div>
         </div>
@@ -139,7 +143,7 @@ export const AdminVouchersTab: React.FC<AdminVouchersTabProps> = ({
           className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#0284C7] to-[#2563EB] hover:from-[#0369A1] hover:to-[#1D4ED8] text-white text-xs font-bold shadow-sm cursor-pointer"
         >
           <Plus className="w-4 h-4" />
-          <span>สร้างบัตรส่วนลด</span>
+          <span>ສ້າງບັດສ່ວນຫຼຸດ</span>
         </button>
       </div>
 
@@ -158,7 +162,7 @@ export const AdminVouchersTab: React.FC<AdminVouchersTabProps> = ({
         >
           <div className="flex items-center justify-between">
             <h4 className="font-display text-base font-bold text-sky-950">
-              สร้างบัตรส่วนลดใหม่
+              ສ້າງບັດສ່ວນຫຼຸດໃໝ່
             </h4>
             <button
               type="button"
@@ -172,7 +176,7 @@ export const AdminVouchersTab: React.FC<AdminVouchersTabProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             <div className="space-y-1.5">
               <label className="text-xs font-bold text-slate-700">
-                รหัสบัตรส่วนลด (สุ่มอัตโนมัติไม่ซ้ำใคร)
+                ລະຫັດບັດສ່ວນຫຼຸດ (ສຸ່ມອັດຕະໂນມັດບໍ່ຊ້ຳກັນ)
               </label>
               <div className="flex items-center gap-2">
                 <input
@@ -184,7 +188,7 @@ export const AdminVouchersTab: React.FC<AdminVouchersTabProps> = ({
                 <button
                   type="button"
                   onClick={() => setCodeDraft(generateUniqueVoucherCode(vouchers))}
-                  title="สุ่มรหัสใหม่"
+                  title="ສຸ່ມລະຫັດໃໝ່"
                   className="p-2 rounded-xl bg-sky-100 hover:bg-sky-200 text-sky-800 cursor-pointer"
                 >
                   <RefreshCw className="w-4 h-4" />
@@ -194,7 +198,7 @@ export const AdminVouchersTab: React.FC<AdminVouchersTabProps> = ({
 
             <div className="space-y-1.5">
               <label className="text-xs font-bold text-slate-700">
-                จำนวนเงินส่วนลด (กีบ) *
+                ຈຳນວນເງິນສ່ວນຫຼຸດ (ກີບ) *
               </label>
               <input
                 type="number"
@@ -209,7 +213,7 @@ export const AdminVouchersTab: React.FC<AdminVouchersTabProps> = ({
 
             <div className="space-y-1.5">
               <label className="text-xs font-bold text-slate-700">
-                จำนวนสิทธิ์ที่ใช้ได้ (ครั้ง) *
+                ຈຳນວນສິດທີ່ໃຊ້ໄດ້ (ຄັ້ງ) *
               </label>
               <input
                 type="number"
@@ -224,7 +228,7 @@ export const AdminVouchersTab: React.FC<AdminVouchersTabProps> = ({
             <div className="space-y-1.5">
               <label className="text-xs font-bold text-slate-700 flex items-center gap-1">
                 <Calendar className="w-3.5 h-3.5 text-sky-600" />
-                <span>วันที่เริ่มใช้งาน *</span>
+                <span>ວັນທີເລີ່ມໃຊ້ງານ *</span>
               </label>
               <input
                 type="date"
@@ -238,7 +242,7 @@ export const AdminVouchersTab: React.FC<AdminVouchersTabProps> = ({
             <div className="space-y-1.5">
               <label className="text-xs font-bold text-slate-700 flex items-center gap-1">
                 <Calendar className="w-3.5 h-3.5 text-rose-500" />
-                <span>วันหมดอายุ *</span>
+                <span>ວັນໝົດອາຍຸ *</span>
               </label>
               <input
                 type="date"
@@ -256,14 +260,14 @@ export const AdminVouchersTab: React.FC<AdminVouchersTabProps> = ({
               onClick={() => setShowCreateForm(false)}
               className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 cursor-pointer"
             >
-              ยกเลิก
+              ຍົກເລີກ
             </button>
             <button
               type="submit"
               className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold cursor-pointer"
             >
               <Check className="w-4 h-4" />
-              <span>ยืนยันสร้างและเปิดใช้งาน</span>
+              <span>ຢືນຢັນສ້າງ ແລະ ເປີດໃຊ້ງານ</span>
             </button>
           </div>
         </form>
@@ -271,13 +275,19 @@ export const AdminVouchersTab: React.FC<AdminVouchersTabProps> = ({
 
       {/* Vouchers List */}
       {vouchers.length === 0 ? (
-        <div className="bg-white border border-sky-100 rounded-2xl p-10 text-center space-y-2">
-          <Ticket className="w-9 h-9 text-sky-300 mx-auto" />
+        <div className="bg-white border border-sky-100 rounded-2xl p-10 text-center space-y-2.5">
+          <div className="w-16 h-16 rounded-2xl bg-rose-50/60 border border-rose-100 p-2 mx-auto flex items-center justify-center">
+            <img
+              src={LOGO_VOUCHER_URL}
+              alt="ບັດສ່ວນຫຼຸດ"
+              className="w-full h-full object-contain"
+            />
+          </div>
           <p className="text-sm font-bold text-slate-700">
-            ยังไม่มีบัตรส่วนลดในระบบ
+            ຍັງບໍ່ມີບັດສ່ວນຫຼຸດໃນລະບົບ
           </p>
           <p className="text-xs text-slate-500">
-            กดปุ่ม "สร้างบัตรส่วนลด" ด้านบนเพื่อสุ่มรหัส #minishopXXXXXXX ใบแรก
+            ກົດປຸ່ມ "ສ້າງບັດສ່ວນຫຼຸດ" ດ້ານເທິງເພື່ອສຸ່ມລະຫັດ #minishopXXXXXXX ໃບທຳອິດ
           </p>
         </div>
       ) : (
@@ -293,27 +303,36 @@ export const AdminVouchersTab: React.FC<AdminVouchersTabProps> = ({
                 className="bg-white border border-sky-200 rounded-2xl p-4 sm:p-5 space-y-3 shadow-xs"
               >
                 <div className="flex items-start justify-between gap-3">
-                  <div className="space-y-1 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-mono-tabular text-base font-extrabold text-sky-900 tracking-tight">
-                        {v.code}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => handleCopyCode(v)}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 text-[11px] font-bold border border-sky-200 cursor-pointer"
-                      >
-                        {copiedId === v.id ? (
-                          <Check className="w-3 h-3 text-emerald-600" />
-                        ) : (
-                          <Copy className="w-3 h-3" />
-                        )}
-                        <span>{copiedId === v.id ? 'คัดลอกแล้ว' : 'คัดลอก'}</span>
-                      </button>
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-10 h-10 rounded-xl bg-white border border-rose-200 p-1 flex items-center justify-center shrink-0 overflow-hidden">
+                      <img
+                        src={LOGO_VOUCHER_URL}
+                        alt="ບັດສ່ວນຫຼຸດ"
+                        className="w-full h-full object-contain"
+                      />
                     </div>
-                    <p className="text-sm font-bold text-emerald-700 font-mono-tabular">
-                      ส่วนลด {formatPrice(v.discountAmount)}
-                    </p>
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-mono-tabular text-base font-extrabold text-sky-900 tracking-tight">
+                          {v.code}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleCopyCode(v)}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 text-[11px] font-bold border border-sky-200 cursor-pointer"
+                        >
+                          {copiedId === v.id ? (
+                            <Check className="w-3 h-3 text-emerald-600" />
+                          ) : (
+                            <Copy className="w-3 h-3" />
+                          )}
+                          <span>{copiedId === v.id ? 'ຄັດລອກແລ້ວ' : 'ຄັດລອກ'}</span>
+                        </button>
+                      </div>
+                      <p className="text-sm font-bold text-emerald-700 font-mono-tabular">
+                        ສ່ວນຫຼຸດ {formatPrice(v.discountAmount)}
+                      </p>
+                    </div>
                   </div>
 
                   <span
@@ -324,10 +343,10 @@ export const AdminVouchersTab: React.FC<AdminVouchersTabProps> = ({
                     }`}
                   >
                     {isExhausted
-                      ? 'สิทธิ์เต็มแล้ว'
+                      ? 'ສິດເຕັມແລ້ວ'
                       : v.status === 'active'
-                      ? 'ใช้งานได้'
-                      : 'ปิดใช้งาน'}
+                      ? 'ໃຊ້ງານໄດ້'
+                      : 'ປິດໃຊ້ງານ'}
                   </span>
                 </div>
 
@@ -336,7 +355,7 @@ export const AdminVouchersTab: React.FC<AdminVouchersTabProps> = ({
                     <div className="grid grid-cols-2 gap-2.5">
                       <div>
                         <label className="text-[11px] font-semibold text-slate-600">
-                          ส่วนลด (กีบ)
+                          ສ່ວນຫຼຸດ (ກີບ)
                         </label>
                         <input
                           type="number"
@@ -353,7 +372,7 @@ export const AdminVouchersTab: React.FC<AdminVouchersTabProps> = ({
                       </div>
                       <div>
                         <label className="text-[11px] font-semibold text-slate-600">
-                          จำนวนสิทธิ์สูงสุด
+                          ຈຳນວນສິດສູງສຸດ
                         </label>
                         <input
                           type="number"
@@ -370,7 +389,7 @@ export const AdminVouchersTab: React.FC<AdminVouchersTabProps> = ({
                       </div>
                       <div>
                         <label className="text-[11px] font-semibold text-slate-600">
-                          วันเริ่ม
+                          ວັນເລີ່ມ
                         </label>
                         <input
                           type="date"
@@ -386,7 +405,7 @@ export const AdminVouchersTab: React.FC<AdminVouchersTabProps> = ({
                       </div>
                       <div>
                         <label className="text-[11px] font-semibold text-slate-600">
-                          วันหมดอายุ
+                          ວັນໝົດອາຍຸ
                         </label>
                         <input
                           type="date"
@@ -413,8 +432,8 @@ export const AdminVouchersTab: React.FC<AdminVouchersTabProps> = ({
                         }
                         className="px-2.5 py-1.5 text-xs font-semibold bg-white border border-sky-200 rounded-lg"
                       >
-                        <option value="active">สถานะ: ใช้งานได้</option>
-                        <option value="inactive">สถานะ: ปิดใช้งาน</option>
+                        <option value="active">ສະຖານະ: ໃຊ້ງານໄດ້</option>
+                        <option value="inactive">ສະຖານະ: ປິດໃຊ້ງານ</option>
                       </select>
 
                       <div className="flex items-center gap-1.5">
@@ -426,7 +445,7 @@ export const AdminVouchersTab: React.FC<AdminVouchersTabProps> = ({
                           }}
                           className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-bold text-slate-600 cursor-pointer"
                         >
-                          ยกเลิก
+                          ຍົກເລີກ
                         </button>
                         <button
                           type="button"
@@ -434,7 +453,7 @@ export const AdminVouchersTab: React.FC<AdminVouchersTabProps> = ({
                           className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg bg-sky-600 text-white text-xs font-bold cursor-pointer"
                         >
                           <Save className="w-3.5 h-3.5" />
-                          <span>บันทึก</span>
+                          <span>ບັນທຶກ</span>
                         </button>
                       </div>
                     </div>
@@ -442,15 +461,15 @@ export const AdminVouchersTab: React.FC<AdminVouchersTabProps> = ({
                 ) : (
                   <div className="space-y-2 text-xs text-slate-600">
                     <div className="flex items-center justify-between">
-                      <span>ใช้ไปแล้ว / จำนวนสิทธิ์:</span>
+                      <span>ໃຊ້ໄປແລ້ວ / ຈຳນວນສິດ:</span>
                       <span className="font-mono-tabular font-bold text-slate-900">
-                        {v.usedCount} / {v.maxUses} ครั้ง
+                        {v.usedCount} / {v.maxUses} ຄັ້ງ
                       </span>
                     </div>
                     <div className="flex items-center justify-between">
-                      <span>ระยะเวลาใช้งาน:</span>
+                      <span>ໄລຍະເວລາໃຊ້ງານ:</span>
                       <span className="font-mono-tabular text-slate-800">
-                        {v.startDate} ถึง {v.endDate}
+                        {v.startDate} ເຖິງ {v.endDate}
                       </span>
                     </div>
                     <div className="pt-2 border-t border-slate-100 flex items-center justify-end gap-2">
@@ -460,7 +479,7 @@ export const AdminVouchersTab: React.FC<AdminVouchersTabProps> = ({
                         className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 font-bold cursor-pointer"
                       >
                         <Edit3 className="w-3.5 h-3.5" />
-                        <span>แก้ไข</span>
+                        <span>ແກ້ໄຂ</span>
                       </button>
                       <button
                         type="button"
@@ -468,7 +487,7 @@ export const AdminVouchersTab: React.FC<AdminVouchersTabProps> = ({
                         className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
-                        <span>ลบ</span>
+                        <span>ລຶບ</span>
                       </button>
                     </div>
                   </div>

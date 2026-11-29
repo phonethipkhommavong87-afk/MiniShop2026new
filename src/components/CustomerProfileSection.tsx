@@ -10,9 +10,7 @@ import {
   MapPin,
   Maximize2,
   Phone,
-  PiggyBank,
   Plus,
-  ShieldCheck,
   Smartphone,
   Trash2,
   Truck,
@@ -26,6 +24,7 @@ import { BackReturnButton } from './BackReturnButton';
 import { PageNavBar } from './PageNavBar';
 import { ShippingLocationSelector } from './ShippingLocationSelector';
 import { useCurrency } from '../context/CurrencyContext';
+import { LOGO_KYC_URL, LOGO_STORE_CREDIT_URL } from '../data/brandLogos';
 
 const ADMIN_SWITCH_LOGO_URL = '/assets/aistudio/images__2__27efdbd2.jpg';
 const MAX_SAVED_ADDRESSES = 3;
@@ -323,7 +322,7 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                     </span>
                     {/* Category 4.1: KYC Status Dot near Profile Photo (Red unverified -> Green verified) */}
                     <span
-                      title={isKycVerified ? 'ยืนยันสำเร็จ' : 'ยังไม่ยืนยันตัวตน'}
+                      title={isKycVerified ? 'ຢືນຢັນສຳເລັດ' : 'ຍັງບໍ່ຢືນຢັນຕົວຕົນ'}
                       className={`absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full border-2 border-white shadow-sm ${
                         isKycVerified ? 'bg-emerald-500' : 'bg-rose-500'
                       }`}
@@ -333,12 +332,12 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                   {isKycVerified ? (
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 border border-emerald-200 text-[10px] font-extrabold text-emerald-700">
                       <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                      <span>ยืนยันสำเร็จ</span>
+                      <span>ຢືນຢັນສຳເລັດ</span>
                     </span>
                   ) : (
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-rose-50 border border-rose-200 text-[10px] font-bold text-rose-700">
                       <span className="w-2 h-2 rounded-full bg-rose-500" />
-                      <span>ยังไม่ยืนยันตัวตน</span>
+                      <span>ຍັງບໍ່ຢືນຢັນຕົວຕົນ</span>
                     </span>
                   )}
 
@@ -583,7 +582,7 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                 })}
               </div>
             )}
-            {/* Category 3.2 & Category 4.1: Store Credit (ยอดสะสม) + KYC Verification (ยืนยันตัวตน) Cards inside Profile */}
+            {/* Store Credit (ຍອດສະສົມ) + KYC Verification (ຢືນຢັນຕົວຕົນ) Cards inside Profile */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-4 border-t border-sky-100">
               {onOpenStoreCredit && (
                 <button
@@ -592,11 +591,15 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                   className="p-4 rounded-2xl bg-gradient-to-r from-emerald-50/90 to-teal-50/50 hover:from-emerald-100/70 hover:to-teal-50 border border-emerald-200 flex items-center justify-between gap-3 text-left transition-all"
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-11 h-11 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-xs">
-                      <PiggyBank className="w-5 h-5" />
+                    <div className="w-12 h-12 rounded-xl bg-white border border-emerald-200 p-1 flex items-center justify-center shrink-0 shadow-xs overflow-hidden">
+                      <img
+                        src={LOGO_STORE_CREDIT_URL}
+                        alt="ຍອດສະສົມ"
+                        className="w-full h-full object-contain"
+                      />
                     </div>
                     <div className="min-w-0">
-                      <p className="text-xs font-bold text-emerald-950">ยอดสะสม</p>
+                      <p className="text-xs font-bold text-emerald-950">ຍອດສະສົມ</p>
                       <p className="font-mono-tabular text-base font-extrabold text-emerald-700 truncate">
                         {formatPrice(currentCustomer.storeCreditBalance || 0)}
                       </p>
@@ -623,30 +626,28 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                   }`}
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <div
-                      className={`relative w-11 h-11 rounded-xl flex items-center justify-center shrink-0 shadow-xs ${
-                        isKycVerified
-                          ? 'bg-emerald-600 text-white'
-                          : 'bg-sky-600 text-white'
-                      }`}
-                    >
-                      <ShieldCheck className="w-5 h-5" />
+                    <div className="relative w-12 h-12 rounded-xl bg-white border border-sky-200 p-1 flex items-center justify-center shrink-0 shadow-xs">
+                      <img
+                        src={LOGO_KYC_URL}
+                        alt="ຢືນຢັນຕົວຕົນ KYC"
+                        className="w-full h-full object-contain"
+                      />
                       <span
                         className={`absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full border-2 border-white ${
-                          isKycVerified ? 'bg-emerald-400' : 'bg-rose-500'
+                          isKycVerified ? 'bg-emerald-500' : 'bg-rose-500'
                         }`}
                       />
                     </div>
                     <div className="min-w-0">
-                      <p className="text-xs font-bold text-slate-900">ยืนยันตัวตน</p>
+                      <p className="text-xs font-bold text-slate-900">ຢືນຢັນຕົວຕົນ</p>
                       {isKycVerified ? (
                         <p className="text-xs font-extrabold text-emerald-700 flex items-center gap-1 mt-0.5">
                           <Lock className="w-3 h-3" />
-                          <span>ยืนยันสำเร็จ (ล็อกถาวร)</span>
+                          <span>ຢືນຢັນສຳເລັດ (ລັອກຖາວອນ)</span>
                         </p>
                       ) : (
                         <p className="text-xs font-semibold text-rose-600 mt-0.5">
-                          กดเพื่อยืนยันตัวตน KYC
+                          ກົດເພື່ອຢືນຢັນຕົວຕົນ KYC
                         </p>
                       )}
                     </div>
@@ -664,7 +665,7 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
               <div className="px-4 py-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-900 flex items-center gap-2">
                 <Lock className="w-4 h-4 text-emerald-700 shrink-0" />
                 <span>
-                  บัญชีของคุณยืนยันตัวตนสำเร็จและถูกล็อกแล้ว ไม่สามารถยื่นยืนยันซ้ำหรือแก้ไขเองได้ หากต้องการเปลี่ยนแปลงข้อมูลกรุณาติดต่อแอดมิน
+                  ບັນຊີຂອງທ່ານຢືນຢັນຕົວຕົນສຳເລັດ ແລະ ຖືກລັອກແລ້ວ ບໍ່ສາມາດຍື່ນຢືນຢັນຊ້ຳ ຫຼື ແກ້ໄຂເອງໄດ້ ຫາກຕ້ອງການປ່ຽນແປງຂໍ້ມູນກະລຸນາຕິດຕໍ່ແອັດມິນ
                 </span>
               </div>
             )}

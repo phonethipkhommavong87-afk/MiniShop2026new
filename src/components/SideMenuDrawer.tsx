@@ -8,13 +8,12 @@ import {
   LogOut,
   ArrowLeftRight,
   ChevronRight,
-  PiggyBank,
-  Ticket,
 } from 'lucide-react';
 import { AppLanguage } from '../types/shop';
 import { LANGUAGE_OPTIONS, TRANSLATIONS } from '../i18n/translations';
 import { useCurrency } from '../context/CurrencyContext';
 import { BackReturnButton } from './BackReturnButton';
+import { LOGO_STORE_CREDIT_URL, LOGO_VOUCHER_URL } from '../data/brandLogos';
 
 export type DrawerSection =
   | 'profile'
@@ -117,7 +116,7 @@ export const SideMenuDrawer: React.FC<SideMenuDrawerProps> = ({
                   </div>
                 </div>
                 <span
-                  title={isKycVerified ? 'ยืนยันสำเร็จ' : 'ยังไม่ยืนยันตัวตน'}
+                  title={isKycVerified ? 'ຢືນຢັນສຳເລັດ' : 'ຍັງບໍ່ຢືນຢັນຕົວຕົນ'}
                   className={`absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 border-white shadow-xs ${
                     isKycVerified ? 'bg-emerald-500' : 'bg-rose-500'
                   }`}
@@ -136,7 +135,7 @@ export const SideMenuDrawer: React.FC<SideMenuDrawerProps> = ({
                 {isKycVerified && (
                   <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 mt-0.5">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                    <span>ยืนยันสำเร็จ</span>
+                    <span>ຢືນຢັນສຳເລັດ</span>
                   </span>
                 )}
               </div>
@@ -160,7 +159,7 @@ export const SideMenuDrawer: React.FC<SideMenuDrawerProps> = ({
               <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
             </button>
 
-            {/* 2. Store Credit (ยอดสะสม) — directly below Profile */}
+            {/* 2. Store Credit (ຍອດສະສົມ) — directly below Profile */}
             <button
               type="button"
               onClick={() => {
@@ -170,8 +169,14 @@ export const SideMenuDrawer: React.FC<SideMenuDrawerProps> = ({
               className="w-full px-3 py-3 rounded-xl flex items-center justify-between gap-2 text-left text-xs sm:text-sm font-semibold text-slate-800 hover:bg-emerald-50/70 hover:text-emerald-900 transition-colors"
             >
               <span className="flex items-center gap-2.5 min-w-0">
-                <PiggyBank className="w-4 h-4 text-emerald-600 shrink-0" />
-                <span className="truncate">ยอดสะสม</span>
+                <span className="w-7 h-7 rounded-lg bg-white border border-emerald-200 p-0.5 flex items-center justify-center shrink-0 overflow-hidden shadow-2xs">
+                  <img
+                    src={LOGO_STORE_CREDIT_URL}
+                    alt="ຍອດສະສົມ"
+                    className="w-full h-full object-contain"
+                  />
+                </span>
+                <span className="truncate">ຍອດສະສົມ</span>
               </span>
               <span className="flex items-center gap-1.5 shrink-0">
                 {storeCreditBalance > 0 && (
@@ -183,7 +188,7 @@ export const SideMenuDrawer: React.FC<SideMenuDrawerProps> = ({
               </span>
             </button>
 
-            {/* 3. Discount Vouchers (บัตรส่วนลด) — directly below ยอดสะสม */}
+            {/* 3. Discount Vouchers (ບັດສ່ວນຫຼຸດ) — directly below ຍອດສະສົມ */}
             <button
               type="button"
               onClick={() => {
@@ -193,8 +198,14 @@ export const SideMenuDrawer: React.FC<SideMenuDrawerProps> = ({
               className="w-full px-3 py-3 rounded-xl flex items-center justify-between gap-2 text-left text-xs sm:text-sm font-semibold text-slate-800 hover:bg-rose-50/70 hover:text-rose-900 transition-colors"
             >
               <span className="flex items-center gap-2.5 min-w-0">
-                <Ticket className="w-4 h-4 text-rose-500 shrink-0" />
-                <span className="truncate">บัตรส่วนลด</span>
+                <span className="w-7 h-7 rounded-lg bg-white border border-rose-200 p-0.5 flex items-center justify-center shrink-0 overflow-hidden shadow-2xs">
+                  <img
+                    src={LOGO_VOUCHER_URL}
+                    alt="ບັດສ່ວນຫຼຸດ"
+                    className="w-full h-full object-contain"
+                  />
+                </span>
+                <span className="truncate">ບັດສ່ວນຫຼຸດ</span>
               </span>
               <span className="flex items-center gap-1.5 shrink-0">
                 {savedVoucherCount > 0 && (

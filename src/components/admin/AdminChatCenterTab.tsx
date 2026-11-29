@@ -108,7 +108,7 @@ export const AdminChatCenterTab: React.FC<AdminChatCenterTabProps> = ({
   const handleAcceptChat = (session: SupportChatSession) => {
     const updated = adminAcceptChat(
       session.sessionId,
-      adminDisplayName || 'แอดมิน'
+      adminDisplayName || 'ແອັດມິນ'
     );
     if (updated) {
       setSessions(readSupportSessions());
@@ -118,7 +118,7 @@ export const AdminChatCenterTab: React.FC<AdminChatCenterTabProps> = ({
   const handleCloseChat = (session: SupportChatSession) => {
     const updated = adminCloseChat(
       session.sessionId,
-      adminDisplayName || 'แอดมิน'
+      adminDisplayName || 'ແອັດມິນ'
     );
     if (updated) {
       setSessions(readSupportSessions());
@@ -143,8 +143,8 @@ export const AdminChatCenterTab: React.FC<AdminChatCenterTabProps> = ({
         channel: activeSession.channel,
         sessionId: activeSession.sessionId,
         storeId: activeSession.storeId,
-        storeName: isStore ? activeSession.storeName : 'แอดมิน',
-        adminProfileName: adminDisplayName || 'แอดมิน',
+        storeName: isStore ? activeSession.storeName : 'ແອັດມິນ',
+        adminProfileName: adminDisplayName || 'ແອັດມິນ',
         text: trimmed,
         timeLabel: formatChatClock(),
         timestamp: now,
@@ -177,12 +177,12 @@ export const AdminChatCenterTab: React.FC<AdminChatCenterTabProps> = ({
           channel: activeSession.channel,
           sessionId: activeSession.sessionId,
           storeId: activeSession.storeId,
-          storeName: isStore ? activeSession.storeName : 'แอดมิน',
-          adminProfileName: adminDisplayName || 'แอดมิน',
+          storeName: isStore ? activeSession.storeName : 'ແອັດມິນ',
+          adminProfileName: adminDisplayName || 'ແອັດມິນ',
           text:
             prepared.attachmentType === 'image'
-              ? `ส่งรูปภาพ: ${prepared.attachmentName}`
-              : `ส่งไฟล์แนบ: ${prepared.attachmentName}`,
+              ? `ສົ່ງຮູບພາບ: ${prepared.attachmentName}`
+              : `ສົ່ງໄຟລ໌ແນບ: ${prepared.attachmentName}`,
           timeLabel: formatChatClock(),
           timestamp: now,
           customerId: activeSession.customerId,
@@ -195,7 +195,7 @@ export const AdminChatCenterTab: React.FC<AdminChatCenterTabProps> = ({
       setSessions(readSupportSessions());
     } catch (err) {
       setUploadError(
-        err instanceof Error ? err.message : 'ไม่สามารถแนบไฟล์ได้'
+        err instanceof Error ? err.message : 'ບໍ່ສາມາດແນບໄຟລ໌ໄດ້'
       );
     }
   };
@@ -218,10 +218,10 @@ export const AdminChatCenterTab: React.FC<AdminChatCenterTabProps> = ({
             }`}
           >
             <Headphones className="w-4 h-4" />
-            <span>แชตศูนย์บริการ / รอพนักงาน</span>
+            <span>ແຊັດສູນບໍລິການ / ລໍຖ້າພະນັກງານ</span>
             {waitingSupportCount > 0 && (
               <span className="px-2 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-extrabold animate-pulse">
-                รอรับ {waitingSupportCount}
+                ລໍຖ້າຮັບ {waitingSupportCount}
               </span>
             )}
           </button>
@@ -239,7 +239,7 @@ export const AdminChatCenterTab: React.FC<AdminChatCenterTabProps> = ({
             }`}
           >
             <Store className="w-4 h-4" />
-            <span>แชตร้านค้าทั้งหมด</span>
+            <span>ແຊັດຮ້ານຄ້າທັງໝົດ</span>
             {unreadStoreCount > 0 && (
               <span className="px-2 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-extrabold">
                 {unreadStoreCount}
@@ -249,8 +249,8 @@ export const AdminChatCenterTab: React.FC<AdminChatCenterTabProps> = ({
         </div>
 
         <p className="text-xs text-slate-500 px-2">
-          ชื่อโปรไฟล์แอดมินปัจจุบัน:{' '}
-          <span className="font-bold text-sky-900">{adminDisplayName || 'แอดมิน'}</span>
+          ຊື່ໂປຣໄຟລ໌ແອັດມິນປັດຈຸບັນ:{' '}
+          <span className="font-bold text-sky-900">{adminDisplayName || 'ແອັດມິນ'}</span>
         </p>
       </div>
 
@@ -260,15 +260,15 @@ export const AdminChatCenterTab: React.FC<AdminChatCenterTabProps> = ({
         <div className="lg:col-span-4 bg-white border border-sky-200 rounded-2xl overflow-hidden">
           <div className="px-4 py-3 bg-[#F4FAFF] border-b border-sky-100 text-xs font-bold text-sky-950">
             {channelTab === 'support'
-              ? `รายการแชตศูนย์บริการ (${filteredSessions.length})`
-              : `รายการแชตร้านค้า (${filteredSessions.length})`}
+              ? `ລາຍການແຊັດສູນບໍລິການ (${filteredSessions.length})`
+              : `ລາຍການແຊັດຮ້ານຄ້າ (${filteredSessions.length})`}
           </div>
 
           <div className="max-h-[520px] overflow-y-auto divide-y divide-slate-100">
             {filteredSessions.length === 0 ? (
               <div className="p-8 text-center text-xs text-slate-400 space-y-2">
                 <MessageSquare className="w-7 h-7 text-sky-200 mx-auto" />
-                <p>ยังไม่มีข้อความแชตในหมวดนี้</p>
+                <p>ຍັງບໍ່ມີຂໍ້ຄວາມແຊັດໃນໝວດນີ້</p>
               </div>
             ) : (
               filteredSessions.map((s) => {
@@ -293,27 +293,27 @@ export const AdminChatCenterTab: React.FC<AdminChatCenterTabProps> = ({
                       {s.status === 'waiting_agent' && (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[10px] font-extrabold animate-pulse shrink-0">
                           <BellRing className="w-3 h-3" />
-                          รอพนักงาน
+                          ລໍຖ້າພະນັກງານ
                         </span>
                       )}
                       {s.status === 'agent_active' && (
                         <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-bold shrink-0">
-                          รับแชตแล้ว
+                          ຮັບແຊັດແລ້ວ
                         </span>
                       )}
                       {s.status === 'closed' && (
                         <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[10px] font-bold shrink-0">
-                          ปิดแล้ว
+                          ປິດແລ້ວ
                         </span>
                       )}
                     </div>
                     {s.channel === 'store' && s.storeName && (
                       <p className="text-[11px] font-bold text-sky-700 truncate">
-                        ร้าน: {s.storeName}
+                        ຮ້ານ: {s.storeName}
                       </p>
                     )}
                     <p className="text-[11px] text-slate-500 truncate">
-                      {lastMsg?.text || 'ส่งไฟล์แนบ'}
+                      {lastMsg?.text || 'ສົ່ງໄຟລ໌ແນບ'}
                     </p>
                   </button>
                 );
@@ -326,7 +326,7 @@ export const AdminChatCenterTab: React.FC<AdminChatCenterTabProps> = ({
         <div className="lg:col-span-8 bg-white border border-sky-200 rounded-2xl overflow-hidden flex flex-col">
           {!activeSession ? (
             <div className="p-12 text-center text-sm text-slate-400">
-              เลือกห้องสนทนาด้านซ้ายเพื่ออ่านและตอบกลับลูกค้า
+              ເລືອກຫ້ອງສົນທະນາດ້ານຊ້າຍເພື່ອອ່ານ ແລະ ຕອບກັບລູກຄ້າ
             </div>
           ) : (
             <>
@@ -338,12 +338,12 @@ export const AdminChatCenterTab: React.FC<AdminChatCenterTabProps> = ({
                   </p>
                   <p className="text-[11px] text-slate-500">
                     {activeSession.channel === 'store'
-                      ? `ตอบในนามร้านค้า: ${activeSession.storeName}`
+                      ? `ຕອບໃນນາມຮ້ານຄ້າ: ${activeSession.storeName}`
                       : activeSession.status === 'agent_active'
-                      ? `ผู้ดูแลแชต: ${activeSession.assignedAdminName || adminDisplayName}`
+                      ? `ຜູ້ດູແລແຊັດ: ${activeSession.assignedAdminName || adminDisplayName}`
                       : activeSession.status === 'waiting_agent'
-                      ? 'ลูกค้ารอพนักงานตอบกลับ (AI หยุดทำงานแล้ว)'
-                      : 'AI กำลังสนทนา — แอดมินสามารถพิมพ์แทรกหรือกดยืนยันแชตได้ทันที'}
+                      ? 'ລູກຄ້າລໍຖ້າພະນັກງານຕອບກັບ (AI ຢຸດເຮັດວຽກແລ້ວ)'
+                      : 'AI ກຳລັງສົນທະນາ — ແອັດມິນສາມາດພິມແຊກ ຫຼື ກົດຢືນຢັນແຊັດໄດ້ທັນທີ'}
                   </p>
                 </div>
 
@@ -357,7 +357,7 @@ export const AdminChatCenterTab: React.FC<AdminChatCenterTabProps> = ({
                         className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs cursor-pointer"
                       >
                         <UserCheck className="w-3.5 h-3.5" />
-                        <span>ยืนยันแชต</span>
+                        <span>ຢືນຢັນແຊັດ</span>
                       </button>
                     )}
 
@@ -368,7 +368,7 @@ export const AdminChatCenterTab: React.FC<AdminChatCenterTabProps> = ({
                       className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-xs cursor-pointer"
                     >
                       <LogOut className="w-3.5 h-3.5" />
-                      <span>ปิดแชต</span>
+                      <span>ປິດແຊັດ</span>
                     </button>
                   )}
                 </div>
@@ -389,8 +389,8 @@ export const AdminChatCenterTab: React.FC<AdminChatCenterTabProps> = ({
                         {isCustomer
                           ? activeSession.customerName
                           : msg.senderRole === 'ai'
-                          ? 'AI บอต'
-                          : msg.adminProfileName || msg.storeName || 'แอดมิน'}{' '}
+                          ? 'AI ບັອດ'
+                          : msg.adminProfileName || msg.storeName || 'ແອັດມິນ'}{' '}
                         · {msg.timeLabel}
                       </span>
                       <div
@@ -433,7 +433,7 @@ export const AdminChatCenterTab: React.FC<AdminChatCenterTabProps> = ({
                 <div className="px-4 py-3 bg-amber-50 border-t border-amber-200 flex flex-wrap items-center justify-between gap-2 text-xs">
                   <div className="flex items-center gap-1.5 font-bold text-amber-900">
                     <CheckCircle2 className="w-4 h-4 text-amber-600" />
-                    <span>คะแนนจากลูกค้า:</span>
+                    <span>ຄະແນນຈາກລູກຄ້າ:</span>
                     <span className="inline-flex items-center gap-0.5">
                       {Array.from({ length: activeSession.feedback.rating }).map(
                         (_, i) => (
@@ -462,7 +462,7 @@ export const AdminChatCenterTab: React.FC<AdminChatCenterTabProps> = ({
               {/* Reply Input */}
               {activeSession.status === 'closed' ? (
                 <div className="p-3 bg-slate-50 border-t border-sky-100 text-center text-xs font-semibold text-slate-500">
-                  การสนทนานี้ปิดเรียบร้อยแล้ว
+                  ການສົນທະນານີ້ປິດຮຽບຮ້ອຍແລ້ວ
                 </div>
               ) : (
                 <form
@@ -492,8 +492,8 @@ export const AdminChatCenterTab: React.FC<AdminChatCenterTabProps> = ({
                     onChange={(e) => setReplyText(e.target.value)}
                     placeholder={
                       activeSession.channel === 'store'
-                        ? `พิมพ์ตอบลูกค้าในนาม ${activeSession.storeName}...`
-                        : 'พิมพ์ข้อความตอบกลับลูกค้า...'
+                        ? `ພິມຕອບລູກຄ້າໃນນາມ ${activeSession.storeName}...`
+                        : 'ພິມຂໍ້ຄວາມຕອບກັບລູກຄ້າ...'
                     }
                     className="flex-1 min-w-0 px-3.5 py-2 text-xs sm:text-sm border border-sky-200 rounded-xl focus:outline-none focus:border-sky-500"
                   />
@@ -503,7 +503,7 @@ export const AdminChatCenterTab: React.FC<AdminChatCenterTabProps> = ({
                     className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 disabled:bg-slate-300 text-white text-xs font-bold cursor-pointer shrink-0"
                   >
                     <Send className="w-3.5 h-3.5" />
-                    <span>ส่ง</span>
+                    <span>ສົ່ງ</span>
                   </button>
                 </form>
               )}

@@ -32,11 +32,11 @@ const LABELS: Record<AppLanguage, { backOnce: string; goHome: string }> = {
 export const PageNavBar: React.FC<PageNavBarProps> = ({
   onBack,
   onGoHome,
-  language = 'th',
+  language = 'lo',
   compact = false,
   className = '',
 }) => {
-  const copy = LABELS[language] || LABELS.th;
+  const copy = LABELS[language] || LABELS.lo;
   const homeHandler = onGoHome || onBack;
 
   return (

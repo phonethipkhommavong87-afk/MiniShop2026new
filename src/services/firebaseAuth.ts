@@ -71,19 +71,19 @@ function formatGoogleAuthError(err: unknown): Error {
 
   if (code === 'auth/unauthorized-domain') {
     return new Error(
-      `โดเมนนี้ (${host}) ยังไม่ได้เพิ่มใน Firebase Authentication → Settings → Authorized domains — กรุณาเพิ่ม "${host}" ใน Firebase Console แล้วลองใหม่`
+      `ໂດເມນນີ້ (${host}) ຍັງບໍ່ໄດ້ເພີ່ມໃນ Firebase Authentication → Settings → Authorized domains — ກະລຸນາເພີ່ມ "${host}" ໃນ Firebase Console ແລ້ວລອງໃໝ່`
     );
   }
   if (code === 'auth/popup-blocked') {
     return new Error(
-      'เบราว์เซอร์บล็อกหน้าต่างป๊อปอัป Google Sign-In กรุณากดอนุญาตป๊อปอัป (Allow Pop-ups) แล้วลองอีกครั้ง'
+      'ບຣາວເຊີບລັອກໜ້າຕ່າງປັອບອັບ Google Sign-In ກະລຸນາກົດອະນຸຍາດປັອບອັບ (Allow Pop-ups) ແລ້ວລອງອີກຄັ້ງ'
     );
   }
   if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-    return new Error('ยกเลิกการเข้าสู่ระบบ Google แล้ว กรุณากดลองใหม่อีกครั้ง');
+    return new Error('ຍົກເລີກການເຂົ້າສູ່ລະບົບ Google ແລ້ວ ກະລຸນາກົດລອງໃໝ່ອີກຄັ້ງ');
   }
   if (err instanceof Error) return err;
-  return new Error('ไม่สามารถเข้าสู่ระบบ Google ได้ กรุณาลองใหม่อีกครั้ง');
+  return new Error('ບໍ່ສາມາດເຂົ້າສູ່ລະບົບ Google ໄດ້ ກະລຸນາລອງໃໝ່ອີກຄັ້ງ');
 }
 
 export const googleCustomerSignIn = async (): Promise<User> => {

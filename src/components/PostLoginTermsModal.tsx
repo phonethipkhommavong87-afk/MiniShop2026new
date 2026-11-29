@@ -86,7 +86,7 @@ export const STORE_POLICY_CONTENT: Record<AppLanguage, StorePolicyLocaleContent>
     supportHours: 'ເວລາທຳການ: 08:00 ໂມງເຊົ້າ – 20:00 ໂມງແລງ',
     checkReadLabel: 'ຂ້ອຍໄດ້ອ່ານເງື່ອນໄຂທັງໝົດແລ້ວ',
     checkAcceptLabel: 'ຂ້ອຍຍອມຮັບເງື່ອນໄຂທັງໝົດຈາກທາງເວັບໄຊທີ່ໄດ້ກຳນົດມາ',
-    mustCheckHint: 'ກະລຸນາຕິ๊กຖືກທັງ 2 ຊ່ອງດ້ານເທິງເພື່ອກົດຍອມຮັບ ແລະ ໄປໜ້າຕໍ່ໄປ',
+    mustCheckHint: 'ກະລຸນາຕິກຖືກທັງ 2 ຊ່ອງດ້ານເທິງເພື່ອກົດຍອມຮັບ ແລະ ໄປໜ້າຕໍ່ໄປ',
     continueBtn: 'ຍອມຮັບ ແລະ ດຳເນີນການຕໍ່',
   },
   en: {

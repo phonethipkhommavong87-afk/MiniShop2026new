@@ -273,7 +273,7 @@ export async function createAdminApprovalRequest(params: {
 
   if (cleanPhone.length < 8 || cleanPass.length < 6 || cleanId.length < 3) {
     throw new Error(
-      'กรุณากรอกเบอร์โทรศัพท์ (อย่างน้อย 8 หลัก), รหัสผ่าน (อย่างน้อย 6 ตัวอักษร) และเลขไอดีแอดมินให้ครบถ้วน'
+      'ກະລຸນາປ້ອນເບີໂທລະສັບ (ຢ່າງໜ້ອຍ 8 ຫຼັກ), ລະຫັດຜ່ານ (ຢ່າງໜ້ອຍ 6 ຕົວອັກສອນ) ແລະ ເລກໄອດີແອັດມິນໃຫ້ຄົບຖ້ວນ'
     );
   }
 
@@ -301,7 +301,7 @@ export async function createAdminApprovalRequest(params: {
         error?: string;
       };
       if (!res.ok || !data.requestId || !data.approvalUrl) {
-        throw new Error(data.error || 'ไม่สามารถสร้างคำขออนุมัติแอดมินได้');
+        throw new Error(data.error || 'ບໍ່ສາມາດສ້າງຄຳຂໍອະນຸມັດແອັດມິນໄດ້');
       }
       serverResult = {
         ...(data as AdminApprovalRequestCreated),
@@ -356,7 +356,7 @@ export async function createAdminApprovalRequest(params: {
   // Pure Serverless Mode (Vercel static deployment without Express /api/*)
   if (!isVerifiedAuth) {
     throw new Error(
-      'กรุณายืนยันตัวตนด้วยบัญชี Google ก่อน เพื่อบันทึกคำขออนุมัติและส่งอีเมลผ่าน Gmail'
+      'ກະລຸນາຢືນຢັນຕົວຕົນດ້ວຍບັນຊີ Google ກ່ອນ ເພື່ອບັນທຶກຄຳຂໍອະນຸມັດ ແລະ ສົ່ງອີເມວຜ່ານ Gmail'
     );
   }
 
@@ -429,7 +429,7 @@ export async function previewAdminApprovalRequest(
   if (!requestId) {
     return {
       valid: false,
-      error: 'ลิงก์คำขออนุมัตินี้ไม่สมบูรณ์ กรุณาส่งคำขออนุมัติใหม่อีกครั้ง',
+      error: 'ລິ້ງຄຳຂໍອະນຸມັດນີ້ບໍ່ສົມບູນ ກະລຸນາສົ່ງຄຳຂໍອະນຸມັດໃໝ່ອີກຄັ້ງ',
     };
   }
 
@@ -448,7 +448,7 @@ export async function previewAdminApprovalRequest(
     if (!snap.exists()) {
       return {
         valid: false,
-        error: 'ไม่พบคำขออนุมัตินี้หรือคำขอหมดอายุแล้ว',
+        error: 'ບໍ່ພົບຄຳຂໍອະນຸມັດນີ້ ຫຼື ຄຳຂໍໝົດອາຍຸແລ້ວ',
       };
     }
     const data = snap.data() as {
@@ -463,7 +463,7 @@ export async function previewAdminApprovalRequest(
     if (expectedHash !== data.tokenHash) {
       return {
         valid: false,
-        error: 'รหัสยืนยันในลิงก์ไม่ถูกต้อง กรุณาส่งคำขอใหม่',
+        error: 'ລະຫັດຢືນຢັນໃນລິ້ງບໍ່ຖືກຕ້ອງ ກະລຸນາສົ່ງຄຳຂໍໃໝ່',
       };
     }
     const isExpired = data.status === 'pending' && Date.now() > data.expiresAtMs;
@@ -540,17 +540,17 @@ async function writeApprovedAdminKeysToFirestore(params: {
     user.email?.toLowerCase() !== BOOTSTRAPPED_ADMIN_EMAIL
   ) {
     throw new Error(
-      `เฉพาะอีเมลเจ้าของเว็บไซต์ (${BOOTSTRAPPED_ADMIN_EMAIL}) เท่านั้นที่สามารถอนุมัติสิทธิ์แอดมินได้`
+      `ສະເພາະອີເມວເຈົ້າຂອງເວັບໄຊ (${BOOTSTRAPPED_ADMIN_EMAIL}) ເທົ່ານັ້ນທີ່ສາມາດອະນຸມັດສິດແອັດມິນໄດ້`
     );
   }
   if (!params.requestId) {
-    throw new Error('ไม่พบรหัสคำขออนุมัติ (requestId)');
+    throw new Error('ບໍ່ພົບລະຫັດຄຳຂໍອະນຸມັດ (requestId)');
   }
 
   const reqRef = doc(db, 'adminApprovalRequests', params.requestId);
   const snap = await getDoc(reqRef);
   if (!snap.exists()) {
-    throw new Error('ไม่พบคำขออนุมัตินี้หรือลิงก์หมดอายุแล้ว');
+    throw new Error('ບໍ່ພົບຄຳຂໍອະນຸມັດນີ້ ຫຼື ລິ້ງໝົດອາຍຸແລ້ວ');
   }
   const data = snap.data() as {
     tokenHash: string;
@@ -565,17 +565,17 @@ async function writeApprovedAdminKeysToFirestore(params: {
 
   const expectedHash = await sha256Hex(params.token.trim());
   if (expectedHash !== data.tokenHash) {
-    throw new Error('รหัสยืนยันในลิงก์ไม่ถูกต้อง');
+    throw new Error('ລະຫັດຢືນຢັນໃນລິ້ງບໍ່ຖືກຕ້ອງ');
   }
   if (data.status !== 'pending') {
     throw new Error(
       data.status === 'approved'
-        ? 'คำขออนุมัตินี้ได้รับการยืนยันไปแล้ว'
-        : 'คำขออนุมัตินี้ถูกปฏิเสธไปแล้ว'
+        ? 'ຄຳຂໍອະນຸມັດນີ້ໄດ້ຮັບການຢືນຢັນໄປແລ້ວ'
+        : 'ຄຳຂໍອະນຸມັດນີ້ຖືກປະຕິເສດໄປແລ້ວ'
     );
   }
   if (Date.now() > data.expiresAtMs) {
-    throw new Error('ลิงก์คำขออนุมัติหมดอายุแล้ว กรุณาส่งคำขอใหม่');
+    throw new Error('ລິ້ງຄຳຂໍອະນຸມັດໝົດອາຍຸແລ້ວ ກະລຸນາສົ່ງຄຳຂໍໃໝ່');
   }
 
   const now = Date.now();
@@ -632,7 +632,7 @@ export async function approveAdminApprovalRequest(params: {
         error?: string;
       };
       if (!res.ok || !data.authenticated) {
-        throw new Error(data.error || 'ไม่สามารถอนุมัติคำขอแอดมินได้');
+        throw new Error(data.error || 'ບໍ່ສາມາດອະນຸມັດຄຳຂໍແອັດມິນໄດ້');
       }
       if (typeof data.token === 'string' && data.token) {
         inMemoryAdminToken = data.token;
@@ -705,7 +705,7 @@ export async function rejectAdminApprovalRequest(params: {
     if (!isApiEndpointUnavailable(res)) {
       const data = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
-        throw new Error(data.error || 'ไม่สามารถปฏิเสธคำขอได้');
+        throw new Error(data.error || 'ບໍ່ສາມາດປະຕິເສດຄຳຂໍໄດ້');
       }
       return;
     }
@@ -721,7 +721,7 @@ export async function rejectAdminApprovalRequest(params: {
   }
 
   if (!params.requestId) {
-    throw new Error('ไม่พบรหัสคำขออนุมัติ');
+    throw new Error('ບໍ່ພົບລະຫັດຄຳຂໍອະນຸມັດ');
   }
   const user = auth.currentUser;
   if (
@@ -730,7 +730,7 @@ export async function rejectAdminApprovalRequest(params: {
     user.email?.toLowerCase() !== BOOTSTRAPPED_ADMIN_EMAIL
   ) {
     throw new Error(
-      `เฉพาะอีเมลเจ้าของเว็บไซต์ (${BOOTSTRAPPED_ADMIN_EMAIL}) เท่านั้นที่สามารถปฏิเสธคำขอได้`
+      `ສະເພາະອີເມວເຈົ້າຂອງເວັບໄຊ (${BOOTSTRAPPED_ADMIN_EMAIL}) ເທົ່ານັ້ນທີ່ສາມາດປະຕິເສດຄຳຂໍໄດ້`
     );
   }
   await updateDoc(doc(db, 'adminApprovalRequests', params.requestId), {
@@ -767,7 +767,7 @@ export async function claimInitialAdminAccount(params: {
   });
   if (isApiEndpointUnavailable(res)) {
     throw new Error(
-      'กรุณาใช้แท็บ “ขออนุมัติผ่านอีเมล” เพื่อยืนยันสิทธิ์แอดมินผ่านอีเมลเจ้าของเว็บก่อนเข้าใช้งาน'
+      'ກະລຸນາໃຊ້ແຖບ “ຂໍອະນຸມັດຜ່ານອີເມວ” ເພື່ອຢືນຢັນສິດແອັດມິນຜ່ານອີເມວເຈົ້າຂອງເວັບກ່ອນເຂົ້າໃຊ້ງານ'
     );
   }
   const data = (await res.json().catch(() => ({}))) as AdminSessionState & {
@@ -775,7 +775,7 @@ export async function claimInitialAdminAccount(params: {
     error?: string;
   };
   if (!res.ok || !data.authenticated) {
-    throw new Error(data.error || 'ไม่สามารถตั้งค่าบัญชีแอดมินได้');
+    throw new Error(data.error || 'ບໍ່ສາມາດຕັ້ງຄ່າບັນຊີແອັດມິນໄດ້');
   }
   if (typeof data.token === 'string' && data.token) {
     inMemoryAdminToken = data.token;
@@ -894,7 +894,7 @@ export async function loginAdminAccount(params: {
 
       const err = new Error(
         data.error ||
-          'ข้อมูลไม่ถูกต้อง — กรุณาตรวจสอบเลขไอดี/เบอร์โทรศัพท์ และรหัสผ่าน หรือกด “ขออนุมัติผ่านอีเมล” ก่อน'
+          'ຂໍ້ມູນບໍ່ຖືກຕ້ອງ — ກະລຸນາກວດສອບເລກໄອດີ/ເບີໂທລະສັບ ແລະ ລະຫັດຜ່ານ ຫຼື ກົດ “ຂໍອະນຸມັດຜ່ານອີເມວ” ກ່ອນ'
       ) as Error & { code?: string };
       err.code = data.code;
       throw err;
@@ -915,7 +915,7 @@ export async function loginAdminAccount(params: {
   if (cloudSession) return cloudSession;
 
   throw new Error(
-    'ไม่พบสิทธิ์แอดมินที่ตรงกัน — หากยังไม่ได้อนุมัติ กรุณาเลือกแท็บ “ขออนุมัติผ่านอีเมล” แล้วกดยืนยันใน Gmail ก่อนครับ'
+    'ບໍ່ພົບສິດແອັດມິນທີ່ກົງກັນ — ຫາກຍັງບໍ່ໄດ້ອະນຸມັດ ກະລຸນາເລືອກແຖບ “ຂໍອະນຸມັດຜ່ານອີເມວ” ແລ້ວກົດຢືນຢັນໃນ Gmail ກ່ອນ'
   );
 }
 
@@ -936,7 +936,7 @@ export async function loginAdminWithGoogle(
       };
       if (!res.ok || !data.authenticated) {
         throw new Error(
-          data.error || 'ไม่สามารถยืนยันสิทธิ์แอดมินด้วยบัญชี Google ได้'
+          data.error || 'ບໍ່ສາມາດຢືນຢັນສິດແອັດມິນດ້ວຍບັນຊີ Google ໄດ້'
         );
       }
       if (typeof data.token === 'string' && data.token) {
@@ -970,7 +970,7 @@ export async function loginAdminWithGoogle(
     user.email?.toLowerCase() !== BOOTSTRAPPED_ADMIN_EMAIL
   ) {
     throw new Error(
-      `บัญชี Google นี้ไม่มีสิทธิ์แอดมิน กรุณาเลือกบัญชีเจ้าของเว็บ (${BOOTSTRAPPED_ADMIN_EMAIL})`
+      `ບັນຊີ Google ນີ້ບໍ່ມີສິດແອັດມິນ ກະລຸນາເລືອກບັນຊີເຈົ້າຂອງເວັບ (${BOOTSTRAPPED_ADMIN_EMAIL})`
     );
   }
   const session: AdminSessionState = {
@@ -996,14 +996,14 @@ export async function resetAdminCredentialsWithGoogle(params: {
     body: JSON.stringify(params),
   });
   if (isApiEndpointUnavailable(res)) {
-    throw new Error('กรุณาใช้แท็บ “ขออนุมัติผ่านอีเมล” เพื่อตั้งค่าสิทธิ์แอดมิน');
+    throw new Error('ກະລຸນາໃຊ້ແຖບ “ຂໍອະນຸມັດຜ່ານອີເມວ” ເພື່ອຕັ້ງຄ່າສິດແອັດມິນ');
   }
   const data = (await res.json().catch(() => ({}))) as AdminSessionState & {
     token?: string;
     error?: string;
   };
   if (!res.ok || !data.authenticated) {
-    throw new Error(data.error || 'ไม่สามารถตั้งค่าข้อมูลแอดมินใหม่ได้');
+    throw new Error(data.error || 'ບໍ່ສາມາດຕັ້ງຄ່າຂໍ້ມູນແອັດມິນໃໝ່ໄດ້');
   }
   if (typeof data.token === 'string' && data.token) {
     inMemoryAdminToken = data.token;
@@ -1042,7 +1042,7 @@ export async function verifyAdminPassword(password: string): Promise<boolean> {
     });
     if (matched) return true;
   }
-  throw new Error('รหัสผ่านแอดมินไม่ถูกต้อง');
+  throw new Error('ລະຫັດຜ່ານແອັດມິນບໍ່ຖືກຕ້ອງ');
 }
 
 const LOCAL_ADMIN_ACCOUNTS_KEY = 'minishop_simple_admin_accounts_v1';
@@ -1112,13 +1112,13 @@ export async function registerAdminByPhone(params: {
 }): Promise<AdminSessionState> {
   const cleanPhone = normalizePhoneDigits(params.phone);
   const cleanPass = normalizePasswordInput(params.password);
-  const cleanName = (params.displayName || '').trim() || 'แอดมิน Mini Shop';
+  const cleanName = (params.displayName || '').trim() || 'ແອັດມິນ Mini Shop';
 
   if (cleanPhone.length < 8) {
-    throw new Error('กรุณากรอกเบอร์โทรศัพท์อย่างน้อย 8 หลัก');
+    throw new Error('ກະລຸນາປ້ອນເບີໂທລະສັບຢ່າງໜ້ອຍ 8 ຫຼັກ');
   }
   if (cleanPass.length < 4) {
-    throw new Error('กรุณาตั้งรหัสผ่านอย่างน้อย 4 ตัวอักษร');
+    throw new Error('ກະລຸນາຕັ້ງລະຫັດຜ່ານຢ່າງໜ້ອຍ 4 ຕົວອັກສອນ');
   }
 
   const passwordHash = await deriveAdminAccessKeyHash('phone', cleanPhone, cleanPass);
@@ -1141,7 +1141,7 @@ export async function registerAdminByPhone(params: {
         error?: string;
       };
       if (!res.ok || !data.authenticated) {
-        throw new Error(data.error || 'ไม่สามารถสมัครบัญชีแอดมินได้');
+        throw new Error(data.error || 'ບໍ່ສາມາດສະໝັກບັນຊີແອັດມິນໄດ້');
       }
       if (typeof data.token === 'string' && data.token) {
         inMemoryAdminToken = data.token;
@@ -1186,7 +1186,7 @@ export async function registerAdminByPhone(params: {
   // 2) Local/Static deployment mode (PBKDF2 hashed)
   const localList = readLocalAdminAccounts();
   if (localList.some((a) => a.phoneNormalized === cleanPhone)) {
-    throw new Error('เบอร์โทรศัพท์นี้ลงทะเบียนบัญชีแอดมินแล้ว กรุณาเข้าสู่ระบบ');
+    throw new Error('ເບີໂທລະສັບນີ້ລົງທະບຽນບັນຊີແອັດມິນແລ້ວ ກະລຸນາເຂົ້າສູ່ລະບົບ');
   }
   const adminId = `ADM-${Date.now().toString().slice(-4)}${Math.floor(
     100 + Math.random() * 900
@@ -1221,7 +1221,7 @@ export async function loginAdminByPhone(params: {
   const cleanPass = normalizePasswordInput(params.password);
 
   if (cleanPhone.length < 8 || !cleanPass) {
-    throw new Error('กรุณากรอกเบอร์โทรศัพท์และรหัสผ่านให้ครบถ้วน');
+    throw new Error('ກະລຸນາປ້ອນເບີໂທລະສັບ ແລະ ລະຫັດຜ່ານໃຫ້ຄົບຖ້ວນ');
   }
 
   // 1) Try Express backend first
@@ -1248,7 +1248,7 @@ export async function loginAdminByPhone(params: {
           authenticated: true,
           adminId: data.adminId,
           phone: data.phone || cleanPhone,
-          displayName: data.displayName || 'แอดมิน',
+          displayName: data.displayName || 'ແອັດມິນ',
           expiresAt: data.expiresAt || Date.now() + ADMIN_SESSION_TTL_MS,
         };
         inMemoryCloudAdminSession = session;
@@ -1279,7 +1279,7 @@ export async function loginAdminByPhone(params: {
       }
       throw new Error(
         data.error ||
-          'เบอร์โทรศัพท์หรือรหัสผ่านแอดมินไม่ถูกต้อง กรุณาตรวจสอบหรือสมัครบัญชีใหม่'
+          'ເບີໂທລະສັບ ຫຼື ລະຫັດຜ່ານແອັດມິນບໍ່ຖືກຕ້ອງ ກະລຸນາກວດສອບ ຫຼື ສະໝັກບັນຊີໃໝ່'
       );
     }
   } catch (err) {
@@ -1316,7 +1316,7 @@ export async function loginAdminByPhone(params: {
   }
 
   throw new Error(
-    'ไม่พบบัญชีแอดมินที่ตรงกัน กรุณาตรวจสอบเบอร์โทร/รหัสผ่าน หรือกดแท็บ "สมัครบัญชีแอดมิน" เพื่อสร้างบัญชีใหม่'
+    'ບໍ່ພົບບັນຊີແອັດມິນທີ່ກົງກັນ ກະລຸນາກວດສອບເບີໂທ/ລະຫັດຜ່ານ ຫຼື ກົດແຖບ "ສະໝັກບັນຊີແອັດມິນ" ເພື່ອສ້າງບັນຊີໃໝ່'
   );
 }
 

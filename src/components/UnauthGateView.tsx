@@ -57,7 +57,7 @@ export const UnauthGateView: React.FC<UnauthGateViewProps> = ({
               type="button"
               onClick={onOpenAdminLogin}
               className="inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-2 text-xs sm:text-sm font-semibold text-white bg-sky-950 hover:bg-sky-900 rounded-xl transition-colors whitespace-nowrap"
-              title="เข้าสู่ระบบแอดมิน"
+              title="ເຂົ້າສູ່ລະບົບແອັດມິນ"
             >
               <ShieldCheck className="w-4 h-4 text-sky-300 shrink-0" />
               <span className="hidden sm:inline">ແອັດມິນ</span>

@@ -62,7 +62,7 @@ export class ErrorBoundary extends React.Component<
               className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-sky-600 hover:bg-sky-700 rounded-xl transition-colors"
             >
               <RotateCcw className="w-4 h-4" />
-              <span>ໂຫຼດໜ້າເວັບໃໝ່ / รีโหลด</span>
+              <span>ໂຫຼດໜ້າເວັບໃໝ່</span>
             </button>
           </div>
         </div>

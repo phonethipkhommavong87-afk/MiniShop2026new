@@ -161,13 +161,13 @@ export function getOrCreateSupportSession(params: {
           senderRole: 'ai',
           channel: 'support',
           sessionId,
-          text: 'สวัสดีครับ ยินดีต้อนรับสู่ศูนย์บริการลูกค้า Mini Shop กรุณาเลือกหัวข้อที่ต้องการสอบถาม หรือพิมพ์ข้อความถึงเราได้เลยครับ',
+          text: 'ສະບາຍດີ ຍິນດີຕ້ອນຮັບສູ່ສູນບໍລິການລູກຄ້າ Mini Shop ກະລຸນາເລືອກຫົວຂໍ້ທີ່ຕ້ອງການສອບຖາມ ຫຼື ພິມຂໍ້ຄວາມຫາພວກເຮົາໄດ້ເລີຍ',
           timeLabel: formatChatClock(),
           timestamp: now,
           customerId: params.customerId,
           customerName: params.customerName,
           customerPhone: params.customerPhone,
-          storeName: 'แอดมิน',
+          storeName: 'ແອັດມິນ',
         }
       : {
           id: `msg-${now}-store-welcome`,
@@ -176,7 +176,7 @@ export function getOrCreateSupportSession(params: {
           channel: 'store',
           sessionId,
           storeId: params.storeId,
-          text: `สวัสดีครับ ยินดีต้อนรับสู่ร้าน ${params.storeName || 'Mini Shop'} มีข้อสงสัยเกี่ยวกับสินค้า ขนาด สี หรือการจัดส่ง สอบถามได้เลยครับ`,
+          text: `ສະບາຍດີ ຍິນດີຕ້ອນຮັບສູ່ຮ້ານ ${params.storeName || 'Mini Shop'} ມີຂໍ້ສົງໄສກ່ຽວກັບສິນຄ້າ ຂະໜາດ ສີ ຫຼື ການຈັດສົ່ງ ສາມາດສອບຖາມໄດ້ເລີຍ`,
           timeLabel: formatChatClock(),
           timestamp: now,
           customerId: params.customerId,
@@ -189,7 +189,7 @@ export function getOrCreateSupportSession(params: {
     sessionId,
     channel: params.channel,
     storeId: params.storeId,
-    storeName: params.channel === 'store' ? params.storeName : 'แอดมิน',
+    storeName: params.channel === 'store' ? params.storeName : 'ແອັດມິນ',
     customerId: params.customerId,
     customerName: params.customerName,
     customerPhone: params.customerPhone,
@@ -240,13 +240,13 @@ export function requestHumanAgent(sessionId: string): SupportChatSession | null 
     senderRole: 'ai',
     channel: target.channel,
     sessionId,
-    text: 'ตอนนี้ระบบของเรากำลังติดต่อหรือรอพนักงานมาตอบกลับ กรุณารอสักครู่',
+    text: 'ຕອນນີ້ລະບົບຂອງພວກເຮົາກຳລັງຕິດຕໍ່ ຫຼື ລໍຖ້າພະນັກງານມາຕອບກັບ ກະລຸນາລໍຖ້າຈັກຄາວ',
     timeLabel: formatChatClock(),
     timestamp: now,
     customerId: target.customerId,
     customerName: target.customerName,
     customerPhone: target.customerPhone,
-    storeName: 'แอดมิน',
+    storeName: 'ແອັດມິນ',
   };
 
   const updated: SupportChatSession = {
@@ -268,7 +268,7 @@ export function adminAcceptChat(
   const target = all.find((s) => s.sessionId === sessionId);
   if (!target) return null;
 
-  const cleanName = adminProfileName.trim() || 'แอดมิน';
+  const cleanName = adminProfileName.trim() || 'ແອັດມິນ';
   const now = Date.now();
   const joinMsg: StoreChatMessage = {
     id: `msg-${now}-agent-join`,
@@ -276,13 +276,13 @@ export function adminAcceptChat(
     senderRole: 'system',
     channel: target.channel,
     sessionId,
-    text: `พนักงาน ${cleanName} ยืนยันรับแชตและเข้าร่วมสนทนากับคุณแล้ว`,
+    text: `ພະນັກງານ ${cleanName} ຢືນຢັນຮັບແຊັດ ແລະ ເຂົ້າຮ່ວມສົນທະນາກັບທ່ານແລ້ວ`,
     timeLabel: formatChatClock(),
     timestamp: now,
     customerId: target.customerId,
     customerName: target.customerName,
     customerPhone: target.customerPhone,
-    storeName: target.channel === 'store' ? target.storeName : 'แอดมิน',
+    storeName: target.channel === 'store' ? target.storeName : 'ແອັດມິນ',
     adminProfileName: cleanName,
   };
 
@@ -314,14 +314,14 @@ export function adminCloseChat(
     channel: target.channel,
     sessionId,
     text: closedByName
-      ? `พนักงาน ${closedByName} ได้ปิดการสนทนานี้แล้ว ขอบคุณที่ใช้บริการ Mini Shop`
-      : 'การสนทนานี้ถูกปิดแล้ว ขอบคุณที่ใช้บริการ Mini Shop',
+      ? `ພະນັກງານ ${closedByName} ໄດ້ປິດການສົນທະນານີ້ແລ້ວ ຂອບໃຈທີ່ໃຊ້ບໍລິການ Mini Shop`
+      : 'ການສົນທະນານີ້ຖືກປິດແລ້ວ ຂອບໃຈທີ່ໃຊ້ບໍລິການ Mini Shop',
     timeLabel: formatChatClock(),
     timestamp: now,
     customerId: target.customerId,
     customerName: target.customerName,
     customerPhone: target.customerPhone,
-    storeName: target.channel === 'store' ? target.storeName : 'แอดมิน',
+    storeName: target.channel === 'store' ? target.storeName : 'ແອັດມິນ',
   };
 
   const updated: SupportChatSession = {
@@ -371,7 +371,7 @@ export async function prepareChatAttachment(file: File): Promise<{
   attachmentSizeBytes: number;
 }> {
   if (file.size > MAX_CHAT_FILE_BYTES) {
-    throw new Error('ขนาดไฟล์เกินกำหนด (รองรับสูงสุดไม่เกิน 100 MB)');
+    throw new Error('ຂະໜາດໄຟລ໌ເກີນກຳນົດ (ຮອງຮັບສູງສຸດບໍ່ເກີນ 100 MB)');
   }
 
   const isImage = file.type.startsWith('image/');
@@ -391,7 +391,7 @@ export async function prepareChatAttachment(file: File): Promise<{
     const dataUrl = await new Promise<string>((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve(String(reader.result || ''));
-      reader.onerror = () => reject(new Error('ไม่สามารถอ่านไฟล์ที่เลือกได้'));
+      reader.onerror = () => reject(new Error('ບໍ່ສາມາດອ່ານໄຟລ໌ທີ່ເລືອກໄດ້'));
       reader.readAsDataURL(file);
     });
     return {
@@ -428,7 +428,7 @@ export async function askSupportAiReply(params: {
       body: JSON.stringify({
         message: params.message,
         language: params.language,
-        customerName: params.customerName || 'ลูกค้า',
+        customerName: params.customerName || 'ລູກຄ້າ',
         recentOrders: (params.recentOrders || []).slice(0, 5).map((o) => ({
           orderId: o.orderId,
           total: o.total,
@@ -450,14 +450,33 @@ export async function askSupportAiReply(params: {
   }
 
   const lower = params.message.toLowerCase();
-  if (lower.includes('ส่ง') || lower.includes('ขนส่ง') || lower.includes('จัดส่ง')) {
-    return 'ทางร้านจัดส่งผ่านขนส่ง HAL และ Anousith โดยสามารถติดตามสถานะคำสั่งซื้อได้ที่หน้าตะกร้าสินค้า > แท็บกำลังจัดส่งครับ หากต้องการติดต่อพนักงาน กดเลือกหัวข้อ "ฉันต้องการติดต่อกับพนักงานบริการ" ได้เลยครับ';
+  if (
+    lower.includes('ສົ່ງ') ||
+    lower.includes('ຂົນສົ່ງ') ||
+    lower.includes('ຈັດສົ່ງ') ||
+    lower.includes('ส่ง') ||
+    lower.includes('ขนส่ง')
+  ) {
+    return 'ທາງຮ້ານຈັດສົ່ງຜ່ານຂົນສົ່ງ HAL ແລະ ອານຸສິດ ໂດຍສາມາດຕິດຕາມສະຖານະຄຳສັ່ງຊື້ໄດ້ທີ່ໜ້າກະຕ່າສິນຄ້າ > ແທັບກຳລັງຈັດສົ່ງ ຫາກຕ້ອງການຕິດຕໍ່ພະນັກງານ ກົດເລືອກຫົວຂໍ້ "ຂ້ອຍຕ້ອງການຕິດຕໍ່ກັບພະນັກງານບໍລິການ" ໄດ້ເລີຍ';
   }
-  if (lower.includes('จ่าย') || lower.includes('โอน') || lower.includes('qr')) {
-    return 'ลูกค้าสามารถชำระเงินผ่าน QR Code หรือโอนเข้าบัญชีทางการของทางร้าน (PHONETHIP KHAMMAVONG MR เลขบัญชี 0191213197000) และแนบสลิปในหน้าชำระเงินได้เลยครับ';
+  if (
+    lower.includes('ຈ່າຍ') ||
+    lower.includes('ໂອນ') ||
+    lower.includes('ຊຳລະ') ||
+    lower.includes('จ่าย') ||
+    lower.includes('โอน') ||
+    lower.includes('qr')
+  ) {
+    return 'ລູກຄ້າສາມາດຊຳລະເງິນຜ່ານ QR Code ຫຼື ໂອນເຂົ້າບັນຊີທາງການຂອງທາງຮ້ານ (PHONETHIP KHAMMAVONG MR ເລກບັນຊີ 0191213197000) ແລະ ແນບສະລິບໃນໜ້າຊຳລະເງິນໄດ້ເລີຍ';
   }
-  if (lower.includes('ส่วนลด') || lower.includes('คูปอง') || lower.includes('บัตร')) {
-    return 'ลูกค้าสามารถรับรหัสบัตรส่วนลดรูปแบบ #minishopXXXXXXX ได้ที่เมนู "บัตรส่วนลด" และเลือกใช้ได้ทันทีในหน้าชำระเงินครับ';
+  if (
+    lower.includes('ສ່ວນຫຼຸດ') ||
+    lower.includes('ຄູປອງ') ||
+    lower.includes('ບັດ') ||
+    lower.includes('ส่วนลด') ||
+    lower.includes('คูปอง')
+  ) {
+    return 'ລູກຄ້າສາມາດຮັບລະຫັດບັດສ່ວນຫຼຸດຮູບແບບ #minishopXXXXXXX ໄດ້ທີ່ເມນູ "ບັດສ່ວນຫຼຸດ" ແລະ ເລືອກໃຊ້ໄດ້ທັນທີໃນໜ້າຊຳລະເງິນ';
   }
-  return 'ขอบคุณที่สอบถามครับ ระบบ AI รับทราบข้อความของคุณแล้ว หากต้องการตรวจสอบคำสั่งซื้อ แจ้งปัญหาสินค้า/การชำระเงิน หรือคุยกับพนักงานโดยตรง สามารถกดเลือกหัวข้อด่วนด้านบนได้เลยครับ';
+  return 'ຂອບໃຈທີ່ສອບຖາມ ລະບົບ AI ຮັບຊາບຂໍ້ຄວາມຂອງທ່ານແລ້ວ ຫາກຕ້ອງການກວດສອບຄຳສັ່ງຊື້ ແຈ້ງບັນຫາສິນຄ້າ/ການຊຳລະເງິນ ຫຼື ລົມກັບພະນັກງານໂດຍກົງ ສາມາດກົດເລືອກຫົວຂໍ້ດ່ວນດ້ານເທິງໄດ້ເລີຍ';
 }

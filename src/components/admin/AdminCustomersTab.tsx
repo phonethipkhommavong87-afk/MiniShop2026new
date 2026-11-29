@@ -25,6 +25,7 @@ import {
 } from '../../types/shop';
 import { ADMIN_I18N } from '../../i18n/adminTranslations';
 import { useCurrency } from '../../context/CurrencyContext';
+import { LOGO_KYC_URL } from '../../data/brandLogos';
 
 interface SheetCustomerRow {
   customerId: string;
@@ -226,8 +227,8 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                               <span
                                 title={
                                   customer.kyc?.status === 'verified'
-                                    ? 'ยืนยันตัวตนแล้ว'
-                                    : 'ยังไม่ยืนยันตัวตน'
+                                    ? 'ຢືນຢັນຕົວຕົນແລ້ວ'
+                                    : 'ຍັງບໍ່ຢືນຢັນຕົວຕົນ'
                                 }
                                 className={`w-2.5 h-2.5 rounded-full shrink-0 ${
                                   customer.kyc?.status === 'verified'
@@ -251,8 +252,8 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                                 }`}
                               >
                                 {customer.kyc?.status === 'verified'
-                                  ? 'KYC ยืนยันแล้ว'
-                                  : 'ยังไม่ยืนยัน KYC'}
+                                  ? 'KYC ຢືນຢັນແລ້ວ'
+                                  : 'ຍັງບໍ່ຢືນຢັນ KYC'}
                               </span>
                               {(customer.storeCreditBalance || 0) > 0 && (
                                 <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-sky-50 text-sky-800 border border-sky-200 text-[10px] font-bold font-mono-tabular">
@@ -270,7 +271,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                                   className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-[10px] font-bold cursor-pointer"
                                 >
                                   <ShieldCheck className="w-2.5 h-2.5" />
-                                  <span>ดู/แก้ไข KYC</span>
+                                  <span>ເບິ່ງ/ແກ້ໄຂ KYC</span>
                                 </button>
                               )}
                             </div>
@@ -445,13 +446,22 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
             className="bg-white rounded-3xl border border-sky-200 max-w-xl w-full max-h-[90vh] overflow-y-auto p-6 space-y-4 shadow-2xl"
           >
             <div className="flex items-center justify-between pb-3 border-b border-sky-100">
-              <div>
-                <h4 className="font-display text-lg font-bold text-sky-950">
-                  ข้อมูลยืนยันตัวตน (KYC) · {kycModalCustomer.customerId}
-                </h4>
-                <p className="text-xs text-slate-500">
-                  เฉพาะแอดมินเท่านั้นที่สามารถแก้ไขข้อมูลยืนยันตัวตนและบัญชีธนาคารที่ผูกไว้ได้
-                </p>
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-white border border-sky-200 p-1 flex items-center justify-center shrink-0 overflow-hidden">
+                  <img
+                    src={LOGO_KYC_URL}
+                    alt="KYC"
+                    className="w-full h-full object-contain"
+                  />
+                </div>
+                <div className="min-w-0">
+                  <h4 className="font-display text-lg font-bold text-sky-950 truncate">
+                    ຂໍ້ມູນຢືນຢັນຕົວຕົນ (KYC) · {kycModalCustomer.customerId}
+                  </h4>
+                  <p className="text-xs text-slate-500">
+                    ສະເພາະແອັດມິນເທົ່ານັ້ນທີ່ສາມາດແກ້ໄຂຂໍ້ມູນຢືນຢັນຕົວຕົນ ແລະ ບັນຊີທະນາຄານທີ່ຜູກໄວ້ໄດ້
+                  </p>
+                </div>
               </div>
               <button
                 type="button"
@@ -459,7 +469,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                   setKycModalCustomer(null);
                   setKycDraft(null);
                 }}
-                className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 cursor-pointer"
+                className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -469,7 +479,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
               {kycDraft.docSelfiePhotoUrl && (
                 <div className="space-y-1">
                   <p className="text-[11px] font-bold text-slate-600">
-                    รูปถือเอกสารยืนยันตัวตน
+                    ຮູບຖືເອກະສານຢືນຢັນຕົວຕົນ
                   </p>
                   <img
                     src={kycDraft.docSelfiePhotoUrl}
@@ -481,7 +491,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
               {kycDraft.liveFacePhotoUrl && (
                 <div className="space-y-1">
                   <p className="text-[11px] font-bold text-slate-600">
-                    รูปสแกนใบหน้าสด
+                    ຮູບສະແກນໃບໜ້າສົດ
                   </p>
                   <img
                     src={kycDraft.liveFacePhotoUrl}
@@ -494,7 +504,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               <div className="space-y-1">
-                <label className="font-bold text-slate-700">ชื่อและนามสกุล</label>
+                <label className="font-bold text-slate-700">ຊື່ ແລະ ນາມສະກຸນ</label>
                 <input
                   type="text"
                   value={kycDraft.fullName}
@@ -505,7 +515,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                 />
               </div>
               <div className="space-y-1">
-                <label className="font-bold text-slate-700">เลขเอกสาร</label>
+                <label className="font-bold text-slate-700">ເລກເອກະສານ</label>
                 <input
                   type="text"
                   value={kycDraft.docNumber}
@@ -516,7 +526,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                 />
               </div>
               <div className="space-y-1">
-                <label className="font-bold text-slate-700">ธนาคารที่ผูก</label>
+                <label className="font-bold text-slate-700">ທະນາຄານທີ່ຜູກ</label>
                 <select
                   value={kycDraft.bankId}
                   onChange={(e) => {
@@ -542,7 +552,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                 </select>
               </div>
               <div className="space-y-1">
-                <label className="font-bold text-slate-700">ชื่อบัญชีธนาคาร</label>
+                <label className="font-bold text-slate-700">ຊື່ບັນຊີທະນາຄານ</label>
                 <input
                   type="text"
                   value={kycDraft.bankAccountName}
@@ -553,7 +563,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                 />
               </div>
               <div className="space-y-1">
-                <label className="font-bold text-slate-700">เลขบัญชีธนาคาร</label>
+                <label className="font-bold text-slate-700">ເລກບັນຊີທະນາຄານ</label>
                 <input
                   type="text"
                   value={kycDraft.bankAccountNumber}
@@ -567,7 +577,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                 />
               </div>
               <div className="space-y-1">
-                <label className="font-bold text-slate-700">ประเทศ / ศาสนา</label>
+                <label className="font-bold text-slate-700">ປະເທດ / ສາສະໜາ</label>
                 <input
                   type="text"
                   value={`${kycDraft.countryLabel} · ${kycDraft.religion}`}
@@ -586,7 +596,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                 }}
                 className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 cursor-pointer"
               >
-                ยกเลิก
+                ຍົກເລີກ
               </button>
               <button
                 type="button"
@@ -611,7 +621,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                 className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold cursor-pointer"
               >
                 <Save className="w-3.5 h-3.5" />
-                <span>บันทึกการแก้ไขโดยแอดมิน</span>
+                <span>ບັນທຶກການແກ້ໄຂໂດຍແອັດມິນ</span>
               </button>
             </div>
           </div>

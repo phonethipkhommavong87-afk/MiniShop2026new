@@ -111,7 +111,7 @@ export const StoreReceiptModal: React.FC<StoreReceiptModalProps> = ({
               }`}
             >
               <Receipt className="w-3.5 h-3.5" />
-              <span>บิลจากทางร้าน</span>
+              <span>ບິນຈາກທາງຮ້ານ</span>
             </button>
             <button
               type="button"
@@ -123,7 +123,7 @@ export const StoreReceiptModal: React.FC<StoreReceiptModalProps> = ({
               }`}
             >
               <Truck className="w-3.5 h-3.5" />
-              <span>บิลจากขนส่ง</span>
+              <span>ບິນຈາກຂົນສົ່ງ</span>
               {order.shippingBillImageUrl && (
                 <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
               )}
@@ -137,7 +137,7 @@ export const StoreReceiptModal: React.FC<StoreReceiptModalProps> = ({
             <div className="border-2 border-sky-200 rounded-2xl p-5 bg-[#FAFDFF] space-y-4 text-center">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-sky-100 text-sky-900 text-xs font-bold">
                 <Truck className="w-4 h-4 text-sky-600" />
-                <span>บิลจากขนส่ง · {displayBillNumber}</span>
+                <span>ບິນຈາກຂົນສົ່ງ · {displayBillNumber}</span>
               </div>
 
               {order.shippingBillImageUrl ? (
@@ -151,7 +151,7 @@ export const StoreReceiptModal: React.FC<StoreReceiptModalProps> = ({
                   </div>
                   {order.shippingBillUploadedAt && (
                     <p className="text-xs font-mono-tabular text-slate-500">
-                      อัปโหลดบิลขนส่งเมื่อ: {order.shippingBillUploadedAt}
+                      ອັບໂຫຼດບິນຂົນສົ່ງເມື່ອ: {order.shippingBillUploadedAt}
                     </p>
                   )}
                 </div>
@@ -161,10 +161,10 @@ export const StoreReceiptModal: React.FC<StoreReceiptModalProps> = ({
                     <FileImage className="w-7 h-7" />
                   </div>
                   <p className="text-sm font-bold text-slate-800">
-                    ยังไม่มีรูปภาพบิลจากขนส่ง
+                    ຍັງບໍ່ມີຮູບພາບບິນຈາກຂົນສົ່ງ
                   </p>
                   <p className="text-xs text-slate-500 max-w-xs mx-auto leading-relaxed">
-                    เมื่อร้านค้าแพ็กสินค้าและส่งมอบให้ขนส่งแล้ว แอดมินจะอัปโหลดรูปภาพบิลจากขนส่งให้แสดงที่นี่พร้อมแจ้งเตือนทันที
+                    ເມື່ອຮ້ານຄ້າແພັກສິນຄ້າ ແລະ ສົ່ງມອບໃຫ້ຂົນສົ່ງແລ້ວ ແອັດມິນຈະອັບໂຫຼດຮູບພາບບິນຈາກຂົນສົ່ງໃຫ້ສະແດງຢູ່ບ່ອນນີ້ພ້ອມແຈ້ງເຕືອນທັນທີ
                   </p>
                 </div>
               )}
@@ -323,7 +323,7 @@ export const StoreReceiptModal: React.FC<StoreReceiptModalProps> = ({
                 </div>
                 {order.storeCreditUsed && order.storeCreditUsed > 0 && (
                   <div className="flex justify-between text-emerald-700 font-semibold">
-                    <span>หักยอดสะสม (Store Credit)</span>
+                    <span>ຫັກຍອດສະສົມ (Store Credit)</span>
                     <span className="font-mono-tabular">
                       -{formatPrice(order.storeCreditUsed)}
                     </span>
@@ -331,7 +331,7 @@ export const StoreReceiptModal: React.FC<StoreReceiptModalProps> = ({
                 )}
                 {order.voucherDiscountAmount && order.voucherDiscountAmount > 0 && (
                   <div className="flex justify-between text-rose-600 font-semibold">
-                    <span>บัตรส่วนลด ({order.voucherCodeUsed})</span>
+                    <span>ບັດສ່ວນຫຼຸດ ({order.voucherCodeUsed})</span>
                     <span className="font-mono-tabular">
                       -{formatPrice(order.voucherDiscountAmount)}
                     </span>
@@ -349,14 +349,14 @@ export const StoreReceiptModal: React.FC<StoreReceiptModalProps> = ({
               {order.outOfStockRefunded ? (
                 <div className="pt-3 border-t border-emerald-200 flex flex-col items-center justify-center text-center space-y-1.5">
                   <div className="px-4 py-2 rounded-xl border-2 border-emerald-500 text-emerald-700 font-display font-extrabold text-sm">
-                    สินค้าหมด — คืนเงินเข้ายอดสะสมแล้ว ({formatPrice(order.outOfStockRefundAmount || order.total)})
+                    ສິນຄ້າໝົດ — ຄືນເງິນເຂົ້າຍອດສະສົມແລ້ວ ({formatPrice(order.outOfStockRefundAmount || order.total)})
                   </div>
                 </div>
               ) : order.fulfillmentStage === 'cancelled' ||
                 order.paymentStatus === 'ຍົກເລີກແລ້ວ' ? (
                 <div className="pt-3 border-t border-rose-200 flex flex-col items-center justify-center text-center space-y-1.5">
                   <div className="px-5 py-2 rounded-xl border-2 border-rose-500 text-rose-700 font-display font-extrabold text-base tracking-wide">
-                    ยกเลิกออเดอร์แล้ว (CANCELLED)
+                    ຍົກເລີກຄຳສັ່ງຊື້ແລ້ວ (CANCELLED)
                   </div>
                   {order.cancelledAt && (
                     <p className="text-[11px] font-mono-tabular text-rose-600">

@@ -54,7 +54,7 @@ export const StoreChatModal: React.FC<StoreChatModalProps> = ({
 }) => {
   const { formatPrice } = useCurrency();
   const resolvedCustomerId = customerId || 'GUEST-USER';
-  const resolvedCustomerName = customerName || 'ลูกค้า Mini Shop';
+  const resolvedCustomerName = customerName || 'ລູກຄ້າ Mini Shop';
   const resolvedCustomerPhone = customerPhone || '-';
 
   const [session, setSession] = useState<SupportChatSession>(() =>
@@ -148,8 +148,8 @@ export const StoreChatModal: React.FC<StoreChatModalProps> = ({
         storeName: store.name,
         text:
           prepared.attachmentType === 'image'
-            ? `ส่งรูปภาพ: ${prepared.attachmentName}`
-            : `ส่งไฟล์แนบ: ${prepared.attachmentName}`,
+            ? `ສົ່ງຮູບພາບ: ${prepared.attachmentName}`
+            : `ສົ່ງໄຟລ໌ແນບ: ${prepared.attachmentName}`,
         timeLabel: formatChatClock(),
         timestamp: now,
         customerId: resolvedCustomerId,
@@ -160,7 +160,7 @@ export const StoreChatModal: React.FC<StoreChatModalProps> = ({
       if (updated) setSession(updated);
     } catch (err) {
       setUploadError(
-        err instanceof Error ? err.message : 'ไม่สามารถแนบไฟล์นี้ได้'
+        err instanceof Error ? err.message : 'ບໍ່ສາມາດແນບໄຟລ໌ນີ້ໄດ້'
       );
     }
   };
@@ -177,7 +177,7 @@ export const StoreChatModal: React.FC<StoreChatModalProps> = ({
       sessionId: session.sessionId,
       storeId: store.id,
       storeName: store.name,
-      text: `สอบถามสินค้า: ${prodName} (${formatPrice(product.price)}) มีพร้อมส่งไหมครับ?`,
+      text: `ສອບຖາມສິນຄ້າ: ${prodName} (${formatPrice(product.price)}) ມີພ້ອມສົ່ງບໍ່?`,
       timeLabel: formatChatClock(),
       timestamp: now,
       customerId: resolvedCustomerId,
@@ -199,7 +199,7 @@ export const StoreChatModal: React.FC<StoreChatModalProps> = ({
       const updated = submitChatFeedback(session.sessionId, {
         rating: ratingStars,
         comment: ratingComment.trim(),
-        submittedAt: new Date().toLocaleString('th-TH'),
+        submittedAt: new Date().toLocaleString('lo-LA'),
       });
       if (updated) setSession(updated);
       setRatingDone(true);
@@ -238,7 +238,7 @@ export const StoreChatModal: React.FC<StoreChatModalProps> = ({
                 {store.name}
               </h3>
               <p className="text-[11px] text-sky-50 truncate">
-                แชตกับทางร้านโดยตรง · ตอบกลับจากระบบหลังบ้าน
+                ແຊັດກັບທາງຮ້ານໂດຍກົງ · ຕອບກັບຈາກລະບົບຫຼັງບ້ານ
               </p>
             </div>
           </div>
@@ -251,13 +251,13 @@ export const StoreChatModal: React.FC<StoreChatModalProps> = ({
                 className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/15 hover:bg-rose-500 text-white text-[11px] font-bold border border-white/25 cursor-pointer"
               >
                 <LogOut className="w-3.5 h-3.5" />
-                <span>ปิดแชต</span>
+                <span>ປິດແຊັດ</span>
               </button>
             )}
             <button
               type="button"
               onClick={onClose}
-              aria-label="ปิดหน้าต่าง"
+              aria-label="ປິດໜ້າຕ່າງ"
               className="p-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white cursor-pointer"
             >
               <X className="w-4 h-4" />
@@ -289,7 +289,7 @@ export const StoreChatModal: React.FC<StoreChatModalProps> = ({
                 onClick={handleSendProductInquiry}
                 className="px-2.5 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-bold shrink-0 cursor-pointer"
               >
-                ส่งถามสินค้านี้
+                ສົ່ງຖາມສິນຄ້ານີ້
               </button>
             )}
           </div>
@@ -355,7 +355,7 @@ export const StoreChatModal: React.FC<StoreChatModalProps> = ({
         {isClosed ? (
           <div className="p-3.5 bg-slate-50 border-t border-sky-100 flex items-center justify-between gap-2">
             <span className="text-xs text-slate-600 font-semibold">
-              แชตร้านค้านี้ถูกปิดแล้ว
+              ແຊັດຮ້ານຄ້ານີ້ຖືກປິດແລ້ວ
             </span>
             <button
               type="button"
@@ -363,7 +363,7 @@ export const StoreChatModal: React.FC<StoreChatModalProps> = ({
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-sky-600 text-white text-xs font-bold cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              <span>เริ่มแชตใหม่</span>
+              <span>ເລີ່ມແຊັດໃໝ່</span>
             </button>
           </div>
         ) : (
@@ -372,7 +372,7 @@ export const StoreChatModal: React.FC<StoreChatModalProps> = ({
             className="p-3 bg-white border-t border-sky-100 flex items-center gap-1.5"
           >
             <label
-              title="แนบรูปภาพ"
+              title="ແນບຮູບພາບ"
               className="p-2 rounded-xl text-sky-700 hover:bg-sky-50 border border-sky-100 cursor-pointer shrink-0"
             >
               <ImagePlus className="w-4 h-4" />
@@ -384,7 +384,7 @@ export const StoreChatModal: React.FC<StoreChatModalProps> = ({
               />
             </label>
             <label
-              title="ถ่ายรูป"
+              title="ຖ່າຍຮູບ"
               className="p-2 rounded-xl text-sky-700 hover:bg-sky-50 border border-sky-100 cursor-pointer shrink-0"
             >
               <Camera className="w-4 h-4" />
@@ -397,7 +397,7 @@ export const StoreChatModal: React.FC<StoreChatModalProps> = ({
               />
             </label>
             <label
-              title="แนบไฟล์ (สูงสุด 100 MB)"
+              title="ແນບໄຟລ໌ (ສູງສຸດ 100 MB)"
               className="p-2 rounded-xl text-sky-700 hover:bg-sky-50 border border-sky-100 cursor-pointer shrink-0"
             >
               <Paperclip className="w-4 h-4" />
@@ -411,7 +411,7 @@ export const StoreChatModal: React.FC<StoreChatModalProps> = ({
               type="text"
               value={inputText}
               onChange={(e) => setInputText(e.target.value)}
-              placeholder={`พิมพ์ข้อความถึง ${store.name}...`}
+              placeholder={`ພິມຂໍ້ຄວາມຫາ ${store.name}...`}
               className="flex-1 min-w-0 px-3 py-2 text-xs sm:text-sm border border-sky-200 rounded-xl focus:outline-none focus:border-sky-500"
             />
             <button
@@ -420,7 +420,7 @@ export const StoreChatModal: React.FC<StoreChatModalProps> = ({
               className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 disabled:bg-slate-300 text-white text-xs font-bold shrink-0 cursor-pointer"
             >
               <Send className="w-3.5 h-3.5" />
-              <span>ส่ง</span>
+              <span>ສົ່ງ</span>
             </button>
           </form>
         )}
@@ -431,10 +431,10 @@ export const StoreChatModal: React.FC<StoreChatModalProps> = ({
         <div className="fixed inset-0 z-60 bg-slate-900/50 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl border border-sky-200 max-w-xs w-full p-5 space-y-4 shadow-xl">
             <h4 className="font-display font-bold text-slate-900">
-              ยืนยันการปิดแชตร้านค้า?
+              ຢືນຢັນການປິດແຊັດຮ້ານຄ້າ?
             </h4>
             <p className="text-xs text-slate-600">
-              คุณต้องการออกจากการสนทนากับ {store.name} ใช่หรือไม่
+              ທ່ານຕ້ອງການອອກຈາກການສົນທະນາກັບ {store.name} ແທ້ບໍ່?
             </p>
             <div className="flex justify-end gap-2">
               <button
@@ -442,14 +442,14 @@ export const StoreChatModal: React.FC<StoreChatModalProps> = ({
                 onClick={() => setShowCloseConfirm(false)}
                 className="px-3.5 py-1.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 cursor-pointer"
               >
-                ยกเลิก
+                ຍົກເລີກ
               </button>
               <button
                 type="button"
                 onClick={handleConfirmEndChat}
                 className="px-3.5 py-1.5 rounded-xl bg-rose-600 text-white text-xs font-bold cursor-pointer"
               >
-                สืบต่อ / ออก
+                ສືບຕໍ່ / ອອກ
               </button>
             </div>
           </div>
@@ -464,13 +464,13 @@ export const StoreChatModal: React.FC<StoreChatModalProps> = ({
               <div className="py-4 text-center space-y-2">
                 <CheckCircle2 className="w-10 h-10 text-emerald-500 mx-auto" />
                 <p className="font-bold text-slate-900 text-sm">
-                  ส่งคะแนนประเมินร้านค้าเรียบร้อยแล้ว!
+                  ສົ່ງຄະແນນປະເມີນຮ້ານຄ້າສຳເລັດແລ້ວ!
                 </p>
               </div>
             ) : (
               <>
                 <h4 className="font-display font-bold text-slate-900 text-center">
-                  ให้คะแนนการบริการของ {store.name}
+                  ໃຫ້ຄະແນນການບໍລິການຂອງ {store.name}
                 </h4>
                 <div className="flex justify-center gap-1.5">
                   {[1, 2, 3, 4, 5].map((star) => (
@@ -494,7 +494,7 @@ export const StoreChatModal: React.FC<StoreChatModalProps> = ({
                   rows={2}
                   value={ratingComment}
                   onChange={(e) => setRatingComment(e.target.value)}
-                  placeholder="ความคิดเห็นเพิ่มเติม (ไม่บังคับ)..."
+                  placeholder="ຄວາມຄິດເຫັນເພີ່ມເຕີມ (ບໍ່ບັງຄັບ)..."
                   className="w-full px-3 py-2 text-xs border border-sky-200 rounded-xl"
                 />
                 <div className="flex justify-end gap-2">
@@ -503,14 +503,14 @@ export const StoreChatModal: React.FC<StoreChatModalProps> = ({
                     onClick={() => handleSubmitRating(true)}
                     className="px-3.5 py-1.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 cursor-pointer"
                   >
-                    ข้าม
+                    ຂ້າມ
                   </button>
                   <button
                     type="button"
                     onClick={() => handleSubmitRating(false)}
                     className="px-4 py-1.5 rounded-xl bg-sky-600 text-white text-xs font-bold cursor-pointer"
                   >
-                    ส่งคะแนน
+                    ສົ່ງຄະແນນ
                   </button>
                 </div>
               </>

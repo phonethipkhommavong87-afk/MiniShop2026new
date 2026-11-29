@@ -83,7 +83,7 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
   const [selectedStoreId, setSelectedStoreId] = useState<string>(stores[0]?.id || '');
   const [showCreateStoreForm, setShowCreateStoreForm] = useState(false);
   const [newStoreName, setNewStoreName] = useState('');
-  const [newStoreCity, setNewStoreCity] = useState('นครหลวงเวียงจันทน์');
+  const [newStoreCity, setNewStoreCity] = useState('ນະຄອນຫຼວງວຽງຈັນ');
   const [newStoreLogo, setNewStoreLogo] = useState('');
   const [confirmDeleteStoreId, setConfirmDeleteStoreId] = useState<string | null>(null);
 
@@ -249,7 +249,7 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
     e.preventDefault();
     const cleanName = newStoreName.trim();
     if (!cleanName) return;
-    const cityLabel = newStoreCity.trim() || 'นครหลวงเวียงจันทน์';
+    const cityLabel = newStoreCity.trim() || 'ນະຄອນຫຼວງວຽງຈັນ';
     const createdStore: StoreProfile = {
       id: `store-custom-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`,
       name: cleanName,
@@ -269,7 +269,7 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
     setNewStoreName('');
     setNewStoreLogo('');
     setShowCreateStoreForm(false);
-    setStoreFeedback(`สร้างร้านค้าใหม่ "${createdStore.name}" เรียบร้อยแล้ว`);
+    setStoreFeedback(`ສ້າງຮ້ານຄ້າໃໝ່ "${createdStore.name}" ຮຽບຮ້ອຍແລ້ວ`);
     window.setTimeout(() => setStoreFeedback(null), 3500);
   };
 
@@ -282,7 +282,7 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
     if (remaining[0]) {
       selectStoreForEdit(remaining[0]);
     }
-    setStoreFeedback(`ลบร้านค้า "${target?.name || storeId}" เรียบร้อยแล้ว`);
+    setStoreFeedback(`ລຶບຮ້ານຄ້າ "${target?.name || storeId}" ຮຽບຮ້ອຍແລ້ວ`);
     window.setTimeout(() => setStoreFeedback(null), 3500);
   };
 
@@ -502,7 +502,7 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
             className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold shrink-0 cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>สร้างร้านค้า</span>
+            <span>ສ້າງຮ້ານຄ້າ</span>
           </button>
         </div>
 
@@ -511,26 +511,26 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
             onSubmit={handleCreateNewStore}
             className="p-3.5 rounded-xl bg-sky-50 border border-sky-200 space-y-2.5"
           >
-            <p className="text-xs font-bold text-sky-950">สร้างร้านค้าใหม่</p>
+            <p className="text-xs font-bold text-sky-950">ສ້າງຮ້ານຄ້າໃໝ່</p>
             <input
               type="text"
               required
               value={newStoreName}
               onChange={(e) => setNewStoreName(e.target.value)}
-              placeholder="ชื่อร้านค้าใหม่..."
+              placeholder="ຊື່ຮ້ານຄ້າໃໝ່..."
               className="w-full px-3 py-2 text-xs bg-white border border-sky-200 rounded-lg"
             />
             <input
               type="text"
               value={newStoreCity}
               onChange={(e) => setNewStoreCity(e.target.value)}
-              placeholder="เมือง / สาขา..."
+              placeholder="ເມືອງ / ສາຂາ..."
               className="w-full px-3 py-2 text-xs bg-white border border-sky-200 rounded-lg"
             />
             <div className="flex items-center gap-2">
               <label className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-sky-200 text-[11px] font-semibold text-sky-800 cursor-pointer">
                 <Upload className="w-3 h-3" />
-                <span>อัปโหลดโลโก้</span>
+                <span>ອັບໂຫຼດໂລໂກ້</span>
                 <input
                   type="file"
                   accept="image/*"
@@ -550,7 +550,7 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
               </label>
               {newStoreLogo && (
                 <span className="text-[11px] text-emerald-700 font-semibold">
-                  เลือกโลโก้แล้ว
+                  ເລືອກໂລໂກ້ແລ້ວ
                 </span>
               )}
             </div>
@@ -560,13 +560,13 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                 onClick={() => setShowCreateStoreForm(false)}
                 className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-600 cursor-pointer"
               >
-                ยกเลิก
+                ຍົກເລີກ
               </button>
               <button
                 type="submit"
                 className="px-3.5 py-1.5 rounded-lg bg-sky-600 text-white text-xs font-bold cursor-pointer"
               >
-                บันทึกร้านค้า
+                ບັນທຶກຮ້ານຄ້າ
               </button>
             </div>
           </form>
@@ -689,21 +689,21 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                   confirmDeleteStoreId === selectedStore.id ? (
                     <div className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-rose-50 border border-rose-200">
                       <span className="text-[11px] font-bold text-rose-800">
-                        ยืนยันลบร้านนี้?
+                        ຢືນຢັນລຶບຮ້ານນີ້?
                       </span>
                       <button
                         type="button"
                         onClick={() => handleConfirmDeleteStore(selectedStore.id)}
                         className="px-2 py-1 rounded-lg bg-rose-600 text-white text-[11px] font-bold cursor-pointer"
                       >
-                        ลบเลย
+                        ລຶບເລີຍ
                       </button>
                       <button
                         type="button"
                         onClick={() => setConfirmDeleteStoreId(null)}
                         className="px-2 py-1 rounded-lg bg-white text-slate-600 text-[11px] font-bold border border-slate-200 cursor-pointer"
                       >
-                        ยกเลิก
+                        ຍົກເລີກ
                       </button>
                     </div>
                   ) : (
@@ -713,7 +713,7 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                       className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
-                      <span>ลบร้านค้า</span>
+                      <span>ລຶບຮ້ານຄ້າ</span>
                     </button>
                   )
                 )}

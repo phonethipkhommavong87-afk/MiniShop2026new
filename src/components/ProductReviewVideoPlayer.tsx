@@ -198,7 +198,7 @@ export const ProductReviewVideoPlayer: React.FC<ProductReviewVideoPlayerProps> =
         className="w-full py-2.5 px-3 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-200 text-xs font-bold text-sky-800 flex items-center justify-center gap-2 transition-colors"
       >
         <Video className="w-4 h-4 text-sky-600" />
-        <span>เปิดวิดีโอรีวิวสินค้าอีกครั้ง ({video.durationSec} วินาที)</span>
+        <span>ເປີດວິດີໂອຣີວິວສິນຄ້າອີກຄັ້ງ ({video.durationSec} ວິນາທີ)</span>
       </button>
     );
   }
@@ -230,7 +230,7 @@ export const ProductReviewVideoPlayer: React.FC<ProductReviewVideoPlayerProps> =
         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-950/70 backdrop-blur-xs text-[10px] font-bold text-cyan-300 border border-white/15 truncate">
           <Sparkles className="w-3 h-3 shrink-0" />
           <span className="truncate">
-            รีวิวแกะกล่อง · {video.reviewerName}
+            ຣີວິວແກະກ່ອງ · {video.reviewerName}
           </span>
         </span>
 
@@ -240,7 +240,7 @@ export const ProductReviewVideoPlayer: React.FC<ProductReviewVideoPlayerProps> =
             onClick={() =>
               setViewMode((m) => (m === 'minimized' ? 'normal' : 'minimized'))
             }
-            title={viewMode === 'minimized' ? 'ขยายขนาดปกติ' : 'ย่อวิดีโอ'}
+            title={viewMode === 'minimized' ? 'ຂະຫຍາຍຂະໜາດປົກກະຕິ' : 'ຫຍໍ້ວິດີໂອ'}
             className="w-7 h-7 rounded-lg bg-slate-950/70 hover:bg-slate-900 text-white flex items-center justify-center border border-white/15 transition-colors"
           >
             <Minimize2 className="w-3.5 h-3.5" />
@@ -251,7 +251,7 @@ export const ProductReviewVideoPlayer: React.FC<ProductReviewVideoPlayerProps> =
             onClick={() =>
               setViewMode((m) => (m === 'fullscreen' ? 'normal' : 'fullscreen'))
             }
-            title={viewMode === 'fullscreen' ? 'ออกจากเต็มหน้าจอ' : 'ขยายเต็มหน้าจอ'}
+            title={viewMode === 'fullscreen' ? 'ອອກຈາກເຕັມໜ້າຈໍ' : 'ຂະຫຍາຍເຕັມໜ້າຈໍ'}
             className="w-7 h-7 rounded-lg bg-slate-950/70 hover:bg-slate-900 text-white flex items-center justify-center border border-white/15 transition-colors"
           >
             <Maximize2 className="w-3.5 h-3.5" />
@@ -263,7 +263,7 @@ export const ProductReviewVideoPlayer: React.FC<ProductReviewVideoPlayerProps> =
               setIsPlaying(false);
               setViewMode('closed');
             }}
-            title="ปิดวิดีโอ"
+            title="ປິດວິດີໂອ"
             className="w-7 h-7 rounded-lg bg-rose-600/85 hover:bg-rose-600 text-white flex items-center justify-center border border-white/20 transition-colors"
           >
             <X className="w-3.5 h-3.5" />
@@ -292,7 +292,7 @@ export const ProductReviewVideoPlayer: React.FC<ProductReviewVideoPlayerProps> =
               ) : (
                 <Play className="w-3 h-3" />
               )}
-              <span>{isPlaying ? 'หยุด' : 'เล่น'}</span>
+              <span>{isPlaying ? 'ຢຸດ' : 'ຫຼິ້ນ'}</span>
             </button>
 
             <button
@@ -309,7 +309,7 @@ export const ProductReviewVideoPlayer: React.FC<ProductReviewVideoPlayerProps> =
               ) : (
                 <Volume2 className="w-3 h-3" />
               )}
-              <span>{isMuted ? 'ปิดเสียงวิดีโอ' : 'เปิดเสียงวิดีโอ'}</span>
+              <span>{isMuted ? 'ປິດສຽງວິດີໂອ' : 'ເປີດສຽງວິດີໂອ'}</span>
             </button>
           </div>
 

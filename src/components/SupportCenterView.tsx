@@ -61,18 +61,18 @@ type SupportFlowStep =
 const ADMIN_AVATAR_URL = '/assets/aistudio/images__2__27efdbd2.jpg';
 
 const QUICK_TOPICS = [
-  { id: 'product', label: 'ฉันต้องการแจ้งปัญหาเกี่ยวกับสินค้า' },
-  { id: 'payment', label: 'ฉันต้องการแจ้งปัญหาเกี่ยวกับการชำระเงิน' },
-  { id: 'not_received', label: 'ฉันต้องการแจ้งปัญหาเกี่ยวกับการไม่ได้รับสินค้า' },
-  { id: 'damaged', label: 'ฉันต้องการแจ้งปัญหาเกี่ยวกับสินค้าเสียหาย' },
-  { id: 'agent', label: 'ฉันต้องการติดต่อกับพนักงานบริการ' },
+  { id: 'product', label: 'ຂ້ອຍຕ້ອງການແຈ້ງບັນຫາກ່ຽວກັບສິນຄ້າ' },
+  { id: 'payment', label: 'ຂ້ອຍຕ້ອງການແຈ້ງບັນຫາກ່ຽວກັບການຊຳລະເງິນ' },
+  { id: 'not_received', label: 'ຂ້ອຍຕ້ອງການແຈ້ງບັນຫາກ່ຽວກັບການບໍ່ໄດ້ຮັບສິນຄ້າ' },
+  { id: 'damaged', label: 'ຂ້ອຍຕ້ອງການແຈ້ງບັນຫາກ່ຽວກັບສິນຄ້າເສຍຫາຍ' },
+  { id: 'agent', label: 'ຂ້ອຍຕ້ອງການຕິດຕໍ່ກັບພະນັກງານບໍລິການ' },
 ] as const;
 
 const PAYMENT_SUB_OPTIONS = [
-  { id: 'failed', label: 'ชำระเงินไม่สำเร็จ' },
-  { id: 'unapproved', label: 'ชำระสำเร็จแล้วแต่ยังไม่ได้รับการอนุมัติยอด' },
-  { id: 'cannot_pay', label: 'ไม่สามารถชำระเงินได้' },
-  { id: 'refund', label: 'ต้องการเงินคืน' },
+  { id: 'failed', label: 'ຊຳລະເງິນບໍ່ສຳເລັດ' },
+  { id: 'unapproved', label: 'ຊຳລະສຳເລັດແລ້ວແຕ່ຍັງບໍ່ໄດ້ຮັບການອະນຸມັດຍອດ' },
+  { id: 'cannot_pay', label: 'ບໍ່ສາມາດຊຳລະເງິນໄດ້' },
+  { id: 'refund', label: 'ຕ້ອງການເງິນຄືນ' },
 ] as const;
 
 export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
@@ -87,7 +87,7 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
 }) => {
   const { formatPrice } = useCurrency();
   const resolvedCustomerId = customerId || 'GUEST-USER';
-  const resolvedCustomerName = customerName || 'ลูกค้า Mini Shop';
+  const resolvedCustomerName = customerName || 'ລູກຄ້າ Mini Shop';
   const resolvedCustomerPhone = customerPhone || '-';
 
   const [session, setSession] = useState<SupportChatSession>(() =>
@@ -185,7 +185,7 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
       customerId: resolvedCustomerId,
       customerName: resolvedCustomerName,
       customerPhone: resolvedCustomerPhone,
-      storeName: msg.sender === 'store' ? msg.storeName || 'แอดมิน' : undefined,
+      storeName: msg.sender === 'store' ? msg.storeName || 'ແອັດມິນ' : undefined,
     };
     const updated = appendMessageToSession(session.sessionId, fullMsg, overrides);
     if (updated) {
@@ -232,7 +232,7 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
       pushMessage({
         sender: 'store',
         senderRole: 'ai',
-        text: 'กรุณากรอกเลขคำสั่งซื้อ (Order ID) ของสินค้าที่พบปัญหา แล้วกดยืนยันเพื่อให้ระบบแสดงรายละเอียดคำสั่งซื้อครับ',
+        text: 'ກະລຸນາປ້ອນເລກຄຳສັ່ງຊື້ (Order ID) ຂອງສິນຄ້າທີ່ພົບບັນຫາ ແລ້ວກົດຢືນຢັນເພື່ອໃຫ້ລະບົບສະແດງລາຍລະອຽດຄຳສັ່ງຊື້',
       });
       return;
     }
@@ -242,7 +242,7 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
       pushMessage({
         sender: 'store',
         senderRole: 'ai',
-        text: 'กรุณาเลือกหัวข้อย่อยเกี่ยวกับปัญหาการชำระเงินด้านล่างครับ',
+        text: 'ກະລຸນາເລືອກຫົວຂໍ້ຍ່ອຍກ່ຽວກັບບັນຫາການຊຳລະເງິນດ້ານລຸ່ມ',
       });
       return;
     }
@@ -252,7 +252,7 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
       pushMessage({
         sender: 'store',
         senderRole: 'ai',
-        text: 'กรุณากรอกเลขคำสั่งซื้อ (Order ID) ที่ยังไม่ได้รับสินค้า แล้วกดยืนยันครับ',
+        text: 'ກະລຸນາປ້ອນເລກຄຳສັ່ງຊື້ (Order ID) ທີ່ຍັງບໍ່ໄດ້ຮັບສິນຄ້າ ແລ້ວກົດຢືນຢັນ',
       });
       return;
     }
@@ -262,7 +262,7 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
       pushMessage({
         sender: 'store',
         senderRole: 'ai',
-        text: 'กรุณาแนบหลักฐานสินค้าที่เสียหาย สามารถแนบรูปได้ด้วย',
+        text: 'ກະລຸນາແນບຫຼັກຖານສິນຄ້າທີ່ເສຍຫາຍ ສາມາດແນບຮູບພາບໄດ້ເລີຍ',
       });
     }
   };
@@ -287,7 +287,7 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
       pushMessage({
         sender: 'store',
         senderRole: 'ai',
-        text: 'รบกวนลูกค้ากดคำสั่งซื้อใหม่แล้วก็ชำระมาอีกครั้ง',
+        text: 'ລົບກວນລູກຄ້າກົດສັ່ງຊື້ໃໝ່ ແລ້ວທຳການຊຳລະເງິນມາອີກຄັ້ງ',
       });
     } else if (subId === 'unapproved') {
       setFlowStep('payment_upload_slip');
@@ -295,27 +295,27 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
       pushMessage({
         sender: 'store',
         senderRole: 'ai',
-        text: 'รบกวนกรุณาอัปโหลดหลักฐานสลิปการจ่ายเงินในแชตนี้',
+        text: 'ລົບກວນອັບໂຫຼດຫຼັກຖານສະລິບການຈ່າຍເງິນໃນແຊັດນີ້',
       });
     } else if (subId === 'cannot_pay') {
       setFlowStep('idle');
       pushMessage({
         sender: 'store',
         senderRole: 'ai',
-        text: 'กรุณากดยอดในบัญชีของคุณ แล้วเลือกสินค้า พร้อมเพิ่มที่ตั้งที่อยู่สาขาขนส่งให้ถูกต้อง',
+        text: 'ກະລຸນາກວດສອບຍອດເງິນໃນບັນຊີຂອງທ່ານ ແລ້ວເລືອກສິນຄ້າ ພ້ອມເພີ່ມທີ່ຢູ່ສາຂາຂົນສົ່ງໃຫ້ຖືກຕ້ອງ',
       });
     } else if (subId === 'refund') {
       setFlowStep('idle');
       pushMessage({
         sender: 'store',
         senderRole: 'ai',
-        text: 'ขออภัย ทางเราไม่ได้มีการเคลมเงินหรือคืนเงินให้กับทางลูกค้าทุกกรณีที่ชำระเงินมาแล้ว',
+        text: 'ຂໍອະໄພ ທາງເຮົາບໍ່ມີນະໂຍບາຍເຄຼມເງິນ ຫຼື ຄືນເງິນໃຫ້ກັບລູກຄ້າທຸກກໍລະນີທີ່ຊຳລະເງິນມາແລ້ວ',
       });
       window.setTimeout(() => {
         pushMessage({
           sender: 'store',
           senderRole: 'ai',
-          text: 'ลูกค้ามีอะไรให้ช่วยอีกไหมครับ',
+          text: 'ລູກຄ້າມີຫຍັງໃຫ້ຊ່ວຍເຫຼືອອີກບໍ່?',
         });
       }, 350);
     }
@@ -328,7 +328,7 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
     pushMessage({
       sender: 'customer',
       senderRole: 'customer',
-      text: `เลขคำสั่งซื้อ: ${cleaned}`,
+      text: `ເລກຄຳສັ່ງຊື້: ${cleaned}`,
       orderId: cleaned,
     });
     setOrderIdInput('');
@@ -345,14 +345,14 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
         pushMessage({
           sender: 'store',
           senderRole: 'ai',
-          text: `พบรายละเอียดคำสั่งซื้อ ${matchedOrder.orderId} เรียบร้อยแล้ว (แสดงข้อมูลสำหรับตรวจสอบเท่านั้น ไม่สามารถแก้ไขได้) สามารถพิมพ์สอบถามเพิ่มเติมกับ AI ได้เลยครับ`,
+          text: `ພົບລາຍລະອຽດຄຳສັ່ງຊື້ ${matchedOrder.orderId} ຮຽບຮ້ອຍແລ້ວ (ສະແດງຂໍ້ມູນສຳລັບກວດສອບເທົ່ານັ້ນ ບໍ່ສາມາດແກ້ໄຂໄດ້) ສາມາດພິມສອບຖາມເພີ່ມເຕີມກັບ AI ໄດ້ເລີຍ`,
           orderCard: matchedOrder,
         });
       } else {
         pushMessage({
           sender: 'store',
           senderRole: 'ai',
-          text: `ไม่พบเลขคำสั่งซื้อ "${cleaned}" ในบัญชีของคุณ กรุณาตรวจสอบรหัสคำสั่งซื้ออีกครั้ง หรือพิมพ์รายละเอียดปัญหาเพิ่มเติมได้เลยครับ`,
+          text: `ບໍ່ພົບເລກຄຳສັ່ງຊື້ "${cleaned}" ໃນບັນຊີຂອງທ່ານ ກະລຸນາກວດສອບລະຫັດຄຳສັ່ງຊື້ອີກຄັ້ງ ຫຼື ພິມລາຍລະອຽດບັນຫາເພີ່ມເຕີມໄດ້ເລີຍ`,
         });
       }
       return;
@@ -362,14 +362,14 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
     pushMessage({
       sender: 'store',
       senderRole: 'ai',
-      text: 'ขอบคุณที่แจ้งข้อมูลหรือส่งปัญหาให้กับทางเรา เราจะขอตรวจสอบไม่เกิน 48 ชั่วโมง',
+      text: 'ຂອບໃຈທີ່ແຈ້ງຂໍ້ມູນ ຫຼື ສົ່ງບັນຫາໃຫ້ກັບທາງເຮົາ ພວກເຮົາຈະກວດສອບໃຫ້ບໍ່ເກີນ 48 ຊົ່ວໂມງ',
       orderCard: matchedOrder,
     });
     window.setTimeout(() => {
       pushMessage({
         sender: 'store',
         senderRole: 'ai',
-        text: 'ท่านต้องการช่วยเหลือหรือสอบถามอะไรเพิ่มเติมอีกไหมครับ',
+        text: 'ທ່ານຕ້ອງການຄວາມຊ່ວຍເຫຼືອ ຫຼື ສອບຖາມຫຍັງເພີ່ມເຕີມອີກບໍ່?',
       });
     }, 350);
   };
@@ -386,7 +386,7 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
       setPendingEvidence(prepared);
     } catch (err) {
       setUploadError(
-        err instanceof Error ? err.message : 'ไม่สามารถแนบไฟล์นี้ได้'
+        err instanceof Error ? err.message : 'ບໍ່ສາມາດແນບໄຟລ໌ນີ້ໄດ້'
       );
     }
   };
@@ -396,7 +396,7 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
     pushMessage({
       sender: 'customer',
       senderRole: 'customer',
-      text: 'ส่งหลักฐานสลิปการจ่ายเงินเรียบร้อยแล้ว',
+      text: 'ສົ່ງຫຼັກຖານສະລິບການຈ່າຍເງິນຮຽບຮ້ອຍແລ້ວ',
       ...pendingEvidence,
     });
     setPendingEvidence(null);
@@ -406,7 +406,7 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
       pushMessage({
         sender: 'store',
         senderRole: 'ai',
-        text: 'กรุณารอทางแอดมินร้านเช็กยอด',
+        text: 'ກະລຸນາລໍຖ້າທາງແອັດມິນຮ້ານກວດສອບຍອດເງິນ',
       });
     }
   };
@@ -418,7 +418,7 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
       senderRole: 'customer',
       text:
         damageComment.trim() ||
-        'แนบหลักฐานรูปภาพสินค้าที่เสียหายเรียบร้อยแล้ว',
+        'ແນບຫຼັກຖານຮູບພາບສິນຄ້າທີ່ເສຍຫາຍຮຽບຮ້ອຍແລ້ວ',
       ...(pendingEvidence || {}),
     });
     setPendingEvidence(null);
@@ -429,7 +429,7 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
       pushMessage({
         sender: 'store',
         senderRole: 'ai',
-        text: 'ระบบได้รับหลักฐานและรายละเอียดสินค้าเสียหายของคุณแล้ว ทางแอดมินจะเร่งตรวจสอบและติดต่อกลับโดยเร็วที่สุดครับ ลูกค้ามีอะไรให้ช่วยอีกไหมครับ',
+        text: 'ລະບົບໄດ້ຮັບຫຼັກຖານ ແລະ ລາຍລະອຽດສິນຄ້າເສຍຫາຍຂອງທ່ານແລ້ວ ທາງແອັດມິນຈະເລັ່ງກວດສອບ ແລະ ຕິດຕໍ່ກັບໂດຍໄວທີ່ສຸດ ລູກຄ້າມີຫຍັງໃຫ້ຊ່ວຍອີກບໍ່?',
       });
     }
   };
@@ -448,8 +448,8 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
         senderRole: 'customer',
         text:
           prepared.attachmentType === 'image'
-            ? `ส่งรูปภาพ: ${prepared.attachmentName}`
-            : `ส่งไฟล์แนบ: ${prepared.attachmentName}`,
+            ? `ສົ່ງຮູບພາບ: ${prepared.attachmentName}`
+            : `ສົ່ງໄຟລ໌ແນບ: ${prepared.attachmentName}`,
         ...prepared,
       });
 
@@ -458,12 +458,12 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
         pushMessage({
           sender: 'store',
           senderRole: 'ai',
-          text: 'กรุณารอทางแอดมินร้านเช็กยอด',
+          text: 'ກະລຸນາລໍຖ້າທາງແອັດມິນຮ້ານກວດສອບຍອດເງິນ',
         });
       }
     } catch (err) {
       setUploadError(
-        err instanceof Error ? err.message : 'ไม่สามารถแนบไฟล์นี้ได้'
+        err instanceof Error ? err.message : 'ບໍ່ສາມາດແນບໄຟລ໌ນີ້ໄດ້'
       );
     }
   };
@@ -522,7 +522,7 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
       const updated = submitChatFeedback(session.sessionId, {
         rating: ratingStars,
         comment: ratingComment.trim(),
-        submittedAt: new Date().toLocaleString('th-TH'),
+        submittedAt: new Date().toLocaleString('lo-LA'),
       });
       if (updated) setSession(updated);
       setRatingSubmitted(true);
@@ -552,24 +552,24 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
   const statusBadge =
     session.status === 'waiting_agent'
       ? {
-          text: 'กำลังรอพนักงานตอบกลับ...',
+          text: 'ກຳລັງລໍຖ້າພະນັກງານຕອບກັບ...',
           cls: 'bg-amber-50 border-amber-200 text-amber-800',
           dot: 'bg-amber-500 animate-pulse',
         }
       : session.status === 'agent_active'
       ? {
-          text: `พนักงาน: ${session.assignedAdminName || 'แอดมิน'}`,
+          text: `ພະນັກງານ: ${session.assignedAdminName || 'ແອັດມິນ'}`,
           cls: 'bg-emerald-50 border-emerald-200 text-emerald-800',
           dot: 'bg-emerald-500',
         }
       : session.status === 'closed'
       ? {
-          text: 'ปิดแชตแล้ว',
+          text: 'ປິດແຊັດແລ້ວ',
           cls: 'bg-slate-100 border-slate-200 text-slate-600',
           dot: 'bg-slate-400',
         }
       : {
-          text: 'AI & แอดมิน พร้อมให้บริการ',
+          text: 'AI & ແອັດມິນ ພ້ອມໃຫ້ບໍລິການ',
           cls: 'bg-sky-50 border-sky-200 text-sky-800',
           dot: 'bg-sky-500 animate-pulse',
         };
@@ -583,13 +583,13 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
       />
 
       <div className="bg-white rounded-3xl border border-sky-200/90 shadow-lg shadow-sky-900/5 overflow-hidden flex flex-col">
-        {/* Chat Header: Admin Logo + Name "แอดมิน" ONLY (No external WhatsApp/Facebook links) */}
+        {/* Chat Header: Admin Logo + Name "ແອັດມິນ" ONLY */}
         <div className="px-4 sm:px-5 py-3.5 bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#38BDF8] text-white flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <div className="relative w-11 h-11 rounded-2xl bg-white p-0.5 shadow-md shrink-0 overflow-hidden">
               <img
                 src={ADMIN_AVATAR_URL}
-                alt="แอดมิน"
+                alt="ແອັດມິນ"
                 className="w-full h-full object-cover rounded-[14px]"
               />
               <span className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-emerald-400 border-2 border-white" />
@@ -597,7 +597,7 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <h1 className="font-display text-base sm:text-lg font-bold tracking-tight truncate">
-                  แอดมิน
+                  ແອັດມິນ
                 </h1>
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/20 text-[10px] font-bold backdrop-blur-xs">
                   <ShieldCheck className="w-3 h-3" />
@@ -606,8 +606,8 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
               </div>
               <p className="text-[11px] text-sky-50 truncate">
                 {session.status === 'agent_active'
-                  ? `กำลังสนทนากับพนักงาน ${session.assignedAdminName || 'แอดมิน'}`
-                  : 'แชตบริการลูกค้าภายในแอป Mini Shop (รองรับรูปภาพ กล้อง และไฟล์สูงสุด 100 MB)'}
+                  ? `ກຳລັງສົນທະນາກັບພະນັກງານ ${session.assignedAdminName || 'ແອັດມິນ'}`
+                  : 'ແຊັດບໍລິການລູກຄ້າພາຍໃນແອັບ Mini Shop (ຮອງຮັບຮູບພາບ ກ້ອງ ແລະ ໄຟລ໌ສູງສຸດ 100 MB)'}
               </p>
             </div>
           </div>
@@ -627,7 +627,7 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/15 hover:bg-rose-500 text-white text-xs font-bold border border-white/30 transition-colors cursor-pointer"
               >
                 <LogOut className="w-3.5 h-3.5" />
-                <span>ปิดแชต</span>
+                <span>ປິດແຊັດ</span>
               </button>
             )}
           </div>
@@ -638,7 +638,7 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
           <div className="px-4 py-3 bg-[#F0F8FF] border-b border-sky-100 space-y-2">
             <p className="text-[11px] font-bold text-sky-900 flex items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5 text-sky-600" />
-              <span>หัวข้อช่วยเหลือด่วน (เลือกหัวข้อที่ต้องการติดต่อ)</span>
+              <span>ຫົວຂໍ້ຊ່ວຍເຫຼືອດ່ວນ (ເລືອກຫົວຂໍ້ທີ່ຕ້ອງການຕິດຕໍ່)</span>
             </p>
             <div className="flex flex-wrap gap-1.5">
               {QUICK_TOPICS.map((topic) => (
@@ -677,10 +677,10 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
             const senderLabel = isCustomer
               ? resolvedCustomerName
               : msg.senderRole === 'admin' && msg.adminProfileName
-              ? `แอดมิน (${msg.adminProfileName})`
+              ? `ແອັດມິນ (${msg.adminProfileName})`
               : msg.senderRole === 'ai'
-              ? 'แอดมิน (AI)'
-              : 'แอดมิน';
+              ? 'ແອັດມິນ (AI)'
+              : 'ແອັດມິນ';
 
             return (
               <div
@@ -712,7 +712,7 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
                     >
                       <img
                         src={msg.attachmentUrl}
-                        alt={msg.attachmentName || 'แนบรูปภาพ'}
+                        alt={msg.attachmentName || 'ແນບຮູບພາບ'}
                         className="max-h-52 w-auto object-contain rounded-lg"
                       />
                     </a>
@@ -730,7 +730,7 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
                     >
                       <FileText className="w-4 h-4 shrink-0" />
                       <span className="truncate max-w-[200px]">
-                        {msg.attachmentName || 'ไฟล์แนบ'}
+                        {msg.attachmentName || 'ໄຟລ໌ແນບ'}
                       </span>
                       {typeof msg.attachmentSizeBytes === 'number' && (
                         <span className="text-[10px] opacity-80 shrink-0">
@@ -746,38 +746,38 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
                       <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-sky-100">
                         <span className="font-bold text-sky-950 flex items-center gap-1">
                           <Package className="w-3.5 h-3.5 text-sky-600" />
-                          <span>คำสั่งซื้อ {msg.orderCard.orderId}</span>
+                          <span>ຄຳສັ່ງຊື້ {msg.orderCard.orderId}</span>
                         </span>
                         <span className="px-2 py-0.5 rounded-md bg-sky-100 text-sky-800 text-[10px] font-bold">
-                          อ่านอย่างเดียว
+                          ອ່ານຢ່າງດຽວ
                         </span>
                       </div>
                       <p>
-                        <span className="text-slate-500">รายการสินค้า:</span>{' '}
+                        <span className="text-slate-500">ລາຍການສິນຄ້າ:</span>{' '}
                         <span className="font-semibold">
                           {msg.orderCard.itemsSummary}
                         </span>
                       </p>
                       <p>
-                        <span className="text-slate-500">ยอดรวม:</span>{' '}
+                        <span className="text-slate-500">ຍອດລວມ:</span>{' '}
                         <span className="font-bold text-sky-800 font-mono-tabular">
                           {formatPrice(msg.orderCard.total)}
                         </span>
                       </p>
                       <p>
-                        <span className="text-slate-500">สถานะชำระเงิน:</span>{' '}
+                        <span className="text-slate-500">ສະຖານະຊຳລະເງິນ:</span>{' '}
                         <span className="font-semibold">
                           {msg.orderCard.paymentStatus}
                         </span>
                       </p>
                       <p>
-                        <span className="text-slate-500">สถานะจัดส่ง:</span>{' '}
+                        <span className="text-slate-500">ສະຖານະຈັດສົ່ງ:</span>{' '}
                         <span className="font-semibold">
                           {msg.orderCard.trackingStatus}
                         </span>
                       </p>
                       <p>
-                        <span className="text-slate-500">ปลายทาง:</span>{' '}
+                        <span className="text-slate-500">ປາຍທາງ:</span>{' '}
                         <span>
                           {msg.orderCard.province} · {msg.orderCard.shippingBranch}
                         </span>
@@ -792,7 +792,7 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
           {isAiThinking && (
             <div className="flex items-center gap-2 text-xs text-sky-700 px-2">
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              <span>แอดมิน AI กำลังพิมพ์คำตอบ...</span>
+              <span>ແອັດມິນ AI ກຳລັງພິມຄຳຕອບ...</span>
             </div>
           )}
 
@@ -800,7 +800,7 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
           {!isLocked && !isAiPaused && flowStep === 'payment_sub_options' && (
             <div className="p-3.5 rounded-2xl bg-sky-50 border border-sky-200 space-y-2">
               <p className="text-xs font-bold text-sky-950">
-                เลือกปัญหาการชำระเงินที่พบ:
+                ເລືອກບັນຫາການຊຳລະເງິນທີ່ພົບ:
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {PAYMENT_SUB_OPTIONS.map((opt) => (
@@ -823,7 +823,7 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
               flowStep === 'not_received_order_id') && (
               <div className="p-3.5 rounded-2xl bg-sky-50 border border-sky-200 space-y-2.5">
                 <p className="text-xs font-bold text-sky-950">
-                  กรอกเลขคำสั่งซื้อ (Order ID) เพื่อตรวจสอบ:
+                  ປ້ອນເລກຄຳສັ່ງຊື້ (Order ID) ເພື່ອກວດສອບ:
                 </p>
                 {orders.length > 0 && (
                   <div className="flex flex-wrap gap-1.5">
@@ -844,7 +844,7 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
                     type="text"
                     value={orderIdInput}
                     onChange={(e) => setOrderIdInput(e.target.value)}
-                    placeholder="เช่น ORD-123456"
+                    placeholder="ເຊັ່ນ ORD-123456"
                     className="flex-1 px-3 py-2 text-xs bg-white border border-sky-200 rounded-xl focus:outline-none focus:border-sky-500 font-mono-tabular"
                   />
                   <button
@@ -859,7 +859,7 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
                     }
                     className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 disabled:bg-slate-300 text-white text-xs font-bold cursor-pointer"
                   >
-                    ยืนยัน
+                    ຢືນຢັນ
                   </button>
                 </div>
               </div>
@@ -868,12 +868,12 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
           {!isLocked && !isAiPaused && flowStep === 'payment_upload_slip' && (
             <div className="p-3.5 rounded-2xl bg-sky-50 border border-sky-200 space-y-2.5">
               <p className="text-xs font-bold text-sky-950">
-                อัปโหลดหลักฐานสลิปการจ่ายเงิน แล้วกดยืนยัน:
+                ອັບໂຫຼດຫຼັກຖານສະລິບການຈ່າຍເງິນ ແລ້ວກົດຢືນຢັນ:
               </p>
               <div className="flex flex-wrap items-center gap-2">
                 <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-sky-200 text-xs font-semibold text-sky-900 hover:bg-sky-100 cursor-pointer">
                   <ImagePlus className="w-4 h-4 text-sky-600" />
-                  <span>เลือกรูปสลิป</span>
+                  <span>ເລືອກຮູບສະລິບ</span>
                   <input
                     type="file"
                     accept="image/*"
@@ -883,7 +883,7 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
                 </label>
                 <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-sky-200 text-xs font-semibold text-sky-900 hover:bg-sky-100 cursor-pointer">
                   <Camera className="w-4 h-4 text-sky-600" />
-                  <span>ถ่ายรูปสลิป</span>
+                  <span>ຖ່າຍຮູບສະລິບ</span>
                   <input
                     type="file"
                     accept="image/*"
@@ -912,7 +912,7 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
                     onClick={handleConfirmSlipUpload}
                     className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shrink-0 cursor-pointer"
                   >
-                    ยืนยันส่งสลิป
+                    ຢືນຢັນສົ່ງສະລິບ
                   </button>
                 </div>
               )}
@@ -922,12 +922,12 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
           {!isLocked && !isAiPaused && flowStep === 'damaged_item_evidence' && (
             <div className="p-3.5 rounded-2xl bg-rose-50/70 border border-rose-200 space-y-2.5">
               <p className="text-xs font-bold text-rose-900">
-                แนบรูปภาพหลักฐานสินค้าเสียหาย และพิมพ์คอมเมนต์รายละเอียด:
+                ແນບຮູບພາບຫຼັກຖານສິນຄ້າເສຍຫາຍ ແລະ ພິມຄຳອະທິບາຍລາຍລະອຽດ:
               </p>
               <div className="flex flex-wrap items-center gap-2">
                 <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-rose-200 text-xs font-semibold text-rose-900 hover:bg-rose-50 cursor-pointer">
                   <ImagePlus className="w-4 h-4 text-rose-600" />
-                  <span>แนบรูปสินค้าเสียหาย</span>
+                  <span>ແນບຮູບສິນຄ້າເສຍຫາຍ</span>
                   <input
                     type="file"
                     accept="image/*"
@@ -937,7 +937,7 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
                 </label>
                 <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-rose-200 text-xs font-semibold text-rose-900 hover:bg-rose-50 cursor-pointer">
                   <Camera className="w-4 h-4 text-rose-600" />
-                  <span>ถ่ายรูปหลักฐาน</span>
+                  <span>ຖ່າຍຮູບຫຼັກຖານ</span>
                   <input
                     type="file"
                     accept="image/*"
@@ -971,7 +971,7 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
                   type="text"
                   value={damageComment}
                   onChange={(e) => setDamageComment(e.target.value)}
-                  placeholder="ระบุอาการเสียหายของสินค้าและเลขคำสั่งซื้อ..."
+                  placeholder="ລະບຸອາການເສຍຫາຍຂອງສິນຄ້າ ແລະ ເລກຄຳສັ່ງຊື້..."
                   className="flex-1 px-3 py-2 text-xs bg-white border border-rose-200 rounded-xl focus:outline-none focus:border-rose-400"
                 />
                 <button
@@ -980,7 +980,7 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
                   onClick={handleConfirmDamagedEvidence}
                   className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:bg-slate-300 text-white text-xs font-bold cursor-pointer"
                 >
-                  ยืนยันส่งหลักฐาน
+                  ຢືນຢັນສົ່ງຫຼັກຖານ
                 </button>
               </div>
             </div>
@@ -1007,7 +1007,7 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
         {isLocked ? (
           <div className="p-4 bg-slate-50 border-t border-sky-100 flex flex-wrap items-center justify-between gap-3">
             <p className="text-xs font-semibold text-slate-600">
-              การสนทนานี้ปิดลงแล้ว ไม่สามารถพิมพ์ข้อความต่อได้
+              ການສົນທະນານີ້ປິດລົງແລ້ວ ບໍ່ສາມາດພິມຂໍ້ຄວາມຕໍ່ໄດ້
             </p>
             <div className="flex items-center gap-2">
               {!session.feedback && (
@@ -1017,7 +1017,7 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold cursor-pointer"
                 >
                   <Star className="w-3.5 h-3.5" />
-                  <span>ให้คะแนนการบริการ</span>
+                  <span>ໃຫ້ຄະແນນການບໍລິການ</span>
                 </button>
               )}
               <button
@@ -1026,7 +1026,7 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                <span>เริ่มแชตใหม่</span>
+                <span>ເລີ່ມແຊັດໃໝ່</span>
               </button>
             </div>
           </div>
@@ -1037,7 +1037,7 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
           >
             {/* Image Upload */}
             <label
-              title="ส่งรูปภาพ"
+              title="ສົ່ງຮູບພາບ"
               className="p-2 rounded-xl text-sky-700 hover:bg-sky-50 border border-sky-100 cursor-pointer shrink-0 transition-colors"
             >
               <ImagePlus className="w-4 h-4" />
@@ -1051,7 +1051,7 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
 
             {/* Camera Capture */}
             <label
-              title="ถ่ายรูปจากกล้อง"
+              title="ຖ່າຍຮູບຈາກກ້ອງ"
               className="p-2 rounded-xl text-sky-700 hover:bg-sky-50 border border-sky-100 cursor-pointer shrink-0 transition-colors"
             >
               <Camera className="w-4 h-4" />
@@ -1066,7 +1066,7 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
 
             {/* Any File Upload (Max 100 MB) */}
             <label
-              title="แนบไฟล์ (สูงสุด 100 MB)"
+              title="ແນບໄຟລ໌ (ສູງສຸດ 100 MB)"
               className="p-2 rounded-xl text-sky-700 hover:bg-sky-50 border border-sky-100 cursor-pointer shrink-0 transition-colors"
             >
               <Paperclip className="w-4 h-4" />
@@ -1083,8 +1083,8 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
               onChange={(e) => setInputText(e.target.value)}
               placeholder={
                 session.status === 'waiting_agent'
-                  ? 'พิมพ์ข้อความเพิ่มเติมรอพนักงานตอบกลับ...'
-                  : 'พิมพ์ข้อความถึงแอดมิน...'
+                  ? 'ພິມຂໍ້ຄວາມເພີ່ມເຕີມລໍຖ້າພະນັກງານຕອບກັບ...'
+                  : 'ພິມຂໍ້ຄວາມຫາແອັດມິນ...'
               }
               className="flex-1 min-w-0 px-3.5 py-2 text-xs sm:text-sm border border-sky-200 rounded-xl focus:outline-none focus:border-sky-500 bg-[#F8FCFF] focus:bg-white"
             />
@@ -1095,7 +1095,7 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
               className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-700 hover:to-blue-700 disabled:from-slate-300 disabled:to-slate-300 rounded-xl transition-all shrink-0 cursor-pointer"
             >
               <Send className="w-3.5 h-3.5 shrink-0" />
-              <span className="hidden sm:inline">ส่ง</span>
+              <span className="hidden sm:inline">ສົ່ງ</span>
             </button>
           </form>
         )}
@@ -1106,10 +1106,10 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
         <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl border border-sky-200 max-w-sm w-full p-6 space-y-4 shadow-2xl">
             <h3 className="font-display text-lg font-bold text-slate-900">
-              ยืนยันการปิดแชต?
+              ຢືນຢັນການປິດແຊັດ?
             </h3>
             <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-              คุณต้องการออกและปิดการสนทนานี้ใช่หรือไม่ หากปิดแชตแล้วคุณสามารถให้คะแนนความพึงพอใจได้ทันที
+              ທ່ານຕ້ອງການອອກ ແລະ ປິດການສົນທະນານີ້ແທ້ບໍ່? ຫາກປິດແຊັດແລ້ວທ່ານສາມາດໃຫ້ຄະແນນຄວາມພໍໃຈໄດ້ທັນທີ
             </p>
             <div className="flex items-center justify-end gap-2 pt-2">
               <button
@@ -1117,14 +1117,14 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
                 onClick={() => setShowCloseConfirm(false)}
                 className="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-bold hover:bg-slate-50 cursor-pointer"
               >
-                ยกเลิก
+                ຍົກເລີກ
               </button>
               <button
                 type="button"
                 onClick={handleConfirmCustomerCloseChat}
                 className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer"
               >
-                สืบต่อ / ออก
+                ສືບຕໍ່ / ອອກ
               </button>
             </div>
           </div>
@@ -1139,20 +1139,20 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
               <div className="py-6 text-center space-y-2">
                 <CheckCircle2 className="w-12 h-12 text-emerald-500 mx-auto" />
                 <h3 className="font-display text-lg font-bold text-slate-900">
-                  ขอบคุณสำหรับคะแนนประเมิน!
+                  ຂອບໃຈສຳລັບຄະແນນປະເມີນ!
                 </h3>
                 <p className="text-xs text-slate-500">
-                  เรานำคำแนะนำของคุณไปพัฒนาการบริการให้ดียิ่งขึ้น
+                  ພວກເຮົາຈະນຳຄຳແນະນຳຂອງທ່ານໄປພັດທະນາການບໍລິການໃຫ້ດີຍິ່ງຂຶ້ນ
                 </p>
               </div>
             ) : (
               <>
                 <div className="text-center space-y-1">
                   <h3 className="font-display text-lg font-bold text-sky-950">
-                    ให้คะแนนการบริการ
+                    ໃຫ້ຄະແນນການບໍລິການ
                   </h3>
                   <p className="text-xs text-slate-500">
-                    กรุณาให้คะแนนความพึงพอใจ 1–5 ดาว และแสดงความคิดเห็นเพิ่มเติมได้
+                    ກະລຸນາໃຫ້ຄະແນນຄວາມພໍໃຈ 1–5 ດາວ ແລະ ສະແດງຄວາມຄິດເຫັນເພີ່ມເຕີມໄດ້
                   </p>
                 </div>
 
@@ -1179,7 +1179,7 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
                   rows={3}
                   value={ratingComment}
                   onChange={(e) => setRatingComment(e.target.value)}
-                  placeholder="คอมเมนต์หรือข้อเสนอแนะเพิ่มเติม (ไม่บังคับ)..."
+                  placeholder="ຄຳຄິດເຫັນ ຫຼື ຂໍ້ສະເໜີແນະເພີ່ມເຕີມ (ບໍ່ບັງຄັບ)..."
                   className="w-full px-3.5 py-2.5 text-xs sm:text-sm border border-sky-200 rounded-2xl focus:outline-none focus:border-sky-500 bg-[#F8FCFF]"
                 />
 
@@ -1189,14 +1189,14 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
                     onClick={() => handleSubmitRating(true)}
                     className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 text-xs font-bold hover:bg-slate-50 cursor-pointer"
                   >
-                    ข้าม
+                    ຂ້າມ
                   </button>
                   <button
                     type="button"
                     onClick={() => handleSubmitRating(false)}
                     className="px-5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold cursor-pointer"
                   >
-                    ส่งคะแนน
+                    ສົ່ງຄະແນນ
                   </button>
                 </div>
               </>

@@ -2,7 +2,6 @@ import React, { useMemo, useState } from 'react';
 import {
   CalendarClock,
   CheckCircle2,
-  Ticket,
   XCircle,
   Sparkles,
   ShoppingBag,
@@ -10,6 +9,7 @@ import {
 import { AppLanguage, CustomerProfile, DiscountVoucher } from '../types/shop';
 import { useCurrency } from '../context/CurrencyContext';
 import { PageNavBar } from './PageNavBar';
+import { LOGO_VOUCHER_URL } from '../data/brandLogos';
 
 interface VouchersViewProps {
   currentCustomer: CustomerProfile | null;
@@ -57,16 +57,19 @@ export const VouchersView: React.FC<VouchersViewProps> = ({
     e.preventDefault();
     const trimmed = codeInput.trim();
     if (!trimmed) {
-      setFeedback({ status: 'fail', text: 'ล้มเหลว — กรุณากรอกรหัสบัตรส่วนลด' });
+      setFeedback({ status: 'fail', text: 'ລົ້ມເຫຼວ — ກະລຸນາປ້ອນລະຫັດບັດສ່ວນຫຼຸດ' });
       return;
     }
 
     const res = onClaimVoucher(trimmed);
     if (res.ok) {
-      setFeedback({ status: 'success', text: `สำเร็จ — เก็บบัตรส่วนลด ${res.voucher?.code || trimmed} เรียบร้อยแล้ว` });
+      setFeedback({
+        status: 'success',
+        text: `ສຳເລັດ — ເກັບບັດສ່ວນຫຼຸດ ${res.voucher?.code || trimmed} ຮຽບຮ້ອຍແລ້ວ`,
+      });
       setCodeInput('');
     } else {
-      setFeedback({ status: 'fail', text: `ล้มเหลว — ${res.message}` });
+      setFeedback({ status: 'fail', text: res.message.startsWith('ລົ້ມເຫຼວ') ? res.message : `ລົ້ມເຫຼວ — ${res.message}` });
     }
   };
 
@@ -74,16 +77,20 @@ export const VouchersView: React.FC<VouchersViewProps> = ({
     <section className="max-w-3xl mx-auto px-4 sm:px-6 pt-5 pb-16 min-h-[65vh] space-y-5">
       {/* Header + PageNavBar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-rose-500 to-orange-500 text-white flex items-center justify-center shadow-sm">
-            <Ticket className="w-5 h-5" />
+        <div className="flex items-center gap-3">
+          <div className="w-12 h-12 rounded-2xl bg-white border border-rose-200 p-1.5 flex items-center justify-center shadow-sm shrink-0 overflow-hidden">
+            <img
+              src={LOGO_VOUCHER_URL}
+              alt="ບັດສ່ວນຫຼຸດ"
+              className="w-full h-full object-contain"
+            />
           </div>
           <div>
             <h1 className="font-display text-lg sm:text-xl font-bold text-sky-950">
-              บัตรส่วนลดของฉัน
+              ບັດສ່ວນຫຼຸດຂອງຂ້ອຍ
             </h1>
             <p className="text-xs text-slate-500">
-              กรอกรหัสบัตรส่วนลดจากแอดมินเพื่อเก็บไว้ใช้ลดราคาตอนชำระเงิน
+              ປ້ອນລະຫັດບັດສ່ວນຫຼຸດຈາກແອັດມິນເພື່ອເກັບໄວ້ໃຊ້ຫຼຸດລາຄາຕອນຊຳລະເງິນ
             </p>
           </div>
         </div>
@@ -102,10 +109,11 @@ export const VouchersView: React.FC<VouchersViewProps> = ({
             className="text-sm font-bold text-sky-950 flex items-center gap-1.5"
           >
             <Sparkles className="w-4 h-4 text-rose-500" />
-            <span>กรอกรหัสบัตรส่วนลด</span>
+            <span>ປ້ອນລະຫັດບັດສ່ວນຫຼຸດ</span>
           </label>
           <p className="text-xs text-slate-500">
-            ตัวอย่างรหัสจากระบบ: <span className="font-mono-tabular font-semibold text-sky-700">#minishop1234567</span>
+            ຕົວຢ່າງລະຫັດຈາກລະບົບ:{' '}
+            <span className="font-mono-tabular font-semibold text-sky-700">#minishop1234567</span>
           </p>
         </div>
 
@@ -125,7 +133,7 @@ export const VouchersView: React.FC<VouchersViewProps> = ({
             type="submit"
             className="px-6 py-3 rounded-xl bg-gradient-to-r from-sky-600 to-cyan-500 hover:from-sky-700 hover:to-cyan-600 text-white text-sm font-bold shadow-xs transition-all whitespace-nowrap shrink-0"
           >
-            ยืนยัน
+            ຢືນຢັນ
           </button>
         </div>
 
@@ -152,7 +160,7 @@ export const VouchersView: React.FC<VouchersViewProps> = ({
       <div className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-bold text-sky-950">
-            บัตรส่วนลดที่เก็บไว้ ({savedVoucherCards.length})
+            ບັດສ່ວນຫຼຸດທີ່ເກັບໄວ້ ({savedVoucherCards.length})
           </h2>
           {savedVoucherCards.length > 0 && onOpenCart && (
             <button
@@ -161,19 +169,23 @@ export const VouchersView: React.FC<VouchersViewProps> = ({
               className="inline-flex items-center gap-1.5 text-xs font-bold text-sky-700 hover:underline"
             >
               <ShoppingBag className="w-3.5 h-3.5" />
-              <span>ไปใช้ที่ตะกร้าสินค้า</span>
+              <span>ໄປໃຊ້ທີ່ກະຕ່າສິນຄ້າ</span>
             </button>
           )}
         </div>
 
         {savedVoucherCards.length === 0 ? (
           <div className="bg-white border border-sky-100 rounded-2xl p-8 text-center space-y-2">
-            <div className="w-12 h-12 rounded-2xl bg-rose-50 text-rose-400 mx-auto flex items-center justify-center">
-              <Ticket className="w-6 h-6" />
+            <div className="w-16 h-16 rounded-2xl bg-rose-50 border border-rose-100 p-2 mx-auto flex items-center justify-center">
+              <img
+                src={LOGO_VOUCHER_URL}
+                alt="ບັດສ່ວນຫຼຸດ"
+                className="w-full h-full object-contain"
+              />
             </div>
-            <p className="text-sm font-bold text-slate-800">ยังไม่มีบัตรส่วนลดที่เก็บไว้</p>
+            <p className="text-sm font-bold text-slate-800">ຍັງບໍ່ມີບັດສ່ວນຫຼຸດທີ່ເກັບໄວ້</p>
             <p className="text-xs text-slate-500">
-              กรอกรหัสส่วนลดที่ได้รับจากร้านค้าหรือแอดมินด้านบน แล้วกดยืนยันเพื่อเก็บบัตรไว้ใช้งาน
+              ປ້ອນລະຫັດສ່ວນຫຼຸດທີ່ໄດ້ຮັບຈາກຮ້ານຄ້າ ຫຼື ແອັດມິນດ້ານເທິງ ແລ້ວກົດຢືນຢັນເພື່ອເກັບບັດໄວ້ໃຊ້ງານ
             </p>
           </div>
         ) : (
@@ -191,14 +203,22 @@ export const VouchersView: React.FC<VouchersViewProps> = ({
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <div className="space-y-1 min-w-0">
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-rose-600 text-white text-[11px] font-extrabold font-mono-tabular">
-                        <Ticket className="w-3 h-3" />
-                        <span>{v.code}</span>
-                      </span>
-                      <p className="font-mono-tabular text-xl font-extrabold text-rose-700 pt-1">
-                        ลด {formatPrice(v.discountAmount)}
-                      </p>
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-11 h-11 rounded-xl bg-white border border-rose-200 p-1 shrink-0 flex items-center justify-center shadow-2xs">
+                        <img
+                          src={LOGO_VOUCHER_URL}
+                          alt={v.code}
+                          className="w-full h-full object-contain"
+                        />
+                      </div>
+                      <div className="space-y-0.5 min-w-0">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-rose-600 text-white text-[11px] font-extrabold font-mono-tabular">
+                          <span>{v.code}</span>
+                        </span>
+                        <p className="font-mono-tabular text-lg font-extrabold text-rose-700">
+                          ຫຼຸດ {formatPrice(v.discountAmount)}
+                        </p>
+                      </div>
                     </div>
                     <span
                       className={`px-2 py-0.5 rounded-lg text-[10px] font-bold shrink-0 ${
@@ -207,7 +227,7 @@ export const VouchersView: React.FC<VouchersViewProps> = ({
                           : 'bg-slate-200 text-slate-600'
                       }`}
                     >
-                      {valid ? 'ใช้งานได้' : 'หมดอายุ/สิทธิ์เต็ม'}
+                      {valid ? 'ໃຊ້ງານໄດ້' : 'ໝົດອາຍຸ/ສິດເຕັມ'}
                     </span>
                   </div>
 
@@ -215,11 +235,11 @@ export const VouchersView: React.FC<VouchersViewProps> = ({
                     <span className="inline-flex items-center gap-1 font-mono-tabular">
                       <CalendarClock className="w-3.5 h-3.5 text-rose-500" />
                       <span>
-                        หมดเขต: {v.endDate} 23:59
+                        ໝົດເຂດ: {v.endDate} 23:59
                       </span>
                     </span>
                     <span className="font-mono-tabular font-semibold text-slate-700">
-                      เหลือ {remaining} สิทธิ์
+                      ເຫຼືອ {remaining} ສິດ
                     </span>
                   </div>
                 </div>

@@ -54,21 +54,21 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
     const cleanPassword = password.trim();
 
     if (!cleanPhone || !cleanPassword) {
-      setErrorMessage('กรุณากรอกเบอร์โทรศัพท์และรหัสผ่านให้ครบถ้วน');
+      setErrorMessage('ກະລຸນາປ້ອນເບີໂທລະສັບ ແລະ ລະຫັດຜ່ານໃຫ້ຄົບຖ້ວນ');
       return;
     }
 
     if (mode === 'register') {
       if (!displayName.trim()) {
-        setErrorMessage('กรุณากรอกชื่อแอดมิน (ใช้แสดงเมื่อตอบแชตลูกค้า)');
+        setErrorMessage('ກະລຸນາປ້ອນຊື່ແອັດມິນ (ໃຊ້ສະແດງເມື່ອຕອບແຊັດລູກຄ້າ)');
         return;
       }
       if (cleanPassword.length < 4) {
-        setErrorMessage('กรุณาตั้งรหัสผ่านอย่างน้อย 4 ตัวอักษร');
+        setErrorMessage('ກະລຸນາຕັ້ງລະຫັດຜ່ານຢ່າງໜ້ອຍ 4 ຕົວອັກສອນ');
         return;
       }
       if (cleanPassword !== confirmPassword.trim()) {
-        setErrorMessage('ยืนยันรหัสผ่านไม่ตรงกัน กรุณาตรวจสอบอีกครั้ง');
+        setErrorMessage('ຢືນຢັນລະຫັດຜ່ານບໍ່ກົງກັນ ກະລຸນາກວດສອບອີກຄັ້ງ');
         return;
       }
     }
@@ -91,7 +91,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
       setErrorMessage(
         err instanceof Error
           ? err.message
-          : 'ไม่สามารถดำเนินการได้ กรุณาลองใหม่อีกครั้ง'
+          : 'ບໍ່ສາມາດດຳເນີນການໄດ້ ກະລຸນາລອງໃໝ່ອີກຄັ້ງ'
       );
     } finally {
       setIsSubmitting(false);
@@ -109,17 +109,17 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
             </div>
             <div>
               <h2 className="font-display text-lg font-bold tracking-tight">
-                ระบบจัดการหลังบ้าน (Admin)
+                ລະບົບຈັດການຫຼັງບ້ານ (Admin)
               </h2>
               <p className="text-xs text-sky-100">
-                เข้าสู่ระบบหรือสมัครบัญชีแอดมินด้วยเบอร์โทรศัพท์และรหัสผ่าน
+                ເຂົ້າສູ່ລະບົບ ຫຼື ສະໝັກບັນຊີແອັດມິນດ້ວຍເບີໂທລະສັບ ແລະ ລະຫັດຜ່ານ
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="ปิดหน้าต่าง"
+            aria-label="ປິດໜ້າຕ່າງ"
             className="p-2 rounded-xl bg-white/15 hover:bg-white/25 text-white transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
@@ -142,7 +142,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
               }`}
             >
               <LogIn className="w-4 h-4" />
-              <span>เข้าสู่ระบบแอดมิน</span>
+              <span>ເຂົ້າສູ່ລະບົບແອັດມິນ</span>
             </button>
             <button
               type="button"
@@ -157,7 +157,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
               }`}
             >
               <UserPlus className="w-4 h-4" />
-              <span>สมัครบัญชีแอดมิน</span>
+              <span>ສະໝັກບັນຊີແອັດມິນ</span>
             </button>
           </div>
 
@@ -165,7 +165,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
             {mode === 'register' && (
               <div className="space-y-1.5">
                 <label className="text-xs font-bold text-slate-700">
-                  ชื่อโปรไฟล์แอดมิน (แสดงให้ลูกค้าเห็นเมื่อรับแชต) *
+                  ຊື່ໂປຣໄຟລ໌ແອັດມິນ (ສະແດງໃຫ້ລູກຄ້າເຫັນເມື່ອຮັບແຊັດ) *
                 </label>
                 <div className="relative">
                   <User className="w-4 h-4 text-sky-600 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -174,7 +174,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
                     required
                     value={displayName}
                     onChange={(e) => setDisplayName(e.target.value)}
-                    placeholder="เช่น แอดมินพรทิพย์ / ฝ่ายบริการลูกค้า"
+                    placeholder="ເຊັ່ນ ແອັດມິນພອນທິບ / ຝ່າຍບໍລິການລູກຄ້າ"
                     className="w-full pl-10 pr-4 py-2.5 text-sm bg-[#F8FCFF] border border-sky-200 rounded-xl focus:outline-none focus:bg-white focus:border-sky-500"
                   />
                 </div>
@@ -183,7 +183,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
 
             <div className="space-y-1.5">
               <label className="text-xs font-bold text-slate-700">
-                เบอร์โทรศัพท์แอดมิน *
+                ເບີໂທລະສັບແອັດມິນ *
               </label>
               <div className="relative">
                 <Smartphone className="w-4 h-4 text-sky-600 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -193,7 +193,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
                   required
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
-                  placeholder="เช่น 02097315462"
+                  placeholder="ເຊັ່ນ 02097315462"
                   className="w-full pl-10 pr-4 py-2.5 text-sm font-mono-tabular bg-[#F8FCFF] border border-sky-200 rounded-xl focus:outline-none focus:bg-white focus:border-sky-500"
                 />
               </div>
@@ -201,7 +201,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
 
             <div className="space-y-1.5">
               <label className="text-xs font-bold text-slate-700">
-                รหัสผ่าน *
+                ລະຫັດຜ່ານ *
               </label>
               <div className="relative">
                 <Lock className="w-4 h-4 text-sky-600 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -210,7 +210,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="กรอกรหัสผ่านแอดมิน"
+                  placeholder="ປ້ອນລະຫັດຜ່ານແອັດມິນ"
                   className="w-full pl-10 pr-11 py-2.5 text-sm bg-[#F8FCFF] border border-sky-200 rounded-xl focus:outline-none focus:bg-white focus:border-sky-500"
                 />
                 <button
@@ -230,7 +230,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
             {mode === 'register' && (
               <div className="space-y-1.5">
                 <label className="text-xs font-bold text-slate-700">
-                  ยืนยันรหัสผ่าน *
+                  ຢືນຢັນລະຫັດຜ່ານ *
                 </label>
                 <div className="relative">
                   <Lock className="w-4 h-4 text-sky-600 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -239,7 +239,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
                     required
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="กรอกรหัสผ่านอีกครั้ง"
+                    placeholder="ປ້ອນລະຫັດຜ່ານອີກຄັ້ງ"
                     className="w-full pl-10 pr-4 py-2.5 text-sm bg-[#F8FCFF] border border-sky-200 rounded-xl focus:outline-none focus:bg-white focus:border-sky-500"
                   />
                 </div>
@@ -267,14 +267,14 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
               )}
               <span>
                 {mode === 'register'
-                  ? 'สมัครและเข้าสู่ระบบหลังบ้านทันที'
-                  : 'เข้าสู่ระบบหลังบ้าน'}
+                  ? 'ສະໝັກ ແລະ ເຂົ້າສູ່ລະບົບຫຼັງບ້ານທັນທີ'
+                  : 'ເຂົ້າສູ່ລະບົບຫຼັງບ້ານ'}
               </span>
             </button>
           </form>
 
           <p className="text-[11px] text-center text-slate-500 leading-relaxed">
-            ระบบเข้าสู่ระบบแอดมินแบบใหม่ สะดวกรวดเร็วด้วยเบอร์โทรศัพท์และรหัสผ่าน (คงสถานะแอดมินนาน 7 วัน)
+            ລະບົບເຂົ້າສູ່ລະບົບແອັດມິນແບບໃໝ່ ສະດວກວ່ອງໄວດ້ວຍເບີໂທລະສັບ ແລະ ລະຫັດຜ່ານ (ຄົງສະຖານະແອັດມິນນານ 7 ວັນ)
           </p>
         </div>
       </div>

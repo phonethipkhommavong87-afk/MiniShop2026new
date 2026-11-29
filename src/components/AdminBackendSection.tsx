@@ -12,7 +12,6 @@ import {
   MessageSquare,
   RefreshCw,
   Store,
-  Ticket,
   Users,
   XCircle,
 } from 'lucide-react';
@@ -42,6 +41,7 @@ import {
   readSupportSessions,
   SUPPORT_CHAT_UPDATED_EVENT,
 } from '../services/supportChatService';
+import { LOGO_VOUCHER_URL } from '../data/brandLogos';
 
 type AdminTabId =
   | 'orders'
@@ -242,13 +242,19 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
     },
     {
       id: 'vouchers',
-      label: 'บัตรส่วนลด',
+      label: 'ບັດສ່ວນຫຼຸດ',
       count: vouchers.length,
-      icon: <Ticket className="w-3.5 h-3.5 shrink-0" />,
+      icon: (
+        <img
+          src={LOGO_VOUCHER_URL}
+          alt="ບັດສ່ວນຫຼຸດ"
+          className="w-4 h-4 rounded-sm bg-white p-0.5 object-contain shrink-0"
+        />
+      ),
     },
     {
       id: 'chats',
-      label: 'แชตลูกค้า & ร้านค้า',
+      label: 'ແຊັດລູກຄ້າ & ຮ້ານຄ້າ',
       count: urgentChatAlerts,
       urgent: urgentChatAlerts > 0,
       icon: <MessageSquare className="w-3.5 h-3.5 shrink-0" />,
@@ -512,7 +518,7 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
         {activeTab === 'chats' && (
           <AdminChatCenterTab
             language={language}
-            adminDisplayName={adminDisplayName || 'แอดมิน'}
+            adminDisplayName={adminDisplayName || 'ແອັດມິນ'}
           />
         )}
 
