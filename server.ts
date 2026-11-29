@@ -2874,6 +2874,422 @@ async function startServer() {
     }
   });
 
+  // ==================== LAOS (+856) REGISTRATION OTP API (WHATSAPP CLOUD API & PHONE CHECK) ====================
+  const WHATSAPP_OTP_TTL_MS = 5 * 60 * 1000; // 5 minutes
+  const WHATSAPP_OTP_COOLDOWN_MS = 60 * 1000; // 60 seconds
+  const WHATSAPP_OTP_MAX_ATTEMPTS = 5;
+  const WHATSAPP_IP_WINDOW_MS = 15 * 60 * 1000;
+  const WHATSAPP_IP_MAX_REQ = 12;
+
+  interface WhatsAppOtpEntry {
+    salt: string;
+    codeHash: string;
+    expiresAt: number;
+    lastSentAt: number;
+    attempts: number;
+    e164Phone: string;
+    canonicalLocal: string;
+  }
+
+  const whatsappOtpStore = new Map<string, WhatsAppOtpEntry>();
+  const otpIpRateMap = new Map<string, { count: number; resetAt: number }>();
+
+  function parseLaoPhoneOnServer(raw: unknown): {
+    isValid: boolean;
+    e164Phone: string;
+    whatsappDigits: string;
+    canonicalLocal: string;
+  } {
+    const str = typeof raw === 'string' ? raw : '';
+    const digits = str
+      .replace(/[๐-๙]/g, (ch) => String(ch.charCodeAt(0) - 0x0e50))
+      .replace(/[໐-໙]/g, (ch) => String(ch.charCodeAt(0) - 0x0ed0))
+      .replace(/[０-９]/g, (ch) => String(ch.charCodeAt(0) - 0xff10))
+      .replace(/\D/g, '');
+    let subscriber = digits;
+    if (subscriber.startsWith('00856')) subscriber = subscriber.slice(5);
+    else if (subscriber.startsWith('856')) subscriber = subscriber.slice(3);
+    subscriber = subscriber.replace(/^0+/, '');
+    const isValid = /^(20\d{8}|30\d{7})$/.test(subscriber);
+    return {
+      isValid,
+      e164Phone: subscriber ? `+856${subscriber}` : '',
+      whatsappDigits: subscriber ? `856${subscriber}` : '',
+      canonicalLocal: subscriber ? `0${subscriber}` : '',
+    };
+  }
+
+  function hashOtpWithSalt(code: string, salt: string): string {
+    return crypto.createHash('sha256').update(`${salt}:${code}`).digest('hex');
+  }
+
+  function isOtpIpRateLimited(ip: string): boolean {
+    const now = Date.now();
+    const rec = otpIpRateMap.get(ip);
+    if (!rec || now > rec.resetAt) {
+      otpIpRateMap.set(ip, { count: 1, resetAt: now + WHATSAPP_IP_WINDOW_MS });
+      return false;
+    }
+    rec.count += 1;
+    return rec.count > WHATSAPP_IP_MAX_REQ;
+  }
+
+  function findExistingCustomerByPhone(canonicalLocal: string): boolean {
+    if (!canonicalLocal) return false;
+    const altNoZero = canonicalLocal.replace(/^0+/, '');
+    const altWith856 = `856${altNoZero}`;
+    for (const cust of Object.values(persistentDb.customers)) {
+      const storedNorm = (cust.phoneNormalized || cust.phone || '').replace(/\D/g, '');
+      const storedNoZero = storedNorm.replace(/^(00856|856)?0*/, '');
+      if (
+        storedNorm === canonicalLocal ||
+        storedNorm === altNoZero ||
+        storedNorm === altWith856 ||
+        (altNoZero && storedNoZero === altNoZero)
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // Check if a Lao phone number is already used in the legacy server DB (without exposing user data)
+  app.post('/api/otp/check-phone', (req, res) => {
+    const clientIp = String(req.ip || req.socket.remoteAddress || 'unknown');
+    if (isOtpIpRateLimited(clientIp)) {
+      res.status(429).json({ error: 'Too many requests. Please wait a moment.' });
+      return;
+    }
+    const { phone } = (req.body || {}) as { phone?: unknown };
+    const parsed = parseLaoPhoneOnServer(phone);
+    if (!parsed.isValid) {
+      res.status(400).json({ error: 'Invalid Laos (+856) phone number format.' });
+      return;
+    }
+    const exists = findExistingCustomerByPhone(parsed.canonicalLocal);
+    res.json({
+      exists,
+      e164Phone: parsed.e164Phone,
+      canonicalPhone: parsed.canonicalLocal,
+    });
+  });
+
+  // Send 6-digit OTP via Meta WhatsApp Cloud API (5-minute expiry, 60-second cooldown)
+  app.post('/api/otp/whatsapp/send', async (req, res) => {
+    const clientIp = String(req.ip || req.socket.remoteAddress || 'unknown');
+    if (isOtpIpRateLimited(clientIp)) {
+      res.status(429).json({
+        ok: false,
+        error: 'ส่งคำขอ OTP บ่อยเกินไป กรุณารอสักครู่แล้วลองใหม่อีกครั้ง',
+      });
+      return;
+    }
+
+    const { phone, language } = (req.body || {}) as {
+      phone?: unknown;
+      language?: unknown;
+    };
+    const lang = sanitizeLanguage(language);
+    const parsed = parseLaoPhoneOnServer(phone);
+    if (!parsed.isValid) {
+      res.status(400).json({
+        ok: false,
+        error:
+          lang === 'th'
+            ? 'รูปแบบเบอร์โทรศัพท์ สปป.ลาว (+856) ไม่ถูกต้อง (เช่น 020xxxxxxxx หรือ 20xxxxxxxx)'
+            : lang === 'en'
+            ? 'Invalid Laos (+856) phone number format.'
+            : lang === 'zh'
+            ? '老挝 (+856) 手机号格式不正确'
+            : 'ຮູບແບບເບີໂທລະສັບ ສປປ.ລາວ (+856) ບໍ່ຖືກຕ້ອງ (ເຊັ່ນ 020xxxxxxxx ຫຼື 20xxxxxxxx)',
+      });
+      return;
+    }
+
+    // Check duplicate phone against existing accounts BEFORE sending OTP
+    if (findExistingCustomerByPhone(parsed.canonicalLocal)) {
+      res.status(409).json({
+        ok: false,
+        code: 'PHONE_ALREADY_EXISTS',
+        error:
+          lang === 'th'
+            ? 'เบอร์โทรศัพท์นี้ถูกใช้งานแล้ว กรุณาเข้าสู่ระบบ'
+            : lang === 'en'
+            ? 'This phone number is already registered. Please sign in.'
+            : lang === 'zh'
+            ? '该手机号已被使用，请直接登录'
+            : 'ເບີໂທລະສັບນີ້ຖືກໃຊ້ງານແລ້ວ ກະລຸນາເຂົ້າສູ່ລະບົບ',
+      });
+      return;
+    }
+
+    const now = Date.now();
+    const existingOtp = whatsappOtpStore.get(parsed.e164Phone);
+    if (existingOtp && now - existingOtp.lastSentAt < WHATSAPP_OTP_COOLDOWN_MS) {
+      const remainingSec = Math.ceil(
+        (WHATSAPP_OTP_COOLDOWN_MS - (now - existingOtp.lastSentAt)) / 1000
+      );
+      res.status(429).json({
+        ok: false,
+        code: 'OTP_COOLDOWN',
+        cooldownSeconds: remainingSec,
+        error:
+          lang === 'th'
+            ? `กรุณารออีก ${remainingSec} วินาทีก่อนส่งรหัส OTP ใหม่`
+            : lang === 'en'
+            ? `Please wait ${remainingSec}s before requesting another OTP.`
+            : lang === 'zh'
+            ? `请等待 ${remainingSec} 秒后再重新发送验证码`
+            : `ກະລຸນາລໍຖ້າອີກ ${remainingSec} ວິນາທີກ່ອນສົ່ງລະຫັດ OTP ໃໝ່`,
+      });
+      return;
+    }
+
+    const whatsappToken = getCleanEnv('WHATSAPP_TOKEN');
+    const whatsappPhoneNumberId = getCleanEnv('WHATSAPP_PHONE_NUMBER_ID');
+    const whatsappTemplateName = getCleanEnv('WHATSAPP_OTP_TEMPLATE_NAME');
+    const rawApiVersion = getCleanEnv('WHATSAPP_API_VERSION') || 'v21.0';
+    const whatsappApiVersion = /^v\d+\.\d+$/.test(rawApiVersion)
+      ? rawApiVersion
+      : 'v21.0';
+
+    if (whatsappOtpStore.size > 500) {
+      for (const [k, entry] of whatsappOtpStore.entries()) {
+        if (now > entry.expiresAt) whatsappOtpStore.delete(k);
+      }
+    }
+
+    if (!whatsappToken || !whatsappPhoneNumberId) {
+      res.status(503).json({
+        ok: false,
+        code: 'WHATSAPP_NOT_CONFIGURED',
+        error:
+          lang === 'th'
+            ? 'ยังไม่ได้ตั้งค่า WHATSAPP_TOKEN และ WHATSAPP_PHONE_NUMBER_ID ในตัวแปรสภาพแวดล้อม (.env / Secrets) กรุณาเพิ่มคีย์ก่อนใช้งานช่องทาง WhatsApp หรือเลือกช่องทาง SMS'
+            : lang === 'en'
+            ? 'WHATSAPP_TOKEN and WHATSAPP_PHONE_NUMBER_ID are not configured in server environment secrets yet. Configure them or switch to SMS OTP.'
+            : lang === 'zh'
+            ? '服务端尚未配置 WHATSAPP_TOKEN 和 WHATSAPP_PHONE_NUMBER_ID 密钥，请先配置或切换短信验证'
+            : 'ຍັງບໍ່ໄດ້ຕັ້ງຄ່າ WHATSAPP_TOKEN ແລະ WHATSAPP_PHONE_NUMBER_ID ໃນໄຟລ໌ .env / Secrets ກະລຸນາເພີ່ມຄີກ່ອນໃຊ້ງານ ຫຼື ເລືອກຊ່ອງທາງ SMS',
+      });
+      return;
+    }
+
+    // Generate cryptographically secure 6-digit OTP
+    const otpCode = String(crypto.randomInt(100000, 1000000));
+    const salt = crypto.randomBytes(16).toString('hex');
+    const codeHash = hashOtpWithSalt(otpCode, salt);
+
+    const apiUrl = `https://graph.facebook.com/${encodeURIComponent(
+      whatsappApiVersion
+    )}/${encodeURIComponent(whatsappPhoneNumberId)}/messages`;
+
+    const otpMessageBody =
+      lang === 'th'
+        ? `รหัส OTP ยืนยันสมัครสมาชิก Mini Shop ของคุณคือ ${otpCode} (หมดอายุภายใน 5 นาที) ห้ามเปิดเผยรหัสนี้แก่ผู้อื่น`
+        : lang === 'en'
+        ? `Your Mini Shop registration OTP code is ${otpCode} (expires in 5 minutes). Do not share this code.`
+        : lang === 'zh'
+        ? `您的 Mini Shop 注册验证码为 ${otpCode}（5 分钟内有效），请勿泄露给他人。`
+        : `ລະຫັດ OTP ຢືນຢັນສະໝັກສະມາຊິກ Mini Shop ຂອງທ່ານແມ່ນ ${otpCode} (ໝົດອາຍຸພາຍໃນ 5 ນາທີ) ຫ້າມແບ່ງປັນລະຫັດນີ້ໃຫ້ຜູ້ອື່ນ`;
+
+    const payload = whatsappTemplateName
+      ? {
+          messaging_product: 'whatsapp',
+          recipient_type: 'individual',
+          to: parsed.whatsappDigits,
+          type: 'template',
+          template: {
+            name: whatsappTemplateName,
+            language: { code: 'en_US' },
+            components: [
+              {
+                type: 'body',
+                parameters: [{ type: 'text', text: otpCode }],
+              },
+              {
+                type: 'button',
+                sub_type: 'url',
+                index: '0',
+                parameters: [{ type: 'text', text: otpCode }],
+              },
+            ],
+          },
+        }
+      : {
+          messaging_product: 'whatsapp',
+          recipient_type: 'individual',
+          to: parsed.whatsappDigits,
+          type: 'text',
+          text: {
+            preview_url: false,
+            body: otpMessageBody,
+          },
+        };
+
+    try {
+      const waResp = await fetch(apiUrl, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${whatsappToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(payload),
+      });
+
+      if (!waResp.ok) {
+        const waErrData = (await waResp.json().catch(() => ({}))) as {
+          error?: { message?: string };
+        };
+        const detail = waErrData?.error?.message
+          ? ` (${waErrData.error.message})`
+          : '';
+        res.status(502).json({
+          ok: false,
+          code: 'WHATSAPP_API_ERROR',
+          error:
+            lang === 'th'
+              ? `Meta WhatsApp Cloud API ส่งข้อความไม่สำเร็จ${detail}`
+              : `Meta WhatsApp Cloud API ສົ່ງຂໍ້ຄວາມບໍ່ສຳເລັດ${detail}`,
+        });
+        return;
+      }
+
+      // Store ONLY hashed OTP with 5-minute expiration
+      whatsappOtpStore.set(parsed.e164Phone, {
+        salt,
+        codeHash,
+        expiresAt: now + WHATSAPP_OTP_TTL_MS,
+        lastSentAt: now,
+        attempts: 0,
+        e164Phone: parsed.e164Phone,
+        canonicalLocal: parsed.canonicalLocal,
+      });
+
+      res.json({
+        ok: true,
+        e164Phone: parsed.e164Phone,
+        expiresInSeconds: Math.floor(WHATSAPP_OTP_TTL_MS / 1000),
+        cooldownSeconds: Math.floor(WHATSAPP_OTP_COOLDOWN_MS / 1000),
+      });
+    } catch {
+      res.status(502).json({
+        ok: false,
+        code: 'WHATSAPP_NETWORK_ERROR',
+        error:
+          lang === 'th'
+            ? 'ไม่สามารถเชื่อมต่อ Meta WhatsApp Cloud API ได้ กรุณาลองใหม่อีกครั้ง'
+            : 'ບໍ່ສາມາດເຊື່ອມຕໍ່ Meta WhatsApp Cloud API ໄດ້ ກະລຸນາລອງໃໝ່ອີກຄັ້ງ',
+      });
+    }
+  });
+
+  // Verify 6-digit WhatsApp OTP (constant-time hash check, 5-minute TTL, max 5 attempts)
+  app.post('/api/otp/whatsapp/verify', (req, res) => {
+    const clientIp = String(req.ip || req.socket.remoteAddress || 'unknown');
+    if (isOtpIpRateLimited(clientIp)) {
+      res.status(429).json({ ok: false, verified: false, error: 'Too many requests.' });
+      return;
+    }
+
+    const { phone, code, language } = (req.body || {}) as {
+      phone?: unknown;
+      code?: unknown;
+      language?: unknown;
+    };
+    const lang = sanitizeLanguage(language);
+    const parsed = parseLaoPhoneOnServer(phone);
+    const cleanCode = typeof code === 'string' ? code.replace(/\D/g, '') : '';
+
+    if (!parsed.isValid || cleanCode.length !== 6) {
+      res.status(400).json({
+        ok: false,
+        verified: false,
+        error:
+          lang === 'th'
+            ? 'กรุณากรอกรหัส OTP 6 หลักให้ถูกต้อง'
+            : lang === 'en'
+            ? 'Please enter a valid 6-digit OTP code.'
+            : lang === 'zh'
+            ? '请输入正确的 6 位验证码'
+            : 'ກະລຸນາປ້ອນລະຫັດ OTP 6 ຫຼັກໃຫ້ຖືກຕ້ອງ',
+      });
+      return;
+    }
+
+    const record = whatsappOtpStore.get(parsed.e164Phone);
+    const now = Date.now();
+    if (!record || now > record.expiresAt) {
+      if (record) whatsappOtpStore.delete(parsed.e164Phone);
+      res.status(400).json({
+        ok: false,
+        verified: false,
+        error:
+          lang === 'th'
+            ? 'รหัส OTP หมดอายุแล้ว (เกิน 5 นาที) กรุณากดส่งรหัสใหม่'
+            : lang === 'en'
+            ? 'OTP has expired (5 minutes). Please request a new code.'
+            : lang === 'zh'
+            ? '验证码已过期（超过 5 分钟），请重新发送'
+            : 'ລະຫັດ OTP ໝົດອາຍຸແລ້ວ (ເກີນ 5 ນາທີ) ກະລຸນາກົດສົ່ງລະຫັດໃໝ່',
+      });
+      return;
+    }
+
+    record.attempts += 1;
+    if (record.attempts > WHATSAPP_OTP_MAX_ATTEMPTS) {
+      whatsappOtpStore.delete(parsed.e164Phone);
+      res.status(429).json({
+        ok: false,
+        verified: false,
+        error:
+          lang === 'th'
+            ? 'กรอกรหัส OTP ผิดเกินกำหนด กรุณากดส่งรหัสใหม่'
+            : 'ປ້ອນລະຫັດ OTP ຜິດເກີນກຳນົດ ກະລຸນາກົດສົ່ງລະຫັດໃໝ່',
+      });
+      return;
+    }
+
+    const candidateHash = hashOtpWithSalt(cleanCode, record.salt);
+    const expectedBuf = Buffer.from(record.codeHash, 'hex');
+    const candidateBuf = Buffer.from(candidateHash, 'hex');
+    const matched =
+      expectedBuf.length === candidateBuf.length &&
+      crypto.timingSafeEqual(expectedBuf, candidateBuf);
+
+    if (!matched) {
+      res.status(400).json({
+        ok: false,
+        verified: false,
+        error:
+          lang === 'th'
+            ? 'รหัส OTP ไม่ถูกต้อง กรุณาตรวจสอบและลองใหม่อีกครั้ง'
+            : lang === 'en'
+            ? 'Incorrect OTP code. Please check and try again.'
+            : lang === 'zh'
+            ? '验证码不正确，请核对后重试'
+            : 'ລະຫັດ OTP ບໍ່ຖືກຕ້ອງ ກະລຸນາກວດສອບ ແລະ ລອງໃໝ່ອີກຄັ້ງ',
+      });
+      return;
+    }
+
+    // One-time use: consume OTP record immediately upon verification
+    whatsappOtpStore.delete(parsed.e164Phone);
+
+    const tokenPayload = `${parsed.e164Phone}:${now + 10 * 60 * 1000}`;
+    const tokenSig = crypto
+      .createHmac('sha256', ADMIN_SESSION_SECRET)
+      .update(tokenPayload)
+      .digest('hex');
+
+    res.json({
+      ok: true,
+      verified: true,
+      e164Phone: parsed.e164Phone,
+      verificationToken: `${Buffer.from(tokenPayload).toString('base64url')}.${tokenSig}`,
+    });
+  });
+
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
