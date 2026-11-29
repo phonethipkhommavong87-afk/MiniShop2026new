@@ -168,7 +168,7 @@ const STORAGE_KEYS = {
   CUSTOMERS: 'minishop_customers_v2',
   CURRENT_CUSTOMER_ID: 'minishop_current_customer_id_v2',
   AUTH_SESSION_EXPIRES_AT: 'minishop_auth_session_expires_at_v1',
-  TERMS_ACCEPTED_IDS: 'minishop_terms_accepted_ids_v1',
+  TERMS_ACCEPTED_IDS: 'minishop_terms_accepted_ids_v2',
   OWNER_ID_MIGRATED: 'minishop_owner_id_migrated_admin2005_v1',
   ORDERS: 'minishop_orders_v4_clean',
   BANK_SETTINGS: 'minishop_bank_settings_v3',
@@ -878,7 +878,7 @@ export default function App() {
         return [remoteProfile, ...prev];
       });
 
-      if (remoteProfile.termsAccepted) {
+      if (remoteProfile.termsAccepted && !options?.isExplicitLogin) {
         setTermsAcceptedCustomerIds((prev) =>
           prev.includes(remoteProfile.customerId)
             ? prev
@@ -1137,7 +1137,7 @@ export default function App() {
         password: '',
         avatarUrl: user.photoURL || undefined,
         otpVerified: true,
-        termsAccepted: true,
+        termsAccepted: false,
         registeredAt: new Date().toLocaleString('lo-LA'),
         addresses: [],
         bankAccounts: [],
@@ -1163,13 +1163,6 @@ export default function App() {
             });
             setCurrentCustomerId(profile.customerId);
             setSessionExpiresAt(Date.now() + AUTH_SESSION_DURATION_MS);
-            if (profile.termsAccepted) {
-              setTermsAcceptedCustomerIds((prev) =>
-                prev.includes(profile.customerId)
-                  ? prev
-                  : [...prev, profile.customerId]
-              );
-            }
             setCart(workspace.cart);
             setWelcomeCouponClaimed(workspace.welcomeCouponClaimed);
             setLanguage(workspace.language);
@@ -3089,13 +3082,22 @@ export default function App() {
 
   const hasCustomerAcceptedTerms = useCallback(
     (customer: CustomerProfile) => {
-      if (termsAcceptedCustomerIds.includes(customer.customerId)) return true;
-      // Legacy accounts registered before one-time flag existed are treated as already accepted;
-      // only newly created accounts with termsAccepted === false must accept once.
-      return customer.termsAccepted !== false;
+      return termsAcceptedCustomerIds.includes(customer.customerId);
     },
     [termsAcceptedCustomerIds]
   );
+
+  // Prevent bypassing the mandatory first-login Terms modal by refreshing while unaccepted
+  useEffect(() => {
+    if (
+      currentCustomer &&
+      !showAuthGate &&
+      currentCustomer.termsAccepted === false &&
+      !termsAcceptedCustomerIds.includes(currentCustomer.customerId)
+    ) {
+      setShowPostLoginTerms(true);
+    }
+  }, [currentCustomer, showAuthGate, termsAcceptedCustomerIds]);
 
   const normalizePhoneCanonical = useCallback((raw: string): string => {
     const digits = raw
@@ -3393,10 +3395,7 @@ export default function App() {
       setShowAuthGate(false);
       setShowSplashAd(false);
 
-      if (
-        !customer.termsAccepted &&
-        !termsAcceptedCustomerIds.includes(customer.customerId)
-      ) {
+      if (!termsAcceptedCustomerIds.includes(customer.customerId)) {
         setTermsSessionKey((k) => k + 1);
         setShowPostLoginTerms(true);
       } else {
@@ -3429,7 +3428,7 @@ export default function App() {
       password: '',
       avatarUrl: user.photoURL || undefined,
       otpVerified: true,
-      termsAccepted: true,
+      termsAccepted: false,
       registeredAt: new Date().toLocaleString('lo-LA'),
       addresses: [],
       bankAccounts: [],
@@ -3456,9 +3455,6 @@ export default function App() {
     });
     setCurrentCustomerId(profile.customerId);
     setSessionExpiresAt(Date.now() + AUTH_SESSION_DURATION_MS);
-    setTermsAcceptedCustomerIds((prev) =>
-      prev.includes(profile.customerId) ? prev : [...prev, profile.customerId]
-    );
     setCart(workspace.cart);
     setWelcomeCouponClaimed(workspace.welcomeCouponClaimed);
     setLanguage(workspace.language);
@@ -3467,13 +3463,19 @@ export default function App() {
     setActiveView('home');
     setIsDrawerOpen(false);
     setShowAuthGate(false);
-    setShowPostLoginTerms(false);
     setShowSplashAd(false);
+
+    if (!termsAcceptedCustomerIds.includes(profile.customerId)) {
+      setTermsSessionKey((k) => k + 1);
+      setShowPostLoginTerms(true);
+    } else {
+      setShowPostLoginTerms(false);
+    }
     window.setTimeout(() => {
       isHydratingRemoteRef.current = false;
     }, 60);
     showToast(`ເຂົ້າສູ່ລະບົບດ້ວຍ Google ສຳເລັດ (${profile.fullName})`);
-  }, [showToast]);
+  }, [showToast, termsAcceptedCustomerIds]);
 
   const handleLoginSuccess = (customer: CustomerProfile) => {
     // If switching to a different customer account, revoke any prior Admin Mode session
@@ -5110,7 +5112,6 @@ export default function App() {
           <TermsOfServiceView
             language={language}
             onBack={handleGoBack}
-            onGoHome={() => navigateTo('home')}
           />
         )}
 
