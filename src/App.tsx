@@ -48,12 +48,16 @@ import {
   getCartItemKey,
 } from './data/pricing';
 import {
+  extractPhoneFromAuthEmail,
   initAuth,
+  isEligibleFirebaseCustomer,
   getAccessToken,
   googleCustomerSignIn,
   googleSignIn,
+  loginWithPhoneAndPassword,
   logoutGoogle,
   observeFirebaseAuth,
+  registerWithPhoneAndPassword,
 } from './services/firebaseAuth';
 import {
   deleteOrderFromCloud,
@@ -600,7 +604,9 @@ export default function App() {
   // Google Workspace, Firebase Cloud Sync & Admin State (OAuth access token strictly in memory via firebaseAuth.ts)
   const [googleUser, setGoogleUser] = useState<User | null>(null);
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [firebaseSyncNonce, setFirebaseSyncNonce] = useState(0);
   const firebaseUserRef = useRef<User | null>(null);
+  const isPhoneAuthInProgressRef = useRef<boolean>(false);
   const isHydratingRemoteRef = useRef<boolean>(false);
   const hasHydratedSessionRef = useRef<boolean>(false);
   const hasServerCustomerSessionRef = useRef<boolean>(false);
@@ -680,7 +686,8 @@ export default function App() {
   }, [cart]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.CUSTOMERS, JSON.stringify(registeredCustomers));
+    const safeCustomers = registeredCustomers.map((c) => ({ ...c, password: '' }));
+    localStorage.setItem(STORAGE_KEYS.CUSTOMERS, JSON.stringify(safeCustomers));
   }, [registeredCustomers]);
 
   useEffect(() => {
@@ -996,7 +1003,7 @@ export default function App() {
       void syncCustomerAccountToServer({ profile: updatedProfile });
     }
     const fbUser = firebaseUserRef.current;
-    if (fbUser?.emailVerified) {
+    if (isEligibleFirebaseCustomer(fbUser) && fbUser) {
       saveUserProfileToCloud(fbUser.uid, updatedProfile).catch(() => {});
     }
   }, []);
@@ -1125,15 +1132,30 @@ export default function App() {
         unsubCloud();
         unsubCloud = null;
       }
-      if (!user || !user.emailVerified) return;
+      if (isPhoneAuthInProgressRef.current) {
+        return;
+      }
+      if (!user) {
+        if (
+          !hasServerCustomerSessionRef.current &&
+          currentCustomerIdRef.current &&
+          currentCustomerIdRef.current !== OWNER_ADMIN_ID
+        ) {
+          setCurrentCustomerId(null);
+          setSessionExpiresAt(null);
+        }
+        return;
+      }
+      if (!isEligibleFirebaseCustomer(user)) return;
 
+      const phoneFromEmail = extractPhoneFromAuthEmail(user.email);
       const existingLocal = registeredCustomersRef.current.find(
         (c) => c.customerId === currentCustomerIdRef.current
       );
       const fallbackProfile: CustomerProfile = existingLocal || {
         customerId: `CUS-${user.uid.slice(0, 10).toUpperCase()}`,
         fullName: user.displayName || user.email?.split('@')[0] || 'Mini Shop Member',
-        phone: '0200000000',
+        phone: phoneFromEmail || '0200000000',
         password: '',
         avatarUrl: user.photoURL || undefined,
         otpVerified: true,
@@ -1163,6 +1185,13 @@ export default function App() {
             });
             setCurrentCustomerId(profile.customerId);
             setSessionExpiresAt(Date.now() + AUTH_SESSION_DURATION_MS);
+            if (profile.termsAccepted) {
+              setTermsAcceptedCustomerIds((prev) =>
+                prev.includes(profile.customerId)
+                  ? prev
+                  : [...prev, profile.customerId]
+              );
+            }
             setCart(workspace.cart);
             setWelcomeCouponClaimed(workspace.welcomeCouponClaimed);
             setLanguage(workspace.language);
@@ -1191,6 +1220,11 @@ export default function App() {
                     : c
                 )
               );
+              if (partialProfile.termsAccepted) {
+                setTermsAcceptedCustomerIds((prev) =>
+                  prev.includes(targetId) ? prev : [...prev, targetId]
+                );
+              }
               window.setTimeout(() => {
                 isHydratingRemoteRef.current = false;
               }, 60);
@@ -1208,7 +1242,6 @@ export default function App() {
               }, 60);
             },
             onOrders: (cloudOrders) => {
-              if (cloudOrders.length === 0) return;
               setOrders((prev) => {
                 const byId = new Map<string, OrderRecord>();
                 prev.forEach((o) => byId.set(o.orderId, o));
@@ -1241,7 +1274,7 @@ export default function App() {
       unsubAuth();
       if (unsubCloud) unsubCloud();
     };
-  }, []);
+  }, [firebaseSyncNonce]);
 
   // Debounced cross-device sync for customer workspace state (cart, coupon, language, notifications)
   useEffect(() => {
@@ -1267,7 +1300,7 @@ export default function App() {
         tasks.push(syncCustomerAccountToServer({ accountState }));
       }
       const fbUser = firebaseUserRef.current;
-      if (fbUser?.emailVerified) {
+      if (isEligibleFirebaseCustomer(fbUser) && fbUser) {
         tasks.push(
           saveUserWorkspaceToCloud(fbUser.uid, currentCustomerId, accountState).catch(
             () => {}
@@ -1488,7 +1521,7 @@ export default function App() {
         if (hasServerCustomerSessionRef.current) {
           void deleteUnpaidOrderOnServer(exp.orderId);
         }
-        if (firebaseUserRef.current?.emailVerified) {
+        if (isEligibleFirebaseCustomer(firebaseUserRef.current)) {
           deleteOrderFromCloud(exp.orderId).catch(() => {});
         }
         pushNotification({
@@ -1971,7 +2004,7 @@ export default function App() {
       });
       if (updatedOrder) {
         void upsertCustomerOrderOnServer(updatedOrder);
-        if (firebaseUserRef.current?.emailVerified) {
+        if (isEligibleFirebaseCustomer(firebaseUserRef.current) && firebaseUserRef.current) {
           saveOrderToCloud(firebaseUserRef.current.uid, updatedOrder).catch(() => {});
         }
       }
@@ -3219,7 +3252,7 @@ export default function App() {
     []
   );
 
-  // Customer Auth & Address Handlers (Instant Mobile-Safe Local Auth + Best-Effort Server Sync)
+  // Customer Auth & Cloud Firestore Handlers (Centralized Cross-Device Firebase Auth + Firestore)
   const handleCompleteRegistration = async (data: {
     fullName: string;
     phone: string;
@@ -3230,72 +3263,24 @@ export default function App() {
     const cleanPassword = data.password.trim();
     const cleanName = data.fullName.trim();
 
-    const localDuplicate = registeredCustomersRef.current.find(
-      (c) => normalizePhoneCanonical(c.phone) === cleanPhone
-    );
-    if (localDuplicate) {
-      throw new Error('ເບີໂທລະສັບນີ້ຖືກລົງທະບຽນແລ້ວ ກະລຸນາເຂົ້າສູ່ລະບົບ');
-    }
-
-    const localPasswordHash = await hashLocalPassword(cleanPassword);
-
-    // Best-effort server registration (never blocks mobile registration if server is offline/restarting)
-    let serverSnapshot: Awaited<ReturnType<typeof registerCustomerOnServer>> | null = null;
+    isPhoneAuthInProgressRef.current = true;
     try {
-      serverSnapshot = await withShortTimeout(
-        registerCustomerOnServer({
-          fullName: cleanName,
-          phone: cleanPhone,
-          password: cleanPassword,
-          avatarUrl: data.avatarUrl,
-          language,
-        }),
-        4500
-      );
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : '';
-      if (msg.includes('ຖືກລົງທະບຽນແລ້ວ') || msg.includes('ลงทะเบียนแล้ว')) {
-        throw err;
-      }
-      // Otherwise fall back cleanly to local registration just like the original flow
-      serverSnapshot = null;
-    }
-
-    let profile: CustomerProfile;
-    if (serverSnapshot?.authenticated && serverSnapshot.profile) {
-      profile = {
-        ...serverSnapshot.profile,
-        password: localPasswordHash,
-      };
-      hydrateCustomerSessionSnapshot(
-        { ...serverSnapshot, profile },
-        { isExplicitLogin: true }
-      );
-    } else {
-      const existingIds = new Set<string>([
-        OWNER_ADMIN_ID,
-        ...registeredCustomersRef.current.map((c) => c.customerId),
-        ...ordersRef.current.map((o) => o.customerId),
-      ]);
-      const createUniqueId = () => {
-        const timeTail = String(Date.now()).slice(-4);
-        let randNum = Math.floor(10000 + Math.random() * 90000);
-        if (typeof window !== 'undefined' && window.crypto?.getRandomValues) {
-          const arr = new Uint32Array(1);
-          window.crypto.getRandomValues(arr);
-          randNum = 10000 + (arr[0] % 90000);
-        }
-        return `CUS-${timeTail}${randNum}`;
-      };
-      let generatedId = createUniqueId();
-      while (existingIds.has(generatedId)) {
-        generatedId = createUniqueId();
-      }
-      profile = {
-        customerId: generatedId,
+      const { user, canonicalPhone } = await registerWithPhoneAndPassword({
         fullName: cleanName,
         phone: cleanPhone,
-        password: localPasswordHash,
+        password: cleanPassword,
+        language,
+      });
+
+      hasServerCustomerSessionRef.current = false;
+      void logoutCustomerOnServer();
+
+      const uniqueCustomerId = `CUS-${user.uid.slice(0, 10).toUpperCase()}`;
+      const initialProfile: CustomerProfile = {
+        customerId: uniqueCustomerId,
+        fullName: cleanName,
+        phone: canonicalPhone,
+        password: '',
         avatarUrl: data.avatarUrl,
         otpVerified: true,
         termsAccepted: false,
@@ -3303,27 +3288,59 @@ export default function App() {
         addresses: [],
         bankAccounts: [],
       };
-      setRegisteredCustomers((prev) => [profile, ...prev]);
+      const initialWorkspace = {
+        cart: [],
+        welcomeCouponClaimed: false,
+        language,
+        notifications: [],
+      };
+
+      const { profile, workspace } = await ensureAndLoadUserCloudAccount(
+        user,
+        initialProfile,
+        initialWorkspace
+      );
+
+      if (adminSession.authenticated) {
+        void logoutAdminAccount();
+        setAdminSession({ authenticated: false });
+      }
+
+      isHydratingRemoteRef.current = true;
+      setFirebaseUser(user);
+      firebaseUserRef.current = user;
+      setRegisteredCustomers([profile]);
       setCurrentCustomerId(profile.customerId);
       setSessionExpiresAt(Date.now() + AUTH_SESSION_DURATION_MS);
-    }
+      setCart(workspace.cart);
+      setOrders([]);
+      setWelcomeCouponClaimed(workspace.welcomeCouponClaimed);
+      setLanguage(workspace.language);
+      setNotifications(workspace.notifications);
+      setViewHistory([]);
+      setActiveView('home');
+      setIsDrawerOpen(false);
+      setShowAuthGate(false);
+      setShowSplashAd(false);
 
-    setViewHistory([]);
-    setActiveView('home');
-    setIsDrawerOpen(false);
-    setShowAuthGate(false);
-    setShowSplashAd(false);
+      if (!profile.termsAccepted) {
+        setTermsSessionKey((k) => k + 1);
+        setShowPostLoginTerms(true);
+      } else {
+        setShowPostLoginTerms(false);
+      }
+      window.setTimeout(() => {
+        isHydratingRemoteRef.current = false;
+      }, 60);
 
-    if (!profile.termsAccepted) {
-      setTermsSessionKey((k) => k + 1);
-      setShowPostLoginTerms(true);
-    } else {
-      setShowPostLoginTerms(false);
-    }
-    showToast(`ລົງທະບຽນສຳເລັດ! ຍິນດີຕ້ອນຮັບ ${profile.fullName}`);
+      showToast(`ລົງທະບຽນສຳເລັດ! ຍິນດີຕ້ອນຮັບ ${profile.fullName}`);
 
-    if (getAccessToken() && googleUser) {
-      setPendingConfirm({ kind: 'save-customer', customer: profile });
+      if (getAccessToken() && googleUser) {
+        setPendingConfirm({ kind: 'save-customer', customer: profile });
+      }
+    } finally {
+      isPhoneAuthInProgressRef.current = false;
+      setFirebaseSyncNonce((n) => n + 1);
     }
   };
 
@@ -3331,89 +3348,86 @@ export default function App() {
     const cleanPhone = normalizePhoneCanonical(phone);
     const cleanPassword = password.trim();
 
-    const localCandidate = registeredCustomersRef.current.find(
-      (c) => normalizePhoneCanonical(c.phone) === cleanPhone
-    );
-    const localPasswordOk = localCandidate
-      ? await verifyLocalPassword(localCandidate.password, cleanPassword)
-      : false;
-
-    const localFallbackProfile = localPasswordOk ? localCandidate : undefined;
-
-    // Try server login first for cross-device sync, with automatic fallback to local auth
-    let snapshot: Awaited<ReturnType<typeof loginCustomerOnServer>> | null = null;
+    isPhoneAuthInProgressRef.current = true;
     try {
-      snapshot = await withShortTimeout(
-        loginCustomerOnServer({
-          phone: cleanPhone,
-          password: cleanPassword,
-          localFallbackProfile: localFallbackProfile
-            ? { ...localFallbackProfile, password: cleanPassword }
-            : undefined,
-          localFallbackState: localFallbackProfile
-            ? {
-                cart: cartRef.current,
-                welcomeCouponClaimed: welcomeCouponClaimedRef.current,
-                language: languageRef.current,
-                notifications: notificationsRef.current,
-              }
-            : undefined,
-          localFallbackOrders: localFallbackProfile
-            ? ordersRef.current.filter(
-                (o) => o.customerId === localFallbackProfile.customerId
-              )
-            : undefined,
-        }),
-        4500
-      );
-    } catch {
-      snapshot = null;
-    }
+      const { user, canonicalPhone } = await loginWithPhoneAndPassword({
+        phone: cleanPhone,
+        password: cleanPassword,
+        language,
+      });
 
-    if (snapshot?.authenticated && snapshot.profile) {
-      const localHash = await hashLocalPassword(cleanPassword);
-      const customer: CustomerProfile = {
-        ...snapshot.profile,
-        password: localHash,
+      hasServerCustomerSessionRef.current = false;
+      void logoutCustomerOnServer();
+
+      const fallbackProfile: CustomerProfile = {
+        customerId: `CUS-${user.uid.slice(0, 10).toUpperCase()}`,
+        fullName: user.displayName || 'Mini Shop Member',
+        phone: canonicalPhone,
+        password: '',
+        avatarUrl: user.photoURL || undefined,
+        otpVerified: true,
+        termsAccepted: false,
+        registeredAt: new Date().toLocaleString('lo-LA'),
+        addresses: [],
+        bankAccounts: [],
       };
+      const fallbackWorkspace = {
+        cart: [],
+        welcomeCouponClaimed: false,
+        language,
+        notifications: [],
+      };
+
+      const { profile, workspace } = await ensureAndLoadUserCloudAccount(
+        user,
+        fallbackProfile,
+        fallbackWorkspace
+      );
+
       if (
         adminSession.authenticated &&
         adminSession.adminId &&
-        customer.customerId !== adminSession.adminId
+        profile.customerId !== adminSession.adminId
       ) {
         void logoutAdminAccount();
         setAdminSession({ authenticated: false });
       }
 
-      hydrateCustomerSessionSnapshot(
-        { ...snapshot, profile: customer },
-        { isExplicitLogin: true }
-      );
+      isHydratingRemoteRef.current = true;
+      setFirebaseUser(user);
+      firebaseUserRef.current = user;
+      setRegisteredCustomers([profile]);
+      setCurrentCustomerId(profile.customerId);
+      setSessionExpiresAt(Date.now() + AUTH_SESSION_DURATION_MS);
+      setCart(workspace.cart);
+      setOrders([]);
+      setWelcomeCouponClaimed(workspace.welcomeCouponClaimed);
+      setLanguage(workspace.language);
+      setNotifications(workspace.notifications);
       setViewHistory([]);
       setActiveView('home');
       setIsDrawerOpen(false);
       setShowAuthGate(false);
       setShowSplashAd(false);
 
-      if (!termsAcceptedCustomerIds.includes(customer.customerId)) {
+      if (profile.termsAccepted) {
+        setTermsAcceptedCustomerIds((prev) =>
+          prev.includes(profile.customerId) ? prev : [...prev, profile.customerId]
+        );
+        setShowPostLoginTerms(false);
+      } else {
         setTermsSessionKey((k) => k + 1);
         setShowPostLoginTerms(true);
-      } else {
-        setShowPostLoginTerms(false);
       }
-      showToast(`ເຂົ້າສູ່ລະບົບສຳເລັດ (${customer.fullName})`);
-      return;
-    }
+      window.setTimeout(() => {
+        isHydratingRemoteRef.current = false;
+      }, 60);
 
-    // Fallback to original instant local login if account exists on this device
-    if (localFallbackProfile) {
-      handleLoginSuccess(localFallbackProfile);
-      return;
+      showToast(`ເຂົ້າສູ່ລະບົບສຳເລັດ (${profile.fullName})`);
+    } finally {
+      isPhoneAuthInProgressRef.current = false;
+      setFirebaseSyncNonce((n) => n + 1);
     }
-
-    throw new Error(
-      'ເບີໂທ ຫຼື ລະຫັດຜ່ານບໍ່ຖືກຕ້ອງ ກະລຸນາກວດສອບ ຫຼື ລົງທະບຽນໃໝ່'
-    );
   };
 
   const handleGoogleCustomerSignIn = useCallback(async () => {
@@ -3549,10 +3563,11 @@ export default function App() {
     }
     hasServerCustomerSessionRef.current = false;
     void logoutCustomerOnServer();
-    if (firebaseUser) {
+    if (firebaseUserRef.current) {
       void logoutGoogle().catch(() => {});
     }
     isHydratingRemoteRef.current = true;
+    setRegisteredCustomers([]);
     setCurrentCustomerId(null);
     setSessionExpiresAt(null);
     setCart([]);
@@ -3569,6 +3584,13 @@ export default function App() {
     setActiveView('home');
     setAuthGateMode('login');
     setShowAuthGate(true);
+    try {
+      localStorage.removeItem(STORAGE_KEYS.CUSTOMERS);
+      localStorage.removeItem(STORAGE_KEYS.CURRENT_CUSTOMER_ID);
+      localStorage.removeItem(STORAGE_KEYS.AUTH_SESSION_EXPIRES_AT);
+    } catch {
+      // ignore storage cleanup errors
+    }
     window.setTimeout(() => {
       isHydratingRemoteRef.current = false;
     }, 60);
@@ -3870,7 +3892,7 @@ export default function App() {
       if (hasServerCustomerSessionRef.current) {
         void upsertCustomerOrderOnServer(updatedSlipOrder);
       }
-      if (firebaseUserRef.current?.emailVerified) {
+      if (isEligibleFirebaseCustomer(firebaseUserRef.current) && firebaseUserRef.current) {
         saveOrderToCloud(firebaseUserRef.current.uid, updatedSlipOrder).catch(() => {});
       }
 
@@ -3956,7 +3978,7 @@ export default function App() {
       if (hasServerCustomerSessionRef.current) {
         void deleteUnpaidOrderOnServer(orderId);
       }
-      if (firebaseUserRef.current?.emailVerified) {
+      if (isEligibleFirebaseCustomer(firebaseUserRef.current)) {
         deleteOrderFromCloud(orderId).catch(() => {});
       }
       if (existsUnpaid) {
@@ -4032,7 +4054,7 @@ export default function App() {
         if (hasServerCustomerSessionRef.current) {
           void upsertCustomerOrderOnServer(updatedOrder);
         }
-        if (firebaseUserRef.current?.emailVerified) {
+        if (isEligibleFirebaseCustomer(firebaseUserRef.current) && firebaseUserRef.current) {
           saveOrderToCloud(firebaseUserRef.current.uid, updatedOrder).catch(() => {});
         }
       }
@@ -4067,7 +4089,7 @@ export default function App() {
         if (hasServerCustomerSessionRef.current) {
           void upsertCustomerOrderOnServer(updatedOrder);
         }
-        if (firebaseUserRef.current?.emailVerified) {
+        if (isEligibleFirebaseCustomer(firebaseUserRef.current) && firebaseUserRef.current) {
           saveOrderToCloud(firebaseUserRef.current.uid, updatedOrder).catch(() => {});
         }
       }
@@ -4486,7 +4508,7 @@ export default function App() {
           }
           await upsertCustomerOrderOnServer(newOrder);
         })();
-        if (firebaseUserRef.current?.emailVerified) {
+        if (isEligibleFirebaseCustomer(firebaseUserRef.current) && firebaseUserRef.current) {
           saveOrderToCloud(firebaseUserRef.current.uid, newOrder).catch(() => {});
         }
 

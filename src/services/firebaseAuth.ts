@@ -1,17 +1,23 @@
 import { initializeApp, getApps } from 'firebase/app';
 import {
   getAuth,
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
   signInWithPopup,
+  updateProfile,
   GoogleAuthProvider,
   onAuthStateChanged,
   User,
 } from 'firebase/auth';
 import firebaseConfig from '../../firebase-applet-config.json';
+import { AppLanguage } from '../types/shop';
 
 export const SCOPES = [
   'https://www.googleapis.com/auth/spreadsheets',
   'https://www.googleapis.com/auth/gmail.send',
 ];
+
+export const PHONE_AUTH_EMAIL_DOMAIN = 'member.minishop.app';
 
 export const firebaseApp =
   getApps().length > 0 ? getApps()[0] : initializeApp(firebaseConfig);
@@ -33,6 +39,245 @@ customerGoogleProvider.setCustomParameters({
 let isSigningIn = false;
 // Strictly cache OAuth access token in memory only (never localStorage or sessionStorage)
 let cachedAccessToken: string | null = null;
+
+/**
+ * Canonicalize Lao/Thai/international phone numbers so the exact same phone number
+ * always maps to the exact same Firebase Authentication account across all devices.
+ */
+export function normalizePhoneForAuth(raw: string): string {
+  const digits = raw
+    .replace(/[๐-๙]/g, (ch) => String(ch.charCodeAt(0) - 0x0e50))
+    .replace(/[໐-໙]/g, (ch) => String(ch.charCodeAt(0) - 0x0ed0))
+    .replace(/[０-９]/g, (ch) => String(ch.charCodeAt(0) - 0xff10))
+    .replace(/\D/g, '');
+  if (!digits) return '';
+  if (/^008560?[23]0\d{7,8}$/.test(digits)) {
+    return digits.replace(/^008560?/, '0');
+  }
+  if (/^8560?[23]0\d{7,8}$/.test(digits)) {
+    return digits.replace(/^8560?/, '0');
+  }
+  if (/^20\d{8}$/.test(digits)) return `0${digits}`;
+  if (/^30\d{7}$/.test(digits)) return `0${digits}`;
+  return digits;
+}
+
+/**
+ * Deterministically maps a normalized phone number to a synthetic Firebase Auth email
+ * used strictly with Firebase Email/Password authentication.
+ */
+export function phoneToAuthEmail(rawPhone: string): string {
+  const canonical = normalizePhoneForAuth(rawPhone);
+  const digits = canonical.replace(/\D/g, '');
+  return `p.${digits}@${PHONE_AUTH_EMAIL_DOMAIN}`;
+}
+
+export function isPhoneAuthEmail(email: string | null | undefined): boolean {
+  if (!email) return false;
+  return /^p\.[0-9]{8,15}@member\.minishop\.app$/i.test(email.trim());
+}
+
+export function extractPhoneFromAuthEmail(email: string | null | undefined): string | null {
+  if (!email) return null;
+  const match = email.trim().match(/^p\.([0-9]{8,15})@member\.minishop\.app$/i);
+  return match ? match[1] : null;
+}
+
+/**
+ * True when the Firebase user is authorized to read/write their own customer Firestore documents:
+ * either a verified Google/email user OR a phone+password member authenticated via Firebase Auth.
+ */
+export function isEligibleFirebaseCustomer(user: User | null | undefined): boolean {
+  if (!user) return false;
+  return Boolean(user.emailVerified || isPhoneAuthEmail(user.email));
+}
+
+function formatPhoneAuthError(err: unknown, language: AppLanguage = 'lo'): Error {
+  const code =
+    typeof err === 'object' && err !== null && 'code' in err
+      ? String((err as { code?: unknown }).code || '')
+      : '';
+
+  if (code === 'auth/email-already-in-use') {
+    if (language === 'th') {
+      return new Error('เบอร์โทรศัพท์นี้ถูกลงทะเบียนแล้ว กรุณาเข้าสู่ระบบ');
+    }
+    if (language === 'en') {
+      return new Error('This phone number is already registered. Please sign in.');
+    }
+    if (language === 'zh') {
+      return new Error('该手机号码已注册，请直接登录');
+    }
+    return new Error('ເບີໂທລະສັບນີ້ຖືກລົງທະບຽນແລ້ວ ກະລຸນາເຂົ້າສູ່ລະບົບ');
+  }
+
+  if (code === 'auth/weak-password') {
+    if (language === 'th') {
+      return new Error('รหัสผ่านต้องมีความยาวอย่างน้อย 6 ตัวอักษร');
+    }
+    if (language === 'en') {
+      return new Error('Password must be at least 6 characters long.');
+    }
+    if (language === 'zh') {
+      return new Error('密码长度至少需要 6 个字符');
+    }
+    return new Error('ລະຫັດຜ່ານຕ້ອງມີຢ່າງໜ້ອຍ 6 ຕົວອັກສອນ');
+  }
+
+  if (
+    code === 'auth/invalid-credential' ||
+    code === 'auth/wrong-password' ||
+    code === 'auth/user-not-found' ||
+    code === 'auth/invalid-login-credentials'
+  ) {
+    if (language === 'th') {
+      return new Error('เบอร์โทรศัพท์หรือรหัสผ่านไม่ถูกต้อง กรุณาตรวจสอบหรือสมัครสมาชิกใหม่');
+    }
+    if (language === 'en') {
+      return new Error('Incorrect phone number or password. Please check or register.');
+    }
+    if (language === 'zh') {
+      return new Error('手机号或密码不正确，请核对或注册新账号');
+    }
+    return new Error('ເບີໂທ ຫຼື ລະຫັດຜ່ານບໍ່ຖືກຕ້ອງ ກະລຸນາກວດສອບ ຫຼື ລົງທະບຽນໃໝ່');
+  }
+
+  if (
+    code === 'auth/operation-not-allowed' ||
+    code === 'auth/configuration-not-found'
+  ) {
+    if (language === 'th') {
+      return new Error(
+        'ยังไม่ได้เปิดใช้งาน Email/Password ใน Firebase Console — กรุณาไปที่ Authentication > Sign-in method > เปิดใช้งาน Email/Password แล้วลองใหม่อีกครั้ง'
+      );
+    }
+    if (language === 'en') {
+      return new Error(
+        'Email/Password sign-in is not enabled yet in Firebase Console. Enable it under Authentication → Sign-in method → Email/Password and try again.'
+      );
+    }
+    if (language === 'zh') {
+      return new Error(
+        '尚未在 Firebase 控制台启用 Email/Password 登录方式，请前往 Authentication → Sign-in method 开启后重试'
+      );
+    }
+    return new Error(
+      'ຍັງບໍ່ໄດ້ເປີດໃຊ້ງານ Email/Password ໃນ Firebase Console — ກະລຸນາໄປທີ່ Authentication > Sign-in method > ເປີດໃຊ້ງານ Email/Password ແລ້ວລອງໃໝ່'
+    );
+  }
+
+  if (code === 'auth/too-many-requests') {
+    if (language === 'th') {
+      return new Error('ลองเข้าสู่ระบบผิดหลายครั้งเกินไป กรุณารอสักครู่แล้วลองใหม่');
+    }
+    if (language === 'en') {
+      return new Error('Too many failed attempts. Please wait a moment and try again.');
+    }
+    if (language === 'zh') {
+      return new Error('尝试次数过多，请稍后再试');
+    }
+    return new Error('ລອງເຂົ້າສູ່ລະບົບຫຼາຍຄັ້ງເກີນໄປ ກະລຸນາລໍຖ້າສັກຄູ່ແລ້ວລອງໃໝ່');
+  }
+
+  if (code === 'auth/network-request-failed') {
+    if (language === 'th') {
+      return new Error('ไม่สามารถเชื่อมต่อฐานข้อมูล Firebase ได้ กรุณาตรวจสอบอินเทอร์เน็ต');
+    }
+    if (language === 'en') {
+      return new Error('Network error connecting to Firebase. Please check your connection.');
+    }
+    if (language === 'zh') {
+      return new Error('网络连接失败，无法连接到 Firebase，请检查网络');
+    }
+    return new Error('ບໍ່ສາມາດເຊື່ອມຕໍ່ຖານຂໍ້ມູນ Firebase ໄດ້ ກະລຸນາກວດສອບອິນເຕີເນັດ');
+  }
+
+  if (err instanceof Error && err.message) return err;
+  return new Error(
+    language === 'th'
+      ? 'ไม่สามารถดำเนินการกับ Firebase Authentication ได้ กรุณาลองใหม่อีกครั้ง'
+      : 'ບໍ່ສາມາດດຳເນີນການກັບ Firebase Authentication ໄດ້ ກະລຸນາລອງໃໝ່ອີກຄັ້ງ'
+  );
+}
+
+/**
+ * Registers a new member directly in Firebase Authentication using their normalized phone number
+ * and password so they can sign in from any device and load their Firestore cloud data.
+ */
+export const registerWithPhoneAndPassword = async (params: {
+  fullName: string;
+  phone: string;
+  password: string;
+  language?: AppLanguage;
+}): Promise<{ user: User; canonicalPhone: string }> => {
+  const canonicalPhone = normalizePhoneForAuth(params.phone);
+  const digits = canonicalPhone.replace(/\D/g, '');
+  if (digits.length < 8 || digits.length > 15) {
+    throw new Error(
+      params.language === 'th'
+        ? 'กรุณากรอกเบอร์โทรศัพท์ให้ถูกต้อง (8-15 หลัก)'
+        : 'ກະລຸນາປ້ອນເບີໂທລະສັບໃຫ້ຖືກຕ້ອງ (8-15 ຕົວເລກ)'
+    );
+  }
+  const cleanPassword = params.password.trim();
+  if (cleanPassword.length < 6) {
+    throw formatPhoneAuthError({ code: 'auth/weak-password' }, params.language);
+  }
+
+  const syntheticEmail = phoneToAuthEmail(canonicalPhone);
+  try {
+    isSigningIn = true;
+    const credential = await createUserWithEmailAndPassword(
+      auth,
+      syntheticEmail,
+      cleanPassword
+    );
+    const cleanName = params.fullName.trim().slice(0, 120);
+    if (cleanName) {
+      await updateProfile(credential.user, { displayName: cleanName }).catch(() => {});
+    }
+    return { user: credential.user, canonicalPhone };
+  } catch (err) {
+    throw formatPhoneAuthError(err, params.language);
+  } finally {
+    isSigningIn = false;
+  }
+};
+
+/**
+ * Signs in an existing member directly against Firebase Authentication using their phone number
+ * and password from any device.
+ */
+export const loginWithPhoneAndPassword = async (params: {
+  phone: string;
+  password: string;
+  language?: AppLanguage;
+}): Promise<{ user: User; canonicalPhone: string }> => {
+  const canonicalPhone = normalizePhoneForAuth(params.phone);
+  const digits = canonicalPhone.replace(/\D/g, '');
+  if (digits.length < 8 || digits.length > 15) {
+    throw formatPhoneAuthError({ code: 'auth/invalid-credential' }, params.language);
+  }
+  const cleanPassword = params.password.trim();
+  if (!cleanPassword) {
+    throw formatPhoneAuthError({ code: 'auth/invalid-credential' }, params.language);
+  }
+
+  const syntheticEmail = phoneToAuthEmail(canonicalPhone);
+  try {
+    isSigningIn = true;
+    const credential = await signInWithEmailAndPassword(
+      auth,
+      syntheticEmail,
+      cleanPassword
+    );
+    return { user: credential.user, canonicalPhone };
+  } catch (err) {
+    throw formatPhoneAuthError(err, params.language);
+  } finally {
+    isSigningIn = false;
+  }
+};
 
 export const initAuth = (
   onAuthSuccess?: (user: User, token: string) => void,

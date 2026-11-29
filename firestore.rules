@@ -16,6 +16,18 @@ service cloud.firestore {
       return isSignedIn() && request.auth.token.email_verified == true;
     }
 
+    // Allows phone+password members registered via Firebase Email/Password with synthetic member domain
+    function isPhoneMemberAuth() {
+      return isSignedIn() &&
+        request.auth.token.firebase.sign_in_provider == 'password' &&
+        request.auth.token.email is string &&
+        request.auth.token.email.matches('^p\\.[0-9]{8,15}@member\\.minishop\\.app$');
+    }
+
+    function isAuthenticatedCustomer() {
+      return isVerifiedUser() || isPhoneMemberAuth();
+    }
+
     function isBootstrappedAdmin() {
       return isVerifiedUser() &&
         request.auth.token.email == 'phonethipkhommavong@gmail.com';
@@ -53,10 +65,6 @@ service cloud.firestore {
 
     function isValidOptionalBool(data, field) {
       return !(field in data) || data[field] is bool;
-    }
-
-    function isValidBoundedList(val, maxLen) {
-      return val is list && val.size() <= maxLen;
     }
 
     function isValidMapList(val, maxLen) {
@@ -423,16 +431,16 @@ service cloud.firestore {
     // 2. Users anchor + PII-isolated subcollections
     match /users/{userId} {
       allow get: if isValidId(userId) && (
-        (isVerifiedUser() && request.auth.uid == userId) || isAdmin()
+        (isAuthenticatedCustomer() && request.auth.uid == userId) || isAdmin()
       );
       allow list: if isBootstrappedAdmin();
-      allow create: if isVerifiedUser() &&
+      allow create: if isAuthenticatedCustomer() &&
         isValidId(userId) &&
         request.auth.uid == userId &&
         isValidUserPublic(incoming(), userId) &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time;
-      allow update: if isVerifiedUser() &&
+      allow update: if isAuthenticatedCustomer() &&
         isValidId(userId) &&
         isValidUserPublic(incoming(), userId) &&
         incoming().uid == existing().uid &&
@@ -455,10 +463,10 @@ service cloud.firestore {
       // 2a. PII Private Profile (phone, up to 3 addresses, up to 1 bank account)
       match /private/{docId} {
         allow get: if isValidId(userId) && isValidId(docId) && (
-          (isVerifiedUser() && request.auth.uid == userId && parentUserExists()) || isAdmin()
+          (isAuthenticatedCustomer() && request.auth.uid == userId && parentUserExists()) || isAdmin()
         );
         allow list: if false;
-        allow create: if isVerifiedUser() &&
+        allow create: if isAuthenticatedCustomer() &&
           isValidId(userId) &&
           docId == 'profile' &&
           request.auth.uid == userId &&
@@ -466,7 +474,7 @@ service cloud.firestore {
           incoming().createdAt == request.time &&
           incoming().updatedAt == request.time &&
           parentUserExists();
-        allow update: if isVerifiedUser() &&
+        allow update: if isAuthenticatedCustomer() &&
           isValidId(userId) &&
           docId == 'profile' &&
           isValidUserPrivateProfile(incoming(), userId) &&
@@ -490,10 +498,10 @@ service cloud.firestore {
       // 2b. Per-User Synced Workspace State (cart, coupon, language, notifications)
       match /state/{docId} {
         allow get: if isValidId(userId) && isValidId(docId) && (
-          (isVerifiedUser() && request.auth.uid == userId && parentUserExists()) || isAdmin()
+          (isAuthenticatedCustomer() && request.auth.uid == userId && parentUserExists()) || isAdmin()
         );
         allow list: if false;
-        allow create: if isVerifiedUser() &&
+        allow create: if isAuthenticatedCustomer() &&
           isValidId(userId) &&
           docId == 'workspace' &&
           request.auth.uid == userId &&
@@ -501,7 +509,7 @@ service cloud.firestore {
           incoming().createdAt == request.time &&
           incoming().updatedAt == request.time &&
           parentUserExists();
-        allow update: if isVerifiedUser() &&
+        allow update: if isAuthenticatedCustomer() &&
           isValidId(userId) &&
           docId == 'workspace' &&
           isValidUserWorkspaceState(incoming(), userId) &&
@@ -524,12 +532,12 @@ service cloud.firestore {
     // 3. Orders (Owner-scoped + Tiered Action-Based Updates + Terminal State Lock + Admin Controls)
     match /orders/{orderId} {
       allow get: if isValidId(orderId) && (
-        (isVerifiedUser() && existing().ownerUid == request.auth.uid) || isAdmin()
+        (isAuthenticatedCustomer() && existing().ownerUid == request.auth.uid) || isAdmin()
       );
       allow list: if isBootstrappedAdmin() || (
-        isVerifiedUser() && resource.data.ownerUid == request.auth.uid
+        isAuthenticatedCustomer() && resource.data.ownerUid == request.auth.uid
       );
-      allow create: if isVerifiedUser() &&
+      allow create: if isAuthenticatedCustomer() &&
         isValidId(orderId) &&
         isValidOrder(incoming(), orderId) &&
         incoming().ownerUid == request.auth.uid &&
@@ -539,7 +547,7 @@ service cloud.firestore {
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
         exists(/databases/$(database)/documents/users/$(request.auth.uid));
-      allow update: if isVerifiedUser() &&
+      allow update: if isAuthenticatedCustomer() &&
         isValidId(orderId) &&
         isValidOrder(incoming(), orderId) &&
         incoming().orderId == existing().orderId &&
@@ -585,7 +593,7 @@ service cloud.firestore {
         );
       allow delete: if isValidId(orderId) && (
         isAdmin() || (
-          isVerifiedUser() &&
+          isAuthenticatedCustomer() &&
           existing().ownerUid == request.auth.uid &&
           existing().paymentStatus == 'ລໍຖ້າຊຳລະ' &&
           existing().fulfillmentStage == 'pending_payment'

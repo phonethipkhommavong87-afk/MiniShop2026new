@@ -94,7 +94,7 @@ const AUTH_COPY: Record<
     fullNamePlaceholder: 'ເຊັ່ນ ຄຳຫຼ້າ ວົງສະຫວັນ',
     regPhoneLabel: 'ເບີໂທລະສັບ *',
     setPasswordLabel: 'ຕັ້ງລະຫັດຜ່ານ *',
-    setPasswordPlaceholder: 'ຢ່າງໜ້ອຍ 4 ຕົວອັກສອນ',
+    setPasswordPlaceholder: 'ຢ່າງໜ້ອຍ 6 ຕົວອັກສອນ',
     confirmPasswordLabel: 'ຢືນຢັນລະຫັດຜ່ານອີກຄັ້ງ *',
     confirmPasswordPlaceholder: 'ປ້ອນລະຫັດຜ່ານຄືນອີກຄັ້ງ',
     finishRegisterBtn: 'ຢືນຢັນການລົງທະບຽນ',
@@ -103,7 +103,7 @@ const AUTH_COPY: Record<
     errNameOrPhone:
       'ກະລຸນາປ້ອນຊື່ ແລະ ເບີໂທລະສັບໃຫ້ຖືກຕ້ອງ (ຢ່າງໜ້ອຍ 8 ຕົວເລກ)',
     errDuplicatePhone: 'ເບີໂທລະສັບນີ້ຖືກລົງທະບຽນແລ້ວ ກະລຸນາເຂົ້າສູ່ລະບົບ',
-    errPasswordShort: 'ກະລຸນາຕັ້ງລະຫັດຜ່ານຢ່າງໜ້ອຍ 4 ຕົວອັກສອນ',
+    errPasswordShort: 'ກະລຸນາຕັ້ງລະຫັດຜ່ານຢ່າງໜ້ອຍ 6 ຕົວອັກສອນ',
     errPasswordMismatch: 'ລະຫັດຜ່ານທັງ 2 ຊ່ອງບໍ່ກົງກັນ',
     googleSignInBtn: 'ເຂົ້າສູ່ລະບົບດ້ວຍ Google (ຊິງຄ໌ຄລາວດ໌)',
     orDivider: 'ຫຼື',
@@ -132,7 +132,7 @@ const AUTH_COPY: Record<
     fullNamePlaceholder: 'เช่น สมชาย ใจดี',
     regPhoneLabel: 'เบอร์โทรศัพท์ *',
     setPasswordLabel: 'ตั้งรหัสผ่าน *',
-    setPasswordPlaceholder: 'อย่างน้อย 4 ตัวอักษร',
+    setPasswordPlaceholder: 'อย่างน้อย 6 ตัวอักษร',
     confirmPasswordLabel: 'ยืนยันรหัสผ่านอีกครั้ง *',
     confirmPasswordPlaceholder: 'กรอกรหัสผ่านซ้ำอีกครั้ง',
     finishRegisterBtn: 'ยืนยันการสมัครสมาชิก',
@@ -141,7 +141,7 @@ const AUTH_COPY: Record<
     errNameOrPhone:
       'กรุณากรอกชื่อและเบอร์โทรศัพท์ให้ครบถ้วน (อย่างน้อย 8 หลัก)',
     errDuplicatePhone: 'เบอร์โทรศัพท์นี้ลงทะเบียนแล้ว กรุณาเข้าสู่ระบบ',
-    errPasswordShort: 'กรุณาตั้งรหัสผ่านอย่างน้อย 4 ตัวอักษร',
+    errPasswordShort: 'กรุณาตั้งรหัสผ่านอย่างน้อย 6 ตัวอักษร',
     errPasswordMismatch: 'รหัสผ่านทั้ง 2 ช่องไม่ตรงกัน',
     googleSignInBtn: 'เข้าสู่ระบบด้วย Google (ซิงก์คลาวด์ทุกเครื่อง)',
     orDivider: 'หรือ',
@@ -170,7 +170,7 @@ const AUTH_COPY: Record<
     fullNamePlaceholder: 'e.g. Alex Vongsavan',
     regPhoneLabel: 'Phone Number *',
     setPasswordLabel: 'Set Password *',
-    setPasswordPlaceholder: 'At least 4 characters',
+    setPasswordPlaceholder: 'At least 6 characters',
     confirmPasswordLabel: 'Confirm Password *',
     confirmPasswordPlaceholder: 'Re-enter your password',
     finishRegisterBtn: 'Complete Registration',
@@ -178,7 +178,7 @@ const AUTH_COPY: Record<
       'Incorrect phone number or password. Please try again or register.',
     errNameOrPhone: 'Please enter your name and a valid phone number (at least 8 digits).',
     errDuplicatePhone: 'This phone number is already registered. Please sign in.',
-    errPasswordShort: 'Password must be at least 4 characters.',
+    errPasswordShort: 'Password must be at least 6 characters.',
     errPasswordMismatch: 'Passwords do not match.',
     googleSignInBtn: 'Continue with Google (Cloud Sync)',
     orDivider: 'or',
@@ -206,14 +206,14 @@ const AUTH_COPY: Record<
     fullNamePlaceholder: '请输入您的姓名',
     regPhoneLabel: '手机号码 *',
     setPasswordLabel: '设置密码 *',
-    setPasswordPlaceholder: '至少 4 个字符',
+    setPasswordPlaceholder: '至少 6 个字符',
     confirmPasswordLabel: '再次确认密码 *',
     confirmPasswordPlaceholder: '请再次输入密码',
     finishRegisterBtn: '确认注册',
     errInvalidLogin: '手机号或密码不正确，请检查或重新注册',
     errNameOrPhone: '请输入姓名和有效的手机号码（至少 8 位数字）',
     errDuplicatePhone: '该手机号已注册，请直接登录',
-    errPasswordShort: '密码至少需要 4 个字符',
+    errPasswordShort: '密码至少需要 6 个字符',
     errPasswordMismatch: '两次输入的密码不一致',
     googleSignInBtn: '使用 Google 登录（云端同步）',
     orDivider: '或',
@@ -310,7 +310,7 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
 
     const cleanPass = regPassword.trim();
     const cleanConfirm = regConfirmPassword.trim();
-    if (cleanPass.length < 4) {
+    if (cleanPass.length < 6) {
       setRegError(c.errPasswordShort);
       return;
     }
@@ -371,28 +371,18 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
     setLoginError(null);
     const cleanPhone = normalizePhone(loginPhone);
 
-    if (onLoginWithCredentials) {
-      setIsSubmitting(true);
-      try {
-        await onLoginWithCredentials(cleanPhone, loginPassword);
-      } catch (err) {
-        setLoginError(err instanceof Error ? err.message : c.errInvalidLogin);
-      } finally {
-        setIsSubmitting(false);
-      }
-      return;
-    }
-
-    const found = registeredCustomers.find(
-      (cust) =>
-        normalizePhone(cust.phone) === cleanPhone &&
-        cust.password === loginPassword
-    );
-    if (!found) {
+    if (!onLoginWithCredentials) {
       setLoginError(c.errInvalidLogin);
       return;
     }
-    onLoginSuccess(found);
+    setIsSubmitting(true);
+    try {
+      await onLoginWithCredentials(cleanPhone, loginPassword);
+    } catch (err) {
+      setLoginError(err instanceof Error ? err.message : c.errInvalidLogin);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (

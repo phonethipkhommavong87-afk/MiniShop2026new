@@ -2,7 +2,7 @@
 
 ## 1. Data Invariants
 1. **Default Deny**: Every unmatched path is strictly denied (`allow read, write: if false;`).
-2. **Verified Identity**: All authenticated writes require `request.auth != null && request.auth.token.email_verified == true`.
+2. **Verified & Scoped Identity**: Admin and privileged writes strictly require `request.auth != null && request.auth.token.email_verified == true`. Customer self-owned paths (`/users/{uid}`, `/users/{uid}/private/profile`, `/users/{uid}/state/workspace`, and `/orders/{orderId}` where `ownerUid == request.auth.uid`) accept either verified email accounts (`email_verified == true`) or Firebase Email/Password phone-mapped accounts strictly matching `^p\.[0-9]{8,15}@member\.minishop\.app$` (`sign_in_provider == 'password'`).
 3. **PII Isolation**: Phone numbers, shipping addresses, and linked bank accounts live exclusively in `/users/{userId}/private/{docId}` and are readable/writable only by `request.auth.uid == userId` (with Master Gate verification of parent `/users/{userId}`) or an authorized admin.
 4. **Bounded Collections & Arrays**: `addresses.size() <= 3`, `bankAccounts.size() <= 1`, `cart.size() <= 50`, `notifications.size() <= 50`, `items.size() <= 50`.
 5. **Immutable Identity & Timestamps**: `uid`, `ownerUid`, `customerId`, `orderId`, and `createdAt` cannot be modified after creation; `createdAt == request.time` on create and `updatedAt == request.time` on create/update.
