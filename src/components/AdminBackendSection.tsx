@@ -366,7 +366,7 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
     },
     {
       id: 'stores',
-      label: isEffectiveShopOwner ? 'จัดการร้านค้า & สินค้าของฉัน' : t.tabStores,
+      label: isEffectiveShopOwner ? 'ຈັດການຮ້ານຄ້າ & ສິນຄ້າຂອງຂ້ອຍ' : t.tabStores,
       count: isEffectiveShopOwner ? visibleProducts.length : visibleStores.length,
       icon: <Store className="w-3.5 h-3.5 shrink-0" />,
       shopOwnerAllowed: true,
@@ -384,7 +384,7 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
     },
     {
       id: 'payments',
-      label: isEffectiveShopOwner ? 'รายรับ-รายจ่ายร้าน' : t.tabPayments,
+      label: isEffectiveShopOwner ? 'ລາຍຮັບ-ລາຍຈ່າຍຮ້ານ' : t.tabPayments,
       count: pendingOrders.length,
       urgent: awaitingApprovalOrders.length > 0,
       icon: <Landmark className="w-3.5 h-3.5 shrink-0" />,
@@ -405,7 +405,7 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
     },
     {
       id: 'chats',
-      label: isEffectiveShopOwner ? 'แชตลูกค้าของร้าน' : 'ແຊັດລູກຄ້າ & ຮ້ານຄ້າ',
+      label: isEffectiveShopOwner ? 'ແຊັດລູກຄ້າຂອງຮ້ານ' : 'ແຊັດລູກຄ້າ & ຮ້ານຄ້າ',
       count: urgentChatAlerts,
       urgent: urgentChatAlerts > 0,
       icon: <MessageSquare className="w-3.5 h-3.5 shrink-0" />,
@@ -413,7 +413,7 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
     },
     {
       id: 'admins',
-      label: 'จัดการแอดมิน',
+      label: 'ຈັດການແອັດມິນ',
       icon: <UserCog className="w-3.5 h-3.5 shrink-0" />,
       shopOwnerAllowed: false,
     },
@@ -448,13 +448,13 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
               </p>
               <h2 className="font-display text-lg font-bold tracking-tight leading-snug mt-0.5">
                 {isEffectiveShopOwner
-                  ? effectiveStoreName || 'ระบบจัดการร้านค้า'
+                  ? effectiveStoreName || 'ລະບົບຈັດການຮ້ານຄ້າ'
                   : t.controlCenterTitle}
               </h2>
               {(impersonatingOwner?.displayName || adminDisplayName) && (
                 <p className="text-xs text-sky-100/90 mt-1 truncate">
                   {impersonatingOwner
-                    ? `ควบคุมโดยแอดมิน · ${impersonatingOwner.displayName}`
+                    ? `ຄວບຄຸມໂດຍແອັດມິນ · ${impersonatingOwner.displayName}`
                     : adminDisplayName}
                 </p>
               )}
@@ -606,10 +606,10 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
               </div>
               <div className="min-w-0">
                 <p className="text-xs font-bold uppercase tracking-wider text-sky-100">
-                  โหมดควบคุมบัญชีเจ้าของร้าน (Super Admin Impersonation)
+                  ໂໝດຄວບຄຸມບັນຊີເຈົ້າຂອງຮ້ານ (Super Admin Impersonation)
                 </p>
                 <p className="text-sm sm:text-base font-extrabold truncate">
-                  กำลังจัดการบัญชี: {impersonatingOwner.displayName} ({impersonatingOwner.phone}) · ร้าน:{' '}
+                  ກຳລັງຈັດການບັນຊີ: {impersonatingOwner.displayName} ({impersonatingOwner.phone}) · ຮ້ານ:{' '}
                   {effectiveStoreName || impersonatingOwner.storeId}
                 </p>
               </div>
@@ -623,7 +623,7 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
               className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-white text-indigo-900 hover:bg-sky-50 text-xs font-extrabold shadow-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <ArrowLeft className="w-4 h-4 shrink-0" />
-              <span>กลับสู่โหมดแอดมินหลัก</span>
+              <span>ກັບສູ່ໂໝດແອັດມິນຫຼັກ</span>
             </button>
           </div>
         )}
@@ -868,7 +868,7 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
             language={language}
             adminDisplayName={
               impersonatingOwner
-                ? `${impersonatingOwner.displayName} (${effectiveStoreName || 'ร้านค้า'})`
+                ? `${impersonatingOwner.displayName} (${effectiveStoreName || 'ຮ້ານຄ້າ'})`
                 : adminDisplayName || 'ແອັດມິນ'
             }
             isShopOwnerView={isEffectiveShopOwner}

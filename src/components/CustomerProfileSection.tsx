@@ -847,10 +847,10 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                     {language === 'th'
                       ? 'เข้าสู่ระบบแอดมิน (Admin Panel)'
                       : language === 'en'
-                      ? 'Admin Login (Store Management)'
+                      ? 'Admin & Shop Owner Login'
                       : language === 'zh'
-                      ? '管理员登录 (Admin Panel)'
-                      : 'ເຂົ້າສູ່ລະບົບແອັດມິນ (Admin Panel)'}
+                      ? '管理员 / 店主登录 (Admin Panel)'
+                      : 'ເຂົ້າສູ່ລະບົບຫຼັງບ້ານ (ແອັດມິນ / ເຈົ້າຂອງຮ້ານ)'}
                   </p>
                   {isAdmin && (
                     <span className="px-2 py-0.5 rounded-md bg-white/20 text-[10px] font-bold font-mono-tabular shrink-0">
@@ -862,10 +862,10 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                   {language === 'th'
                     ? 'สำหรับแอดมินหลักเท่านั้น — ยืนยันตัวตนด้วยเบอร์โทร, Admin ID และรหัสผ่าน (จำสถานะ 7 วัน)'
                     : language === 'en'
-                    ? 'Authorized Admin only — verify with Phone, Admin ID & Password (7-day session)'
+                    ? 'For Admin & Shop Owners — verify with Phone, Admin ID & Password (7-day session)'
                     : language === 'zh'
-                    ? '仅限主管理员 — 使用手机号、Admin ID 与密码登录（7 天免重复登录）'
-                    : 'ສຳລັບແອັດມິນຫຼັກເທົ່ານັ້ນ — ຢືນຢັນດ້ວຍເບີໂທ, Admin ID ແລະ ລະຫັດຜ່ານ (ຈື່ສະຖານະ 7 ວັນ)'}
+                    ? '仅限管理员与店主 — 使用手机号、Admin ID 与密码登录（7 天免重复登录）'
+                    : 'ສຳລັບແອັດມິນ ແລະ ເຈົ້າຂອງຮ້ານ — ຢືນຢັນດ້ວຍເບີໂທ, Admin ID ແລະ ລະຫັດຜ່ານ (ຈື່ສະຖານະ 7 ວັນ)'}
                 </p>
               </div>
             </div>

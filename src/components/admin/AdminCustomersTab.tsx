@@ -168,15 +168,15 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
     const cleanPhone = createPhone.trim();
     const cleanPass = createPassword.trim();
     if (!cleanName) {
-      setCreateCustomerError('กรุณากรอกชื่อ-นามสกุลลูกค้า');
+      setCreateCustomerError('ກະລຸນາປ້ອນຊື່-ນາມສະກຸນລູກຄ້າ');
       return;
     }
     if (cleanPhone.replace(/\D/g, '').length < 6) {
-      setCreateCustomerError('กรุณากรอกเบอร์โทรศัพท์ที่ถูกต้องอย่างน้อย 6 หลัก');
+      setCreateCustomerError('ກະລຸນາປ້ອນເບີໂທລະສັບທີ່ຖືກຕ້ອງຢ່າງໜ້ອຍ 6 ຫຼັກ');
       return;
     }
     if (cleanPass.length < 4) {
-      setCreateCustomerError('รหัสผ่านต้องมีอย่างน้อย 4 ตัวอักษร');
+      setCreateCustomerError('ລະຫັດຜ່ານຕ້ອງມີຢ່າງໜ້ອຍ 4 ຕົວອັກສອນ');
       return;
     }
 
@@ -184,7 +184,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
     if (createProvince.trim() || createShippingBranch.trim() || createVillage.trim()) {
       addresses.push({
         id: `addr-${Date.now()}`,
-        label: 'ที่อยู่หลัก',
+        label: 'ທີ່ຢູ່ຫຼັກ',
         province: createProvince.trim() || 'Vientiane',
         district: createDistrict.trim() || undefined,
         village: createVillage.trim() || undefined,
@@ -193,7 +193,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
           [createVillage.trim(), createDistrict.trim(), createProvince.trim()]
             .filter(Boolean)
             .join(', ') ||
-          'สาขาหลัก',
+          'ສາຂາຫຼັກ',
       });
     }
 
@@ -223,11 +223,11 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
         bankAccounts,
       });
       setShowCreateCustomerModal(false);
-      setCustomerActionBanner(`ลงทะเบียนลูกค้า "${cleanName}" สำเร็จแล้ว`);
+      setCustomerActionBanner(`ລົງທະບຽນລູກຄ້າ "${cleanName}" ສຳເລັດແລ້ວ`);
       window.setTimeout(() => setCustomerActionBanner(null), 4000);
     } catch (err) {
       setCreateCustomerError(
-        err instanceof Error ? err.message : 'ไม่สามารถลงทะเบียนลูกค้าใหม่ได้'
+        err instanceof Error ? err.message : 'ບໍ່ສາມາດລົງທະບຽນລູກຄ້າໃໝ່ໄດ້'
       );
     } finally {
       setCreateCustomerBusy(false);
@@ -269,15 +269,15 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
     const cleanPhone = editPhone.trim();
     const cleanPass = editNewPassword.trim();
     if (!cleanName) {
-      setEditCustomerError('กรุณากรอกชื่อ-นามสกุลลูกค้า');
+      setEditCustomerError('ກະລຸນາປ້ອນຊື່-ນາມສະກຸນລູກຄ້າ');
       return;
     }
     if (cleanPhone.replace(/\D/g, '').length < 6) {
-      setEditCustomerError('กรุณากรอกเบอร์โทรศัพท์ที่ถูกต้องอย่างน้อย 6 หลัก');
+      setEditCustomerError('ກະລຸນາປ້ອນເບີໂທລະສັບທີ່ຖືກຕ້ອງຢ່າງໜ້ອຍ 6 ຫຼັກ');
       return;
     }
     if (cleanPass && cleanPass.length < 4) {
-      setEditCustomerError('รหัสผ่านใหม่ต้องมีอย่างน้อย 4 ตัวอักษร');
+      setEditCustomerError('ລະຫັດຜ່ານໃໝ່ຕ້ອງມີຢ່າງໜ້ອຍ 4 ຕົວອັກສອນ');
       return;
     }
 
@@ -287,7 +287,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
       .map((a, idx) => ({
         ...a,
         id: a.id || `addr-${Date.now()}-${idx}`,
-        label: a.label?.trim() || `ที่อยู่ ${idx + 1}`,
+        label: a.label?.trim() || `ທີ່ຢູ່ ${idx + 1}`,
         province: a.province?.trim() || 'Vientiane',
         shippingBranch: a.shippingBranch?.trim() || a.province?.trim() || '-',
       }));
@@ -297,7 +297,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
       const cleanAccName = editBankAccName.trim();
       const cleanAccNum = editBankAccNumber.replace(/\D/g, '');
       if (!cleanAccName || cleanAccNum.length < 6) {
-        setEditCustomerError('กรุณากรอกชื่อบัญชีและเลขบัญชีธนาคาร (อย่างน้อย 6 หลัก) หรือยกเลิกการผูกบัญชี');
+        setEditCustomerError('ກະລຸນາປ້ອນຊື່ບັນຊີ ແລະ ເລກບັນຊີທະນາຄານ (ຢ່າງໜ້ອຍ 6 ຫຼັກ) ຫຼື ຍົກເລີກການຜູກບັນຊີ');
         return;
       }
       const bankOpt =
@@ -329,11 +329,11 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
         newPassword: cleanPass || undefined,
       });
       setEditingCustomer(null);
-      setCustomerActionBanner(`บันทึกการแก้ไขข้อมูลลูกค้า "${cleanName}" สำเร็จแล้ว`);
+      setCustomerActionBanner(`ບັນທຶກການແກ້ໄຂຂໍ້ມູນລູກຄ້າ "${cleanName}" ສຳເລັດແລ້ວ`);
       window.setTimeout(() => setCustomerActionBanner(null), 4000);
     } catch (err) {
       setEditCustomerError(
-        err instanceof Error ? err.message : 'ไม่สามารถบันทึกการแก้ไขข้อมูลลูกค้าได้'
+        err instanceof Error ? err.message : 'ບໍ່ສາມາດບັນທຶກການແກ້ໄຂຂໍ້ມູນລູກຄ້າໄດ້'
       );
     } finally {
       setEditCustomerBusy(false);
@@ -694,7 +694,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
               className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer shrink-0"
             >
               <UserPlus className="w-4 h-4 shrink-0" />
-              <span>ลงทะเบียนลูกค้าใหม่</span>
+              <span>ລົງທະບຽນລູກຄ້າໃໝ່</span>
             </button>
           )}
         </div>
@@ -896,7 +896,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                               className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-lg whitespace-nowrap cursor-pointer"
                             >
                               <KeyRound className="w-3 h-3" />
-                              <span>ตั้งรหัสผ่านใหม่</span>
+                              <span>ຕັ້ງລະຫັດຜ່ານໃໝ່</span>
                             </button>
                           </div>
 
@@ -972,7 +972,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                               className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-indigo-900 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-lg cursor-pointer"
                             >
                               <Edit3 className="w-3 h-3" />
-                              <span>แก้ไขข้อมูลลูกค้า</span>
+                              <span>ແກ້ໄຂຂໍ້ມູນລູກຄ້າ</span>
                             </button>
                           )}
                           {stats.count > 0 && (
@@ -1360,10 +1360,10 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                 </div>
                 <div>
                   <h4 className="font-display text-lg font-bold text-slate-900">
-                    ลงทะเบียนลูกค้าใหม่ (Admin)
+                    ລົງທະບຽນລູກຄ້າໃໝ່ (Admin)
                   </h4>
                   <p className="text-xs text-slate-500">
-                    สร้างบัญชีลูกค้าใหม่พร้อมรูปโปรไฟล์ ที่อยู่จัดส่ง และบัญชีธนาคารเริ่มต้น
+                    ສ້າງບັນຊີລູກຄ້າໃໝ່ພ້ອມຮູບໂປຣໄຟລ໌ ທີ່ຢູ່ຈັດສົ່ງ ແລະ ບັນຊີທະນາຄານເລີ່ມຕົ້ນ
                   </p>
                 </div>
               </div>
@@ -1391,7 +1391,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                   )}
                 </div>
                 <div className="space-y-1.5">
-                  <p className="font-bold text-slate-800">รูปโปรไฟล์ลูกค้า (ไม่บังคับ)</p>
+                  <p className="font-bold text-slate-800">ຮູບໂປຣໄຟລ໌ລູກຄ້າ (ບໍ່ບັງຄັບ)</p>
                   <div className="flex flex-wrap gap-2">
                     <input
                       ref={createAvatarInputRef}
@@ -1405,7 +1405,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                           const dataUrl = await compressImageFileToDataUrl(file, 480, 0.85);
                           setCreateAvatarUrl(dataUrl);
                         } catch {
-                          setCreateCustomerError('ไม่สามารถอัปโหลดรูปภาพได้');
+                          setCreateCustomerError('ບໍ່ສາມາດອັບໂຫຼດຮູບພາບໄດ້');
                         } finally {
                           e.target.value = '';
                         }
@@ -1417,7 +1417,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                       className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white border border-sky-300 text-sky-800 font-bold hover:bg-sky-50 cursor-pointer"
                     >
                       <Camera className="w-3.5 h-3.5" />
-                      <span>อัปโหลดรูป</span>
+                      <span>ອັບໂຫຼດຮູບ</span>
                     </button>
                     {createAvatarUrl && (
                       <button
@@ -1425,7 +1425,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                         onClick={() => setCreateAvatarUrl('')}
                         className="px-2.5 py-1.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 font-bold cursor-pointer"
                       >
-                        ลบรูป
+                        ລົບຮູບ
                       </button>
                     )}
                   </div>
@@ -1435,36 +1435,36 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
               {/* Basic Account Details */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label className="font-bold text-slate-700">ชื่อ-นามสกุลลูกค้า *</label>
+                  <label className="font-bold text-slate-700">ຊື່-ນາມສະກຸນລູກຄ້າ *</label>
                   <input
                     type="text"
                     required
                     value={createFullName}
                     onChange={(e) => setCreateFullName(e.target.value)}
-                    placeholder="เช่น สมชาย ใจดี"
+                    placeholder="ເຊັ່ນ ສົມຊາຍ ໃຈດີ"
                     className="w-full px-3 py-2 border border-sky-200 rounded-xl focus:outline-none focus:border-sky-500"
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="font-bold text-slate-700">เบอร์โทรศัพท์ *</label>
+                  <label className="font-bold text-slate-700">ເບີໂທລະສັບ *</label>
                   <input
                     type="tel"
                     required
                     value={createPhone}
                     onChange={(e) => setCreatePhone(e.target.value)}
-                    placeholder="เช่น 020XXXXXXXX"
+                    placeholder="ເຊັ່ນ 020XXXXXXXX"
                     className="w-full px-3 py-2 border border-sky-200 rounded-xl font-mono-tabular focus:outline-none focus:border-sky-500"
                   />
                 </div>
                 <div className="sm:col-span-2 space-y-1">
-                  <label className="font-bold text-slate-700">รหัสผ่านเริ่มต้น (อย่างน้อย 4 ตัวอักษร) *</label>
+                  <label className="font-bold text-slate-700">ລະຫັດຜ່ານເລີ່ມຕົ້ນ (ຢ່າງໜ້ອຍ 4 ຕົວອັກສອນ) *</label>
                   <input
                     type="password"
                     required
                     minLength={4}
                     value={createPassword}
                     onChange={(e) => setCreatePassword(e.target.value)}
-                    placeholder="ตั้งรหัสผ่านสำหรับให้ลูกค้าใช้เข้าสู่ระบบ"
+                    placeholder="ຕັ້ງລະຫັດຜ່ານສຳລັບໃຫ້ລູກຄ້າໃຊ້ເຂົ້າສູ່ລະບົບ"
                     className="w-full px-3 py-2 border border-sky-200 rounded-xl focus:outline-none focus:border-sky-500"
                   />
                 </div>
@@ -1474,35 +1474,35 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
               <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
                 <p className="font-bold text-slate-800 flex items-center gap-1.5">
                   <MapPin className="w-3.5 h-3.5 text-sky-600" />
-                  <span>ที่อยู่จัดส่งเริ่มต้น (ไม่บังคับ)</span>
+                  <span>ທີ່ຢູ່ຈັດສົ່ງເລີ່ມຕົ້ນ (ບໍ່ບັງຄັບ)</span>
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <input
                     type="text"
                     value={createProvince}
                     onChange={(e) => setCreateProvince(e.target.value)}
-                    placeholder="แขวง / จังหวัด"
+                    placeholder="ແຂວງ / ນະຄອນຫຼວງ"
                     className="px-3 py-2 bg-white border border-slate-200 rounded-xl"
                   />
                   <input
                     type="text"
                     value={createDistrict}
                     onChange={(e) => setCreateDistrict(e.target.value)}
-                    placeholder="เมือง / อำเภอ"
+                    placeholder="ເມືອງ"
                     className="px-3 py-2 bg-white border border-slate-200 rounded-xl"
                   />
                   <input
                     type="text"
                     value={createVillage}
                     onChange={(e) => setCreateVillage(e.target.value)}
-                    placeholder="บ้าน / ตำบล"
+                    placeholder="ບ້ານ"
                     className="px-3 py-2 bg-white border border-slate-200 rounded-xl"
                   />
                   <input
                     type="text"
                     value={createShippingBranch}
                     onChange={(e) => setCreateShippingBranch(e.target.value)}
-                    placeholder="สาขาขนส่ง (เช่น อนุสิด / มีชัย)"
+                    placeholder="ສາຂາຂົນສົ່ງ (ເຊັ່ນ ອານຸສິດ / ມີໄຊ)"
                     className="px-3 py-2 bg-white border border-slate-200 rounded-xl"
                   />
                 </div>
@@ -1512,7 +1512,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
               <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
                 <p className="font-bold text-slate-800 flex items-center gap-1.5">
                   <Building2 className="w-3.5 h-3.5 text-sky-600" />
-                  <span>บัญชีธนาคารที่ผูก (ไม่บังคับ)</span>
+                  <span>ບັນຊີທະນາຄານທີ່ຜູກ (ບໍ່ບັງຄັບ)</span>
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   <select
@@ -1530,7 +1530,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                     type="text"
                     value={createBankAccName}
                     onChange={(e) => setCreateBankAccName(e.target.value)}
-                    placeholder="ชื่อบัญชี"
+                    placeholder="ຊື່ບັນຊີ"
                     className="px-3 py-2 bg-white border border-slate-200 rounded-xl"
                   />
                   <input
@@ -1539,7 +1539,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                     onChange={(e) =>
                       setCreateBankAccNumber(e.target.value.replace(/\D/g, ''))
                     }
-                    placeholder="เลขบัญชี (ตัวเลข)"
+                    placeholder="ເລກບັນຊີ (ຕົວເລກ)"
                     className="px-3 py-2 bg-white border border-slate-200 rounded-xl font-mono-tabular"
                   />
                 </div>
@@ -1565,7 +1565,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                   className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 disabled:opacity-60 text-white font-bold cursor-pointer"
                 >
                   <Save className="w-3.5 h-3.5" />
-                  <span>{createCustomerBusy ? 'กำลังบันทึก...' : 'ลงทะเบียนลูกค้า'}</span>
+                  <span>{createCustomerBusy ? 'ກຳລັງບັນທຶກ...' : 'ລົງທະບຽນລູກຄ້າ'}</span>
                 </button>
               </div>
             </form>
@@ -1590,10 +1590,10 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                 </div>
                 <div>
                   <h4 className="font-display text-lg font-bold text-slate-900">
-                    แก้ไขข้อมูลลูกค้า · {editingCustomer.customerId}
+                    ແກ້ໄຂຂໍ້ມູນລູກຄ້າ · {editingCustomer.customerId}
                   </h4>
                   <p className="text-xs text-slate-500">
-                    แก้ไขรูปโปรไฟล์ ชื่อ เบอร์โทร รหัสผ่านใหม่ ที่อยู่จัดส่ง และบัญชีธนาคารที่ผูกไว้
+                    ແກ້ໄຂຮູບໂປຣໄຟລ໌ ຊື່ ເບີໂທ ລະຫັດຜ່ານໃໝ່ ທີ່ຢູ່ຈັດສົ່ງ ແລະ ບັນຊີທະນາຄານທີ່ຜູກໄວ້
                   </p>
                 </div>
               </div>
@@ -1621,7 +1621,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                   )}
                 </div>
                 <div className="space-y-1.5">
-                  <p className="font-bold text-slate-800">รูปโปรไฟล์ลูกค้า</p>
+                  <p className="font-bold text-slate-800">ຮູບໂປຣໄຟລ໌ລູກຄ້າ</p>
                   <div className="flex flex-wrap gap-2">
                     <input
                       ref={editAvatarInputRef}
@@ -1635,7 +1635,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                           const dataUrl = await compressImageFileToDataUrl(file, 480, 0.85);
                           setEditAvatarUrl(dataUrl);
                         } catch {
-                          setEditCustomerError('ไม่สามารถอัปโหลดรูปภาพได้');
+                          setEditCustomerError('ບໍ່ສາມາດອັບໂຫຼດຮູບພາບໄດ້');
                         } finally {
                           e.target.value = '';
                         }
@@ -1647,7 +1647,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                       className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white border border-indigo-300 text-indigo-800 font-bold hover:bg-indigo-50 cursor-pointer"
                     >
                       <Camera className="w-3.5 h-3.5" />
-                      <span>เปลี่ยนรูปโปรไฟล์</span>
+                      <span>ປ່ຽນຮູບໂປຣໄຟລ໌</span>
                     </button>
                     {editAvatarUrl && (
                       <button
@@ -1655,7 +1655,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                         onClick={() => setEditAvatarUrl(null)}
                         className="px-2.5 py-1.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 font-bold cursor-pointer"
                       >
-                        ลบรูป
+                        ລົບຮູບ
                       </button>
                     )}
                   </div>
@@ -1665,7 +1665,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
               {/* Name, Phone, Optional New Password */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label className="font-bold text-slate-700">ชื่อ-นามสกุล *</label>
+                  <label className="font-bold text-slate-700">ຊື່-ນາມສະກຸນ *</label>
                   <input
                     type="text"
                     required
@@ -1675,7 +1675,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="font-bold text-slate-700">เบอร์โทรศัพท์ *</label>
+                  <label className="font-bold text-slate-700">ເບີໂທລະສັບ *</label>
                   <input
                     type="tel"
                     required
@@ -1686,13 +1686,13 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                 </div>
                 <div className="sm:col-span-2 space-y-1">
                   <label className="font-bold text-slate-700">
-                    ตั้งรหัสผ่านใหม่ (เว้นว่างหากไม่ต้องการเปลี่ยนรหัสผ่าน)
+                    ຕັ້ງລະຫັດຜ່ານໃໝ່ (ປະວ່າງໄວ້ຫາກບໍ່ຕ້ອງການປ່ຽນລະຫັດຜ່ານ)
                   </label>
                   <input
                     type="password"
                     value={editNewPassword}
                     onChange={(e) => setEditNewPassword(e.target.value)}
-                    placeholder="กรอกรหัสผ่านใหม่อย่างน้อย 4 ตัวอักษร..."
+                    placeholder="ປ້ອນລະຫັດຜ່ານໃໝ່ຢ່າງໜ້ອຍ 4 ຕົວອັກສອນ..."
                     className="w-full px-3 py-2 border border-sky-200 rounded-xl focus:outline-none focus:border-indigo-500"
                   />
                 </div>
@@ -1703,7 +1703,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                 <div className="flex items-center justify-between">
                   <p className="font-bold text-slate-800 flex items-center gap-1.5">
                     <MapPin className="w-3.5 h-3.5 text-sky-600" />
-                    <span>ที่อยู่จัดส่ง ({editAddresses.length}/3)</span>
+                    <span>ທີ່ຢູ່ຈັດສົ່ງ ({editAddresses.length}/3)</span>
                   </p>
                   {editAddresses.length < 3 && (
                     <button
@@ -1713,7 +1713,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                           ...prev,
                           {
                             id: `addr-${Date.now()}`,
-                            label: `ที่อยู่ ${prev.length + 1}`,
+                            label: `ທີ່ຢູ່ ${prev.length + 1}`,
                             province: '',
                             district: '',
                             village: '',
@@ -1724,13 +1724,13 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                       className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-bold cursor-pointer"
                     >
                       <Plus className="w-3 h-3" />
-                      <span>เพิ่มที่อยู่</span>
+                      <span>ເພີ່ມທີ່ຢູ່</span>
                     </button>
                   )}
                 </div>
 
                 {editAddresses.length === 0 ? (
-                  <p className="text-slate-400 text-center py-2">ยังไม่มีที่อยู่จัดส่ง</p>
+                  <p className="text-slate-400 text-center py-2">ຍັງບໍ່ມີທີ່ຢູ່ຈັດສົ່ງ</p>
                 ) : (
                   <div className="space-y-2.5">
                     {editAddresses.map((addr, idx) => (
@@ -1740,7 +1740,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-bold text-slate-700">
-                            ที่อยู่ #{idx + 1}
+                            ທີ່ຢູ່ #{idx + 1}
                           </span>
                           <button
                             type="button"
@@ -1752,7 +1752,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                             className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 border border-rose-200 font-bold cursor-pointer"
                           >
                             <Trash2 className="w-3 h-3" />
-                            <span>ลบ</span>
+                            <span>ລົບ</span>
                           </button>
                         </div>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -1766,7 +1766,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                                 )
                               )
                             }
-                            placeholder="แขวง / จังหวัด"
+                            placeholder="ແຂວງ / ນະຄອນຫຼວງ"
                             className="px-2.5 py-1.5 border border-slate-200 rounded-lg"
                           />
                           <input
@@ -1779,7 +1779,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                                 )
                               )
                             }
-                            placeholder="เมือง / อำเภอ"
+                            placeholder="ເມືອງ"
                             className="px-2.5 py-1.5 border border-slate-200 rounded-lg"
                           />
                           <input
@@ -1792,7 +1792,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                                 )
                               )
                             }
-                            placeholder="บ้าน / ตำบล"
+                            placeholder="ບ້ານ"
                             className="px-2.5 py-1.5 border border-slate-200 rounded-lg"
                           />
                           <input
@@ -1807,7 +1807,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                                 )
                               )
                             }
-                            placeholder="สาขาขนส่ง"
+                            placeholder="ສາຂາຂົນສົ່ງ"
                             className="px-2.5 py-1.5 border border-slate-200 rounded-lg"
                           />
                         </div>
@@ -1822,7 +1822,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                 <div className="flex items-center justify-between gap-2">
                   <p className="font-bold text-slate-800 flex items-center gap-1.5">
                     <Building2 className="w-3.5 h-3.5 text-sky-600" />
-                    <span>บัญชีธนาคารที่ผูกกับลูกค้า</span>
+                    <span>ບັນຊີທະນາຄານທີ່ຜູກກັບລູກຄ້າ</span>
                   </p>
                   <button
                     type="button"
@@ -1833,7 +1833,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                         : 'bg-sky-50 text-sky-800 border-sky-200'
                     }`}
                   >
-                    {editHasBank ? 'ลบบัญชีธนาคารที่ผูก' : '+ ผูกบัญชีธนาคาร'}
+                    {editHasBank ? 'ລົບບັນຊີທະນາຄານທີ່ຜູກ' : '+ ຜູກບັນຊີທະນາຄານ'}
                   </button>
                 </div>
 
@@ -1854,7 +1854,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                       type="text"
                       value={editBankAccName}
                       onChange={(e) => setEditBankAccName(e.target.value)}
-                      placeholder="ชื่อบัญชี"
+                      placeholder="ຊື່ບັນຊີ"
                       className="px-3 py-2 bg-white border border-slate-200 rounded-xl"
                     />
                     <input
@@ -1863,12 +1863,12 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                       onChange={(e) =>
                         setEditBankAccNumber(e.target.value.replace(/\D/g, ''))
                       }
-                      placeholder="เลขบัญชี (ตัวเลข)"
+                      placeholder="ເລກບັນຊີ (ຕົວເລກ)"
                       className="px-3 py-2 bg-white border border-slate-200 rounded-xl font-mono-tabular"
                     />
                   </div>
                 ) : (
-                  <p className="text-slate-400">ไม่ได้ผูกบัญชีธนาคาร</p>
+                  <p className="text-slate-400">ບໍ່ໄດ້ຜູກບັນຊີທະນາຄານ</p>
                 )}
               </div>
 
@@ -1892,7 +1892,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                   className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white font-bold cursor-pointer"
                 >
                   <Save className="w-3.5 h-3.5" />
-                  <span>{editCustomerBusy ? 'กำลังบันทึก...' : 'บันทึกข้อมูลลูกค้า'}</span>
+                  <span>{editCustomerBusy ? 'ກຳລັງບັນທຶກ...' : 'ບັນທຶກຂໍ້ມູນລູກຄ້າ'}</span>
                 </button>
               </div>
             </form>

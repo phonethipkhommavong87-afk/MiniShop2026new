@@ -524,7 +524,7 @@ export async function fetchManagedAdminAccounts(): Promise<ManagedAdminAccount[]
     error?: string;
   };
   if (!res.ok) {
-    throw new Error(data.error || 'ไม่สามารถโหลดรายชื่อผู้ดูแลระบบได้');
+    throw new Error(data.error || 'ບໍ່ສາມາດໂຫຼດລາຍຊື່ຜູ້ດູແລລະບົບໄດ້');
   }
   return Array.isArray(data.accounts) ? data.accounts : [];
 }
@@ -549,7 +549,7 @@ export async function createManagedAdminAccount(payload: {
     error?: string;
   };
   if (!res.ok || !data.account) {
-    throw new Error(data.error || 'ไม่สามารถสร้างบัญชีได้');
+    throw new Error(data.error || 'ບໍ່ສາມາດສ້າງບັນຊີໄດ້');
   }
   return data.account;
 }
@@ -569,7 +569,7 @@ export async function approveManagedAdminAccount(
     error?: string;
   };
   if (!res.ok || !data.account) {
-    throw new Error(data.error || 'ไม่สามารถอนุมัติสิทธิ์บัญชีได้');
+    throw new Error(data.error || 'ບໍ່ສາມາດອະນຸມັດສິດບັນຊີໄດ້');
   }
   return data.account;
 }
@@ -598,7 +598,7 @@ export async function updateManagedAdminAccount(
     error?: string;
   };
   if (!res.ok || !data.account) {
-    throw new Error(data.error || 'ไม่สามารถบันทึกการแก้ไขบัญชีได้');
+    throw new Error(data.error || 'ບໍ່ສາມາດບັນທຶກການແກ້ໄຂບັນຊີໄດ້');
   }
   return data.account;
 }
@@ -611,7 +611,7 @@ export async function deleteManagedAdminAccount(id: string): Promise<void> {
   });
   const data = (await res.json().catch(() => ({}))) as { error?: string };
   if (!res.ok) {
-    throw new Error(data.error || 'ไม่สามารถลบบัญชีได้');
+    throw new Error(data.error || 'ບໍ່ສາມາດລົບບັນຊີໄດ້');
   }
 }
 

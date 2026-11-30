@@ -90,7 +90,7 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
       const list = await fetchManagedAdminAccounts();
       setAccounts(list);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'ไม่สามารถโหลดรายชื่อผู้ดูแลระบบได้');
+      setError(err instanceof Error ? err.message : 'ບໍ່ສາມາດໂຫຼດລາຍຊື່ຜູ້ດູແລລະບົບໄດ້');
     } finally {
       setLoading(false);
     }
@@ -133,7 +133,7 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
       setNewAdminId('');
       setNewPassword('');
       setFeedback(
-        `เพิ่มบัญชี "${created.displayName}" แล้ว — สถานะ: รอแอดมินหลัก (Super Admin) กดยืนยันอนุมัติสิทธิ์ก่อนเข้าใช้งาน`
+        `ເພີ່ມບັນຊີ "${created.displayName}" ແລ້ວ — ສະຖານະ: ລໍຖ້າແອັດມິນຫຼັກ (Super Admin) ກົດຢືນຢັນອະນຸມັດສິດກ່ອນເຂົ້າໃຊ້ງານ`
       );
       if (isSuperAdmin) {
         setApprovingAccount(created);
@@ -141,7 +141,7 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
         setApproveError(null);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'ไม่สามารถสร้างบัญชีได้');
+      setError(err instanceof Error ? err.message : 'ບໍ່ສາມາດສ້າງບັນຊີໄດ້');
     } finally {
       setCreating(false);
     }
@@ -163,10 +163,10 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
       setApprovingAccount(null);
       setSuperAdminPass('');
       setFeedback(
-        `แอดมินหลักอนุมัติสิทธิ์ให้ "${updated.displayName}" เรียบร้อยแล้ว สามารถเข้าสู่ระบบได้ทันที`
+        `ແອັດມິນຫຼັກອະນຸມັດສິດໃຫ້ "${updated.displayName}" ຮຽບຮ້ອຍແລ້ວ ສາມາດເຂົ້າສູ່ລະບົບໄດ້ທັນທີ`
       );
     } catch (err) {
-      setApproveError(err instanceof Error ? err.message : 'รหัสผ่านแอดมินหลักไม่ถูกต้อง');
+      setApproveError(err instanceof Error ? err.message : 'ລະຫັດຜ່ານແອັດມິນຫຼັກບໍ່ຖືກຕ້ອງ');
     } finally {
       setApprovingBusy(false);
     }
@@ -205,9 +205,9 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
         prev.map((acc) => (acc.id === updated.id ? updated : acc))
       );
       setEditingAccount(null);
-      setFeedback(`อัปเดตข้อมูลบัญชี "${updated.displayName}" เรียบร้อยแล้ว`);
+      setFeedback(`ອັບເດດຂໍ້ມູນບັນຊີ "${updated.displayName}" ຮຽບຮ້ອຍແລ້ວ`);
     } catch (err) {
-      setEditError(err instanceof Error ? err.message : 'ไม่สามารถบันทึกการแก้ไขได้');
+      setEditError(err instanceof Error ? err.message : 'ບໍ່ສາມາດບັນທຶກການແກ້ໄຂໄດ້');
     } finally {
       setSavingEdit(false);
     }
@@ -219,9 +219,9 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
       await deleteManagedAdminAccount(id);
       setAccounts((prev) => prev.filter((a) => a.id !== id));
       setConfirmDeleteId(null);
-      setFeedback('ลบบัญชีออกจากระบบเรียบร้อยแล้ว');
+      setFeedback('ລົບບັນຊີອອກຈາກລະບົບຮຽບຮ້ອຍແລ້ວ');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'ไม่สามารถลบบัญชีได้');
+      setError(err instanceof Error ? err.message : 'ບໍ່ສາມາດລົບບັນຊີໄດ້');
     }
   };
 
@@ -239,10 +239,10 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
             </div>
             <div>
               <h2 className="text-base sm:text-lg font-bold text-slate-900">
-                จัดการแอดมิน และสิทธิ์เจ้าของร้าน (RBAC)
+                ຈັດການແອັດມິນ ແລະ ສິດເຈົ້າຂອງຮ້ານ (RBAC)
               </h2>
               <p className="text-xs text-slate-500">
-                แบ่งสิทธิ์ชัดเจนระหว่างตำแหน่งแอดมิน (สิทธิ์เต็ม) และเจ้าของร้าน (จัดการเฉพาะร้านตนเอง) · ทุกบัญชีใหม่ต้องได้รับอนุมัติจากแอดมินหลักก่อนใช้งาน
+                ແບ່ງສິດຊັດເຈນລະຫວ່າງຕຳແໜ່ງແອັດມິນ (ສິດເຕັມ) ແລະ ເຈົ້າຂອງຮ້ານ (ຈັດການສະເພາະຮ້ານຕົນເອງ) · ທຸກບັນຊີໃໝ່ຕ້ອງໄດ້ຮັບອະນຸມັດຈາກແອັດມິນຫຼັກກ່ອນໃຊ້ງານ
               </p>
             </div>
           </div>
@@ -258,7 +258,7 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
           className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs sm:text-sm font-bold shadow-xs transition-colors"
         >
           <UserPlus className="w-4 h-4" />
-          <span>{showCreateForm ? 'ปิดฟอร์มเพิ่มบัญชี' : 'เพิ่มแอดมิน / เจ้าของร้านใหม่'}</span>
+          <span>{showCreateForm ? 'ປິດຟອມເພີ່ມບັນຊີ' : 'ເພີ່ມແອັດມິນ / ເຈົ້າຂອງຮ້ານໃໝ່'}</span>
         </button>
       </div>
 
@@ -285,7 +285,7 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-bold text-sky-950 flex items-center gap-2">
               <Plus className="w-4 h-4 text-sky-600" />
-              <span>เพิ่มบัญชีผู้ดูแล / เจ้าของร้านใหม่ (ต้องรออนุมัติจากแอดมินหลัก)</span>
+              <span>ເພີ່ມບັນຊີຜູ້ດູແລ / ເຈົ້າຂອງຮ້ານໃໝ່ (ຕ້ອງລໍຖ້າອະນຸມັດຈາກແອັດມິນຫຼັກ)</span>
             </h3>
             <button
               type="button"
@@ -309,10 +309,10 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
             >
               <div className="flex items-center gap-2 font-bold text-xs sm:text-sm text-slate-900">
                 <ShieldCheck className="w-4 h-4 text-sky-600" />
-                <span>ตำแหน่งแอดมิน (Admin)</span>
+                <span>ຕຳແໜ່ງແອັດມິນ (Admin)</span>
               </div>
               <p className="text-[11px] text-slate-500 mt-1">
-                สิทธิ์เทียบเท่าแอดมินหลัก จัดการร้านค้า ออเดอร์ ลูกค้า แชต และรายรับ-รายจ่ายได้ทั้งหมด
+                ສິດທຽບເທົ່າແອັດມິນຫຼັກ ຈັດການຮ້ານຄ້າ ອໍເດີ້ ລູກຄ້າ ແຊັດ ແລະ ລາຍຮັບ-ລາຍຈ່າຍໄດ້ທັງໝົດ
               </p>
             </button>
 
@@ -327,29 +327,29 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
             >
               <div className="flex items-center gap-2 font-bold text-xs sm:text-sm text-slate-900">
                 <Store className="w-4 h-4 text-amber-600" />
-                <span>ตำแหน่งเจ้าของร้าน (Shop Owner)</span>
+                <span>ຕຳແໜ່ງເຈົ້າຂອງຮ້ານ (Shop Owner)</span>
               </div>
               <p className="text-[11px] text-slate-500 mt-1">
-                จัดการเฉพาะร้านตนเอง: ยืนยัน/ยกเลิกออเดอร์, เพิ่ม/แก้/ลบสินค้า (ห้ามลบร้านค้า), ดูรายรับ-รายจ่ายร้าน, และแชตเฉพาะลูกค้าของร้านตนเอง
+                ຈັດການສະເພາະຮ້ານຕົນເອງ: ຢືນຢັນ/ຍົກເລີກອໍເດີ້, ເພີ່ມ/ແກ້ໄຂ/ລົບສິນຄ້າ (ຫ້າມລົບຮ້ານຄ້າ), ເບິ່ງລາຍຮັບ-ລາຍຈ່າຍຮ້ານ ແລະ ແຊັດສະເພາະລູກຄ້າຂອງຮ້ານຕົນເອງ
               </p>
             </button>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-slate-700">ชื่อผู้ใช้งาน *</label>
+              <label className="text-xs font-semibold text-slate-700">ຊື່ຜູ້ໃຊ້ງານ *</label>
               <input
                 type="text"
                 required
                 value={newDisplayName}
                 onChange={(e) => setNewDisplayName(e.target.value)}
-                placeholder="เช่น คุณสมชาย (เจ้าของร้าน)"
+                placeholder="ເຊັ່ນ ທ້າວ ສົມຊາຍ (ເຈົ້າຂອງຮ້ານ)"
                 className="w-full px-3 py-2 text-xs sm:text-sm bg-white border border-sky-200 rounded-xl focus:outline-none focus:border-sky-500"
               />
             </div>
 
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-slate-700">เบอร์โทรศัพท์ *</label>
+              <label className="text-xs font-semibold text-slate-700">ເບີໂທລະສັບ *</label>
               <input
                 type="tel"
                 required
@@ -362,7 +362,7 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
 
             <div className="space-y-1">
               <label className="text-xs font-semibold text-slate-700">
-                {newRole === 'shop_owner' ? 'รหัสประจำตัวเจ้าของร้าน (ID) *' : 'Admin ID *'}
+                {newRole === 'shop_owner' ? 'ລະຫັດປະຈຳຕົວເຈົ້າຂອງຮ້ານ (ID) *' : 'Admin ID *'}
               </label>
               <input
                 type="text"
@@ -375,7 +375,7 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
             </div>
 
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-slate-700">รหัสผ่านเริ่มต้น *</label>
+              <label className="text-xs font-semibold text-slate-700">ລະຫັດຜ່ານເລີ່ມຕົ້ນ *</label>
               <div className="relative">
                 <input
                   type={showNewPass ? 'text' : 'password'}
@@ -383,7 +383,7 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
                   minLength={4}
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="อย่างน้อย 4 ตัวอักษร"
+                  placeholder="ຢ່າງໜ້ອຍ 4 ຕົວອັກສອນ"
                   className="w-full pl-3 pr-9 py-2 text-xs sm:text-sm font-mono-tabular bg-white border border-sky-200 rounded-xl focus:outline-none focus:border-sky-500"
                 />
                 <button
@@ -400,7 +400,7 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
           {newRole === 'shop_owner' && (
             <div className="space-y-1">
               <label className="text-xs font-semibold text-slate-700">
-                เลือกร้านค้าที่รับผิดชอบ *
+                ເລືອກຮ້ານຄ້າທີ່ຮັບຜິດຊອບ *
               </label>
               <select
                 required
@@ -420,14 +420,14 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
           <div className="flex items-center justify-between gap-3 pt-2 border-t border-sky-100">
             <p className="text-[11px] text-amber-800 font-medium flex items-center gap-1.5">
               <Lock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-              <span>บัญชีที่เพิ่มใหม่จะยังไม่สามารถใช้งานได้ จนกว่าแอดมินหลัก (Super Admin) จะยืนยันอนุมัติสิทธิ์</span>
+              <span>ບັນຊີທີ່ເພີ່ມໃໝ່ຈະຍັງບໍ່ສາມາດໃຊ້ງານໄດ້ ຈົນກວ່າແອັດມິນຫຼັກ (Super Admin) ຈະຢືນຢັນອະນຸມັດສິດ</span>
             </p>
             <button
               type="submit"
               disabled={creating}
               className="px-5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 disabled:bg-slate-300 text-white text-xs sm:text-sm font-bold shrink-0"
             >
-              {creating ? 'กำลังบันทึก...' : 'สร้างบัญชี (ส่งขออนุมัติ)'}
+              {creating ? 'ກຳລັງບັນທຶກ...' : 'ສ້າງບັນຊີ (ສົ່ງຂໍອະນຸມັດ)'}
             </button>
           </div>
         </form>
@@ -438,7 +438,7 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
         <div className="bg-amber-50/90 border border-amber-300 rounded-2xl p-4 sm:p-5 space-y-3">
           <div className="flex items-center gap-2 text-amber-900 font-bold text-sm">
             <Clock className="w-4 h-4 text-amber-600" />
-            <span>รายการรอยืนยันอนุมัติสิทธิ์จากแอดมินหลัก ({pendingAccounts.length})</span>
+            <span>ລາຍການລໍຖ້າຢືນຢັນອະນຸມັດສິດຈາກແອັດມິນຫຼັກ ({pendingAccounts.length})</span>
           </div>
           <div className="space-y-2.5">
             {pendingAccounts.map((acc) => (
@@ -456,15 +456,15 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
                           : 'bg-sky-100 text-sky-800'
                       }`}
                     >
-                      {acc.role === 'shop_owner' ? 'เจ้าของร้าน' : 'แอดมิน'}
+                      {acc.role === 'shop_owner' ? 'ເຈົ້າຂອງຮ້ານ' : 'ແອັດມິນ'}
                     </span>
                     <span className="px-2 py-0.5 rounded-md bg-amber-50 border border-amber-300 text-amber-800 text-[10px] font-bold">
-                      รอแอดมินหลักอนุมัติ
+                      ລໍຖ້າແອັດມິນຫຼັກອະນຸມັດ
                     </span>
                   </div>
                   <p className="text-xs text-slate-500 font-mono-tabular">
-                    ID: {acc.adminId} · โทร: {acc.phone}
-                    {acc.storeName ? ` · ร้าน: ${acc.storeName}` : ''}
+                    ID: {acc.adminId} · ໂທ: {acc.phone}
+                    {acc.storeName ? ` · ຮ້ານ: ${acc.storeName}` : ''}
                   </p>
                 </div>
 
@@ -481,19 +481,19 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
                         className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs"
                       >
                         <UserCheck className="w-3.5 h-3.5" />
-                        <span>ยืนยันอนุมัติสิทธิ์ (Super Admin)</span>
+                        <span>ຢືນຢັນອະນຸມັດສິດ (Super Admin)</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => handleDeleteAccount(acc.id)}
                         className="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold"
                       >
-                        ปฏิเสธ / ลบ
+                        ປະຕິເສດ / ລົບ
                       </button>
                     </>
                   ) : (
                     <span className="text-[11px] font-semibold text-amber-800">
-                      รอแอดมินหลัก (Super Admin) เข้ายืนยัน
+                      ລໍຖ້າແອັດມິນຫຼັກ (Super Admin) ເຂົ້າຢືນຢັນ
                     </span>
                   )}
                 </div>
@@ -507,9 +507,9 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
       <div className="bg-white border border-sky-200 rounded-2xl overflow-hidden shadow-xs">
         <div className="px-5 py-3.5 bg-[#F4FAFF] border-b border-sky-100 flex items-center justify-between">
           <h3 className="text-sm font-bold text-sky-950">
-            รายชื่อบัญชีผู้ดูแลระบบและเจ้าของร้าน ({activeOrSuspendedAccounts.length})
+            ລາຍຊື່ບັນຊີຜູ້ດູແລລະບົບ ແລະ ເຈົ້າຂອງຮ້ານ ({activeOrSuspendedAccounts.length})
           </h3>
-          {loading && <span className="text-xs text-slate-400">กำลังโหลด...</span>}
+          {loading && <span className="text-xs text-slate-400">ກຳລັງໂຫຼດ...</span>}
         </div>
 
         <div className="divide-y divide-slate-100">
@@ -527,34 +527,34 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
                     </span>
                     {acc.isSuperAdmin ? (
                       <span className="px-2 py-0.5 rounded-md bg-indigo-100 text-indigo-800 text-[10px] font-bold">
-                        Super Admin (แอดมินหลัก)
+                        Super Admin (ແອັດມິນຫຼັກ)
                       </span>
                     ) : isOwnerRole ? (
                       <span className="px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[10px] font-bold">
-                        เจ้าของร้าน (Shop Owner)
+                        ເຈົ້າຂອງຮ້ານ (Shop Owner)
                       </span>
                     ) : (
                       <span className="px-2 py-0.5 rounded-md bg-sky-100 text-sky-800 text-[10px] font-bold">
-                        แอดมิน (Admin)
+                        ແອັດມິນ (Admin)
                       </span>
                     )}
                     {acc.status === 'suspended' ? (
                       <span className="px-2 py-0.5 rounded-md bg-rose-100 text-rose-700 text-[10px] font-bold">
-                        ระงับชั่วคราว
+                        ລະງັບຊົ່ວຄາວ
                       </span>
                     ) : (
                       <span className="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-700 text-[10px] font-bold">
-                        ใช้งานได้
+                        ໃຊ້ງານໄດ້
                       </span>
                     )}
                   </div>
                   <p className="text-xs text-slate-500 font-mono-tabular">
-                    ID: <strong className="text-slate-700">{acc.adminId}</strong> · โทร:{' '}
+                    ID: <strong className="text-slate-700">{acc.adminId}</strong> · ໂທ:{' '}
                     <strong className="text-slate-700">{acc.phone}</strong>
                     {isOwnerRole && (
                       <>
                         {' '}
-                        · ร้านค้า:{' '}
+                        · ຮ້ານຄ້າ:{' '}
                         <strong className="text-amber-800">
                           {acc.storeName || acc.storeId || '-'}
                         </strong>
@@ -573,7 +573,7 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs transition-colors"
                         >
                           <LogIn className="w-3.5 h-3.5" />
-                          <span>เข้าควบคุมบัญชี (Login as)</span>
+                          <span>ເຂົ້າຄວບຄຸມບັນຊີ (Login as)</span>
                         </button>
                         <button
                           type="button"
@@ -581,7 +581,7 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold transition-colors"
                         >
                           <Wallet className="w-3.5 h-3.5" />
-                          <span>จัดการรายรับ-รายจ่ายร้าน</span>
+                          <span>ຈັດການລາຍຮັບ-ລາຍຈ່າຍຮ້ານ</span>
                         </button>
                       </>
                     )}
@@ -592,7 +592,7 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
                       className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-900 border border-sky-200 text-xs font-semibold"
                     >
                       <Edit3 className="w-3.5 h-3.5" />
-                      <span>แก้ไขข้อมูล / รหัสผ่าน</span>
+                      <span>ແກ້ໄຂຂໍ້ມູນ / ລະຫັດຜ່ານ</span>
                     </button>
 
                     {confirmDeleteId === acc.id ? (
@@ -602,14 +602,14 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
                           onClick={() => handleDeleteAccount(acc.id)}
                           className="px-2.5 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-bold"
                         >
-                          ยืนยันลบ
+                          ຢືນຢັນລົບ
                         </button>
                         <button
                           type="button"
                           onClick={() => setConfirmDeleteId(null)}
                           className="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-600 text-xs font-semibold"
                         >
-                          ยกเลิก
+                          ຍົກເລີກ
                         </button>
                       </div>
                     ) : (
@@ -617,7 +617,7 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
                         type="button"
                         onClick={() => setConfirmDeleteId(acc.id)}
                         className="p-1.5 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 border border-transparent hover:border-rose-200"
-                        title="ลบบัญชี"
+                        title="ລົບບັນຊີ"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -648,10 +648,10 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
                 </div>
                 <div>
                   <h4 className="text-sm font-bold text-slate-900">
-                    ยืนยันอนุมัติสิทธิ์โดยแอดมินหลัก
+                    ຢືນຢັນອະນຸມັດສິດໂດຍແອັດມິນຫຼັກ
                   </h4>
                   <p className="text-xs text-slate-500">
-                    อนุมัติบัญชี: {approvingAccount.displayName} ({approvingAccount.role === 'shop_owner' ? 'เจ้าของร้าน' : 'แอดมิน'})
+                    ອະນຸມັດບັນຊີ: {approvingAccount.displayName} ({approvingAccount.role === 'shop_owner' ? 'ເຈົ້າຂອງຮ້ານ' : 'ແອັດມິນ'})
                   </p>
                 </div>
               </div>
@@ -670,12 +670,12 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
                 <strong className="font-mono-tabular">{approvingAccount.adminId}</strong>
               </p>
               <p>
-                <span className="text-slate-500">เบอร์โทร:</span>{' '}
+                <span className="text-slate-500">ເບີໂທ:</span>{' '}
                 <strong className="font-mono-tabular">{approvingAccount.phone}</strong>
               </p>
               {approvingAccount.storeName && (
                 <p>
-                  <span className="text-slate-500">ร้านที่ดูแล:</span>{' '}
+                  <span className="text-slate-500">ຮ້ານທີ່ດູແລ:</span>{' '}
                   <strong className="text-amber-800">{approvingAccount.storeName}</strong>
                 </p>
               )}
@@ -684,7 +684,7 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
             <div className="space-y-1.5">
               <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
                 <KeyRound className="w-3.5 h-3.5 text-sky-600" />
-                <span>กรอกรหัสผ่านแอดมินหลัก (Super Admin) เพื่อยืนยันอนุมัติ *</span>
+                <span>ປ້ອນລະຫັດຜ່ານແອັດມິນຫຼັກ (Super Admin) ເພື່ອຢືນຢັນອະນຸມັດ *</span>
               </label>
               <input
                 type="password"
@@ -692,7 +692,7 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
                 autoFocus
                 value={superAdminPass}
                 onChange={(e) => setSuperAdminPass(e.target.value)}
-                placeholder="รหัสผ่านแอดมินหลัก"
+                placeholder="ລະຫັດຜ່ານແອັດມິນຫຼັກ"
                 className="w-full px-3.5 py-2.5 text-sm font-mono-tabular border border-sky-200 rounded-xl focus:outline-none focus:border-sky-500"
               />
             </div>
@@ -709,14 +709,14 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
                 onClick={() => setApprovingAccount(null)}
                 className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600"
               >
-                ยกเลิก
+                ຍົກເລີກ
               </button>
               <button
                 type="submit"
                 disabled={approvingBusy || !superAdminPass.trim()}
                 className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white text-xs font-bold"
               >
-                {approvingBusy ? 'กำลังตรวจสอบ...' : 'ยืนยันอนุมัติสิทธิ์'}
+                {approvingBusy ? 'ກຳລັງກວດສອບ...' : 'ຢືນຢັນອະນຸມັດສິດ'}
               </button>
             </div>
           </form>
@@ -737,7 +737,7 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
             <div className="flex items-center justify-between">
               <h4 className="text-base font-bold text-slate-900 flex items-center gap-2">
                 <Edit3 className="w-4 h-4 text-sky-600" />
-                <span>แก้ไขข้อมูลบัญชี: {editingAccount.displayName}</span>
+                <span>ແກ້ໄຂຂໍ້ມູນບັນຊີ: {editingAccount.displayName}</span>
               </h4>
               <button
                 type="button"
@@ -750,7 +750,7 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-700">ชื่อแสดงผล</label>
+                <label className="text-xs font-semibold text-slate-700">ຊື່ສະແດງຜົນ</label>
                 <input
                   type="text"
                   required
@@ -760,7 +760,7 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-700">เบอร์โทรศัพท์</label>
+                <label className="text-xs font-semibold text-slate-700">ເບີໂທລະສັບ</label>
                 <input
                   type="tel"
                   required
@@ -770,7 +770,7 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-700">รหัส ID</label>
+                <label className="text-xs font-semibold text-slate-700">ລະຫັດ ID</label>
                 <input
                   type="text"
                   required
@@ -780,7 +780,7 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-700">ตำแหน่ง</label>
+                <label className="text-xs font-semibold text-slate-700">ຕຳແໜ່ງ</label>
                 <select
                   value={editRole}
                   onChange={(e) =>
@@ -788,15 +788,15 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
                   }
                   className="w-full px-3 py-2 text-xs sm:text-sm border border-sky-200 rounded-xl bg-white"
                 >
-                  <option value="admin">ตำแหน่งแอดมิน (Admin)</option>
-                  <option value="shop_owner">ตำแหน่งเจ้าของร้าน (Shop Owner)</option>
+                  <option value="admin">ຕຳແໜ່ງແອັດມິນ (Admin)</option>
+                  <option value="shop_owner">ຕຳແໜ່ງເຈົ້າຂອງຮ້ານ (Shop Owner)</option>
                 </select>
               </div>
             </div>
 
             {editRole === 'shop_owner' && (
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-700">ร้านค้าที่ดูแล</label>
+                <label className="text-xs font-semibold text-slate-700">ຮ້ານຄ້າທີ່ດູແລ</label>
                 <select
                   value={editStoreId}
                   onChange={(e) => setEditStoreId(e.target.value)}
@@ -814,7 +814,7 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {editingAccount.status !== 'pending_approval' && (
                 <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-700">สถานะบัญชี</label>
+                  <label className="text-xs font-semibold text-slate-700">ສະຖານະບັນຊີ</label>
                   <select
                     value={editStatus}
                     onChange={(e) =>
@@ -822,15 +822,15 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
                     }
                     className="w-full px-3 py-2 text-xs sm:text-sm border border-sky-200 rounded-xl bg-white"
                   >
-                    <option value="active">ใช้งานปกติ (Active)</option>
-                    <option value="suspended">ระงับการใช้งาน (Suspended)</option>
+                    <option value="active">ໃຊ້ງານປົກກະຕິ (Active)</option>
+                    <option value="suspended">ລະງັບການໃຊ້ງານ (Suspended)</option>
                   </select>
                 </div>
               )}
 
               <div className="space-y-1">
                 <label className="text-xs font-semibold text-slate-700">
-                  ตั้งรหัสผ่านใหม่ (เว้นว่างหากไม่เปลี่ยน)
+                  ຕັ້ງລະຫັດຜ່ານໃໝ່ (ປະວ່າງໄວ້ຫາກບໍ່ປ່ຽນ)
                 </label>
                 <input
                   type="password"
@@ -855,14 +855,14 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
                 onClick={() => setEditingAccount(null)}
                 className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600"
               >
-                ยกเลิก
+                ຍົກເລີກ
               </button>
               <button
                 type="submit"
                 disabled={savingEdit}
                 className="px-5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 disabled:bg-slate-300 text-white text-xs font-bold"
               >
-                {savingEdit ? 'กำลังบันทึก...' : 'บันทึกการเปลี่ยนแปลง'}
+                {savingEdit ? 'ກຳລັງບັນທຶກ...' : 'ບັນທຶກການປ່ຽນແປງ'}
               </button>
             </div>
           </form>

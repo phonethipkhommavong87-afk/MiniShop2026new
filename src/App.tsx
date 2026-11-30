@@ -202,7 +202,7 @@ const STORAGE_KEYS = {
   WORKSPACE_CONFIG: 'minishop_workspace_config_v2',
   COUPON_CLAIMED: 'minishop_coupon_claimed_v3',
   LANGUAGE: 'minishop_language_v1',
-  FORCE_LAO_MIGRATED: 'minishop_force_lao_v1',
+  FORCE_LAO_MIGRATED: 'minishop_force_lao_v2',
   NOTIFICATIONS: 'minishop_notifications_v2',
   DAILY_PROMO_DATE: 'minishop_daily_promo_date_v1',
   ADMIN_EXPENSES: 'minishop_admin_expenses_v1',
@@ -914,7 +914,7 @@ export default function App() {
             st.language === 'en' ||
             st.language === 'zh')
         ) {
-          setLanguage(st.language);
+          setLanguage(st.language === 'th' ? 'lo' : st.language);
         }
         if (Array.isArray(st.notifications)) {
           setNotifications(st.notifications);
@@ -1217,7 +1217,7 @@ export default function App() {
             }
             setCart(workspace.cart);
             setWelcomeCouponClaimed(workspace.welcomeCouponClaimed);
-            setLanguage(workspace.language);
+            setLanguage(workspace.language === 'th' ? 'lo' : workspace.language);
             setNotifications(workspace.notifications);
             window.setTimeout(() => {
               isHydratingRemoteRef.current = false;
@@ -1988,7 +1988,7 @@ export default function App() {
         return next;
       });
       void updateAdminExpenseOnServer(updatedExpense);
-      showToast('อัปเดตรายการรายจ่ายเรียบร้อยแล้ว');
+      showToast('ອັບເດດລາຍການລາຍຈ່າຍຮຽບຮ້ອຍແລ້ວ');
     },
     [broadcastLiveUpdate, showToast]
   );
@@ -2812,7 +2812,7 @@ export default function App() {
         deleteProductFromCloud(productId).catch(() => {});
       }
       showToast(
-        target ? `ลบสินค้า "${target.name}" เรียบร้อยแล้ว` : 'ลบสินค้าเรียบร้อยแล้ว'
+        target ? `ລົບສິນຄ້າ "${target.name}" ຮຽບຮ້ອຍແລ້ວ` : 'ລົບສິນຄ້າຮຽບຮ້ອຍແລ້ວ'
       );
     },
     [showToast]
@@ -2825,7 +2825,7 @@ export default function App() {
         created,
         ...prev.filter((c) => c.customerId !== created.customerId),
       ]);
-      showToast(`ลงทะเบียนลูกค้า "${created.fullName}" สำเร็จแล้ว`);
+      showToast(`ລົງທະບຽນລູກຄ້າ "${created.fullName}" ສຳເລັດແລ້ວ`);
     },
     [showToast]
   );
@@ -2847,7 +2847,7 @@ export default function App() {
       if (isAppAdminUser(firebaseUserRef.current) && updated.firebaseUid) {
         saveUserProfileToCloud(updated.firebaseUid, updated).catch(() => {});
       }
-      showToast(`บันทึกการแก้ไขข้อมูลลูกค้า "${updated.fullName}" เรียบร้อยแล้ว`);
+      showToast(`ບັນທຶກການແກ້ໄຂຂໍ້ມູນລູກຄ້າ "${updated.fullName}" ຮຽບຮ້ອຍແລ້ວ`);
     },
     [showToast]
   );
@@ -3921,7 +3921,7 @@ export default function App() {
       setCart(workspace.cart);
       setOrders([]);
       setWelcomeCouponClaimed(workspace.welcomeCouponClaimed);
-      setLanguage(workspace.language);
+      setLanguage(workspace.language === 'th' ? 'lo' : workspace.language);
       setNotifications(workspace.notifications);
       setViewHistory([]);
       setActiveView('home');
@@ -4030,7 +4030,7 @@ export default function App() {
       setCart(workspace.cart);
       setOrders([]);
       setWelcomeCouponClaimed(workspace.welcomeCouponClaimed);
-      setLanguage(workspace.language);
+      setLanguage(workspace.language === 'th' ? 'lo' : workspace.language);
       setNotifications(workspace.notifications);
       setViewHistory([]);
       setActiveView('home');
@@ -4104,7 +4104,7 @@ export default function App() {
     setSessionExpiresAt(Date.now() + AUTH_SESSION_DURATION_MS);
     setCart(workspace.cart);
     setWelcomeCouponClaimed(workspace.welcomeCouponClaimed);
-    setLanguage(workspace.language);
+    setLanguage(workspace.language === 'th' ? 'lo' : workspace.language);
     setNotifications(workspace.notifications);
     setViewHistory([]);
     setActiveView('home');
@@ -5774,7 +5774,7 @@ export default function App() {
                   <div>
                     <p className="text-xs font-bold tracking-tight">
                       {getEffectiveSessionRole(adminSession) === 'shop_owner'
-                        ? `โหมดเจ้าของร้าน (Shop Owner)${
+                        ? `ໂໝດເຈົ້າຂອງຮ້ານ (Shop Owner)${
                             adminSession.storeName ? ` · ${adminSession.storeName}` : ''
                           }`
                         : getEffectiveSessionRole(adminSession) === 'super_admin'

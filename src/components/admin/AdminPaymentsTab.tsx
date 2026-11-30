@@ -631,13 +631,13 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
             </h3>
             <p className="text-xs text-slate-600 mt-1 leading-relaxed">
               {isShopOwnerView
-                ? 'สรุปรายรับ-รายจ่ายเฉพาะร้านค้าของคุณเท่านั้น (คำนวณอัตโนมัติจากคำสั่งซื้อที่ชำระแล้ว)'
+                ? 'ສະຫຼຸບລາຍຮັບ-ລາຍຈ່າຍສະເພາະຮ້ານຄ້າຂອງທ່ານເທົ່ານັ້ນ (ຄຳນວນອັດຕະໂນມັດຈາກຄຳສັ່ງຊື້ທີ່ຊຳລະແລ້ວ)'
                 : t.financeSummarySubtitle}
             </p>
           </div>
           {isShopOwnerView && scopedStoreName && (
             <span className="px-3 py-1 rounded-xl bg-sky-50 border border-sky-200 text-xs font-bold text-sky-800">
-              ร้าน: {scopedStoreName}
+              ຮ້ານ: {scopedStoreName}
             </span>
           )}
         </div>
@@ -926,7 +926,7 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
                               className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg cursor-pointer"
                             >
                               <Save className="w-3.5 h-3.5" />
-                              <span>บันทึก</span>
+                              <span>ບັນທຶກ</span>
                             </button>
                             <button
                               type="button"
@@ -934,7 +934,7 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
                               className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-slate-600 bg-white border border-slate-200 rounded-lg cursor-pointer"
                             >
                               <X className="w-3.5 h-3.5" />
-                              <span>ยกเลิก</span>
+                              <span>ຍົກເລີກ</span>
                             </button>
                           </div>
                         </div>
@@ -982,7 +982,7 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
                             <button
                               type="button"
                               onClick={() => startEditExpense(row.expense)}
-                              title="แก้ไขรายจ่าย"
+                              title="ແກ້ໄຂລາຍຈ່າຍ"
                               className="p-1.5 text-sky-700 bg-white hover:bg-sky-50 border border-sky-200 rounded-lg transition-colors cursor-pointer"
                             >
                               <Edit3 className="w-3.5 h-3.5" />

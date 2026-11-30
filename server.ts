@@ -1220,7 +1220,7 @@ async function startServer() {
       if (requestedMode === 'shop_owner') {
         res.status(403).json({
           error:
-            'บัญชีนี้เป็นตำแหน่งแอดมินหลัก ไม่สามารถเข้าสู่ระบบในโหมดเจ้าของร้านได้ กรุณาเลือกโหมด "เข้าสู่ระบบแบบแอดมิน"',
+            'ບັນຊີນີ້ເປັນຕຳແໜ່ງແອັດມິນຫຼັກ ບໍ່ສາມາດເຂົ້າສູ່ລະບົບໃນໂໝດເຈົ້າຂອງຮ້ານໄດ້ ກະລຸນາເລືອກໂໝດ "ເຂົ້າສູ່ລະບົບແບບແອັດມິນ"',
         });
         return;
       }
@@ -1269,27 +1269,27 @@ async function startServer() {
         if (matched.status === 'pending_approval') {
           res.status(403).json({
             error:
-              'บัญชีนี้ยังรอการยืนยันอนุมัติสิทธิ์จากแอดมินหลัก (Super Admin) จึงยังไม่สามารถเข้าสู่ระบบได้',
+              'ບັນຊີນີ້ຍັງລໍຖ້າການຢືນຢັນອະນຸມັດສິດຈາກແອັດມິນຫຼັກ (Super Admin) ຈຶ່ງຍັງບໍ່ສາມາດເຂົ້າສູ່ລະບົບໄດ້',
           });
           return;
         }
         if (matched.status === 'suspended') {
           res.status(403).json({
-            error: 'บัญชีนี้ถูกระงับการใช้งานชั่วคราว กรุณาติดต่อแอดมินหลัก',
+            error: 'ບັນຊີນີ້ຖືກລະງັບການໃຊ້ງານຊົ່ວຄາວ ກະລຸນາຕິດຕໍ່ແອັດມິນຫຼັກ',
           });
           return;
         }
         if (requestedMode === 'admin' && matched.role === 'shop_owner') {
           res.status(403).json({
             error:
-              'บัญชีนี้เป็นตำแหน่งเจ้าของร้าน ไม่สามารถเข้าสู่ระบบในโหมดแอดมินได้ กรุณาเลือกโหมด "เข้าสู่ระบบแบบเจ้าของร้าน"',
+              'ບັນຊີນີ້ເປັນຕຳແໜ່ງເຈົ້າຂອງຮ້ານ ບໍ່ສາມາດເຂົ້າສູ່ລະບົບໃນໂໝດແອັດມິນໄດ້ ກະລຸນາເລືອກໂໝດ "ເຂົ້າສູ່ລະບົບແບບເຈົ້າຂອງຮ້ານ"',
           });
           return;
         }
         if (requestedMode === 'shop_owner' && matched.role !== 'shop_owner') {
           res.status(403).json({
             error:
-              'บัญชีนี้เป็นตำแหน่งแอดมิน ไม่สามารถเข้าสู่ระบบในโหมดเจ้าของร้านได้ กรุณาเลือกโหมด "เข้าสู่ระบบแบบแอดมิน"',
+              'ບັນຊີນີ້ເປັນຕຳແໜ່ງແອັດມິນ ບໍ່ສາມາດເຂົ້າສູ່ລະບົບໃນໂໝດເຈົ້າຂອງຮ້ານໄດ້ ກະລຸນາເລືອກໂໝດ "ເຂົ້າສູ່ລະບົບແບບແອັດມິນ"',
           });
           return;
         }
@@ -1463,7 +1463,7 @@ async function startServer() {
       return;
     }
     if (session.role === 'shop_owner') {
-      res.status(403).json({ error: 'เจ้าของร้านไม่มีสิทธิ์เข้าถึงเมนูจัดการแอดมิน' });
+      res.status(403).json({ error: 'ເຈົ້າຂອງຮ້ານບໍ່ມີສິດເຂົ້າເຖິງເມນູຈັດການແອັດມິນ' });
       return;
     }
 
@@ -1472,7 +1472,7 @@ async function startServer() {
       id: 'super_admin',
       adminId: superCfg.adminId,
       phone: superCfg.phoneNormalized,
-      displayName: 'Super Admin (แอดมินหลัก)',
+      displayName: 'Super Admin (ແອັດມິນຫຼັກ)',
       role: 'super_admin' as const,
       status: 'active' as const,
       isSuperAdmin: true,
@@ -1504,7 +1504,7 @@ async function startServer() {
       return;
     }
     if (session.role === 'shop_owner') {
-      res.status(403).json({ error: 'เจ้าของร้านไม่มีสิทธิ์เพิ่มบัญชีแอดมินหรือเจ้าของร้าน' });
+      res.status(403).json({ error: 'ເຈົ້າຂອງຮ້ານບໍ່ມີສິດເພີ່ມບັນຊີແອັດມິນ ຫຼື ເຈົ້າຂອງຮ້ານ' });
       return;
     }
 
@@ -1536,12 +1536,12 @@ async function startServer() {
 
     if (!displayName || phoneNormalized.replace(/\D/g, '').length < 8 || !adminId || password.length < 4) {
       res.status(400).json({
-        error: 'กรุณากรอกชื่อ, เบอร์โทร, ID และรหัสผ่าน (อย่างน้อย 4 ตัวอักษร) ให้ครบถ้วน',
+        error: 'ກະລຸນາປ້ອນຊື່, ເບີໂທ, ID ແລະ ລະຫັດຜ່ານ (ຢ່າງໜ້ອຍ 4 ຕົວອັກສອນ) ໃຫ້ຄົບຖ້ວນ',
       });
       return;
     }
     if (role === 'shop_owner' && !storeId) {
-      res.status(400).json({ error: 'กรุณาเลือกร้านค้าที่รับผิดชอบสำหรับเจ้าของร้าน' });
+      res.status(400).json({ error: 'ກະລຸນາເລືອກຮ້ານຄ້າທີ່ຮັບຜິດຊອບສຳລັບເຈົ້າຂອງຮ້ານ' });
       return;
     }
 
@@ -1550,7 +1550,7 @@ async function startServer() {
       phonesMatch(phoneNormalized, superCfg.phoneNormalized) ||
       normalizeAdminId(adminId) === normalizeAdminId(superCfg.adminId)
     ) {
-      res.status(409).json({ error: 'เบอร์โทรหรือ ID นี้ซ้ำกับบัญชีแอดมินหลัก' });
+      res.status(409).json({ error: 'ເບີໂທ ຫຼື ID ນີ້ຊ້ຳກັບບັນຊີແອັດມິນຫຼັກ' });
       return;
     }
 
@@ -1560,7 +1560,7 @@ async function startServer() {
         normalizeAdminId(adminId) === normalizeAdminId(rec.adminId)
     );
     if (duplicate) {
-      res.status(409).json({ error: 'เบอร์โทรหรือ ID นี้มีอยู่ในระบบแล้ว กรุณาใช้ค่าอื่น' });
+      res.status(409).json({ error: 'ເບີໂທ ຫຼື ID ນີ້ມີຢູ່ໃນລະບົບແລ້ວ ກະລຸນາໃຊ້ຄ່າອື່ນ' });
       return;
     }
 
@@ -1599,7 +1599,7 @@ async function startServer() {
     const session = verifyAdminToken(extractAdminTokenFromReq(req));
     if (!session || session.role !== 'super_admin') {
       res.status(403).json({
-        error: 'เฉพาะแอดมินหลัก (Super Admin) เท่านั้นที่สามารถยืนยันอนุมัติสิทธิ์ได้',
+        error: 'ສະເພາະແອັດມິນຫຼັກ (Super Admin) ເທົ່ານັ້ນທີ່ສາມາດຢືນຢັນອະນຸມັດສິດໄດ້',
       });
       return;
     }
@@ -1607,7 +1607,7 @@ async function startServer() {
     const id = sanitizeShortString(req.params.id, 80);
     const record = persistentDb.managedAdmins[id];
     if (!record) {
-      res.status(404).json({ error: 'ไม่พบบัญชีที่ต้องการอนุมัติ' });
+      res.status(404).json({ error: 'ບໍ່ພົບບັນຊີທີ່ຕ້ອງການອະນຸມັດ' });
       return;
     }
 
@@ -1618,7 +1618,7 @@ async function startServer() {
         : '';
     if (!cleanPass || !verifySingleAdminPassword(cleanPass)) {
       res.status(401).json({
-        error: 'รหัสผ่านแอดมินหลักไม่ถูกต้อง — การอนุมัติสิทธิ์ต้องยืนยันด้วยรหัสผ่านแอดมินหลัก',
+        error: 'ລະຫັດຜ່ານແອັດມິນຫຼັກບໍ່ຖືກຕ້ອງ — ການອະນຸມັດສິດຕ້ອງຢືນຢັນດ້ວຍລະຫັດຜ່ານແອັດມິນຫຼັກ',
       });
       return;
     }
@@ -1639,7 +1639,7 @@ async function startServer() {
     const session = verifyAdminToken(extractAdminTokenFromReq(req));
     if (!session || session.role !== 'super_admin') {
       res.status(403).json({
-        error: 'เฉพาะแอดมินหลัก (Super Admin) เท่านั้นที่สามารถแก้ไขข้อมูลบัญชีได้',
+        error: 'ສະເພາະແອັດມິນຫຼັກ (Super Admin) ເທົ່ານັ້ນທີ່ສາມາດແກ້ໄຂຂໍ້ມູນບັນຊີໄດ້',
       });
       return;
     }
@@ -1647,7 +1647,7 @@ async function startServer() {
     const id = sanitizeShortString(req.params.id, 80);
     const record = persistentDb.managedAdmins[id];
     if (!record) {
-      res.status(404).json({ error: 'ไม่พบบัญชีนี้ในระบบ' });
+      res.status(404).json({ error: 'ບໍ່ພົບບັນຊີນີ້ໃນລະບົບ' });
       return;
     }
 
@@ -1675,7 +1675,7 @@ async function startServer() {
             (other) => other.id !== record.id && phonesMatch(nextPhone, other.phoneNormalized)
           );
         if (conflict) {
-          res.status(409).json({ error: 'เบอร์โทรนี้ซ้ำกับบัญชีอื่นในระบบ' });
+          res.status(409).json({ error: 'ເບີໂທນີ້ຊ້ຳກັບບັນຊີອື່ນໃນລະບົບ' });
           return;
         }
         record.phone = nextPhone;
@@ -1694,7 +1694,7 @@ async function startServer() {
             normalizeAdminId(nextAdminId) === normalizeAdminId(other.adminId)
         );
       if (conflict) {
-        res.status(409).json({ error: 'ID นี้ซ้ำกับบัญชีอื่นในระบบ' });
+        res.status(409).json({ error: 'ID ນີ້ຊ້ຳກັບບັນຊີອື່ນໃນລະບົບ' });
         return;
       }
       record.adminId = nextAdminId;
@@ -1721,7 +1721,7 @@ async function startServer() {
     if (body.status === 'active' || body.status === 'suspended') {
       if (body.status === 'active' && record.status === 'pending_approval') {
         // Pending accounts must go through explicit /approve endpoint
-        res.status(400).json({ error: 'กรุณากดยืนยันอนุมัติสิทธิ์ด้วยรหัสผ่านแอดมินหลักก่อนเปิดใช้งาน' });
+        res.status(400).json({ error: 'ກະລຸນາກົດຢືນຢັນອະນຸມັດສິດດ້ວຍລະຫັດຜ່ານແອັດມິນຫຼັກກ່ອນເປີດໃຊ້ງານ' });
         return;
       }
       record.status = body.status;
@@ -1730,7 +1730,7 @@ async function startServer() {
     if (typeof body.newPassword === 'string' && body.newPassword.trim()) {
       const cleanPass = normalizePasswordInput(body.newPassword);
       if (cleanPass.length < 4 || cleanPass.length > 128) {
-        res.status(400).json({ error: 'รหัสผ่านใหม่ต้องมีอย่างน้อย 4 ตัวอักษร' });
+        res.status(400).json({ error: 'ລະຫັດຜ່ານໃໝ່ຕ້ອງມີຢ່າງໜ້ອຍ 4 ຕົວອັກສອນ' });
         return;
       }
       const salt = crypto.randomBytes(16).toString('hex');
@@ -1751,14 +1751,14 @@ async function startServer() {
     const session = verifyAdminToken(extractAdminTokenFromReq(req));
     if (!session || session.role !== 'super_admin') {
       res.status(403).json({
-        error: 'เฉพาะแอดมินหลัก (Super Admin) เท่านั้นที่สามารถลบบัญชีนี้ได้',
+        error: 'ສະເພາະແອັດມິນຫຼັກ (Super Admin) ເທົ່ານັ້ນທີ່ສາມາດລົບບັນຊີນີ້ໄດ້',
       });
       return;
     }
 
     const id = sanitizeShortString(req.params.id, 80);
     if (!id || id === 'super_admin') {
-      res.status(400).json({ error: 'ไม่สามารถลบบัญชีแอดมินหลักได้' });
+      res.status(400).json({ error: 'ບໍ່ສາມາດລົບບັນຊີແອັດມິນຫຼັກໄດ້' });
       return;
     }
     delete persistentDb.managedAdmins[id];
@@ -2375,7 +2375,7 @@ async function startServer() {
     if (session.role === 'shop_owner') {
       const targetCheck = existing || body.order;
       if (!session.storeId || !orderMatchesStore(targetCheck, session.storeId)) {
-        res.status(403).json({ error: 'เจ้าของร้านสามารถจัดการได้เฉพาะออเดอร์ของร้านตนเองเท่านั้น' });
+        res.status(403).json({ error: 'ເຈົ້າຂອງຮ້ານສາມາດຈັດການໄດ້ສະເພາະອໍເດີ້ຂອງຮ້ານຕົນເອງເທົ່ານັ້ນ' });
         return;
       }
     }
@@ -2405,7 +2405,7 @@ async function startServer() {
     if (session.role === 'shop_owner') {
       const ownStoreId = session.storeId;
       if (!ownStoreId) {
-        res.status(403).json({ error: 'ไม่พบร้านค้าที่ผูกกับบัญชีเจ้าของร้านนี้' });
+        res.status(403).json({ error: 'ບໍ່ພົບຮ້ານຄ້າທີ່ຜູກກັບບັນຊີເຈົ້າຂອງຮ້ານນີ້' });
         return;
       }
       // Shop owner can update ONLY their own store profile (cannot delete store or edit other stores)
@@ -2577,12 +2577,12 @@ async function startServer() {
     const expenseId = sanitizeShortString(req.params.expenseId, 64);
     const existing = persistentDb.adminExpenses.find((e) => e.id === expenseId);
     if (!existing) {
-      res.status(404).json({ error: 'ไม่พบรายการรายจ่ายที่ต้องการแก้ไข' });
+      res.status(404).json({ error: 'ບໍ່ພົບລາຍການລາຍຈ່າຍທີ່ຕ້ອງການແກ້ໄຂ' });
       return;
     }
 
     if (session.role === 'shop_owner' && existing.storeId !== session.storeId) {
-      res.status(403).json({ error: 'เจ้าของร้านสามารถแก้ไขได้เฉพาะรายการของร้านตนเองเท่านั้น' });
+      res.status(403).json({ error: 'ເຈົ້າຂອງຮ້ານສາມາດແກ້ໄຂໄດ້ສະເພາະລາຍການຂອງຮ້ານຕົນເອງເທົ່ານັ້ນ' });
       return;
     }
 
@@ -2609,7 +2609,7 @@ async function startServer() {
         : existing.category;
     const nextAmount = Number(body.amount);
     if (!Number.isFinite(nextAmount) || nextAmount <= 0 || nextAmount > 1_000_000_000_000) {
-      res.status(400).json({ error: 'จำนวนเงินไม่ถูกต้อง' });
+      res.status(400).json({ error: 'ຈຳນວນເງິນບໍ່ຖືກຕ້ອງ' });
       return;
     }
 
@@ -2660,7 +2660,7 @@ async function startServer() {
 
     const existing = persistentDb.adminExpenses.find((e) => e.id === expenseId);
     if (existing && session.role === 'shop_owner' && existing.storeId !== session.storeId) {
-      res.status(403).json({ error: 'เจ้าของร้านสามารถลบได้เฉพาะรายการของร้านตนเองเท่านั้น' });
+      res.status(403).json({ error: 'ເຈົ້າຂອງຮ້ານສາມາດລົບໄດ້ສະເພາະລາຍການຂອງຮ້ານຕົນເອງເທົ່ານັ້ນ' });
       return;
     }
 
@@ -2683,7 +2683,7 @@ async function startServer() {
       return;
     }
     if (session.role === 'shop_owner') {
-      res.status(403).json({ error: 'เจ้าของร้านไม่มีสิทธิ์ลงทะเบียนหรือจัดการข้อมูลลูกค้า' });
+      res.status(403).json({ error: 'ເຈົ້າຂອງຮ້ານບໍ່ມີສິດລົງທະບຽນ ຫຼື ຈັດການຂໍ້ມູນລູກຄ້າ' });
       return;
     }
 
@@ -2704,16 +2704,16 @@ async function startServer() {
     const cleanPass = typeof body.password === 'string' ? body.password.trim() : '';
 
     if (!fullName || phoneNormalized.replace(/\D/g, '').length < 8) {
-      res.status(400).json({ error: 'กรุณากรอกชื่อ-นามสกุล และเบอร์โทรศัพท์ให้ถูกต้อง' });
+      res.status(400).json({ error: 'ກະລຸນາປ້ອນຊື່-ນາມສະກຸນ ແລະ ເບີໂທລະສັບໃຫ້ຖືກຕ້ອງ' });
       return;
     }
     if (cleanPass.length < 4 || cleanPass.length > 128) {
-      res.status(400).json({ error: 'รหัสผ่านต้องมีอย่างน้อย 4 ตัวอักษร' });
+      res.status(400).json({ error: 'ລະຫັດຜ່ານຕ້ອງມີຢ່າງໜ້ອຍ 4 ຕົວອັກສອນ' });
       return;
     }
 
     if (findCustomerByNormalizedPhone(phoneNormalized)) {
-      res.status(409).json({ error: 'เบอร์โทรศัพท์นี้มีบัญชีลูกค้าอยู่ในระบบแล้ว' });
+      res.status(409).json({ error: 'ເບີໂທລະສັບນີ້ມີບັນຊີລູກຄ້າຢູ່ໃນລະບົບແລ້ວ' });
       return;
     }
 
@@ -2767,7 +2767,7 @@ async function startServer() {
       return;
     }
     if (session.role === 'shop_owner') {
-      res.status(403).json({ error: 'เจ้าของร้านไม่มีสิทธิ์แก้ไขข้อมูลลูกค้า' });
+      res.status(403).json({ error: 'ເຈົ້າຂອງຮ້ານບໍ່ມີສິດແກ້ໄຂຂໍ້ມູນລູກຄ້າ' });
       return;
     }
 
@@ -2833,7 +2833,7 @@ async function startServer() {
       if (nextPhone.replace(/\D/g, '').length >= 8) {
         const conflict = findCustomerByNormalizedPhone(nextPhone);
         if (conflict && conflict.customerId !== record.customerId) {
-          res.status(409).json({ error: 'เบอร์โทรศัพท์นี้ซ้ำกับลูกค้ารายอื่นในระบบ' });
+          res.status(409).json({ error: 'ເບີໂທລະສັບນີ້ຊ້ຳກັບລູກຄ້າລາຍອື່ນໃນລະບົບ' });
           return;
         }
         record.phone = nextPhone;
@@ -2862,7 +2862,7 @@ async function startServer() {
     if (typeof body.newPassword === 'string' && body.newPassword.trim()) {
       const cleanPass = body.newPassword.trim();
       if (cleanPass.length < 4 || cleanPass.length > 128) {
-        res.status(400).json({ error: 'รหัสผ่านใหม่ต้องมีอย่างน้อย 4 ตัวอักษร' });
+        res.status(400).json({ error: 'ລະຫັດຜ່ານໃໝ່ຕ້ອງມີຢ່າງໜ້ອຍ 4 ຕົວອັກສອນ' });
         return;
       }
       const salt = crypto.randomBytes(16).toString('hex');
@@ -2886,7 +2886,7 @@ async function startServer() {
       return;
     }
     if (session.role === 'shop_owner') {
-      res.status(403).json({ error: 'เจ้าของร้านไม่มีสิทธิ์รีเซ็ตรหัสผ่านลูกค้า' });
+      res.status(403).json({ error: 'ເຈົ້າຂອງຮ້ານບໍ່ມີສິດຣີເຊັດລະຫັດຜ່ານລູກຄ້າ' });
       return;
     }
 

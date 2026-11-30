@@ -439,7 +439,7 @@ export const ImageLightboxModal: React.FC<ImageLightboxModalProps> = ({
           </div>
         )}
         <p className="text-center text-[11px] text-white/65">
-          แตะสองครั้งหรือถ่างนิ้วเพื่อซูม · คลิกพื้นที่ว่างด้านนอกรูปเพื่อปิด
+          ແຕະສອງຄັ້ງ ຫຼື ຖ່າງນິ້ວເພື່ອຊູມ · ຄລິກພື້ນທີ່ວ່າງດ້ານນອກຮູບເພື່ອປິດ
         </p>
       </div>
     </div>

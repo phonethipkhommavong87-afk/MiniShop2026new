@@ -976,12 +976,12 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                       readOnly
                       tabIndex={-1}
                       value={newProdSku}
-                      title="รหัสสินค้าสุ่มอัตโนมัติ (อ่านได้อย่างเดียว ไม่สามารถแก้ไขได้)"
+                      title="ລະຫັດສິນຄ້າສຸ່ມອັດຕະໂນມັດ (ອ່ານໄດ້ຢ່າງດຽວ ບໍ່ສາມາດແກ້ໄຂໄດ້)"
                       className="w-full pl-3 pr-8 py-2 text-xs font-mono-tabular font-bold text-slate-700 bg-slate-100 border border-slate-200 rounded-xl cursor-not-allowed select-all focus:outline-none"
                     />
                     <Lock className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <p className="text-[10px] text-slate-500 mt-0.5 px-0.5">
-                      รหัส SKU สุ่มอัตโนมัติ (อ่านอย่างเดียว)
+                      ລະຫັດ SKU ສຸ່ມອັດຕະໂນມັດ (ອ່ານໄດ້ຢ່າງດຽວ)
                     </p>
                   </div>
                   <input
@@ -1358,25 +1358,25 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                                   }}
                                   className="px-2 py-1 rounded-lg bg-rose-600 text-white text-[11px] font-bold"
                                 >
-                                  ยืนยันลบ
+                                  ຢືນຢັນລົບ
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => setConfirmDeleteProductId(null)}
                                   className="px-2 py-1 rounded-lg bg-white text-slate-600 text-[11px] font-semibold border border-slate-200"
                                 >
-                                  ยกเลิก
+                                  ຍົກເລີກ
                                 </button>
                               </div>
                             ) : (
                               <button
                                 type="button"
                                 onClick={() => setConfirmDeleteProductId(product.id)}
-                                title="ลบสินค้า"
+                                title="ລົບສິນຄ້າ"
                                 className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition-colors"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
-                                <span>ลบสินค้า</span>
+                                <span>ລົບສິນຄ້າ</span>
                               </button>
                             ))}
                         </div>

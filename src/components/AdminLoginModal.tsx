@@ -76,19 +76,19 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
   };
 
   const title = isShopOwnerMode
-    ? language === 'th'
-      ? 'เข้าสู่ระบบแบบเจ้าของร้าน (Shop Owner)'
+    ? language === 'en'
+      ? 'Shop Owner Login'
       : 'ເຂົ້າສູ່ລະບົບແບບເຈົ້າຂອງຮ້ານ (Shop Owner)'
-    : language === 'th'
-    ? 'เข้าสู่ระบบแบบแอดมิน (Admin Login)'
+    : language === 'en'
+    ? 'Admin Login'
     : 'ເຂົ້າສູ່ລະບົບແບບແອັດມິນ (Admin Login)';
 
   const subtitle = isShopOwnerMode
-    ? language === 'th'
-      ? 'จัดการเฉพาะร้านค้าของตนเอง: สินค้า, ออเดอร์, รายรับ-รายจ่ายร้าน และแชตลูกค้า'
+    ? language === 'en'
+      ? 'Manage only your store: products, orders, store income/expenses, and customer chat'
       : 'ຈັດການສະເພາະຮ້ານຄ້າຂອງຕົນເອງ: ສິນຄ້າ, ອໍເດີ້, ລາຍຮັບ-ລາຍຈ່າຍຮ້ານ ແລະ ແຊັດລູກຄ້າ'
-    : language === 'th'
-    ? 'สำหรับแอดมินหลักและผู้ดูแลระบบที่มีสิทธิ์ควบคุมระบบหลังบ้านทั้งหมด'
+    : language === 'en'
+    ? 'For Super Admin and approved administrators with full backend access'
     : 'ສຳລັບແອັດມິນຫຼັກ ແລະ ຜູ້ດູແລລະບົບທີ່ໄດ້ຮັບອະນຸມັດສິດເທົ່ານັ້ນ';
 
   return (
@@ -145,9 +145,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
         {/* 2 Clear Mode Selector Buttons BEFORE Login Inputs */}
         <div className="px-6 pt-5 pb-2">
           <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wide mb-2">
-            {language === 'th'
-              ? 'เลือกประเภทการเข้าสู่ระบบหลังบ้าน'
-              : 'ເລືອກປະເພດການເຂົ້າສູ່ລະບົບຫຼັງບ້ານ'}
+            ເລືອກປະເພດການເຂົ້າສູ່ລະບົບຫຼັງບ້ານ
           </p>
           <div className="grid grid-cols-2 gap-2.5">
             <button
@@ -168,7 +166,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
                 }`}
               />
               <span className="text-xs font-bold leading-tight">
-                เข้าสู่ระบบแบบแอดมิน
+                ເຂົ້າສູ່ລະບົບແບບແອັດມິນ
               </span>
               <span className="text-[10px] opacity-75">Admin Login</span>
             </button>
@@ -191,7 +189,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
                 }`}
               />
               <span className="text-xs font-bold leading-tight">
-                เข้าสู่ระบบแบบเจ้าของร้าน
+                ເຂົ້າສູ່ລະບົບແບບເຈົ້າຂອງຮ້ານ
               </span>
               <span className="text-[10px] opacity-75">Shop Owner Login</span>
             </button>
@@ -206,7 +204,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
               className="text-xs font-semibold text-slate-700 flex items-center gap-1.5"
             >
               <Phone className="w-3.5 h-3.5 text-sky-600" />
-              <span>เบอร์โทรศัพท์ (Phone Number) *</span>
+              <span>ເບີໂທລະສັບ (Phone Number) *</span>
             </label>
             <input
               id="admin-phone-input"
@@ -228,8 +226,8 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
               <KeyRound className="w-3.5 h-3.5 text-sky-600" />
               <span>
                 {isShopOwnerMode
-                  ? 'รหัสประจำตัวเจ้าของร้าน (Shop Owner ID) *'
-                  : 'รหัสแอดมิน (Admin ID) *'}
+                  ? 'ລະຫັດປະຈຳຕົວເຈົ້າຂອງຮ້ານ (Shop Owner ID) *'
+                  : 'ລະຫັດແອັດມິນ (Admin ID) *'}
               </span>
             </label>
             <input
@@ -239,7 +237,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
               autoComplete="username"
               value={adminId}
               onChange={(e) => setAdminId(e.target.value)}
-              placeholder={isShopOwnerMode ? 'เช่น SHOP-01' : 'เช่น Admin-2005'}
+              placeholder={isShopOwnerMode ? 'ເຊັ່ນ SHOP-01' : 'ເຊັ່ນ Admin-2005'}
               className="w-full px-3.5 py-2.5 text-sm font-mono-tabular bg-slate-50 border border-sky-200 rounded-xl focus:outline-none focus:bg-white focus:border-sky-500"
             />
           </div>
@@ -250,7 +248,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
               className="text-xs font-semibold text-slate-700 flex items-center gap-1.5"
             >
               <Lock className="w-3.5 h-3.5 text-sky-600" />
-              <span>รหัสผ่าน (Password) *</span>
+              <span>ລະຫັດຜ່ານ (Password) *</span>
             </label>
             <div className="relative">
               <input
@@ -295,14 +293,14 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
             }`}
           >
             {submitting
-              ? 'กำลังตรวจสอบสิทธิ์...'
+              ? 'ກຳລັງກວດສອບສິດ...'
               : isShopOwnerMode
-              ? 'เข้าสู่ระบบหลังบ้าน (เจ้าของร้าน)'
-              : 'เข้าสู่ระบบหลังบ้าน (แอดมิน)'}
+              ? 'ເຂົ້າສູ່ລະບົບຫຼັງບ້ານ (ເຈົ້າຂອງຮ້ານ)'
+              : 'ເຂົ້າສູ່ລະບົບຫຼັງບ້ານ (ແອັດມິນ)'}
           </button>
 
           <p className="text-[11px] text-center text-slate-400">
-            ระบบตรวจสอบสิทธิ์ตามตำแหน่งที่เลือกอัตโนมัติ · จดจำเซสชันนาน 7 วัน
+            ລະບົບກວດສອບສິດຕາມຕຳແໜ່ງທີ່ເລືອກອັດຕະໂນມັດ · ຈື່ສະຖານະການເຂົ້າລະບົບ 7 ວັນ
           </p>
         </form>
       </div>

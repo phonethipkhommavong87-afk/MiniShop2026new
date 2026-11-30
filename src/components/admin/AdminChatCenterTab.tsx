@@ -281,7 +281,7 @@ export const AdminChatCenterTab: React.FC<AdminChatCenterTabProps> = ({
             <Store className="w-4 h-4" />
             <span>
               {isShopOwnerView
-                ? `แชตร้านค้าของฉัน${scopedStoreName ? ` (${scopedStoreName})` : ''}`
+                ? `ແຊັດຮ້ານຄ້າຂອງຂ້ອຍ${scopedStoreName ? ` (${scopedStoreName})` : ''}`
                 : 'ແຊັດຮ້ານຄ້າທັງໝົດ'}
             </span>
             {unreadStoreCount > 0 && (
@@ -293,7 +293,7 @@ export const AdminChatCenterTab: React.FC<AdminChatCenterTabProps> = ({
         </div>
 
         <p className="text-xs text-slate-500 px-2">
-          {isShopOwnerView ? 'ผู้ตอบแชต (เจ้าของร้าน): ' : 'ຊື່ໂປຣໄຟລ໌ແອັດມິນປັດຈຸບັນ: '}
+          {isShopOwnerView ? 'ຜູ້ຕອບແຊັດ (ເຈົ້າຂອງຮ້ານ): ' : 'ຊື່ໂປຣໄຟລ໌ແອັດມິນປັດຈຸບັນ: '}
           <span className="font-bold text-sky-900">{adminDisplayName || 'ແອັດມິນ'}</span>
         </p>
       </div>
