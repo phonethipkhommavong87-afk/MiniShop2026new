@@ -72,13 +72,12 @@ export function normalizePhoneForAuth(raw: string): string {
 export interface LaoPhoneNormalized {
   isValid: boolean;
   e164: string; // e.g. +8562097315462
-  whatsappDigits: string; // e.g. 8562097315462
   canonicalLocal: string; // e.g. 02097315462 (matches existing accounts 100%)
   subscriber: string; // e.g. 2097315462 (leading 0 stripped)
 }
 
 /**
- * Formats Lao PDR (+856) phone numbers for registration OTP:
+ * Formats Lao PDR (+856) phone numbers for registration SMS OTP:
  * Automatically strips leading 0 (e.g. 020xxxxxxxx -> +85620xxxxxxxx, 20xxxxxxxx -> +85620xxxxxxxx).
  */
 export function formatLaoPhoneE164(raw: string): LaoPhoneNormalized {
@@ -100,13 +99,11 @@ export function formatLaoPhoneE164(raw: string): LaoPhoneNormalized {
   // Lao mobile: 20 + 8 digits (10 digits), Lao fixed/ETL: 30 + 7 digits (9 digits)
   const isValid = /^(20\d{8}|30\d{7})$/.test(subscriber);
   const e164 = subscriber ? `+856${subscriber}` : '';
-  const whatsappDigits = subscriber ? `856${subscriber}` : '';
   const canonicalLocal = subscriber ? `0${subscriber}` : '';
 
   return {
     isValid,
     e164,
-    whatsappDigits,
     canonicalLocal,
     subscriber,
   };
@@ -531,12 +528,12 @@ function formatSmsOtpError(err: unknown, language: AppLanguage = 'lo'): Error {
   if (code === 'auth/too-many-requests' || code === 'auth/quota-exceeded') {
     return new Error(
       language === 'th'
-        ? 'ส่งรหัส OTP SMS บ่อยเกินไปหรือเกินโควต้า กรุณารอสักครู่หรือเลือกช่องทาง WhatsApp'
+        ? 'ส่งรหัส OTP ทาง SMS บ่อยเกินไปหรือเกินโควต้า กรุณารอสักครู่แล้วลองใหม่อีกครั้ง'
         : language === 'en'
-        ? 'Too many SMS requests or quota exceeded. Please wait or try WhatsApp OTP.'
+        ? 'Too many SMS OTP requests or quota exceeded. Please wait a moment and try again.'
         : language === 'zh'
-        ? '短信请求过于频繁或已达限额，请稍后再试或切换 WhatsApp 验证'
-        : 'ສົ່ງລະຫັດ OTP SMS ຫຼາຍຄັ້ງເກີນໄປ ກະລຸນາລໍຖ້າສັກຄູ່ ຫຼື ເລືອກຊ່ອງທາງ WhatsApp'
+        ? '短信验证码请求过于频繁或已达限额，请稍后再试'
+        : 'ສົ່ງລະຫັດ OTP ທາງ SMS ຫຼາຍຄັ້ງເກີນໄປ ກະລຸນາລໍຖ້າສັກຄູ່ແລ້ວລອງໃໝ່ອີກຄັ້ງ'
     );
   }
 
@@ -547,12 +544,12 @@ function formatSmsOtpError(err: unknown, language: AppLanguage = 'lo'): Error {
   ) {
     return new Error(
       language === 'th'
-        ? 'ยังไม่ได้เปิดใช้งาน SMS Phone Auth ใน Firebase Console (Authentication → Sign-in method → Phone) กรุณาเปิดใช้งานหรือเลือกช่องทาง WhatsApp'
+        ? 'ยังไม่ได้เปิดใช้งาน SMS Phone Auth ใน Firebase Console (Authentication → Sign-in method → Phone) กรุณาเปิดใช้งานแล้วลองใหม่อีกครั้ง'
         : language === 'en'
-        ? 'Firebase Phone Auth is not enabled in Firebase Console (Authentication → Sign-in method → Phone). Enable it or use WhatsApp OTP.'
+        ? 'Firebase Phone Auth is not enabled in Firebase Console (Authentication → Sign-in method → Phone). Please enable it and try again.'
         : language === 'zh'
-        ? '尚未在 Firebase 控制台启用 Phone 短信认证，请先开启或切换 WhatsApp 验证'
-        : 'ຍັງບໍ່ໄດ້ເປີດໃຊ້ງານ SMS Phone Auth ໃນ Firebase Console (Authentication → Sign-in method → Phone) ກະລຸນາເປີດໃຊ້ງານ ຫຼື ເລືອກຊ່ອງທາງ WhatsApp'
+        ? '尚未在 Firebase 控制台启用 Phone 短信认证，请前往 Authentication → Sign-in method 开启后重试'
+        : 'ຍັງບໍ່ໄດ້ເປີດໃຊ້ງານ SMS Phone Auth ໃນ Firebase Console (Authentication → Sign-in method → Phone) ກະລຸນາເປີດໃຊ້ງານແລ້ວລອງໃໝ່'
     );
   }
 
@@ -560,18 +557,18 @@ function formatSmsOtpError(err: unknown, language: AppLanguage = 'lo'): Error {
     const host = typeof window !== 'undefined' ? window.location.hostname : '';
     return new Error(
       language === 'th'
-        ? `โดเมน (${host}) ยังไม่ได้อนุญาตใน Firebase Authentication → Authorized domains สำหรับ SMS OTP กรุณาเพิ่มโดเมนนี้ใน Firebase Console หรือใช้ช่องทาง WhatsApp`
+        ? `โดเมน (${host}) ยังไม่ได้อนุญาตใน Firebase Authentication → Authorized domains สำหรับ SMS OTP กรุณาเพิ่มโดเมนนี้ใน Firebase Console แล้วลองใหม่`
         : language === 'en'
-        ? `Domain (${host}) is not authorized for Firebase Phone Auth. Add it in Firebase Console → Authorized domains or use WhatsApp OTP.`
-        : `ໂດເມນ (${host}) ຍັງບໍ່ໄດ້ອະນຸຍາດໃນ Firebase Authentication → Authorized domains ສຳລັບ SMS OTP ກະລຸນາເພີ່ມໂດເມນ ຫຼື ໃຊ້ຊ່ອງທາງ WhatsApp`
+        ? `Domain (${host}) is not authorized for Firebase Phone Auth. Add it in Firebase Console → Authorized domains and try again.`
+        : `ໂດເມນ (${host}) ຍັງບໍ່ໄດ້ອະນຸຍາດໃນ Firebase Authentication → Authorized domains ສຳລັບ SMS OTP ກະລຸນາເພີ່ມໂດເມນໃນ Firebase Console ແລ້ວລອງໃໝ່`
     );
   }
 
   if (err instanceof Error && err.message) return err;
   return new Error(
     language === 'th'
-      ? 'ไม่สามารถส่งรหัส OTP ทาง SMS ได้ในขณะนี้ กรุณาลองใหม่หรือเลือกช่องทาง WhatsApp'
-      : 'ບໍ່ສາມາດສົ່ງລະຫັດ OTP ທາງ SMS ໄດ້ໃນຂະນະນີ້ ກະລຸນາລອງໃໝ່ ຫຼື ເລືອກຊ່ອງທາງ WhatsApp'
+      ? 'ไม่สามารถส่งรหัส OTP ทาง SMS ได้ในขณะนี้ กรุณาลองใหม่อีกครั้ง'
+      : 'ບໍ່ສາມາດສົ່ງລະຫັດ OTP ທາງ SMS ໄດ້ໃນຂະນະນີ້ ກະລຸນາລອງໃໝ່ອີກຄັ້ງ'
   );
 }
 

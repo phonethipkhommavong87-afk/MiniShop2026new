@@ -12,11 +12,9 @@ import {
   Eye,
   EyeOff,
   ShieldCheck,
-  MessageCircle,
   MessageSquare,
   CheckCircle2,
   Send,
-  KeyRound,
 } from 'lucide-react';
 import { AppLanguage, CustomerProfile } from '../types/shop';
 import { STORE_LOGO_URL } from '../data/products';
@@ -28,11 +26,6 @@ import {
   sendFirebaseSmsOtp,
   verifyFirebaseSmsOtp,
 } from '../services/firebaseAuth';
-import {
-  checkPhoneAvailabilityOnServer,
-  sendWhatsAppRegistrationOtp,
-  verifyWhatsAppRegistrationOtp,
-} from '../services/otpService';
 
 interface AuthGateModalProps {
   open: boolean;
@@ -283,8 +276,7 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
   const [showRegConfirmPassword, setShowRegConfirmPassword] = useState(false);
   const [regError, setRegError] = useState<string | null>(null);
 
-  // New-Member OTP Verification State (Register ONLY — Login never asks for OTP)
-  const [otpChannel, setOtpChannel] = useState<'sms' | 'whatsapp'>('sms');
+  // New-Member SMS OTP Verification State (Register ONLY via Firebase Phone Auth — Login never asks for OTP)
   const [otpCodeInput, setOtpCodeInput] = useState('');
   const [otpSentToE164, setOtpSentToE164] = useState<string | null>(null);
   const [otpVerifiedE164, setOtpVerifiedE164] = useState<string | null>(null);
@@ -304,103 +296,79 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
       ? {
           countryLabel: 'สปป.ลาว (+856)',
           phoneHint: 'กรอกเบอร์ลาว เช่น 020xxxxxxxx หรือ 20xxxxxxxx (ระบบตัดเลข 0 ตัวหน้าอัตโนมัติ)',
-          formattedPreview: 'เบอร์ที่จะส่ง OTP:',
+          formattedPreview: 'เบอร์ที่จะส่ง SMS:',
           invalidLaoPhone: 'กรุณากรอกเบอร์โทรศัพท์ สปป.ลาว ให้ถูกต้อง (เช่น 020xxxxxxxx หรือ 20xxxxxxxx)',
-          channelLabel: 'เลือกช่องทางรับรหัส OTP (เฉพาะสมาชิกใหม่) *',
-          smsBtn: 'รับ OTP ทาง SMS',
-          smsSub: 'Firebase Phone Auth',
-          waBtn: 'รับ OTP ทาง WhatsApp',
-          waSub: 'WhatsApp Cloud API',
-          sendOtpBtn: 'ส่งรหัส OTP',
-          resendIn: (s: number) => `ส่งใหม่ได้ใน ${s} วินาที`,
-          sendingOtp: 'กำลังส่ง OTP...',
-          otpInputLabel: 'กรอกรหัส OTP 6 หลัก *',
+          smsSectionTitle: 'ยืนยันเบอร์โทรศัพท์ทาง SMS (เฉพาะสมาชิกใหม่) *',
+          sendOtpBtn: 'ส่งรหัส OTP ทาง SMS',
+          resendIn: (s: number) => `ส่งรหัส OTP ใหม่ได้ใน ${s} วินาที`,
+          sendingOtp: 'กำลังส่ง SMS OTP...',
+          otpInputLabel: 'กรอกรหัส OTP 6 หลักที่ได้รับทาง SMS *',
           otpInputPlaceholder: 'กรอกตัวเลข 6 หลัก',
           verifyOtpBtn: 'ยืนยันรหัส OTP',
           verifyingOtp: 'กำลังตรวจสอบ...',
           otpSentSmsMsg: (e164: string) =>
             `ส่งรหัส OTP 6 หลักทาง SMS ไปยัง ${e164} แล้ว กรุณากรอกรหัสเพื่อยืนยัน`,
-          otpSentWaMsg: (e164: string) =>
-            `ส่งรหัส OTP 6 หลักทาง WhatsApp ไปยัง ${e164} แล้ว (หมดอายุใน 5 นาที)`,
-          otpVerifiedTitle: 'ยืนยันเบอร์โทรศัพท์สำเร็จแล้ว',
-          otpRequiredErr: 'กรุณายืนยันรหัส OTP 6 หลักให้สำเร็จก่อนกดยืนยันการสมัครสมาชิก',
+          otpVerifiedTitle: 'ยืนยันเบอร์โทรศัพท์ทาง SMS สำเร็จแล้ว',
+          otpRequiredErr: 'กรุณายืนยันรหัส OTP 6 หลักทาง SMS ให้สำเร็จก่อนกดยืนยันการสมัครสมาชิก',
           duplicatePhoneErr: 'เบอร์โทรศัพท์นี้ถูกใช้งานแล้ว กรุณาเข้าสู่ระบบแทนการสมัครใหม่',
         }
       : language === 'en'
       ? {
           countryLabel: 'Laos (+856)',
           phoneHint: 'Enter Lao number e.g. 020xxxxxxxx or 20xxxxxxxx (leading 0 auto-removed)',
-          formattedPreview: 'Formatted E.164:',
+          formattedPreview: 'SMS Number:',
           invalidLaoPhone: 'Please enter a valid Laos (+856) phone number (e.g. 020xxxxxxxx or 20xxxxxxxx).',
-          channelLabel: 'Select OTP Verification Channel (New Members Only) *',
-          smsBtn: 'Receive OTP via SMS',
-          smsSub: 'Firebase Phone Auth',
-          waBtn: 'Receive OTP via WhatsApp',
-          waSub: 'WhatsApp Cloud API',
-          sendOtpBtn: 'Send OTP Code',
-          resendIn: (s: number) => `Resend in ${s}s`,
-          sendingOtp: 'Sending OTP...',
-          otpInputLabel: 'Enter 6-Digit OTP Code *',
+          smsSectionTitle: 'SMS Phone Verification (New Members Only) *',
+          sendOtpBtn: 'Send OTP via SMS',
+          resendIn: (s: number) => `Resend SMS OTP in ${s}s`,
+          sendingOtp: 'Sending SMS OTP...',
+          otpInputLabel: 'Enter 6-Digit SMS OTP Code *',
           otpInputPlaceholder: '6 digits',
           verifyOtpBtn: 'Verify OTP',
           verifyingOtp: 'Verifying...',
           otpSentSmsMsg: (e164: string) =>
             `6-digit SMS OTP sent to ${e164}. Please enter the code below.`,
-          otpSentWaMsg: (e164: string) =>
-            `6-digit WhatsApp OTP sent to ${e164} (valid for 5 minutes).`,
-          otpVerifiedTitle: 'Phone number verified',
-          otpRequiredErr: 'Please complete 6-digit OTP verification before registering.',
+          otpVerifiedTitle: 'SMS phone verification complete',
+          otpRequiredErr: 'Please complete 6-digit SMS OTP verification before registering.',
           duplicatePhoneErr: 'This phone number is already in use. Please sign in instead.',
         }
       : language === 'zh'
       ? {
           countryLabel: '老挝 (+856)',
           phoneHint: '输入老挝号码如 020xxxxxxxx 或 20xxxxxxxx（自动去除首位 0）',
-          formattedPreview: '国际格式号码：',
+          formattedPreview: '接收短信号码：',
           invalidLaoPhone: '请输入有效的老挝 (+856) 手机号（如 020xxxxxxxx）',
-          channelLabel: '选择验证码接收方式（仅新会员注册需要）*',
-          smsBtn: '通过 SMS 短信接收 OTP',
-          smsSub: 'Firebase Phone Auth',
-          waBtn: '通过 WhatsApp 接收 OTP',
-          waSub: 'WhatsApp Cloud API',
-          sendOtpBtn: '发送 OTP 验证码',
-          resendIn: (s: number) => `${s} 秒后可重发`,
-          sendingOtp: '正在发送...',
-          otpInputLabel: '输入 6 位 OTP 验证码 *',
+          smsSectionTitle: 'SMS 短信验证（仅新会员注册需要）*',
+          sendOtpBtn: '通过 SMS 发送 OTP 验证码',
+          resendIn: (s: number) => `${s} 秒后可重新发送`,
+          sendingOtp: '正在发送短信...',
+          otpInputLabel: '输入短信收到的 6 位 OTP 验证码 *',
           otpInputPlaceholder: '输入 6 位数字',
           verifyOtpBtn: '验证 OTP',
           verifyingOtp: '验证中...',
           otpSentSmsMsg: (e164: string) =>
             `已向 ${e164} 发送 6 位短信验证码，请输入验证。`,
-          otpSentWaMsg: (e164: string) =>
-            `已通过 WhatsApp 向 ${e164} 发送 6 位验证码（5 分钟内有效）。`,
-          otpVerifiedTitle: '手机号验证成功',
-          otpRequiredErr: '请先完成 6 位 OTP 验证码校验后再提交注册。',
+          otpVerifiedTitle: '短信手机号验证成功',
+          otpRequiredErr: '请先完成 6 位短信 OTP 验证后再提交注册。',
           duplicatePhoneErr: '该手机号已被注册使用，请直接登录。',
         }
       : {
           countryLabel: 'ສປປ.ລາວ (+856)',
           phoneHint: 'ປ້ອນເບີລາວ ເຊັ່ນ 020xxxxxxxx ຫຼື 20xxxxxxxx (ລະບົບຕັດເລກ 0 ທາງໜ້າອັດຕະໂນມັດ)',
-          formattedPreview: 'ເບີທີ່ຈະສົ່ງ OTP:',
+          formattedPreview: 'ເບີທີ່ຈະສົ່ງ SMS:',
           invalidLaoPhone: 'ກະລຸນາປ້ອນເບີໂທລະສັບ ສປປ.ລາວ ໃຫ້ຖືກຕ້ອງ (ເຊັ່ນ 020xxxxxxxx ຫຼື 20xxxxxxxx)',
-          channelLabel: 'ເລືອກຊ່ອງທາງຮັບລະຫັດ OTP (ສະເພາະສະມາຊິກໃໝ່) *',
-          smsBtn: 'ຮັບ OTP ທາງ SMS',
-          smsSub: 'Firebase Phone Auth',
-          waBtn: 'ຮັບ OTP ທາງ WhatsApp',
-          waSub: 'WhatsApp Cloud API',
-          sendOtpBtn: 'ສົ່ງລະຫັດ OTP',
+          smsSectionTitle: 'ຢືນຢັນເບີໂທລະສັບທາງ SMS (ສະເພາະສະມາຊິກໃໝ່) *',
+          sendOtpBtn: 'ສົ່ງລະຫັດ OTP ທາງ SMS',
           resendIn: (s: number) => `ສົ່ງໃໝ່ໄດ້ໃນ ${s} ວິນາທີ`,
-          sendingOtp: 'ກຳລັງສົ່ງ OTP...',
-          otpInputLabel: 'ປ້ອນລະຫັດ OTP 6 ຫຼັກ *',
+          sendingOtp: 'ກຳລັງສົ່ງ SMS OTP...',
+          otpInputLabel: 'ປ້ອນລະຫັດ OTP 6 ຫຼັກທີ່ໄດ້ຮັບທາງ SMS *',
           otpInputPlaceholder: 'ປ້ອນຕົວເລກ 6 ຫຼັກ',
           verifyOtpBtn: 'ຢືນຢັນລະຫັດ OTP',
           verifyingOtp: 'ກຳລັງກວດສອບ...',
           otpSentSmsMsg: (e164: string) =>
             `ສົ່ງລະຫັດ OTP 6 ຫຼັກທາງ SMS ໄປຍັງ ${e164} ແລ້ວ ກະລຸນາປ້ອນລະຫັດເພື່ອຢືນຢັນ`,
-          otpSentWaMsg: (e164: string) =>
-            `ສົ່ງລະຫັດ OTP 6 ຫຼັກທາງ WhatsApp ໄປຍັງ ${e164} ແລ້ວ (ໝົດອາຍຸໃນ 5 ນາທີ)`,
-          otpVerifiedTitle: 'ຢືນຢັນເບີໂທລະສັບສຳເລັດແລ້ວ',
-          otpRequiredErr: 'ກະລຸນາຢືນຢັນລະຫັດ OTP 6 ຫຼັກໃຫ້ສຳເລັດກ່ອນກົດຢືນຢັນການລົງທະບຽນ',
+          otpVerifiedTitle: 'ຢືນຢັນເບີໂທລະສັບທາງ SMS ສຳເລັດແລ້ວ',
+          otpRequiredErr: 'ກະລຸນາຢືນຢັນລະຫັດ OTP 6 ຫຼັກທາງ SMS ໃຫ້ສຳເລັດກ່ອນກົດຢືນຢັນການລົງທະບຽນ',
           duplicatePhoneErr: 'ເບີໂທລະສັບນີ້ຖືກໃຊ້ງານແລ້ວ ກະລຸນາເຂົ້າສູ່ລະບົບແທນການລົງທະບຽນໃໝ່',
         };
 
@@ -474,7 +442,7 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
 
     setOtpSending(true);
     try {
-      // 1. Check duplicate phone across loaded customers, Firebase Auth, and backend DB BEFORE sending OTP
+      // 1. Check duplicate phone against existing accounts BEFORE sending SMS OTP
       const targetCanonical = normalizePhoneForAuth(laoPhone.canonicalLocal);
       const duplicateInLoaded = registeredCustomers.some(
         (cust) => normalizePhoneForAuth(cust.phone) === targetCanonical
@@ -484,40 +452,25 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
         return;
       }
 
-      const [existsInFirebase, serverCheck] = await Promise.all([
-        checkPhoneExistsInFirebaseAuth(laoPhone.canonicalLocal),
-        checkPhoneAvailabilityOnServer(laoPhone.e164).catch(() => ({
-          exists: false,
-          e164Phone: laoPhone.e164,
-          canonicalPhone: laoPhone.canonicalLocal,
-        })),
-      ]);
-
-      if (existsInFirebase || serverCheck.exists) {
+      const existsInFirebase = await checkPhoneExistsInFirebaseAuth(
+        laoPhone.canonicalLocal
+      );
+      if (existsInFirebase) {
         setOtpErrorMsg(otpCopy.duplicatePhoneErr);
         return;
       }
 
-      // 2. Dispatch OTP via selected channel (SMS via Firebase Phone Auth or WhatsApp via Meta Cloud API)
-      if (otpChannel === 'sms') {
-        const res = await sendFirebaseSmsOtp(
-          laoPhone.e164,
-          recaptchaContainerId,
-          language
-        );
-        setOtpSentToE164(res.e164Phone);
-        setOtpVerifiedE164(null);
-        setOtpCodeInput('');
-        setOtpCountdown(60);
-        setOtpInfoMsg(otpCopy.otpSentSmsMsg(res.e164Phone));
-      } else {
-        const res = await sendWhatsAppRegistrationOtp(laoPhone.e164, language);
-        setOtpSentToE164(res.e164Phone || laoPhone.e164);
-        setOtpVerifiedE164(null);
-        setOtpCodeInput('');
-        setOtpCountdown(res.cooldownSeconds || 60);
-        setOtpInfoMsg(otpCopy.otpSentWaMsg(res.e164Phone || laoPhone.e164));
-      }
+      // 2. Dispatch 6-digit SMS OTP exclusively via Firebase Authentication (Phone Auth)
+      const res = await sendFirebaseSmsOtp(
+        laoPhone.e164,
+        recaptchaContainerId,
+        language
+      );
+      setOtpSentToE164(res.e164Phone);
+      setOtpVerifiedE164(null);
+      setOtpCodeInput('');
+      setOtpCountdown(60);
+      setOtpInfoMsg(otpCopy.otpSentSmsMsg(res.e164Phone));
     } catch (err) {
       setOtpErrorMsg(
         err instanceof Error ? err.message : otpCopy.invalidLaoPhone
@@ -538,17 +491,8 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
     setOtpErrorMsg(null);
     setOtpVerifying(true);
     try {
-      if (otpChannel === 'sms') {
-        const res = await verifyFirebaseSmsOtp(cleanCode, otpSentToE164, language);
-        setOtpVerifiedE164(res.e164Phone);
-      } else {
-        const res = await verifyWhatsAppRegistrationOtp(
-          otpSentToE164,
-          cleanCode,
-          language
-        );
-        setOtpVerifiedE164(res.e164Phone || otpSentToE164);
-      }
+      const res = await verifyFirebaseSmsOtp(cleanCode, otpSentToE164, language);
+      setOtpVerifiedE164(res.e164Phone);
       setOtpInfoMsg(null);
       setOtpErrorMsg(null);
     } catch (err) {
@@ -996,78 +940,16 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
                 </div>
               </div>
 
-              {/* Mandatory New-Member OTP Verification Box (SMS or WhatsApp) */}
+              {/* Mandatory New-Member SMS OTP Verification Box (Firebase Phone Auth ONLY) */}
               <div className="p-3.5 rounded-2xl bg-[#F4FAFE] border border-sky-200 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-xs font-bold text-sky-950 flex items-center gap-1.5">
-                    <KeyRound className="w-3.5 h-3.5 text-sky-600 shrink-0" />
-                    <span>{otpCopy.channelLabel}</span>
+                    <MessageSquare className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                    <span>{otpCopy.smsSectionTitle}</span>
                   </p>
                 </div>
 
-                {/* Channel Selector: SMS vs WhatsApp */}
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    disabled={isOtpVerifiedForCurrentPhone}
-                    onClick={() => {
-                      setOtpChannel('sms');
-                      setOtpErrorMsg(null);
-                      setOtpInfoMsg(null);
-                      setOtpSentToE164(null);
-                      setOtpCodeInput('');
-                    }}
-                    className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer disabled:opacity-60 ${
-                      otpChannel === 'sms'
-                        ? 'bg-sky-600 text-white border-sky-600 shadow-xs'
-                        : 'bg-white text-slate-700 border-sky-200 hover:bg-sky-50'
-                    }`}
-                  >
-                    <div className="flex items-center gap-1.5 text-xs font-bold">
-                      <MessageSquare className="w-3.5 h-3.5 shrink-0" />
-                      <span className="truncate">{otpCopy.smsBtn}</span>
-                    </div>
-                    <p
-                      className={`text-[10px] mt-0.5 ${
-                        otpChannel === 'sms' ? 'text-sky-100' : 'text-slate-400'
-                      }`}
-                    >
-                      {otpCopy.smsSub}
-                    </p>
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={isOtpVerifiedForCurrentPhone}
-                    onClick={() => {
-                      setOtpChannel('whatsapp');
-                      setOtpErrorMsg(null);
-                      setOtpInfoMsg(null);
-                      setOtpSentToE164(null);
-                      setOtpCodeInput('');
-                      resetSmsRecaptcha();
-                    }}
-                    className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer disabled:opacity-60 ${
-                      otpChannel === 'whatsapp'
-                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
-                        : 'bg-white text-slate-700 border-sky-200 hover:bg-emerald-50'
-                    }`}
-                  >
-                    <div className="flex items-center gap-1.5 text-xs font-bold">
-                      <MessageCircle className="w-3.5 h-3.5 shrink-0" />
-                      <span className="truncate">{otpCopy.waBtn}</span>
-                    </div>
-                    <p
-                      className={`text-[10px] mt-0.5 ${
-                        otpChannel === 'whatsapp' ? 'text-emerald-100' : 'text-slate-400'
-                      }`}
-                    >
-                      {otpCopy.waSub}
-                    </p>
-                  </button>
-                </div>
-
-                {/* Verified State vs Send + Enter 6-Digit OTP */}
+                {/* Verified State vs Single Send SMS OTP Button + 6-Digit Input */}
                 {isOtpVerifiedForCurrentPhone ? (
                   <div className="flex items-center gap-2 p-2.5 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-800 text-xs font-bold">
                     <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
@@ -1081,11 +963,7 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
                       type="button"
                       disabled={otpSending || otpCountdown > 0 || !laoPhone.isValid}
                       onClick={handleSendRegistrationOtp}
-                      className={`w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold text-white transition-colors cursor-pointer disabled:opacity-55 ${
-                        otpChannel === 'whatsapp'
-                          ? 'bg-emerald-600 hover:bg-emerald-700'
-                          : 'bg-sky-600 hover:bg-sky-700'
-                      }`}
+                      className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold text-white bg-sky-600 hover:bg-sky-700 transition-colors cursor-pointer disabled:opacity-55"
                     >
                       {otpSending ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1107,7 +985,7 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
                       </p>
                     )}
 
-                    {/* 6-Digit OTP Input & Verify Button */}
+                    {/* 6-Digit SMS OTP Input & Verify Button */}
                     {otpSentToE164 && otpSentToE164 === laoPhone.e164 && (
                       <div className="space-y-1.5 pt-1">
                         <label className="block text-[11px] font-bold text-slate-700">
