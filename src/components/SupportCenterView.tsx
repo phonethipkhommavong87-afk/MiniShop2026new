@@ -23,6 +23,7 @@ import {
   SupportChatSession,
 } from '../types/shop';
 import { PageNavBar } from './PageNavBar';
+import { ImageLightboxModal, LightboxImageItem } from './ImageLightboxModal';
 import {
   adminCloseChat,
   appendMessageToSession,
@@ -110,6 +111,10 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
     attachmentSizeBytes: number;
   } | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [lightboxState, setLightboxState] = useState<{
+    images: LightboxImageItem[];
+    index: number;
+  } | null>(null);
   const [isAiThinking, setIsAiThinking] = useState(false);
 
   // Close confirmation & rating modal
@@ -701,18 +706,31 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
 
                   {/* Attachment Preview */}
                   {msg.attachmentUrl && msg.attachmentType === 'image' && (
-                    <a
-                      href={msg.attachmentUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="block rounded-xl overflow-hidden border border-white/20 bg-black/5"
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const imgMsgs = session.messages.filter(
+                          (m) => m.attachmentUrl && m.attachmentType === 'image'
+                        );
+                        const images: LightboxImageItem[] = imgMsgs.map((m) => ({
+                          url: m.attachmentUrl!,
+                          caption: m.attachmentName || 'ຮູບພາບໃນແຊັດ',
+                          subcaption: m.timeLabel,
+                        }));
+                        const clickedIdx = Math.max(
+                          0,
+                          imgMsgs.findIndex((m) => m.id === msg.id)
+                        );
+                        setLightboxState({ images, index: clickedIdx });
+                      }}
+                      className="block rounded-xl overflow-hidden border border-white/20 bg-black/5 cursor-zoom-in group focus:outline-none focus:ring-2 focus:ring-sky-300"
                     >
                       <img
                         src={msg.attachmentUrl}
                         alt={msg.attachmentName || 'ແນບຮູບພາບ'}
-                        className="max-h-52 w-auto object-contain rounded-lg"
+                        className="max-h-52 w-auto object-contain rounded-lg transition-transform duration-200 group-hover:scale-[1.02]"
                       />
-                    </a>
+                    </button>
                   )}
 
                   {msg.attachmentUrl && msg.attachmentType === 'file' && (
@@ -1201,6 +1219,12 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
           </div>
         </div>
       )}
+      <ImageLightboxModal
+        isOpen={Boolean(lightboxState)}
+        images={lightboxState?.images || []}
+        initialIndex={lightboxState?.index || 0}
+        onClose={() => setLightboxState(null)}
+      />
     </section>
   );
 };

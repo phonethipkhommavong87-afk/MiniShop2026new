@@ -6,6 +6,7 @@ import {
   BellRing,
   CheckCircle2,
   CreditCard,
+  Edit3,
   Eye,
   EyeOff,
   FileText,
@@ -14,12 +15,14 @@ import {
   Lock,
   Plus,
   QrCode,
+  Save,
   ShieldCheck,
   Trash2,
   TrendingDown,
   TrendingUp,
   Upload,
   Wallet,
+  X,
   XCircle,
 } from 'lucide-react';
 import {
@@ -39,6 +42,7 @@ import {
 } from '../../utils/safeImage';
 import { verifyAdminPassword } from '../../services/adminAuthService';
 import { resolveOrderStage } from '../CartOrderStatusPanels';
+import { ImageLightboxModal } from '../ImageLightboxModal';
 
 export const DEFAULT_ADMIN_QR_IMAGE =
   '/assets/aistudio/WhatsApp_Image_2026-11-28_at_08.01.45_043ab09f.jpeg';
@@ -50,6 +54,7 @@ interface AdminPaymentsTabProps {
   orders: OrderRecord[];
   adminExpenses: AdminExpenseRecord[];
   onAddAdminExpense: (expense: AdminExpenseRecord) => void;
+  onUpdateAdminExpense?: (expense: AdminExpenseRecord) => void;
   onDeleteAdminExpense: (expenseId: string) => void;
   onConfirmBankPaymentReceived: (orderId: string) => void;
   onRejectBankPayment: (orderId: string) => void;
@@ -60,6 +65,9 @@ interface AdminPaymentsTabProps {
     note?: string
   ) => void;
   onOpenReceipt: (order: OrderRecord) => void;
+  isShopOwnerView?: boolean;
+  scopedStoreId?: string;
+  scopedStoreName?: string;
 }
 
 type BankEditStep = 'view' | 'pick-bank' | 'enter-details';
@@ -88,12 +96,16 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
   orders,
   adminExpenses,
   onAddAdminExpense,
+  onUpdateAdminExpense,
   onDeleteAdminExpense,
   onConfirmBankPaymentReceived,
   onRejectBankPayment,
   onUpdateOrderTrackingStatus,
   onAdminUpdateOrderStage,
   onOpenReceipt,
+  isShopOwnerView = false,
+  scopedStoreId,
+  scopedStoreName,
 }) => {
   const t = ADMIN_I18N[language] || ADMIN_I18N.lo;
   const qrInputRef = useRef<HTMLInputElement | null>(null);
@@ -101,6 +113,7 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
     Record<string, 'paid' | 'packing' | 'shipping' | 'delivered' | 'cancelled'>
   >({});
   const [confirmedStageId, setConfirmedStageId] = useState<string | null>(null);
+  const [slipLightboxUrl, setSlipLightboxUrl] = useState<string | null>(null);
 
   const bankIsBound = isRealBankConfigured(bankSettings);
 
@@ -134,6 +147,14 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
   const [expenseNote, setExpenseNote] = useState('');
   const [expenseError, setExpenseError] = useState('');
   const [expenseSavedMsg, setExpenseSavedMsg] = useState('');
+
+  // Inline Edit Expense state
+  const [editingExpenseId, setEditingExpenseId] = useState<string | null>(null);
+  const [editExpTitle, setEditExpTitle] = useState('');
+  const [editExpCategory, setEditExpCategory] =
+    useState<AdminExpenseCategory>('supplier');
+  const [editExpAmount, setEditExpAmount] = useState('');
+  const [editExpNote, setEditExpNote] = useState('');
 
   const activeBankOption =
     CUSTOMER_BANK_OPTIONS.find((b) => b.id === bankSettings.bankId) ||
@@ -269,6 +290,8 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
       note: expenseNote.trim() || undefined,
       createdAt: new Date().toLocaleString(locale),
       timestamp: Date.now(),
+      storeId: scopedStoreId || undefined,
+      storeName: scopedStoreName || undefined,
     };
 
     onAddAdminExpense(newExpense);
@@ -277,6 +300,33 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
     setExpenseNote('');
     setExpenseSavedMsg(t.expenseAddedSuccess);
     window.setTimeout(() => setExpenseSavedMsg(''), 3000);
+  };
+
+  const startEditExpense = (expense: AdminExpenseRecord) => {
+    setEditingExpenseId(expense.id);
+    setEditExpTitle(expense.title);
+    setEditExpCategory(expense.category);
+    setEditExpAmount(String(expense.amount));
+    setEditExpNote(expense.note || '');
+  };
+
+  const handleSaveEditExpense = (original: AdminExpenseRecord) => {
+    if (!onUpdateAdminExpense) return;
+    const cleanTitle = editExpTitle.trim();
+    const numericAmount = Number(editExpAmount.replace(/[^0-9.]/g, ''));
+    if (!cleanTitle || !Number.isFinite(numericAmount) || numericAmount <= 0) {
+      return;
+    }
+    onUpdateAdminExpense({
+      ...original,
+      title: cleanTitle,
+      category: editExpCategory,
+      amount: Math.round(numericAmount),
+      note: editExpNote.trim() || undefined,
+      storeId: original.storeId || scopedStoreId || undefined,
+      storeName: original.storeName || scopedStoreName || undefined,
+    });
+    setEditingExpenseId(null);
   };
 
   const openBankEditor = () => {
@@ -509,11 +559,10 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
 
                     {order.paymentSlipUrl && (
                       <div className="pt-1 flex items-center gap-3">
-                        <a
-                          href={order.paymentSlipUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-sky-50 border border-sky-200 hover:bg-sky-100 transition-colors"
+                        <button
+                          type="button"
+                          onClick={() => setSlipLightboxUrl(order.paymentSlipUrl || null)}
+                          className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-sky-50 border border-sky-200 hover:bg-sky-100 transition-colors cursor-pointer"
                         >
                           <img
                             src={order.paymentSlipUrl}
@@ -526,7 +575,7 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
                               ? ` · ${order.paymentSlipNote}`
                               : ''}
                           </span>
-                        </a>
+                        </button>
                       </div>
                     )}
 
@@ -571,14 +620,26 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
           SECTION 2: AUTOMATIC INCOME & EXPENSE SUMMARY + ADD EXPENSE + LEDGER
           ===================================================================== */}
       <div className="bg-white border border-sky-200 rounded-2xl p-5 sm:p-6 space-y-6">
-        <div className="pb-4 border-b border-sky-100">
-          <h3 className="font-display text-lg font-extrabold text-sky-950 flex items-center gap-2">
-            <Wallet className="w-5 h-5 text-sky-600 shrink-0" />
-            <span>{t.financeSummaryTitle}</span>
-          </h3>
-          <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-            {t.financeSummarySubtitle}
-          </p>
+        <div className="pb-4 border-b border-sky-100 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="font-display text-lg font-extrabold text-sky-950 flex items-center gap-2">
+              <Wallet className="w-5 h-5 text-sky-600 shrink-0" />
+              <span>
+                {t.financeSummaryTitle}
+                {isShopOwnerView && scopedStoreName ? ` · ${scopedStoreName}` : ''}
+              </span>
+            </h3>
+            <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+              {isShopOwnerView
+                ? 'สรุปรายรับ-รายจ่ายเฉพาะร้านค้าของคุณเท่านั้น (คำนวณอัตโนมัติจากคำสั่งซื้อที่ชำระแล้ว)'
+                : t.financeSummarySubtitle}
+            </p>
+          </div>
+          {isShopOwnerView && scopedStoreName && (
+            <span className="px-3 py-1 rounded-xl bg-sky-50 border border-sky-200 text-xs font-bold text-sky-800">
+              ร้าน: {scopedStoreName}
+            </span>
+          )}
         </div>
 
         {/* 4 Financial KPI Cards */}
@@ -818,50 +879,127 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
                 ) : (
                   <div
                     key={row.id}
-                    className="p-3.5 rounded-xl bg-rose-50/40 border border-rose-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    className="p-3.5 rounded-xl bg-rose-50/40 border border-rose-200/80 space-y-2.5"
                   >
-                    <div className="flex items-start gap-2.5 min-w-0">
-                      <div className="w-8 h-8 rounded-lg bg-rose-100 text-rose-700 flex items-center justify-center shrink-0 mt-0.5">
-                        <ArrowUpRight className="w-4 h-4" />
-                      </div>
-                      <div className="min-w-0 space-y-0.5">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-rose-600 text-white">
-                            {t.ledgerExpenseTag}
-                          </span>
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-white text-rose-800 border border-rose-200">
-                            {categoryLabels[row.expense.category] ||
-                              t.expenseCatOther}
-                          </span>
-                          <span className="text-xs font-bold text-slate-900">
-                            {row.expense.title}
-                          </span>
+                    {editingExpenseId === row.expense.id ? (
+                      <div className="space-y-2">
+                        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                          <input
+                            type="text"
+                            value={editExpTitle}
+                            onChange={(e) => setEditExpTitle(e.target.value)}
+                            className="sm:col-span-5 px-2.5 py-1.5 text-xs bg-white border border-rose-300 rounded-lg"
+                          />
+                          <select
+                            value={editExpCategory}
+                            onChange={(e) =>
+                              setEditExpCategory(e.target.value as AdminExpenseCategory)
+                            }
+                            className="sm:col-span-3 px-2.5 py-1.5 text-xs bg-white border border-rose-300 rounded-lg"
+                          >
+                            <option value="supplier">{t.expenseCatSupplier}</option>
+                            <option value="shipping">{t.expenseCatShipping}</option>
+                            <option value="packaging">{t.expenseCatPackaging}</option>
+                            <option value="marketing">{t.expenseCatMarketing}</option>
+                            <option value="other">{t.expenseCatOther}</option>
+                          </select>
+                          <input
+                            type="number"
+                            min={1}
+                            value={editExpAmount}
+                            onChange={(e) => setEditExpAmount(e.target.value)}
+                            className="sm:col-span-4 px-2.5 py-1.5 text-xs font-mono-tabular bg-white border border-rose-300 rounded-lg"
+                          />
                         </div>
-                        {row.expense.note && (
-                          <p className="text-xs text-slate-600">
-                            {row.expense.note}
-                          </p>
-                        )}
-                        <p className="text-[11px] text-slate-500">
-                          {row.dateLabel}
-                        </p>
+                        <div className="flex flex-col sm:flex-row gap-2">
+                          <input
+                            type="text"
+                            value={editExpNote}
+                            onChange={(e) => setEditExpNote(e.target.value)}
+                            placeholder={t.expenseNotePlaceholder}
+                            className="flex-1 px-2.5 py-1.5 text-xs bg-white border border-rose-200 rounded-lg"
+                          />
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => handleSaveEditExpense(row.expense)}
+                              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg cursor-pointer"
+                            >
+                              <Save className="w-3.5 h-3.5" />
+                              <span>บันทึก</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingExpenseId(null)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-slate-600 bg-white border border-slate-200 rounded-lg cursor-pointer"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                              <span>ยกเลิก</span>
+                            </button>
+                          </div>
+                        </div>
                       </div>
-                    </div>
+                    ) : (
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="flex items-start gap-2.5 min-w-0">
+                          <div className="w-8 h-8 rounded-lg bg-rose-100 text-rose-700 flex items-center justify-center shrink-0 mt-0.5">
+                            <ArrowUpRight className="w-4 h-4" />
+                          </div>
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-rose-600 text-white">
+                                {t.ledgerExpenseTag}
+                              </span>
+                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-white text-rose-800 border border-rose-200">
+                                {categoryLabels[row.expense.category] ||
+                                  t.expenseCatOther}
+                              </span>
+                              {row.expense.storeName && (
+                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-sky-50 text-sky-800 border border-sky-200">
+                                  {row.expense.storeName}
+                                </span>
+                              )}
+                              <span className="text-xs font-bold text-slate-900">
+                                {row.expense.title}
+                              </span>
+                            </div>
+                            {row.expense.note && (
+                              <p className="text-xs text-slate-600">
+                                {row.expense.note}
+                              </p>
+                            )}
+                            <p className="text-[11px] text-slate-500">
+                              {row.dateLabel}
+                            </p>
+                          </div>
+                        </div>
 
-                    <div className="flex items-center justify-between sm:justify-end gap-2.5 shrink-0">
-                      <span className="font-mono-tabular text-base font-extrabold text-rose-700 whitespace-nowrap">
-                        -₭{row.amount.toLocaleString('en-US')}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => onDeleteAdminExpense(row.expense.id)}
-                        aria-label={t.deleteExpenseAria}
-                        title={t.deleteExpenseAria}
-                        className="p-1.5 text-rose-600 bg-white hover:bg-rose-100 border border-rose-200 rounded-lg transition-colors"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
+                        <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
+                          <span className="font-mono-tabular text-base font-extrabold text-rose-700 whitespace-nowrap">
+                            -₭{row.amount.toLocaleString('en-US')}
+                          </span>
+                          {onUpdateAdminExpense && (
+                            <button
+                              type="button"
+                              onClick={() => startEditExpense(row.expense)}
+                              title="แก้ไขรายจ่าย"
+                              className="p-1.5 text-sky-700 bg-white hover:bg-sky-50 border border-sky-200 rounded-lg transition-colors cursor-pointer"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => onDeleteAdminExpense(row.expense.id)}
+                            aria-label={t.deleteExpenseAria}
+                            title={t.deleteExpenseAria}
+                            className="p-1.5 text-rose-600 bg-white hover:bg-rose-100 border border-rose-200 rounded-lg transition-colors cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )
               )}
@@ -874,7 +1012,8 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
           SECTION 3: SINGLE PRIMARY ADMIN RECEIVING BANK (1/1) + PAID DELIVERY LIST
           ===================================================================== */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left: Single Primary Admin Receiving Bank Account (1/1) + QR Upload */}
+        {/* Left: Single Primary Admin Receiving Bank Account (1/1) + QR Upload (Admin ONLY) */}
+        {!isShopOwnerView && (
         <div className="lg:col-span-5 bg-white border border-sky-200 rounded-2xl p-6 space-y-5">
           <div className="flex items-start justify-between gap-3 pb-4 border-b border-sky-100">
             <div>
@@ -1245,9 +1384,14 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
             </form>
           )}
         </div>
+        )}
 
         {/* Right: Paid Orders & Delivery Status Updater */}
-        <div className="lg:col-span-7 bg-white border border-sky-200 rounded-2xl p-6 space-y-4">
+        <div
+          className={`${
+            isShopOwnerView ? 'lg:col-span-12' : 'lg:col-span-7'
+          } bg-white border border-sky-200 rounded-2xl p-6 space-y-4`}
+        >
           <h3 className="font-display text-lg font-bold text-slate-900">
             {t.paidOrdersTitle} ({paidOrders.length})
           </h3>
@@ -1401,6 +1545,12 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
           )}
         </div>
       </div>
+      {/* Payment Slip Zoom Lightbox */}
+      <ImageLightboxModal
+        isOpen={Boolean(slipLightboxUrl)}
+        images={slipLightboxUrl ? [{ url: slipLightboxUrl, caption: 'Transfer Slip' }] : []}
+        onClose={() => setSlipLightboxUrl(null)}
+      />
     </div>
   );
 };

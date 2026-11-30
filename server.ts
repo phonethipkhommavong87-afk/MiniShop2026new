@@ -228,6 +228,29 @@ interface StoredAdminExpense {
   createdAt: string;
   timestamp: number;
   relatedOrderId?: string;
+  storeId?: string;
+  storeName?: string;
+}
+
+type AdminAccountRole = 'super_admin' | 'admin' | 'shop_owner';
+type ManagedAdminStatus = 'pending_approval' | 'active' | 'suspended';
+
+interface ManagedAdminRecord {
+  id: string;
+  adminId: string;
+  phone: string;
+  phoneNormalized: string;
+  displayName: string;
+  role: 'admin' | 'shop_owner';
+  storeId?: string;
+  storeName?: string;
+  status: ManagedAdminStatus;
+  passwordSalt: string;
+  passwordHashHex: string;
+  approvedBy?: string;
+  approvedAt?: number;
+  createdAt: number;
+  updatedAt: number;
 }
 
 interface PersistentMiniShopDb {
@@ -235,6 +258,7 @@ interface PersistentMiniShopDb {
   claimedAdmin: ClaimedAdminRecord | null;
   approvedAdmins: ClaimedAdminRecord[];
   pendingAdminApprovals: Record<string, PendingAdminApprovalRecord>;
+  managedAdmins: Record<string, ManagedAdminRecord>;
   customers: Record<string, StoredCustomerRecord>;
   orders: Record<string, Record<string, unknown>>;
   shared: SharedStorefrontDb;
@@ -248,6 +272,7 @@ function createEmptyDb(): PersistentMiniShopDb {
     claimedAdmin: null,
     approvedAdmins: [],
     pendingAdminApprovals: {},
+    managedAdmins: {},
     customers: {},
     orders: {},
     shared: {},
@@ -269,10 +294,13 @@ function loadPersistentDb(): PersistentMiniShopDb {
         parsed.adminSessionSecret.length >= 32
           ? parsed.adminSessionSecret
           : crypto.randomBytes(32).toString('hex'),
-      // Purge all legacy / third-party admin records on load (strict single-admin whitelist)
       claimedAdmin: null,
       approvedAdmins: [],
       pendingAdminApprovals: {},
+      managedAdmins:
+        parsed.managedAdmins && typeof parsed.managedAdmins === 'object'
+          ? parsed.managedAdmins
+          : {},
       customers:
         parsed.customers && typeof parsed.customers === 'object'
           ? parsed.customers
@@ -480,12 +508,66 @@ function parseCookies(cookieHeader: string | undefined): Record<string, string> 
 }
 
 interface AdminSessionPayload {
+  accountId: string;
   adminId: string;
   phoneNormalized: string;
   displayName?: string;
+  role: AdminAccountRole;
+  storeId?: string;
+  storeName?: string;
   authMethod?: 'password' | 'google_owner';
   iat: number;
   exp: number;
+}
+
+function toPublicManagedAdmin(rec: ManagedAdminRecord) {
+  return {
+    id: rec.id,
+    adminId: rec.adminId,
+    phone: rec.phoneNormalized,
+    displayName: rec.displayName,
+    role: rec.role,
+    storeId: rec.storeId,
+    storeName: rec.storeName,
+    status: rec.status,
+    isSuperAdmin: false,
+    approvedBy: rec.approvedBy,
+    approvedAt: rec.approvedAt,
+    createdAt: rec.createdAt,
+    updatedAt: rec.updatedAt,
+  };
+}
+
+function resolveStoreNameFromShared(storeId?: string): string | undefined {
+  if (!storeId) return undefined;
+  const stores = Array.isArray(persistentDb.shared.stores)
+    ? (persistentDb.shared.stores as Array<{ id?: unknown; name?: unknown }>)
+    : [];
+  const found = stores.find((s) => s && s.id === storeId);
+  return typeof found?.name === 'string' && found.name.trim() ? found.name.trim() : undefined;
+}
+
+function orderMatchesStore(order: Record<string, unknown>, storeId: string): boolean {
+  if (!storeId) return false;
+  const items = Array.isArray(order.items) ? order.items : [];
+  const sharedProducts = Array.isArray(persistentDb.shared.products)
+    ? (persistentDb.shared.products as Array<{ id?: unknown; storeId?: unknown }>)
+    : [];
+  const storeProductIds = new Set<string>(
+    sharedProducts
+      .filter((p) => p && p.storeId === storeId && typeof p.id === 'string')
+      .map((p) => String(p.id))
+  );
+  for (const rawItem of items) {
+    if (!rawItem || typeof rawItem !== 'object') continue;
+    const item = rawItem as { product?: { id?: unknown; storeId?: unknown }; storeId?: unknown };
+    if (item.storeId === storeId) return true;
+    if (item.product && item.product.storeId === storeId) return true;
+    if (item.product && typeof item.product.id === 'string' && storeProductIds.has(item.product.id)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function signAdminToken(payload: AdminSessionPayload): string {
@@ -618,27 +700,53 @@ function verifyAdminToken(token: string | undefined): AdminSessionPayload | null
       return null;
     }
 
-    // Strict Single-Admin Whitelist check: reject any non-whitelisted or legacy admin token immediately
     const authorized = getSingleAuthorizedAdmin();
+    // 1) Super Admin token
     if (
-      parsed.authMethod !== 'password' ||
-      !timingSafeStringEqual(cleanAdminIdStrict(parsed.adminId), authorized.adminId) ||
-      !phonesMatch(parsed.phoneNormalized, authorized.phoneNormalized)
+      parsed.authMethod === 'password' &&
+      (!parsed.accountId || parsed.accountId === 'super_admin') &&
+      timingSafeStringEqual(cleanAdminIdStrict(parsed.adminId), authorized.adminId) &&
+      phonesMatch(parsed.phoneNormalized, authorized.phoneNormalized)
     ) {
-      return null;
+      return {
+        accountId: 'super_admin',
+        adminId: authorized.adminId,
+        phoneNormalized: authorized.phoneNormalized,
+        displayName:
+          typeof parsed.displayName === 'string' && parsed.displayName.trim()
+            ? parsed.displayName.trim()
+            : 'Super Admin',
+        role: 'super_admin',
+        authMethod: 'password',
+        iat: parsed.iat,
+        exp: parsed.exp,
+      };
     }
 
-    return {
-      adminId: authorized.adminId,
-      phoneNormalized: authorized.phoneNormalized,
-      displayName:
-        typeof parsed.displayName === 'string' && parsed.displayName.trim()
-          ? parsed.displayName.trim()
-          : 'Admin',
-      authMethod: 'password',
-      iat: parsed.iat,
-      exp: parsed.exp,
-    };
+    // 2) Approved managed Admin or Shop Owner token
+    if (typeof parsed.accountId === 'string' && parsed.accountId) {
+      const managed = persistentDb.managedAdmins[parsed.accountId];
+      if (!managed || managed.status !== 'active') {
+        return null;
+      }
+      return {
+        accountId: managed.id,
+        adminId: managed.adminId,
+        phoneNormalized: managed.phoneNormalized,
+        displayName: managed.displayName,
+        role: managed.role,
+        storeId: managed.role === 'shop_owner' ? managed.storeId : undefined,
+        storeName:
+          managed.role === 'shop_owner'
+            ? resolveStoreNameFromShared(managed.storeId) || managed.storeName
+            : undefined,
+        authMethod: 'password',
+        iat: parsed.iat,
+        exp: parsed.exp,
+      };
+    }
+
+    return null;
   } catch {
     return null;
   }
@@ -1042,22 +1150,26 @@ async function startServer() {
     }
     res.json({
       authenticated: true,
+      accountId: session.accountId,
       adminId: session.adminId,
       phone: session.phoneNormalized,
       displayName: session.displayName || 'Admin',
+      role: session.role,
+      storeId: session.storeId,
+      storeName: session.storeName,
       expiresAt: session.exp,
     });
   });
 
-  // Admin Registration strictly disabled — single authorized admin whitelist only
+  // Public self-registration for admins remains disabled — only Super Admin approves new accounts
   app.post('/api/admin/register', (_req, res) => {
     res.status(403).json({
-      error: 'ປິດການສະໝັກສະມາຊິກແອັດມິນແລ້ວ — ອະນຸຍາດສະເພາະບັນຊີແອັດມິນຫຼັກເທົ່ານັ້ນ',
+      error: 'ປິດການສະໝັກສະມາຊິກແອັດມິນດ້ວຍຕົນເອງ — ຕ້ອງໄດ້ຮັບການເພີ່ມ ແລະ ອະນຸມັດຈາກແອັດມິນຫຼັກເທົ່ານັ້ນ',
     });
   });
 
-  // Strict Single-Admin Login requiring ALL 3 fields (Phone + Admin ID + Password)
-  const handleSingleAdminThreeFieldLogin = (
+  // Mode-Locked 3-Field Backend Login (Admin Mode vs Shop Owner Mode)
+  const handleRoleLockedBackendLogin = (
     req: express.Request,
     res: express.Response
   ) => {
@@ -1070,18 +1182,21 @@ async function startServer() {
     const lockedSeconds = isIpLockedOut(ip);
     if (lockedSeconds > 0) {
       res.status(429).json({
-        error: `ປ້ອນຂໍ້ມູນແອັດມິນຜິດເກີນກຳນົດ ກະລຸນາລໍຖ້າອີກ ${Math.ceil(
+        error: `ປ້ອນຂໍ້ມູນຜິດເກີນກຳນົດ ກະລຸນາລໍຖ້າອີກ ${Math.ceil(
           lockedSeconds / 60
         )} ນາທີແລ້ວລອງໃໝ່`,
       });
       return;
     }
 
-    const { phone, adminId, password } = req.body as {
+    const { phone, adminId, password, loginMode } = req.body as {
       phone?: unknown;
       adminId?: unknown;
       password?: unknown;
+      loginMode?: unknown;
     };
+    const requestedMode: 'admin' | 'shop_owner' =
+      loginMode === 'shop_owner' ? 'shop_owner' : 'admin';
     const rawPhone = typeof phone === 'string' ? phone.trim() : '';
     const rawAdminId = typeof adminId === 'string' ? adminId.trim() : '';
     const rawPassword = typeof password === 'string' ? password.trim() : '';
@@ -1089,63 +1204,154 @@ async function startServer() {
     if (!rawPhone || !rawAdminId || !rawPassword) {
       res.status(400).json({
         error:
-          'ກະລຸນາປ້ອນຂໍ້ມູນໃຫ້ຄົບທັງ 3 ຊ່ອງ: ເບີໂທລະສັບ, Admin ID ແລະ ລະຫັດຜ່ານ',
+          'ກະລຸນາປ້ອນຂໍ້ມູນໃຫ້ຄົບທັງ 3 ຊ່ອງ: ເບີໂທລະສັບ, ID ແລະ ລະຫັດຜ່ານ',
       });
       return;
     }
 
-    const check = verifySingleAdminAllThreeFields({
+    // 1) Check Super Admin credentials
+    const superCheck = verifySingleAdminAllThreeFields({
       phone: rawPhone,
       adminId: rawAdminId,
       password: rawPassword,
     });
 
-    if (!check.ok) {
-      recordFailedAdminAttempt(ip);
-      res.status(401).json({
-        error:
-          'ຂໍ້ມູນບໍ່ຖືກຕ້ອງ — ຕ້ອງປ້ອນເບີໂທລະສັບ, Admin ID ແລະ ລະຫັດຜ່ານຂອງບັນຊີແອັດມິນຫຼັກໃຫ້ຕົງກັນທັງ 3 ຢ່າງ',
+    if (superCheck.ok) {
+      if (requestedMode === 'shop_owner') {
+        res.status(403).json({
+          error:
+            'บัญชีนี้เป็นตำแหน่งแอดมินหลัก ไม่สามารถเข้าสู่ระบบในโหมดเจ้าของร้านได้ กรุณาเลือกโหมด "เข้าสู่ระบบแบบแอดมิน"',
+        });
+        return;
+      }
+      adminFailedAttempts.delete(ip);
+      const now = Date.now();
+      const exp = now + ADMIN_SESSION_TTL_MS;
+      const token = signAdminToken({
+        accountId: 'super_admin',
+        adminId: superCheck.adminId,
+        phoneNormalized: superCheck.phoneNormalized,
+        displayName: 'Super Admin',
+        role: 'super_admin',
+        authMethod: 'password',
+        iat: now,
+        exp,
+      });
+      res.setHeader(
+        'Set-Cookie',
+        buildAdminCookieHeader(token, ADMIN_SESSION_TTL_SECONDS, isSecureRequest(req))
+      );
+      res.json({
+        authenticated: true,
+        accountId: 'super_admin',
+        adminId: superCheck.adminId,
+        phone: superCheck.phoneNormalized,
+        displayName: 'Super Admin',
+        role: 'super_admin',
+        expiresAt: exp,
+        token,
       });
       return;
     }
 
-    adminFailedAttempts.delete(ip);
-    const now = Date.now();
-    const exp = now + ADMIN_SESSION_TTL_MS;
-    const token = signAdminToken({
-      adminId: check.adminId,
-      phoneNormalized: check.phoneNormalized,
-      displayName: 'Admin',
-      authMethod: 'password',
-      iat: now,
-      exp,
-    });
-    res.setHeader(
-      'Set-Cookie',
-      buildAdminCookieHeader(token, ADMIN_SESSION_TTL_SECONDS, isSecureRequest(req))
+    // 2) Check Managed Admin / Shop Owner accounts
+    const cleanId = cleanAdminIdStrict(rawAdminId);
+    const cleanPass = normalizePasswordInput(rawPassword);
+    const matched = Object.values(persistentDb.managedAdmins).find(
+      (rec) =>
+        phonesMatch(rawPhone, rec.phoneNormalized) &&
+        timingSafeStringEqual(cleanId, cleanAdminIdStrict(rec.adminId))
     );
-    res.json({
-      authenticated: true,
-      adminId: check.adminId,
-      phone: check.phoneNormalized,
-      displayName: 'Admin',
-      expiresAt: exp,
-      token,
+
+    if (matched) {
+      const candidateHash = hashPasswordScrypt(cleanPass, matched.passwordSalt);
+      if (timingSafeHexEqual(candidateHash, matched.passwordHashHex)) {
+        if (matched.status === 'pending_approval') {
+          res.status(403).json({
+            error:
+              'บัญชีนี้ยังรอการยืนยันอนุมัติสิทธิ์จากแอดมินหลัก (Super Admin) จึงยังไม่สามารถเข้าสู่ระบบได้',
+          });
+          return;
+        }
+        if (matched.status === 'suspended') {
+          res.status(403).json({
+            error: 'บัญชีนี้ถูกระงับการใช้งานชั่วคราว กรุณาติดต่อแอดมินหลัก',
+          });
+          return;
+        }
+        if (requestedMode === 'admin' && matched.role === 'shop_owner') {
+          res.status(403).json({
+            error:
+              'บัญชีนี้เป็นตำแหน่งเจ้าของร้าน ไม่สามารถเข้าสู่ระบบในโหมดแอดมินได้ กรุณาเลือกโหมด "เข้าสู่ระบบแบบเจ้าของร้าน"',
+          });
+          return;
+        }
+        if (requestedMode === 'shop_owner' && matched.role !== 'shop_owner') {
+          res.status(403).json({
+            error:
+              'บัญชีนี้เป็นตำแหน่งแอดมิน ไม่สามารถเข้าสู่ระบบในโหมดเจ้าของร้านได้ กรุณาเลือกโหมด "เข้าสู่ระบบแบบแอดมิน"',
+          });
+          return;
+        }
+
+        adminFailedAttempts.delete(ip);
+        const now = Date.now();
+        const exp = now + ADMIN_SESSION_TTL_MS;
+        const resolvedStoreName =
+          matched.role === 'shop_owner'
+            ? resolveStoreNameFromShared(matched.storeId) || matched.storeName
+            : undefined;
+        const token = signAdminToken({
+          accountId: matched.id,
+          adminId: matched.adminId,
+          phoneNormalized: matched.phoneNormalized,
+          displayName: matched.displayName,
+          role: matched.role,
+          storeId: matched.role === 'shop_owner' ? matched.storeId : undefined,
+          storeName: resolvedStoreName,
+          authMethod: 'password',
+          iat: now,
+          exp,
+        });
+        res.setHeader(
+          'Set-Cookie',
+          buildAdminCookieHeader(token, ADMIN_SESSION_TTL_SECONDS, isSecureRequest(req))
+        );
+        res.json({
+          authenticated: true,
+          accountId: matched.id,
+          adminId: matched.adminId,
+          phone: matched.phoneNormalized,
+          displayName: matched.displayName,
+          role: matched.role,
+          storeId: matched.role === 'shop_owner' ? matched.storeId : undefined,
+          storeName: resolvedStoreName,
+          expiresAt: exp,
+          token,
+        });
+        return;
+      }
+    }
+
+    recordFailedAdminAttempt(ip);
+    res.status(401).json({
+      error:
+        'ຂໍ້ມູນບໍ່ຖືກຕ້ອງ — ກະລຸນາກວດສອບເບີໂທລະສັບ, ID ແລະ ລະຫັດຜ່ານໃຫ້ຖືກຕ້ອງທັງ 3 ຊ່ອງ',
     });
   };
 
-  app.post('/api/admin/login-phone', handleSingleAdminThreeFieldLogin);
+  app.post('/api/admin/login-phone', handleRoleLockedBackendLogin);
 
   app.post('/api/admin/approval-requests', (_req, res) => {
     res.status(403).json({
-      error: 'ປິດການສະໝັກ ແລະ ຂໍສິດແອັດມິນເພີ່ມເຕີມແລ້ວ — ອະນຸຍາດສະເພາະບັນຊີແອັດມິນຫຼັກເທົ່ານັ້ນ',
+      error: 'ປິດການຂໍສິດແອັດມິນຈາກພາຍນອກແລ້ວ — ໃຫ້ແອັດມິນຫຼັກເພີ່ມ ແລະ ອະນຸມັດໃນເມນູຈັດການແອັດມິນ',
     });
   });
 
   app.get('/api/admin/approval-requests/preview', (_req, res) => {
     res.status(403).json({
       valid: false,
-      error: 'ປິດການສະໝັກ ແລະ ຂໍສິດແອັດມິນເພີ່ມເຕີມແລ້ວ',
+      error: 'ປິດລະບົບຄຳຂໍສິດແອັດມິນຈາກພາຍນອກແລ້ວ',
     });
   });
 
@@ -1155,13 +1361,13 @@ async function startServer() {
 
   app.post('/api/admin/approval-requests/approve', (_req, res) => {
     res.status(403).json({
-      error: 'ປິດການສະໝັກ ແລະ ອະນຸມັດບັນຊີແອັດມິນເພີ່ມເຕີມແລ້ວ',
+      error: 'ກະລຸນາອະນຸມັດຜ່ານເມນູຈັດການແອັດມິນໂດຍແອັດມິນຫຼັກ',
     });
   });
 
   app.post('/api/admin/approval-requests/reject', (_req, res) => {
     res.status(403).json({
-      error: 'ປິດລະບົບຄຳຂໍສິດແອັດມິນແລ້ວ',
+      error: 'ປິດລະບົບຄຳຂໍສິດແອັດມິນຈາກພາຍນອກແລ້ວ',
     });
   });
 
@@ -1171,16 +1377,16 @@ async function startServer() {
 
   app.post('/api/admin/claim', (_req, res) => {
     res.status(403).json({
-      error: 'ປິດການສະໝັກ ແລະ ຕັ້ງຄ່າບັນຊີແອັດມິນເພີ່ມເຕີມແລ້ວ',
+      error: 'ປິດການຕັ້ງຄ່າບັນຊີແອັດມິນຈາກພາຍນອກແລ້ວ',
     });
   });
 
-  app.post('/api/admin/login', handleSingleAdminThreeFieldLogin);
+  app.post('/api/admin/login', handleRoleLockedBackendLogin);
 
   app.post('/api/admin/login-google', (_req, res) => {
     res.status(403).json({
       error:
-        'ກະລຸນາເຂົ້າສູ່ລະບົບແອັດມິນດ້ວຍເບີໂທລະສັບ, Admin ID ແລະ ລະຫັດຜ່ານໃຫ້ຄົບທັງ 3 ຊ່ອງ',
+        'ກະລຸນາເຂົ້າສູ່ລະບົບຫຼັງບ້ານດ້ວຍເບີໂທລະສັບ, ID ແລະ ລະຫັດຜ່ານໃຫ້ຄົບທັງ 3 ຊ່ອງ',
     });
   });
 
@@ -1199,7 +1405,7 @@ async function startServer() {
     const session = verifyAdminToken(extractAdminTokenFromReq(req));
     if (!session) {
       res.status(401).json({
-        error: 'ເຊສຊັນແອັດມິນໝົດອາຍຸ ກະລຸນາເຂົ້າສູ່ລະບົບໂໝດແອັດມິນໃໝ່ອີກຄັ້ງ',
+        error: 'ເຊສຊັນແອັດມິນໝົດອາຍຸ ກະລຸນາເຂົ້າສູ່ລະບົບຫຼັງບ້ານໃໝ່ອີກຄັ້ງ',
       });
       return;
     }
@@ -1219,20 +1425,345 @@ async function startServer() {
     const cleanPassword =
       typeof password === 'string' ? normalizePasswordInput(password) : '';
     if (!cleanPassword) {
-      res.status(400).json({ error: 'ກະລຸນາປ້ອນລະຫັດຜ່ານແອັດມິນເພື່ອຢືນຢັນ' });
+      res.status(400).json({ error: 'ກະລຸນາປ້ອນລະຫັດຜ່ານເພື່ອຢືນຢັນ' });
       return;
     }
 
-    if (!verifySingleAdminPassword(cleanPassword)) {
+    let ok = false;
+    if (session.role === 'super_admin') {
+      ok = verifySingleAdminPassword(cleanPassword);
+    } else {
+      const rec = persistentDb.managedAdmins[session.accountId];
+      if (rec) {
+        const cand = hashPasswordScrypt(cleanPassword, rec.passwordSalt);
+        ok = timingSafeHexEqual(cand, rec.passwordHashHex);
+      }
+    }
+
+    if (!ok) {
       recordFailedAdminAttempt(ip);
       res.status(401).json({
-        error: 'ລະຫັດຜ່ານແອັດມິນບໍ່ຖືກຕ້ອງ ກະລຸນາລອງໃໝ່ອີກຄັ້ງ',
+        error: 'ລະຫັດຜ່ານບໍ່ຖືກຕ້ອງ ກະລຸນາລອງໃໝ່ອີກຄັ້ງ',
       });
       return;
     }
 
     adminFailedAttempts.delete(ip);
     res.json({ verified: true });
+  });
+
+  // =========================================================================
+  // ADMIN ROLES & ACCOUNTS MANAGEMENT (SUPER ADMIN APPROVAL REQUIRED)
+  // =========================================================================
+
+  app.get('/api/admin/accounts', (req, res) => {
+    const session = verifyAdminToken(extractAdminTokenFromReq(req));
+    if (!session) {
+      res.status(401).json({ error: 'ກະລຸນາເຂົ້າສູ່ລະບົບກ່ອນ' });
+      return;
+    }
+    if (session.role === 'shop_owner') {
+      res.status(403).json({ error: 'เจ้าของร้านไม่มีสิทธิ์เข้าถึงเมนูจัดการแอดมิน' });
+      return;
+    }
+
+    const superCfg = getSingleAuthorizedAdmin();
+    const superEntry = {
+      id: 'super_admin',
+      adminId: superCfg.adminId,
+      phone: superCfg.phoneNormalized,
+      displayName: 'Super Admin (แอดมินหลัก)',
+      role: 'super_admin' as const,
+      status: 'active' as const,
+      isSuperAdmin: true,
+      createdAt: 0,
+      updatedAt: 0,
+    };
+
+    const managedList = Object.values(persistentDb.managedAdmins)
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .map((rec) => ({
+        ...toPublicManagedAdmin(rec),
+        storeName:
+          rec.role === 'shop_owner'
+            ? resolveStoreNameFromShared(rec.storeId) || rec.storeName
+            : undefined,
+      }));
+
+    res.json({ accounts: [superEntry, ...managedList] });
+  });
+
+  app.post('/api/admin/accounts', (req, res) => {
+    if (!verifyMutationOrigin(req)) {
+      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
+      return;
+    }
+    const session = verifyAdminToken(extractAdminTokenFromReq(req));
+    if (!session) {
+      res.status(401).json({ error: 'ກະລຸນາເຂົ້າສູ່ລະບົບກ່ອນ' });
+      return;
+    }
+    if (session.role === 'shop_owner') {
+      res.status(403).json({ error: 'เจ้าของร้านไม่มีสิทธิ์เพิ่มบัญชีแอดมินหรือเจ้าของร้าน' });
+      return;
+    }
+
+    const body = req.body as {
+      displayName?: unknown;
+      phone?: unknown;
+      adminId?: unknown;
+      password?: unknown;
+      role?: unknown;
+      storeId?: unknown;
+      storeName?: unknown;
+    };
+
+    const displayName = sanitizeShortString(body.displayName, 120);
+    const phoneNormalized = normalizePhoneDigits(
+      typeof body.phone === 'string' ? body.phone : ''
+    );
+    const adminId = cleanAdminIdStrict(typeof body.adminId === 'string' ? body.adminId : '');
+    const password = normalizePasswordInput(
+      typeof body.password === 'string' ? body.password : ''
+    );
+    const role: 'admin' | 'shop_owner' =
+      body.role === 'shop_owner' ? 'shop_owner' : 'admin';
+    const storeId = sanitizeShortString(body.storeId, 80) || undefined;
+    const storeName =
+      resolveStoreNameFromShared(storeId) ||
+      sanitizeShortString(body.storeName, 120) ||
+      undefined;
+
+    if (!displayName || phoneNormalized.replace(/\D/g, '').length < 8 || !adminId || password.length < 4) {
+      res.status(400).json({
+        error: 'กรุณากรอกชื่อ, เบอร์โทร, ID และรหัสผ่าน (อย่างน้อย 4 ตัวอักษร) ให้ครบถ้วน',
+      });
+      return;
+    }
+    if (role === 'shop_owner' && !storeId) {
+      res.status(400).json({ error: 'กรุณาเลือกร้านค้าที่รับผิดชอบสำหรับเจ้าของร้าน' });
+      return;
+    }
+
+    const superCfg = getSingleAuthorizedAdmin();
+    if (
+      phonesMatch(phoneNormalized, superCfg.phoneNormalized) ||
+      normalizeAdminId(adminId) === normalizeAdminId(superCfg.adminId)
+    ) {
+      res.status(409).json({ error: 'เบอร์โทรหรือ ID นี้ซ้ำกับบัญชีแอดมินหลัก' });
+      return;
+    }
+
+    const duplicate = Object.values(persistentDb.managedAdmins).find(
+      (rec) =>
+        phonesMatch(phoneNormalized, rec.phoneNormalized) ||
+        normalizeAdminId(adminId) === normalizeAdminId(rec.adminId)
+    );
+    if (duplicate) {
+      res.status(409).json({ error: 'เบอร์โทรหรือ ID นี้มีอยู่ในระบบแล้ว กรุณาใช้ค่าอื่น' });
+      return;
+    }
+
+    const now = Date.now();
+    const id = `ADM-${now}-${crypto.randomInt(100, 999)}`;
+    const salt = crypto.randomBytes(16).toString('hex');
+    const hash = hashPasswordScrypt(password, salt);
+
+    // Every newly added account starts as pending_approval and MUST be explicitly approved by Super Admin
+    const record: ManagedAdminRecord = {
+      id,
+      adminId,
+      phone: phoneNormalized,
+      phoneNormalized,
+      displayName,
+      role,
+      storeId: role === 'shop_owner' ? storeId : undefined,
+      storeName: role === 'shop_owner' ? storeName : undefined,
+      status: 'pending_approval',
+      passwordSalt: salt,
+      passwordHashHex: hash,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    persistentDb.managedAdmins[id] = record;
+    savePersistentDb();
+    res.status(201).json({ ok: true, account: toPublicManagedAdmin(record) });
+  });
+
+  app.post('/api/admin/accounts/:id/approve', (req, res) => {
+    if (!verifyMutationOrigin(req)) {
+      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
+      return;
+    }
+    const session = verifyAdminToken(extractAdminTokenFromReq(req));
+    if (!session || session.role !== 'super_admin') {
+      res.status(403).json({
+        error: 'เฉพาะแอดมินหลัก (Super Admin) เท่านั้นที่สามารถยืนยันอนุมัติสิทธิ์ได้',
+      });
+      return;
+    }
+
+    const id = sanitizeShortString(req.params.id, 80);
+    const record = persistentDb.managedAdmins[id];
+    if (!record) {
+      res.status(404).json({ error: 'ไม่พบบัญชีที่ต้องการอนุมัติ' });
+      return;
+    }
+
+    const { superAdminPassword } = req.body as { superAdminPassword?: unknown };
+    const cleanPass =
+      typeof superAdminPassword === 'string'
+        ? normalizePasswordInput(superAdminPassword)
+        : '';
+    if (!cleanPass || !verifySingleAdminPassword(cleanPass)) {
+      res.status(401).json({
+        error: 'รหัสผ่านแอดมินหลักไม่ถูกต้อง — การอนุมัติสิทธิ์ต้องยืนยันด้วยรหัสผ่านแอดมินหลัก',
+      });
+      return;
+    }
+
+    record.status = 'active';
+    record.approvedBy = session.adminId;
+    record.approvedAt = Date.now();
+    record.updatedAt = Date.now();
+    savePersistentDb();
+    res.json({ ok: true, account: toPublicManagedAdmin(record) });
+  });
+
+  app.put('/api/admin/accounts/:id', (req, res) => {
+    if (!verifyMutationOrigin(req)) {
+      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
+      return;
+    }
+    const session = verifyAdminToken(extractAdminTokenFromReq(req));
+    if (!session || session.role !== 'super_admin') {
+      res.status(403).json({
+        error: 'เฉพาะแอดมินหลัก (Super Admin) เท่านั้นที่สามารถแก้ไขข้อมูลบัญชีได้',
+      });
+      return;
+    }
+
+    const id = sanitizeShortString(req.params.id, 80);
+    const record = persistentDb.managedAdmins[id];
+    if (!record) {
+      res.status(404).json({ error: 'ไม่พบบัญชีนี้ในระบบ' });
+      return;
+    }
+
+    const body = req.body as {
+      displayName?: unknown;
+      phone?: unknown;
+      adminId?: unknown;
+      role?: unknown;
+      storeId?: unknown;
+      storeName?: unknown;
+      status?: unknown;
+      newPassword?: unknown;
+    };
+
+    const nextDisplayName = sanitizeShortString(body.displayName, 120);
+    if (nextDisplayName) record.displayName = nextDisplayName;
+
+    if (typeof body.phone === 'string' && body.phone.trim()) {
+      const nextPhone = normalizePhoneDigits(body.phone);
+      if (nextPhone.replace(/\D/g, '').length >= 8) {
+        const superCfg = getSingleAuthorizedAdmin();
+        const conflict =
+          phonesMatch(nextPhone, superCfg.phoneNormalized) ||
+          Object.values(persistentDb.managedAdmins).some(
+            (other) => other.id !== record.id && phonesMatch(nextPhone, other.phoneNormalized)
+          );
+        if (conflict) {
+          res.status(409).json({ error: 'เบอร์โทรนี้ซ้ำกับบัญชีอื่นในระบบ' });
+          return;
+        }
+        record.phone = nextPhone;
+        record.phoneNormalized = nextPhone;
+      }
+    }
+
+    if (typeof body.adminId === 'string' && body.adminId.trim()) {
+      const nextAdminId = cleanAdminIdStrict(body.adminId);
+      const superCfg = getSingleAuthorizedAdmin();
+      const conflict =
+        normalizeAdminId(nextAdminId) === normalizeAdminId(superCfg.adminId) ||
+        Object.values(persistentDb.managedAdmins).some(
+          (other) =>
+            other.id !== record.id &&
+            normalizeAdminId(nextAdminId) === normalizeAdminId(other.adminId)
+        );
+      if (conflict) {
+        res.status(409).json({ error: 'ID นี้ซ้ำกับบัญชีอื่นในระบบ' });
+        return;
+      }
+      record.adminId = nextAdminId;
+    }
+
+    if (body.role === 'admin' || body.role === 'shop_owner') {
+      record.role = body.role;
+    }
+
+    if (record.role === 'shop_owner') {
+      const nextStoreId = sanitizeShortString(body.storeId, 80);
+      if (nextStoreId) {
+        record.storeId = nextStoreId;
+        record.storeName =
+          resolveStoreNameFromShared(nextStoreId) ||
+          sanitizeShortString(body.storeName, 120) ||
+          record.storeName;
+      }
+    } else {
+      record.storeId = undefined;
+      record.storeName = undefined;
+    }
+
+    if (body.status === 'active' || body.status === 'suspended') {
+      if (body.status === 'active' && record.status === 'pending_approval') {
+        // Pending accounts must go through explicit /approve endpoint
+        res.status(400).json({ error: 'กรุณากดยืนยันอนุมัติสิทธิ์ด้วยรหัสผ่านแอดมินหลักก่อนเปิดใช้งาน' });
+        return;
+      }
+      record.status = body.status;
+    }
+
+    if (typeof body.newPassword === 'string' && body.newPassword.trim()) {
+      const cleanPass = normalizePasswordInput(body.newPassword);
+      if (cleanPass.length < 4 || cleanPass.length > 128) {
+        res.status(400).json({ error: 'รหัสผ่านใหม่ต้องมีอย่างน้อย 4 ตัวอักษร' });
+        return;
+      }
+      const salt = crypto.randomBytes(16).toString('hex');
+      record.passwordSalt = salt;
+      record.passwordHashHex = hashPasswordScrypt(cleanPass, salt);
+    }
+
+    record.updatedAt = Date.now();
+    savePersistentDb();
+    res.json({ ok: true, account: toPublicManagedAdmin(record) });
+  });
+
+  app.delete('/api/admin/accounts/:id', (req, res) => {
+    if (!verifyMutationOrigin(req)) {
+      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
+      return;
+    }
+    const session = verifyAdminToken(extractAdminTokenFromReq(req));
+    if (!session || session.role !== 'super_admin') {
+      res.status(403).json({
+        error: 'เฉพาะแอดมินหลัก (Super Admin) เท่านั้นที่สามารถลบบัญชีนี้ได้',
+      });
+      return;
+    }
+
+    const id = sanitizeShortString(req.params.id, 80);
+    if (!id || id === 'super_admin') {
+      res.status(400).json({ error: 'ไม่สามารถลบบัญชีแอดมินหลักได้' });
+      return;
+    }
+    delete persistentDb.managedAdmins[id];
+    savePersistentDb();
+    res.json({ ok: true });
   });
 
   app.post('/api/admin/logout', (req, res) => {
@@ -1794,19 +2325,31 @@ async function startServer() {
       return;
     }
 
-    const customers = Object.values(persistentDb.customers)
-      .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
-      .map(toPublicCustomerProfile);
+    const isShopOwner = session.role === 'shop_owner';
+    const scopedStoreId = session.storeId || '';
 
-    const orders = Object.values(persistentDb.orders).sort(
+    const customers = isShopOwner
+      ? []
+      : Object.values(persistentDb.customers)
+          .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
+          .map(toPublicCustomerProfile);
+
+    const allOrders = Object.values(persistentDb.orders).sort(
       (a, b) => Number(b.orderTimestamp || 0) - Number(a.orderTimestamp || 0)
     );
+    const orders = isShopOwner
+      ? allOrders.filter((o) => orderMatchesStore(o, scopedStoreId))
+      : allOrders;
+
+    const adminExpenses = isShopOwner
+      ? persistentDb.adminExpenses.filter((e) => e.storeId === scopedStoreId)
+      : persistentDb.adminExpenses;
 
     res.json({
       customers,
       orders,
       shared: persistentDb.shared,
-      adminExpenses: persistentDb.adminExpenses,
+      adminExpenses,
     });
   });
 
@@ -1828,8 +2371,17 @@ async function startServer() {
       return;
     }
 
+    const existing = persistentDb.orders[orderId];
+    if (session.role === 'shop_owner') {
+      const targetCheck = existing || body.order;
+      if (!session.storeId || !orderMatchesStore(targetCheck, session.storeId)) {
+        res.status(403).json({ error: 'เจ้าของร้านสามารถจัดการได้เฉพาะออเดอร์ของร้านตนเองเท่านั้น' });
+        return;
+      }
+    }
+
     persistentDb.orders[orderId] = {
-      ...(persistentDb.orders[orderId] || {}),
+      ...(existing || {}),
       ...body.order,
       orderId,
     };
@@ -1849,6 +2401,49 @@ async function startServer() {
     }
 
     const body = req.body as SharedStorefrontDb;
+
+    if (session.role === 'shop_owner') {
+      const ownStoreId = session.storeId;
+      if (!ownStoreId) {
+        res.status(403).json({ error: 'ไม่พบร้านค้าที่ผูกกับบัญชีเจ้าของร้านนี้' });
+        return;
+      }
+      // Shop owner can update ONLY their own store profile (cannot delete store or edit other stores)
+      if (Array.isArray(body.stores)) {
+        const incomingOwnStore = (body.stores as Array<Record<string, unknown>>).find(
+          (s) => s && s.id === ownStoreId
+        );
+        if (incomingOwnStore) {
+          const existingStores = Array.isArray(persistentDb.shared.stores)
+            ? (persistentDb.shared.stores as Array<Record<string, unknown>>)
+            : [];
+          const hasExisting = existingStores.some((s) => s && s.id === ownStoreId);
+          persistentDb.shared.stores = hasExisting
+            ? existingStores.map((s) => (s && s.id === ownStoreId ? incomingOwnStore : s))
+            : [...existingStores, incomingOwnStore];
+        }
+      }
+      // Shop owner can add/edit/delete ONLY products belonging to their own store
+      if (Array.isArray(body.products)) {
+        const existingProducts = Array.isArray(persistentDb.shared.products)
+          ? (persistentDb.shared.products as Array<Record<string, unknown>>)
+          : [];
+        const otherStoreProducts = existingProducts.filter(
+          (p) => p && p.storeId !== ownStoreId
+        );
+        const incomingOwnProducts = (body.products as Array<Record<string, unknown>>)
+          .filter((p) => p && p.storeId === ownStoreId)
+          .slice(0, 300);
+        persistentDb.shared.products = [...incomingOwnProducts, ...otherStoreProducts].slice(
+          0,
+          500
+        );
+      }
+      savePersistentDb();
+      res.json({ ok: true, shared: persistentDb.shared });
+      return;
+    }
+
     if (Array.isArray(body.stores)) {
       persistentDb.shared.stores = body.stores.slice(0, 200);
     }
@@ -1908,6 +2503,8 @@ async function startServer() {
       createdAt?: unknown;
       timestamp?: unknown;
       relatedOrderId?: unknown;
+      storeId?: unknown;
+      storeName?: unknown;
     };
 
     const title = sanitizeShortString(body.title, 160);
@@ -1928,6 +2525,16 @@ async function startServer() {
       return;
     }
 
+    const storeId =
+      session.role === 'shop_owner'
+        ? session.storeId
+        : sanitizeShortString(body.storeId, 80) || undefined;
+    const storeName =
+      resolveStoreNameFromShared(storeId) ||
+      (session.role === 'shop_owner'
+        ? session.storeName
+        : sanitizeShortString(body.storeName, 120) || undefined);
+
     const id =
       sanitizeShortString(body.id, 64) ||
       `EXP-${Date.now()}-${crypto.randomInt(100, 999)}`;
@@ -1944,6 +2551,8 @@ async function startServer() {
           ? body.timestamp
           : Date.now(),
       relatedOrderId: sanitizeShortString(body.relatedOrderId, 64) || undefined,
+      storeId,
+      storeName,
     };
 
     persistentDb.adminExpenses = [
@@ -1952,6 +2561,84 @@ async function startServer() {
     ].slice(0, 500);
     savePersistentDb();
     res.json({ ok: true, expense: entry, adminExpenses: persistentDb.adminExpenses });
+  });
+
+  app.put('/api/admin/expenses/:expenseId', (req, res) => {
+    if (!verifyMutationOrigin(req)) {
+      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
+      return;
+    }
+    const session = verifyAdminToken(extractAdminTokenFromReq(req));
+    if (!session) {
+      res.status(401).json({ error: 'ກະລຸນາເຂົ້າສູ່ລະບົບແອັດມິນກ່ອນ' });
+      return;
+    }
+
+    const expenseId = sanitizeShortString(req.params.expenseId, 64);
+    const existing = persistentDb.adminExpenses.find((e) => e.id === expenseId);
+    if (!existing) {
+      res.status(404).json({ error: 'ไม่พบรายการรายจ่ายที่ต้องการแก้ไข' });
+      return;
+    }
+
+    if (session.role === 'shop_owner' && existing.storeId !== session.storeId) {
+      res.status(403).json({ error: 'เจ้าของร้านสามารถแก้ไขได้เฉพาะรายการของร้านตนเองเท่านั้น' });
+      return;
+    }
+
+    const body = req.body as {
+      title?: unknown;
+      category?: unknown;
+      amount?: unknown;
+      note?: unknown;
+      storeId?: unknown;
+      storeName?: unknown;
+    };
+
+    const allowedCategories = new Set([
+      'shipping',
+      'supplier',
+      'packaging',
+      'marketing',
+      'other',
+    ]);
+    const nextTitle = sanitizeShortString(body.title, 160) || existing.title;
+    const nextCategory =
+      typeof body.category === 'string' && allowedCategories.has(body.category)
+        ? (body.category as StoredAdminExpense['category'])
+        : existing.category;
+    const nextAmount = Number(body.amount);
+    if (!Number.isFinite(nextAmount) || nextAmount <= 0 || nextAmount > 1_000_000_000_000) {
+      res.status(400).json({ error: 'จำนวนเงินไม่ถูกต้อง' });
+      return;
+    }
+
+    const nextStoreId =
+      session.role === 'shop_owner'
+        ? session.storeId
+        : body.storeId !== undefined
+        ? sanitizeShortString(body.storeId, 80) || undefined
+        : existing.storeId;
+
+    const updated: StoredAdminExpense = {
+      ...existing,
+      title: nextTitle,
+      category: nextCategory,
+      amount: Math.round(nextAmount),
+      note: body.note !== undefined ? sanitizeShortString(body.note, 300) || undefined : existing.note,
+      storeId: nextStoreId,
+      storeName:
+        resolveStoreNameFromShared(nextStoreId) ||
+        (body.storeName !== undefined
+          ? sanitizeShortString(body.storeName, 120) || undefined
+          : existing.storeName),
+    };
+
+    persistentDb.adminExpenses = persistentDb.adminExpenses.map((e) =>
+      e.id === expenseId ? updated : e
+    );
+    savePersistentDb();
+    res.json({ ok: true, expense: updated, adminExpenses: persistentDb.adminExpenses });
   });
 
   app.delete('/api/admin/expenses/:expenseId', (req, res) => {
@@ -1971,11 +2658,221 @@ async function startServer() {
       return;
     }
 
+    const existing = persistentDb.adminExpenses.find((e) => e.id === expenseId);
+    if (existing && session.role === 'shop_owner' && existing.storeId !== session.storeId) {
+      res.status(403).json({ error: 'เจ้าของร้านสามารถลบได้เฉพาะรายการของร้านตนเองเท่านั้น' });
+      return;
+    }
+
     persistentDb.adminExpenses = persistentDb.adminExpenses.filter(
       (e) => e.id !== expenseId
     );
     savePersistentDb();
     res.json({ ok: true, adminExpenses: persistentDb.adminExpenses });
+  });
+
+  // Admin-Only: Register new customer directly from backend (blocked for shop_owner)
+  app.post('/api/admin/customers', (req, res) => {
+    if (!verifyMutationOrigin(req)) {
+      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
+      return;
+    }
+    const session = verifyAdminToken(extractAdminTokenFromReq(req));
+    if (!session) {
+      res.status(401).json({ error: 'ກະລຸນາເຂົ້າສູ່ລະບົບແອັດມິນກ່ອນ' });
+      return;
+    }
+    if (session.role === 'shop_owner') {
+      res.status(403).json({ error: 'เจ้าของร้านไม่มีสิทธิ์ลงทะเบียนหรือจัดการข้อมูลลูกค้า' });
+      return;
+    }
+
+    const body = req.body as {
+      fullName?: unknown;
+      phone?: unknown;
+      password?: unknown;
+      avatarUrl?: unknown;
+      addresses?: unknown;
+      bankAccounts?: unknown;
+      storeCreditBalance?: unknown;
+    };
+
+    const fullName = sanitizeShortString(body.fullName, 120);
+    const phoneNormalized = normalizePhoneDigits(
+      typeof body.phone === 'string' ? body.phone : ''
+    );
+    const cleanPass = typeof body.password === 'string' ? body.password.trim() : '';
+
+    if (!fullName || phoneNormalized.replace(/\D/g, '').length < 8) {
+      res.status(400).json({ error: 'กรุณากรอกชื่อ-นามสกุล และเบอร์โทรศัพท์ให้ถูกต้อง' });
+      return;
+    }
+    if (cleanPass.length < 4 || cleanPass.length > 128) {
+      res.status(400).json({ error: 'รหัสผ่านต้องมีอย่างน้อย 4 ตัวอักษร' });
+      return;
+    }
+
+    if (findCustomerByNormalizedPhone(phoneNormalized)) {
+      res.status(409).json({ error: 'เบอร์โทรศัพท์นี้มีบัญชีลูกค้าอยู่ในระบบแล้ว' });
+      return;
+    }
+
+    const customerId = generateServerCustomerId();
+    const salt = crypto.randomBytes(16).toString('hex');
+    const hash = hashPasswordScrypt(cleanPass, salt);
+    const now = Date.now();
+    const record: StoredCustomerRecord = {
+      customerId,
+      fullName,
+      phone: phoneNormalized,
+      phoneNormalized,
+      passwordSalt: salt,
+      passwordHashHex: hash,
+      avatarUrl: sanitizeSafeMediaUrl(body.avatarUrl, 500000),
+      otpVerified: true,
+      termsAccepted: true,
+      termsAcceptedAt: new Date(now).toLocaleString('lo-LA'),
+      registeredAt: new Date(now).toLocaleString('lo-LA'),
+      addresses: Array.isArray(body.addresses) ? body.addresses.slice(0, 3) : [],
+      bankAccounts: Array.isArray(body.bankAccounts) ? body.bankAccounts.slice(0, 1) : [],
+      storeCreditBalance:
+        typeof body.storeCreditBalance === 'number' && Number.isFinite(body.storeCreditBalance)
+          ? Math.max(0, body.storeCreditBalance)
+          : 0,
+      storeCreditHistory: [],
+      savedVoucherCodes: [],
+      accountState: {
+        cart: [],
+        welcomeCouponClaimed: false,
+        language: 'lo',
+        notifications: [],
+      },
+      updatedAt: now,
+    };
+
+    persistentDb.customers[customerId] = record;
+    savePersistentDb();
+    res.status(201).json({ ok: true, profile: toPublicCustomerProfile(record) });
+  });
+
+  // Admin-Only: Full customer profile edit (blocked for shop_owner)
+  app.put('/api/admin/customers/:customerId', (req, res) => {
+    if (!verifyMutationOrigin(req)) {
+      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
+      return;
+    }
+    const session = verifyAdminToken(extractAdminTokenFromReq(req));
+    if (!session) {
+      res.status(401).json({ error: 'ກະລຸນາເຂົ້າສູ່ລະບົບແອັດມິນກ່ອນ' });
+      return;
+    }
+    if (session.role === 'shop_owner') {
+      res.status(403).json({ error: 'เจ้าของร้านไม่มีสิทธิ์แก้ไขข้อมูลลูกค้า' });
+      return;
+    }
+
+    const customerId = sanitizeShortString(req.params.customerId, 64);
+    const body = req.body as {
+      fullName?: unknown;
+      phone?: unknown;
+      avatarUrl?: unknown;
+      addresses?: unknown;
+      bankAccounts?: unknown;
+      kyc?: unknown;
+      storeCreditBalance?: unknown;
+      newPassword?: unknown;
+    };
+
+    let record = persistentDb.customers[customerId];
+    if (!record) {
+      // Allow upserting local-only legacy customer into persistentDb when edited by Admin
+      const fullName = sanitizeShortString(body.fullName, 120);
+      const phoneNormalized = normalizePhoneDigits(
+        typeof body.phone === 'string' ? body.phone : ''
+      );
+      if (!customerId || !fullName || phoneNormalized.replace(/\D/g, '').length < 8) {
+        res.status(404).json({ error: 'ບໍ່ພົບບັນຊີລູກຄ້າ' });
+        return;
+      }
+      const salt = crypto.randomBytes(16).toString('hex');
+      const fallbackPass =
+        typeof body.newPassword === 'string' && body.newPassword.trim().length >= 4
+          ? body.newPassword.trim()
+          : crypto.randomBytes(8).toString('hex');
+      record = {
+        customerId,
+        fullName,
+        phone: phoneNormalized,
+        phoneNormalized,
+        passwordSalt: salt,
+        passwordHashHex: hashPasswordScrypt(fallbackPass, salt),
+        otpVerified: true,
+        termsAccepted: true,
+        registeredAt: new Date().toLocaleString('lo-LA'),
+        addresses: [],
+        bankAccounts: [],
+        storeCreditBalance: 0,
+        storeCreditHistory: [],
+        savedVoucherCodes: [],
+        accountState: {
+          cart: [],
+          welcomeCouponClaimed: false,
+          language: 'lo',
+          notifications: [],
+        },
+        updatedAt: Date.now(),
+      };
+      persistentDb.customers[customerId] = record;
+    }
+
+    const nextFullName = sanitizeShortString(body.fullName, 120);
+    if (nextFullName) record.fullName = nextFullName;
+
+    if (typeof body.phone === 'string' && body.phone.trim()) {
+      const nextPhone = normalizePhoneDigits(body.phone);
+      if (nextPhone.replace(/\D/g, '').length >= 8) {
+        const conflict = findCustomerByNormalizedPhone(nextPhone);
+        if (conflict && conflict.customerId !== record.customerId) {
+          res.status(409).json({ error: 'เบอร์โทรศัพท์นี้ซ้ำกับลูกค้ารายอื่นในระบบ' });
+          return;
+        }
+        record.phone = nextPhone;
+        record.phoneNormalized = nextPhone;
+      }
+    }
+
+    if (body.avatarUrl !== undefined) {
+      record.avatarUrl =
+        body.avatarUrl === '' || body.avatarUrl === null
+          ? undefined
+          : sanitizeSafeMediaUrl(body.avatarUrl, 500000);
+    }
+    if (Array.isArray(body.addresses)) {
+      record.addresses = body.addresses.slice(0, 3);
+    }
+    if (Array.isArray(body.bankAccounts)) {
+      record.bankAccounts = body.bankAccounts.slice(0, 1);
+    }
+    if (body.kyc && typeof body.kyc === 'object' && !Array.isArray(body.kyc)) {
+      record.kyc = body.kyc as Record<string, unknown>;
+    }
+    if (typeof body.storeCreditBalance === 'number' && Number.isFinite(body.storeCreditBalance)) {
+      record.storeCreditBalance = Math.max(0, body.storeCreditBalance);
+    }
+    if (typeof body.newPassword === 'string' && body.newPassword.trim()) {
+      const cleanPass = body.newPassword.trim();
+      if (cleanPass.length < 4 || cleanPass.length > 128) {
+        res.status(400).json({ error: 'รหัสผ่านใหม่ต้องมีอย่างน้อย 4 ตัวอักษร' });
+        return;
+      }
+      const salt = crypto.randomBytes(16).toString('hex');
+      record.passwordSalt = salt;
+      record.passwordHashHex = hashPasswordScrypt(cleanPass, salt);
+    }
+
+    record.updatedAt = Date.now();
+    savePersistentDb();
+    res.json({ ok: true, profile: toPublicCustomerProfile(record) });
   });
 
   app.post('/api/admin/customers/:customerId/reset-password', (req, res) => {
@@ -1986,6 +2883,10 @@ async function startServer() {
     const session = verifyAdminToken(extractAdminTokenFromReq(req));
     if (!session) {
       res.status(401).json({ error: 'ກະລຸນາເຂົ້າສູ່ລະບົບແອັດມິນກ່ອນ' });
+      return;
+    }
+    if (session.role === 'shop_owner') {
+      res.status(403).json({ error: 'เจ้าของร้านไม่มีสิทธิ์รีเซ็ตรหัสผ่านลูกค้า' });
       return;
     }
 

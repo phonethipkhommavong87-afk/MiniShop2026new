@@ -3,6 +3,7 @@ import {
   Calendar,
   Check,
   ImagePlus,
+  Lock,
   Minus,
   Plus,
   Ruler,
@@ -47,6 +48,27 @@ interface AdminStoreManagerTabProps {
   onDeleteStore?: (storeId: string) => void;
   onSaveProductEdit: (product: Product) => void;
   onAddProductToStore: (product: Product) => void;
+  onDeleteProduct?: (productId: string) => void;
+  isShopOwnerView?: boolean;
+  scopedStoreId?: string;
+}
+
+function generateUniqueProductSku(existingProducts: Product[]): string {
+  const existingSet = new Set(
+    existingProducts.map((p) => (p.sku || '').trim().toUpperCase())
+  );
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  for (let attempt = 0; attempt < 200; attempt += 1) {
+    let code = '';
+    for (let i = 0; i < 6; i += 1) {
+      code += chars[Math.floor(Math.random() * chars.length)];
+    }
+    const candidate = `SKU-${code}`;
+    if (!existingSet.has(candidate)) {
+      return candidate;
+    }
+  }
+  return `SKU-${Date.now().toString(36).toUpperCase().slice(-6)}`;
 }
 
 function getPromoStatusLabel(
@@ -76,21 +98,43 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
   onDeleteStore,
   onSaveProductEdit,
   onAddProductToStore,
+  onDeleteProduct,
+  isShopOwnerView = false,
+  scopedStoreId,
 }) => {
   const t = ADMIN_I18N[language] || ADMIN_I18N.lo;
   const { formatPrice } = useCurrency();
+  const visibleStores = useMemo(
+    () =>
+      isShopOwnerView && scopedStoreId
+        ? stores.filter((s) => s.id === scopedStoreId)
+        : stores,
+    [stores, isShopOwnerView, scopedStoreId]
+  );
   const [storeQuery, setStoreQuery] = useState('');
-  const [selectedStoreId, setSelectedStoreId] = useState<string>(stores[0]?.id || '');
+  const [selectedStoreId, setSelectedStoreId] = useState<string>(
+    (isShopOwnerView && scopedStoreId) || stores[0]?.id || ''
+  );
   const [showCreateStoreForm, setShowCreateStoreForm] = useState(false);
   const [newStoreName, setNewStoreName] = useState('');
   const [newStoreCity, setNewStoreCity] = useState('ນະຄອນຫຼວງວຽງຈັນ');
   const [newStoreLogo, setNewStoreLogo] = useState('');
   const [confirmDeleteStoreId, setConfirmDeleteStoreId] = useState<string | null>(null);
+  const [confirmDeleteProductId, setConfirmDeleteProductId] = useState<string | null>(null);
+
+  React.useEffect(() => {
+    if (isShopOwnerView && scopedStoreId) {
+      setSelectedStoreId(scopedStoreId);
+    }
+  }, [isShopOwnerView, scopedStoreId]);
 
   // Editable store form draft
   const selectedStore = useMemo(
-    () => stores.find((s) => s.id === selectedStoreId) || stores[0] || null,
-    [stores, selectedStoreId]
+    () =>
+      visibleStores.find((s) => s.id === selectedStoreId) ||
+      visibleStores[0] ||
+      null,
+    [visibleStores, selectedStoreId]
   );
 
   const [storeDraftName, setStoreDraftName] = useState('');
@@ -179,14 +223,14 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
 
   const filteredStores = useMemo(() => {
     const q = storeQuery.trim().toLowerCase();
-    if (!q) return stores;
-    return stores.filter(
+    if (!q) return visibleStores;
+    return visibleStores.filter(
       (s) =>
         s.name.toLowerCase().includes(q) ||
         s.id.toLowerCase().includes(q) ||
         (s.city[language] || '').toLowerCase().includes(q)
     );
-  }, [stores, storeQuery, language]);
+  }, [visibleStores, storeQuery, language]);
 
   const storeProducts = useMemo(() => {
     if (!selectedStore) return [];
@@ -428,7 +472,13 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
     if (!selectedStore || !newProdName.trim()) return;
     const catObj = CATEGORIES.find((c) => c.id === newProdCategory);
     const id = `prod-${Date.now()}`;
-    const sku = newProdSku.trim() || `MS-${Math.floor(1000 + Math.random() * 9000)}`;
+    const existingSkus = new Set(
+      products.map((p) => (p.sku || '').trim().toUpperCase())
+    );
+    const sku =
+      newProdSku.trim() && !existingSkus.has(newProdSku.trim().toUpperCase())
+        ? newProdSku.trim().toUpperCase()
+        : generateUniqueProductSku(products);
     const safeMainImg = sanitizeImageUrl(
       newProdImage,
       '/src/assets/images/prod_ceramic_tumbler_1795798107046.jpg'
@@ -471,7 +521,7 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
 
     onAddProductToStore(created);
     setShowAddProductForm(false);
-    setNewProdSku('');
+    setNewProdSku(generateUniqueProductSku([created, ...products]));
     setNewProdName('');
     setNewProdDiscount('0');
     setNewProdPromo('');
@@ -496,17 +546,19 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">{t.storeSearchSubtitle}</p>
           </div>
-          <button
-            type="button"
-            onClick={() => setShowCreateStoreForm((v) => !v)}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold shrink-0 cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>ສ້າງຮ້ານຄ້າ</span>
-          </button>
+          {!isShopOwnerView && (
+            <button
+              type="button"
+              onClick={() => setShowCreateStoreForm((v) => !v)}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold shrink-0 cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>ສ້າງຮ້ານຄ້າ</span>
+            </button>
+          )}
         </div>
 
-        {showCreateStoreForm && (
+        {!isShopOwnerView && showCreateStoreForm && (
           <form
             onSubmit={handleCreateNewStore}
             className="p-3.5 rounded-xl bg-sky-50 border border-sky-200 space-y-2.5"
@@ -685,7 +737,7 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
-                {onDeleteStore && stores.length > 1 && (
+                {!isShopOwnerView && onDeleteStore && stores.length > 1 && (
                   confirmDeleteStoreId === selectedStore.id ? (
                     <div className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-rose-50 border border-rose-200">
                       <span className="text-[11px] font-bold text-rose-800">
@@ -882,7 +934,15 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
 
               <button
                 type="button"
-                onClick={() => setShowAddProductForm((v) => !v)}
+                onClick={() => {
+                  setShowAddProductForm((v) => {
+                    const nextOpen = !v;
+                    if (nextOpen) {
+                      setNewProdSku(generateUniqueProductSku(products));
+                    }
+                    return nextOpen;
+                  });
+                }}
                 className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-sky-600 hover:bg-sky-700 rounded-xl transition-colors whitespace-nowrap shrink-0"
               >
                 <Plus className="w-4 h-4" />
@@ -910,13 +970,20 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                  <input
-                    type="text"
-                    value={newProdSku}
-                    onChange={(e) => setNewProdSku(e.target.value)}
-                    placeholder={t.skuPlaceholder}
-                    className="px-3 py-2 text-xs font-mono-tabular bg-white border border-sky-200 rounded-xl"
-                  />
+                  <div className="relative">
+                    <input
+                      type="text"
+                      readOnly
+                      tabIndex={-1}
+                      value={newProdSku}
+                      title="รหัสสินค้าสุ่มอัตโนมัติ (อ่านได้อย่างเดียว ไม่สามารถแก้ไขได้)"
+                      className="w-full pl-3 pr-8 py-2 text-xs font-mono-tabular font-bold text-slate-700 bg-slate-100 border border-slate-200 rounded-xl cursor-not-allowed select-all focus:outline-none"
+                    />
+                    <Lock className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <p className="text-[10px] text-slate-500 mt-0.5 px-0.5">
+                      รหัส SKU สุ่มอัตโนมัติ (อ่านอย่างเดียว)
+                    </p>
+                  </div>
                   <input
                     type="text"
                     required
@@ -1275,6 +1342,43 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                           >
                             {isEditing ? t.closeEditorBtn : t.editProductBtn}
                           </button>
+
+                          {onDeleteProduct &&
+                            (confirmDeleteProductId === product.id ? (
+                              <div className="inline-flex items-center gap-1 px-2 py-1 rounded-xl bg-rose-50 border border-rose-200">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    onDeleteProduct(product.id);
+                                    setConfirmDeleteProductId(null);
+                                    if (editingProductId === product.id) {
+                                      setEditingProductId(null);
+                                      setProductDraft(null);
+                                    }
+                                  }}
+                                  className="px-2 py-1 rounded-lg bg-rose-600 text-white text-[11px] font-bold"
+                                >
+                                  ยืนยันลบ
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteProductId(null)}
+                                  className="px-2 py-1 rounded-lg bg-white text-slate-600 text-[11px] font-semibold border border-slate-200"
+                                >
+                                  ยกเลิก
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteProductId(product.id)}
+                                title="ลบสินค้า"
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition-colors"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                <span>ลบสินค้า</span>
+                              </button>
+                            ))}
                         </div>
                       </div>
 
@@ -1283,16 +1387,16 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                         <div className="px-4 pb-5 pt-2 bg-[#F8FCFF] border-t border-sky-100 space-y-4">
                           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                             <div className="space-y-1">
-                              <label className="text-[11px] font-medium text-slate-500">
-                                {t.skuLabel}
+                              <label className="text-[11px] font-medium text-slate-500 flex items-center gap-1">
+                                <span>{t.skuLabel}</span>
+                                <Lock className="w-3 h-3 text-slate-400" />
                               </label>
                               <input
                                 type="text"
+                                readOnly
+                                tabIndex={-1}
                                 value={productDraft.sku}
-                                onChange={(e) =>
-                                  setProductDraft({ ...productDraft, sku: e.target.value })
-                                }
-                                className="w-full px-3 py-1.5 text-xs font-mono-tabular bg-white border border-sky-200 rounded-lg"
+                                className="w-full px-3 py-1.5 text-xs font-mono-tabular font-bold text-slate-600 bg-slate-100 border border-slate-200 rounded-lg cursor-not-allowed focus:outline-none"
                               />
                             </div>
                             <div className="sm:col-span-2 space-y-1">

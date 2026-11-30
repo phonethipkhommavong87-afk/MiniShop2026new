@@ -28,23 +28,43 @@ import {
 } from '../../services/supportChatService';
 import { auth } from '../../services/firebaseAuth';
 import { isAppAdminUser } from '../../services/firebaseDb';
+import { ImageLightboxModal, LightboxImageItem } from '../ImageLightboxModal';
 
 interface AdminChatCenterTabProps {
   language: AppLanguage;
   adminDisplayName: string;
+  isShopOwnerView?: boolean;
+  scopedStoreId?: string;
+  scopedStoreName?: string;
 }
 
 export const AdminChatCenterTab: React.FC<AdminChatCenterTabProps> = ({
   adminDisplayName,
+  isShopOwnerView = false,
+  scopedStoreId,
+  scopedStoreName,
 }) => {
   const [sessions, setSessions] = useState<SupportChatSession[]>(() =>
     readSupportSessions()
   );
-  const [channelTab, setChannelTab] = useState<'support' | 'store'>('support');
+  const [channelTab, setChannelTab] = useState<'support' | 'store'>(
+    isShopOwnerView ? 'store' : 'support'
+  );
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
   const [replyText, setReplyText] = useState('');
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [lightboxState, setLightboxState] = useState<{
+    images: LightboxImageItem[];
+    index: number;
+  } | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (isShopOwnerView) {
+      setChannelTab('store');
+      setSelectedSessionId(null);
+    }
+  }, [isShopOwnerView, scopedStoreId]);
 
   useEffect(() => {
     const syncMemory = () => setSessions(readSupportSessions());
@@ -67,14 +87,21 @@ export const AdminChatCenterTab: React.FC<AdminChatCenterTabProps> = ({
   }, []);
 
   const filteredSessions = useMemo(() => {
+    const effectiveChannel = isShopOwnerView ? 'store' : channelTab;
     return sessions
-      .filter((s) => s.channel === channelTab)
+      .filter((s) => {
+        if (s.channel !== effectiveChannel) return false;
+        if (isShopOwnerView && scopedStoreId) {
+          return s.storeId === scopedStoreId;
+        }
+        return true;
+      })
       .sort((a, b) => {
         if (a.status === 'waiting_agent' && b.status !== 'waiting_agent') return -1;
         if (b.status === 'waiting_agent' && a.status !== 'waiting_agent') return 1;
         return (b.updatedAt || 0) - (a.updatedAt || 0);
       });
-  }, [sessions, channelTab]);
+  }, [sessions, channelTab, isShopOwnerView, scopedStoreId]);
 
   const activeSession = useMemo(() => {
     if (selectedSessionId) {
@@ -96,18 +123,24 @@ export const AdminChatCenterTab: React.FC<AdminChatCenterTabProps> = ({
 
   const waitingSupportCount = useMemo(
     () =>
-      sessions.filter(
-        (s) => s.channel === 'support' && s.status === 'waiting_agent'
-      ).length,
-    [sessions]
+      isShopOwnerView
+        ? 0
+        : sessions.filter(
+            (s) => s.channel === 'support' && s.status === 'waiting_agent'
+          ).length,
+    [sessions, isShopOwnerView]
   );
 
   const unreadStoreCount = useMemo(
     () =>
       sessions
-        .filter((s) => s.channel === 'store')
+        .filter(
+          (s) =>
+            s.channel === 'store' &&
+            (!isShopOwnerView || !scopedStoreId || s.storeId === scopedStoreId)
+        )
         .reduce((sum, s) => sum + (s.unreadByAdmin || 0), 0),
-    [sessions]
+    [sessions, isShopOwnerView, scopedStoreId]
   );
 
   const handleAcceptChat = (session: SupportChatSession) => {
@@ -210,26 +243,28 @@ export const AdminChatCenterTab: React.FC<AdminChatCenterTabProps> = ({
       {/* Sub-Tabs */}
       <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-sky-200 rounded-2xl p-3">
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              setChannelTab('support');
-              setSelectedSessionId(null);
-            }}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-              channelTab === 'support'
-                ? 'bg-sky-600 text-white shadow-xs'
-                : 'bg-sky-50 text-sky-900 hover:bg-sky-100'
-            }`}
-          >
-            <Headphones className="w-4 h-4" />
-            <span>ແຊັດສູນບໍລິການ / ລໍຖ້າພະນັກງານ</span>
-            {waitingSupportCount > 0 && (
-              <span className="px-2 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-extrabold animate-pulse">
-                ລໍຖ້າຮັບ {waitingSupportCount}
-              </span>
-            )}
-          </button>
+          {!isShopOwnerView && (
+            <button
+              type="button"
+              onClick={() => {
+                setChannelTab('support');
+                setSelectedSessionId(null);
+              }}
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                channelTab === 'support'
+                  ? 'bg-sky-600 text-white shadow-xs'
+                  : 'bg-sky-50 text-sky-900 hover:bg-sky-100'
+              }`}
+            >
+              <Headphones className="w-4 h-4" />
+              <span>ແຊັດສູນບໍລິການ / ລໍຖ້າພະນັກງານ</span>
+              {waitingSupportCount > 0 && (
+                <span className="px-2 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-extrabold animate-pulse">
+                  ລໍຖ້າຮັບ {waitingSupportCount}
+                </span>
+              )}
+            </button>
+          )}
 
           <button
             type="button"
@@ -238,13 +273,17 @@ export const AdminChatCenterTab: React.FC<AdminChatCenterTabProps> = ({
               setSelectedSessionId(null);
             }}
             className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-              channelTab === 'store'
+              isShopOwnerView || channelTab === 'store'
                 ? 'bg-sky-600 text-white shadow-xs'
                 : 'bg-sky-50 text-sky-900 hover:bg-sky-100'
             }`}
           >
             <Store className="w-4 h-4" />
-            <span>ແຊັດຮ້ານຄ້າທັງໝົດ</span>
+            <span>
+              {isShopOwnerView
+                ? `แชตร้านค้าของฉัน${scopedStoreName ? ` (${scopedStoreName})` : ''}`
+                : 'ແຊັດຮ້ານຄ້າທັງໝົດ'}
+            </span>
             {unreadStoreCount > 0 && (
               <span className="px-2 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-extrabold">
                 {unreadStoreCount}
@@ -254,7 +293,7 @@ export const AdminChatCenterTab: React.FC<AdminChatCenterTabProps> = ({
         </div>
 
         <p className="text-xs text-slate-500 px-2">
-          ຊື່ໂປຣໄຟລ໌ແອັດມິນປັດຈຸບັນ:{' '}
+          {isShopOwnerView ? 'ผู้ตอบแชต (เจ้าของร้าน): ' : 'ຊື່ໂປຣໄຟລ໌ແອັດມິນປັດຈຸບັນ: '}
           <span className="font-bold text-sky-900">{adminDisplayName || 'ແອັດມິນ'}</span>
         </p>
       </div>
@@ -407,11 +446,31 @@ export const AdminChatCenterTab: React.FC<AdminChatCenterTabProps> = ({
                       >
                         {msg.text && <p className="whitespace-pre-line">{msg.text}</p>}
                         {msg.attachmentUrl && msg.attachmentType === 'image' && (
-                          <img
-                            src={msg.attachmentUrl}
-                            alt={msg.attachmentName || 'image'}
-                            className="max-h-44 rounded-lg object-contain"
-                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const imgMsgs = activeSession.messages.filter(
+                                (m) => m.attachmentUrl && m.attachmentType === 'image'
+                              );
+                              const images: LightboxImageItem[] = imgMsgs.map((m) => ({
+                                url: m.attachmentUrl!,
+                                caption: m.attachmentName || activeSession.customerName,
+                                subcaption: m.timeLabel,
+                              }));
+                              const clickedIdx = Math.max(
+                                0,
+                                imgMsgs.findIndex((m) => m.id === msg.id)
+                              );
+                              setLightboxState({ images, index: clickedIdx });
+                            }}
+                            className="block rounded-lg overflow-hidden cursor-zoom-in group focus:outline-none focus:ring-2 focus:ring-sky-300"
+                          >
+                            <img
+                              src={msg.attachmentUrl}
+                              alt={msg.attachmentName || 'image'}
+                              className="max-h-44 rounded-lg object-contain transition-transform duration-200 group-hover:scale-[1.02]"
+                            />
+                          </button>
                         )}
                         {msg.attachmentUrl && msg.attachmentType === 'file' && (
                           <a
@@ -516,6 +575,12 @@ export const AdminChatCenterTab: React.FC<AdminChatCenterTabProps> = ({
           )}
         </div>
       </div>
+      <ImageLightboxModal
+        isOpen={Boolean(lightboxState)}
+        images={lightboxState?.images || []}
+        initialIndex={lightboxState?.index || 0}
+        onClose={() => setLightboxState(null)}
+      />
     </div>
   );
 };

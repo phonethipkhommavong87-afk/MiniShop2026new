@@ -18,6 +18,7 @@ import {
   SupportChatSession,
 } from '../types/shop';
 import { StoreLogoAvatar } from './StoreLogoAvatar';
+import { ImageLightboxModal, LightboxImageItem } from './ImageLightboxModal';
 import {
   adminCloseChat,
   appendMessageToSession,
@@ -67,6 +68,10 @@ export const StoreChatModal: React.FC<StoreChatModalProps> = ({
       customerPhone: resolvedCustomerPhone,
     })
   );
+  const [lightboxState, setLightboxState] = useState<{
+    images: LightboxImageItem[];
+    index: number;
+  } | null>(null);
 
   const [inputText, setInputText] = useState('');
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -317,11 +322,31 @@ export const StoreChatModal: React.FC<StoreChatModalProps> = ({
                 >
                   {msg.text && <p>{msg.text}</p>}
                   {msg.attachmentUrl && msg.attachmentType === 'image' && (
-                    <img
-                      src={msg.attachmentUrl}
-                      alt={msg.attachmentName || 'image'}
-                      className="max-h-44 rounded-lg object-contain"
-                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const imgMsgs = session.messages.filter(
+                          (m) => m.attachmentUrl && m.attachmentType === 'image'
+                        );
+                        const images: LightboxImageItem[] = imgMsgs.map((m) => ({
+                          url: m.attachmentUrl!,
+                          caption: m.attachmentName || store.name,
+                          subcaption: m.timeLabel,
+                        }));
+                        const clickedIdx = Math.max(
+                          0,
+                          imgMsgs.findIndex((m) => m.id === msg.id)
+                        );
+                        setLightboxState({ images, index: clickedIdx });
+                      }}
+                      className="block rounded-lg overflow-hidden cursor-zoom-in group relative focus:outline-none focus:ring-2 focus:ring-sky-300"
+                    >
+                      <img
+                        src={msg.attachmentUrl}
+                        alt={msg.attachmentName || 'image'}
+                        className="max-h-44 rounded-lg object-contain transition-transform duration-200 group-hover:scale-[1.02]"
+                      />
+                    </button>
                   )}
                   {msg.attachmentUrl && msg.attachmentType === 'file' && (
                     <a
@@ -516,6 +541,13 @@ export const StoreChatModal: React.FC<StoreChatModalProps> = ({
           </div>
         </div>
       )}
+
+      <ImageLightboxModal
+        isOpen={Boolean(lightboxState)}
+        images={lightboxState?.images || []}
+        initialIndex={lightboxState?.index || 0}
+        onClose={() => setLightboxState(null)}
+      />
     </div>
   );
 };

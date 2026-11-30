@@ -1,20 +1,23 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Building2,
+  Camera,
   Check,
   CheckCircle2,
   Clock,
-  Eye,
-  EyeOff,
+  Edit3,
   KeyRound,
   MapPin,
   Phone,
+  Plus,
   Save,
   Search,
   ShieldCheck,
   ShoppingBag,
+  Trash2,
   User,
+  UserPlus,
   Wallet,
   X,
   XCircle,
@@ -25,11 +28,15 @@ import {
   CustomerKycData,
   CustomerProfile,
   OrderRecord,
+  SavedAddress,
   SavedBankAccount,
 } from '../../types/shop';
 import { ADMIN_I18N } from '../../i18n/adminTranslations';
 import { useCurrency } from '../../context/CurrencyContext';
 import { LOGO_KYC_URL } from '../../data/brandLogos';
+import { CUSTOMER_BANK_OPTIONS } from '../BankLogos';
+import { compressImageFileToDataUrl } from '../../utils/safeImage';
+import { ImageLightboxModal } from '../ImageLightboxModal';
 
 interface SheetCustomerRow {
   customerId: string;
@@ -37,6 +44,24 @@ interface SheetCustomerRow {
   fullName: string;
   phone: string;
   otpStatus: string;
+}
+
+export interface AdminCreateCustomerPayload {
+  fullName: string;
+  phone: string;
+  password: string;
+  avatarUrl?: string;
+  addresses?: SavedAddress[];
+  bankAccounts?: SavedBankAccount[];
+}
+
+export interface AdminUpdateCustomerPayload {
+  fullName?: string;
+  phone?: string;
+  avatarUrl?: string | null;
+  addresses?: SavedAddress[];
+  bankAccounts?: SavedBankAccount[];
+  newPassword?: string;
 }
 
 interface AdminCustomersTabProps {
@@ -53,6 +78,11 @@ interface AdminCustomersTabProps {
   ) => void;
   onApproveCustomerKyc?: (customerId: string) => void;
   onRejectCustomerKyc?: (customerId: string, reason: string) => void;
+  onAdminCreateCustomer?: (payload: AdminCreateCustomerPayload) => Promise<void>;
+  onAdminUpdateCustomer?: (
+    customerId: string,
+    payload: AdminUpdateCustomerPayload
+  ) => Promise<void>;
 }
 
 export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
@@ -65,11 +95,12 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
   onAdminUpdateCustomerKyc,
   onApproveCustomerKyc,
   onRejectCustomerKyc,
+  onAdminCreateCustomer,
+  onAdminUpdateCustomer,
 }) => {
   const t = ADMIN_I18N[language] || ADMIN_I18N.lo;
   const { formatPrice } = useCurrency();
   const [query, setQuery] = useState('');
-  const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({});
   const [resetTargetId, setResetTargetId] = useState<string | null>(null);
   const [newPassDraft, setNewPassDraft] = useState('');
   const [resetSuccessId, setResetSuccessId] = useState<string | null>(null);
@@ -79,6 +110,235 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
   const [rejectReasonDraft, setRejectReasonDraft] = useState('');
   const [rejectReasonError, setRejectReasonError] = useState('');
   const [zoomPhotoUrl, setZoomPhotoUrl] = useState<string | null>(null);
+
+  // Admin Create New Customer modal state
+  const createAvatarInputRef = useRef<HTMLInputElement | null>(null);
+  const [showCreateCustomerModal, setShowCreateCustomerModal] = useState(false);
+  const [createFullName, setCreateFullName] = useState('');
+  const [createPhone, setCreatePhone] = useState('');
+  const [createPassword, setCreatePassword] = useState('');
+  const [createAvatarUrl, setCreateAvatarUrl] = useState<string>('');
+  const [createProvince, setCreateProvince] = useState('');
+  const [createDistrict, setCreateDistrict] = useState('');
+  const [createVillage, setCreateVillage] = useState('');
+  const [createShippingBranch, setCreateShippingBranch] = useState('');
+  const [createBankId, setCreateBankId] = useState<CustomerBankId>('bcel_one');
+  const [createBankAccName, setCreateBankAccName] = useState('');
+  const [createBankAccNumber, setCreateBankAccNumber] = useState('');
+  const [createCustomerBusy, setCreateCustomerBusy] = useState(false);
+  const [createCustomerError, setCreateCustomerError] = useState('');
+
+  // Admin Edit Customer Full Profile modal state
+  const editAvatarInputRef = useRef<HTMLInputElement | null>(null);
+  const [editingCustomer, setEditingCustomer] = useState<CustomerProfile | null>(null);
+  const [editFullName, setEditFullName] = useState('');
+  const [editPhone, setEditPhone] = useState('');
+  const [editAvatarUrl, setEditAvatarUrl] = useState<string | null>(null);
+  const [editNewPassword, setEditNewPassword] = useState('');
+  const [editAddresses, setEditAddresses] = useState<SavedAddress[]>([]);
+  const [editHasBank, setEditHasBank] = useState(false);
+  const [editBankId, setEditBankId] = useState<CustomerBankId>('bcel_one');
+  const [editBankAccName, setEditBankAccName] = useState('');
+  const [editBankAccNumber, setEditBankAccNumber] = useState('');
+  const [editCustomerBusy, setEditCustomerBusy] = useState(false);
+  const [editCustomerError, setEditCustomerError] = useState('');
+  const [customerActionBanner, setCustomerActionBanner] = useState<string | null>(null);
+
+  const openCreateCustomerModal = () => {
+    setCreateFullName('');
+    setCreatePhone('');
+    setCreatePassword('');
+    setCreateAvatarUrl('');
+    setCreateProvince('');
+    setCreateDistrict('');
+    setCreateVillage('');
+    setCreateShippingBranch('');
+    setCreateBankId('bcel_one');
+    setCreateBankAccName('');
+    setCreateBankAccNumber('');
+    setCreateCustomerError('');
+    setShowCreateCustomerModal(true);
+  };
+
+  const handleSubmitCreateCustomer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onAdminCreateCustomer) return;
+    setCreateCustomerError('');
+    const cleanName = createFullName.trim();
+    const cleanPhone = createPhone.trim();
+    const cleanPass = createPassword.trim();
+    if (!cleanName) {
+      setCreateCustomerError('กรุณากรอกชื่อ-นามสกุลลูกค้า');
+      return;
+    }
+    if (cleanPhone.replace(/\D/g, '').length < 6) {
+      setCreateCustomerError('กรุณากรอกเบอร์โทรศัพท์ที่ถูกต้องอย่างน้อย 6 หลัก');
+      return;
+    }
+    if (cleanPass.length < 4) {
+      setCreateCustomerError('รหัสผ่านต้องมีอย่างน้อย 4 ตัวอักษร');
+      return;
+    }
+
+    const addresses: SavedAddress[] = [];
+    if (createProvince.trim() || createShippingBranch.trim() || createVillage.trim()) {
+      addresses.push({
+        id: `addr-${Date.now()}`,
+        label: 'ที่อยู่หลัก',
+        province: createProvince.trim() || 'Vientiane',
+        district: createDistrict.trim() || undefined,
+        village: createVillage.trim() || undefined,
+        shippingBranch:
+          createShippingBranch.trim() ||
+          [createVillage.trim(), createDistrict.trim(), createProvince.trim()]
+            .filter(Boolean)
+            .join(', ') ||
+          'สาขาหลัก',
+      });
+    }
+
+    const bankAccounts: SavedBankAccount[] = [];
+    if (createBankAccName.trim() && createBankAccNumber.replace(/\D/g, '').length >= 6) {
+      const bankOpt =
+        CUSTOMER_BANK_OPTIONS.find((b) => b.id === createBankId) ||
+        CUSTOMER_BANK_OPTIONS[0];
+      bankAccounts.push({
+        id: `bank-${Date.now()}`,
+        bankId: bankOpt.id,
+        bankName: bankOpt.shortName,
+        accountName: createBankAccName.trim(),
+        accountNumber: createBankAccNumber.replace(/\D/g, ''),
+        createdAt: new Date().toLocaleString('lo-LA'),
+      });
+    }
+
+    setCreateCustomerBusy(true);
+    try {
+      await onAdminCreateCustomer({
+        fullName: cleanName,
+        phone: cleanPhone,
+        password: cleanPass,
+        avatarUrl: createAvatarUrl || undefined,
+        addresses,
+        bankAccounts,
+      });
+      setShowCreateCustomerModal(false);
+      setCustomerActionBanner(`ลงทะเบียนลูกค้า "${cleanName}" สำเร็จแล้ว`);
+      window.setTimeout(() => setCustomerActionBanner(null), 4000);
+    } catch (err) {
+      setCreateCustomerError(
+        err instanceof Error ? err.message : 'ไม่สามารถลงทะเบียนลูกค้าใหม่ได้'
+      );
+    } finally {
+      setCreateCustomerBusy(false);
+    }
+  };
+
+  const openEditCustomerModal = (customer: CustomerProfile) => {
+    setEditingCustomer(customer);
+    setEditFullName(customer.fullName || '');
+    setEditPhone(customer.phone || '');
+    setEditAvatarUrl(customer.avatarUrl || null);
+    setEditNewPassword('');
+    setEditAddresses(
+      Array.isArray(customer.addresses)
+        ? customer.addresses.map((a) => ({ ...a }))
+        : []
+    );
+    const primaryBank = customer.bankAccounts?.[0];
+    if (primaryBank) {
+      setEditHasBank(true);
+      setEditBankId(primaryBank.bankId || 'bcel_one');
+      setEditBankAccName(primaryBank.accountName || '');
+      setEditBankAccNumber(primaryBank.accountNumber || '');
+    } else {
+      setEditHasBank(false);
+      setEditBankId('bcel_one');
+      setEditBankAccName('');
+      setEditBankAccNumber('');
+    }
+    setEditCustomerError('');
+  };
+
+  const handleSubmitEditCustomer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingCustomer || !onAdminUpdateCustomer) return;
+    setEditCustomerError('');
+
+    const cleanName = editFullName.trim();
+    const cleanPhone = editPhone.trim();
+    const cleanPass = editNewPassword.trim();
+    if (!cleanName) {
+      setEditCustomerError('กรุณากรอกชื่อ-นามสกุลลูกค้า');
+      return;
+    }
+    if (cleanPhone.replace(/\D/g, '').length < 6) {
+      setEditCustomerError('กรุณากรอกเบอร์โทรศัพท์ที่ถูกต้องอย่างน้อย 6 หลัก');
+      return;
+    }
+    if (cleanPass && cleanPass.length < 4) {
+      setEditCustomerError('รหัสผ่านใหม่ต้องมีอย่างน้อย 4 ตัวอักษร');
+      return;
+    }
+
+    const sanitizedAddresses: SavedAddress[] = editAddresses
+      .filter((a) => a.province.trim() || a.shippingBranch.trim() || (a.village || '').trim())
+      .slice(0, 3)
+      .map((a, idx) => ({
+        ...a,
+        id: a.id || `addr-${Date.now()}-${idx}`,
+        label: a.label?.trim() || `ที่อยู่ ${idx + 1}`,
+        province: a.province?.trim() || 'Vientiane',
+        shippingBranch: a.shippingBranch?.trim() || a.province?.trim() || '-',
+      }));
+
+    let nextBanks: SavedBankAccount[] = [];
+    if (editHasBank) {
+      const cleanAccName = editBankAccName.trim();
+      const cleanAccNum = editBankAccNumber.replace(/\D/g, '');
+      if (!cleanAccName || cleanAccNum.length < 6) {
+        setEditCustomerError('กรุณากรอกชื่อบัญชีและเลขบัญชีธนาคาร (อย่างน้อย 6 หลัก) หรือยกเลิกการผูกบัญชี');
+        return;
+      }
+      const bankOpt =
+        CUSTOMER_BANK_OPTIONS.find((b) => b.id === editBankId) ||
+        CUSTOMER_BANK_OPTIONS[0];
+      nextBanks = [
+        {
+          id: editingCustomer.bankAccounts?.[0]?.id || `bank-${editingCustomer.customerId}`,
+          bankId: bankOpt.id,
+          bankName: bankOpt.shortName,
+          accountName: cleanAccName,
+          accountNumber: cleanAccNum,
+          createdAt:
+            editingCustomer.bankAccounts?.[0]?.createdAt ||
+            new Date().toLocaleString('lo-LA'),
+          lockedByKyc: editingCustomer.bankAccounts?.[0]?.lockedByKyc,
+        },
+      ];
+    }
+
+    setEditCustomerBusy(true);
+    try {
+      await onAdminUpdateCustomer(editingCustomer.customerId, {
+        fullName: cleanName,
+        phone: cleanPhone,
+        avatarUrl: editAvatarUrl,
+        addresses: sanitizedAddresses,
+        bankAccounts: nextBanks,
+        newPassword: cleanPass || undefined,
+      });
+      setEditingCustomer(null);
+      setCustomerActionBanner(`บันทึกการแก้ไขข้อมูลลูกค้า "${cleanName}" สำเร็จแล้ว`);
+      window.setTimeout(() => setCustomerActionBanner(null), 4000);
+    } catch (err) {
+      setEditCustomerError(
+        err instanceof Error ? err.message : 'ไม่สามารถบันทึกการแก้ไขข้อมูลลูกค้าได้'
+      );
+    } finally {
+      setEditCustomerBusy(false);
+    }
+  };
 
   const kycUi = useMemo(() => {
     if (language === 'th') {
@@ -427,7 +687,24 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
               {t.customersSubtitle}
             </p>
           </div>
+          {onAdminCreateCustomer && (
+            <button
+              type="button"
+              onClick={openCreateCustomerModal}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer shrink-0"
+            >
+              <UserPlus className="w-4 h-4 shrink-0" />
+              <span>ลงทะเบียนลูกค้าใหม่</span>
+            </button>
+          )}
         </div>
+
+        {customerActionBanner && (
+          <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-800">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <span>{customerActionBanner}</span>
+          </div>
+        )}
 
         <div className="relative">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -475,7 +752,6 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {filteredCustomers.map((customer) => {
-                  const isRevealed = Boolean(revealedIds[customer.customerId]);
                   const stats = orderStatsByCustomer[customer.customerId] || {
                     count: 0,
                     totalSpent: 0,
@@ -602,37 +878,13 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                         </span>
                       </td>
 
-                      {/* Password (Masked by default + Reveal toggle + Reset Password) */}
+                      {/* Password (Always Masked — Never Displayed in Plaintext; Admin Can Set New Password) */}
                       <td className="px-4 py-3.5 min-w-[210px]">
                         <div className="space-y-2">
                           <div className="flex items-center gap-1.5">
-                            <span className="font-mono-tabular text-xs font-semibold text-slate-800 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1 min-w-[96px]">
-                              {!customer.password
-                                ? t.syncedFromSheet
-                                : isRevealed
-                                ? customer.password
-                                : '••••••••'}
+                            <span className="font-mono-tabular text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1 min-w-[84px] text-center">
+                              ••••••••
                             </span>
-
-                            {customer.password && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setRevealedIds((prev) => ({
-                                    ...prev,
-                                    [customer.customerId]: !prev[customer.customerId],
-                                  }))
-                                }
-                                title={isRevealed ? t.hidePasswordTitle : t.showPasswordTitle}
-                                className="p-1.5 text-slate-500 hover:text-sky-700 hover:bg-sky-50 rounded-lg border border-slate-200"
-                              >
-                                {isRevealed ? (
-                                  <EyeOff className="w-3.5 h-3.5" />
-                                ) : (
-                                  <Eye className="w-3.5 h-3.5" />
-                                )}
-                              </button>
-                            )}
 
                             <button
                               type="button"
@@ -641,10 +893,10 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                                 setNewPassDraft('');
                               }}
                               title={t.resetPasswordTitle}
-                              className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-lg whitespace-nowrap"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-lg whitespace-nowrap cursor-pointer"
                             >
                               <KeyRound className="w-3 h-3" />
-                              <span>{t.resetPasswordBtn}</span>
+                              <span>ตั้งรหัสผ่านใหม่</span>
                             </button>
                           </div>
 
@@ -658,7 +910,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                           {isResetting && (
                             <div className="flex items-center gap-1.5">
                               <input
-                                type="text"
+                                type="password"
                                 value={newPassDraft}
                                 onChange={(e) => setNewPassDraft(e.target.value)}
                                 placeholder={t.newPasswordPlaceholder}
@@ -670,7 +922,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                                 onClick={() =>
                                   handleConfirmResetPassword(customer.customerId)
                                 }
-                                className="px-2.5 py-1 text-[11px] font-bold text-white bg-sky-600 hover:bg-sky-700 disabled:bg-slate-300 rounded-lg"
+                                className="px-2.5 py-1 text-[11px] font-bold text-white bg-sky-600 hover:bg-sky-700 disabled:bg-slate-300 rounded-lg cursor-pointer"
                               >
                                 {t.saveBtn}
                               </button>
@@ -704,7 +956,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                         )}
                       </td>
 
-                      {/* Orders Count & Quick Inspect */}
+                      {/* Orders Count & Quick Inspect & Edit Customer Profile */}
                       <td className="px-4 py-3.5 text-right whitespace-nowrap">
                         <p className="font-mono-tabular font-bold text-slate-900">
                           {stats.count} {t.ordersUnit}
@@ -712,16 +964,28 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                         <p className="font-mono-tabular text-[11px] text-sky-800 mt-0.5">
                           {formatPrice(stats.totalSpent)}
                         </p>
-                        {stats.count > 0 && (
-                          <button
-                            type="button"
-                            onClick={() => onInspectCustomerOrders(customer.customerId)}
-                            className="mt-1.5 inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-sky-900 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-lg"
-                          >
-                            <ShoppingBag className="w-3 h-3" />
-                            <span>{t.viewOrderHistoryBtn}</span>
-                          </button>
-                        )}
+                        <div className="mt-1.5 flex flex-wrap justify-end gap-1.5">
+                          {onAdminUpdateCustomer && (
+                            <button
+                              type="button"
+                              onClick={() => openEditCustomerModal(customer)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-indigo-900 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-lg cursor-pointer"
+                            >
+                              <Edit3 className="w-3 h-3" />
+                              <span>แก้ไขข้อมูลลูกค้า</span>
+                            </button>
+                          )}
+                          {stats.count > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => onInspectCustomerOrders(customer.customerId)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-sky-900 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-lg cursor-pointer"
+                            >
+                              <ShoppingBag className="w-3 h-3" />
+                              <span>{t.viewOrderHistoryBtn}</span>
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   );
@@ -1079,31 +1343,569 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
         </div>
       )}
 
-      {/* Photo Lightbox Zoom */}
-      {zoomPhotoUrl && (
+      {/* Admin Register New Customer Modal */}
+      {showCreateCustomerModal && onAdminCreateCustomer && (
         <div
-          className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4"
-          onClick={() => setZoomPhotoUrl(null)}
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setShowCreateCustomerModal(false)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="relative max-w-2xl w-full bg-white rounded-2xl p-2 shadow-2xl"
+            className="bg-white rounded-3xl border border-sky-200 max-w-xl w-full max-h-[90vh] overflow-y-auto p-6 space-y-4 shadow-2xl"
           >
-            <button
-              type="button"
-              onClick={() => setZoomPhotoUrl(null)}
-              className="absolute top-3 right-3 p-2 rounded-full bg-slate-900/75 text-white hover:bg-slate-900 cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-            <img
-              src={zoomPhotoUrl}
-              alt="KYC preview"
-              className="w-full max-h-[80vh] object-contain rounded-xl"
-            />
+            <div className="flex items-center justify-between pb-3 border-b border-sky-100">
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-xl bg-sky-600 text-white flex items-center justify-center shrink-0">
+                  <UserPlus className="w-5 h-5" />
+                </div>
+                <div>
+                  <h4 className="font-display text-lg font-bold text-slate-900">
+                    ลงทะเบียนลูกค้าใหม่ (Admin)
+                  </h4>
+                  <p className="text-xs text-slate-500">
+                    สร้างบัญชีลูกค้าใหม่พร้อมรูปโปรไฟล์ ที่อยู่จัดส่ง และบัญชีธนาคารเริ่มต้น
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowCreateCustomerModal(false)}
+                className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmitCreateCustomer} className="space-y-4 text-xs">
+              {/* Profile Photo Upload */}
+              <div className="flex items-center gap-4 p-3 rounded-2xl bg-[#F8FCFF] border border-sky-100">
+                <div className="w-16 h-16 rounded-2xl border border-sky-200 bg-white overflow-hidden flex items-center justify-center shrink-0">
+                  {createAvatarUrl ? (
+                    <img
+                      src={createAvatarUrl}
+                      alt="Preview"
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <User className="w-7 h-7 text-sky-400" />
+                  )}
+                </div>
+                <div className="space-y-1.5">
+                  <p className="font-bold text-slate-800">รูปโปรไฟล์ลูกค้า (ไม่บังคับ)</p>
+                  <div className="flex flex-wrap gap-2">
+                    <input
+                      ref={createAvatarInputRef}
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        try {
+                          const dataUrl = await compressImageFileToDataUrl(file, 480, 0.85);
+                          setCreateAvatarUrl(dataUrl);
+                        } catch {
+                          setCreateCustomerError('ไม่สามารถอัปโหลดรูปภาพได้');
+                        } finally {
+                          e.target.value = '';
+                        }
+                      }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => createAvatarInputRef.current?.click()}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white border border-sky-300 text-sky-800 font-bold hover:bg-sky-50 cursor-pointer"
+                    >
+                      <Camera className="w-3.5 h-3.5" />
+                      <span>อัปโหลดรูป</span>
+                    </button>
+                    {createAvatarUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setCreateAvatarUrl('')}
+                        className="px-2.5 py-1.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 font-bold cursor-pointer"
+                      >
+                        ลบรูป
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Basic Account Details */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700">ชื่อ-นามสกุลลูกค้า *</label>
+                  <input
+                    type="text"
+                    required
+                    value={createFullName}
+                    onChange={(e) => setCreateFullName(e.target.value)}
+                    placeholder="เช่น สมชาย ใจดี"
+                    className="w-full px-3 py-2 border border-sky-200 rounded-xl focus:outline-none focus:border-sky-500"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700">เบอร์โทรศัพท์ *</label>
+                  <input
+                    type="tel"
+                    required
+                    value={createPhone}
+                    onChange={(e) => setCreatePhone(e.target.value)}
+                    placeholder="เช่น 020XXXXXXXX"
+                    className="w-full px-3 py-2 border border-sky-200 rounded-xl font-mono-tabular focus:outline-none focus:border-sky-500"
+                  />
+                </div>
+                <div className="sm:col-span-2 space-y-1">
+                  <label className="font-bold text-slate-700">รหัสผ่านเริ่มต้น (อย่างน้อย 4 ตัวอักษร) *</label>
+                  <input
+                    type="password"
+                    required
+                    minLength={4}
+                    value={createPassword}
+                    onChange={(e) => setCreatePassword(e.target.value)}
+                    placeholder="ตั้งรหัสผ่านสำหรับให้ลูกค้าใช้เข้าสู่ระบบ"
+                    className="w-full px-3 py-2 border border-sky-200 rounded-xl focus:outline-none focus:border-sky-500"
+                  />
+                </div>
+              </div>
+
+              {/* Initial Shipping Address */}
+              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
+                <p className="font-bold text-slate-800 flex items-center gap-1.5">
+                  <MapPin className="w-3.5 h-3.5 text-sky-600" />
+                  <span>ที่อยู่จัดส่งเริ่มต้น (ไม่บังคับ)</span>
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <input
+                    type="text"
+                    value={createProvince}
+                    onChange={(e) => setCreateProvince(e.target.value)}
+                    placeholder="แขวง / จังหวัด"
+                    className="px-3 py-2 bg-white border border-slate-200 rounded-xl"
+                  />
+                  <input
+                    type="text"
+                    value={createDistrict}
+                    onChange={(e) => setCreateDistrict(e.target.value)}
+                    placeholder="เมือง / อำเภอ"
+                    className="px-3 py-2 bg-white border border-slate-200 rounded-xl"
+                  />
+                  <input
+                    type="text"
+                    value={createVillage}
+                    onChange={(e) => setCreateVillage(e.target.value)}
+                    placeholder="บ้าน / ตำบล"
+                    className="px-3 py-2 bg-white border border-slate-200 rounded-xl"
+                  />
+                  <input
+                    type="text"
+                    value={createShippingBranch}
+                    onChange={(e) => setCreateShippingBranch(e.target.value)}
+                    placeholder="สาขาขนส่ง (เช่น อนุสิด / มีชัย)"
+                    className="px-3 py-2 bg-white border border-slate-200 rounded-xl"
+                  />
+                </div>
+              </div>
+
+              {/* Initial Bank Account */}
+              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
+                <p className="font-bold text-slate-800 flex items-center gap-1.5">
+                  <Building2 className="w-3.5 h-3.5 text-sky-600" />
+                  <span>บัญชีธนาคารที่ผูก (ไม่บังคับ)</span>
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <select
+                    value={createBankId}
+                    onChange={(e) => setCreateBankId(e.target.value as CustomerBankId)}
+                    className="px-3 py-2 bg-white border border-slate-200 rounded-xl"
+                  >
+                    {CUSTOMER_BANK_OPTIONS.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.shortName}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    type="text"
+                    value={createBankAccName}
+                    onChange={(e) => setCreateBankAccName(e.target.value)}
+                    placeholder="ชื่อบัญชี"
+                    className="px-3 py-2 bg-white border border-slate-200 rounded-xl"
+                  />
+                  <input
+                    type="text"
+                    value={createBankAccNumber}
+                    onChange={(e) =>
+                      setCreateBankAccNumber(e.target.value.replace(/\D/g, ''))
+                    }
+                    placeholder="เลขบัญชี (ตัวเลข)"
+                    className="px-3 py-2 bg-white border border-slate-200 rounded-xl font-mono-tabular"
+                  />
+                </div>
+              </div>
+
+              {createCustomerError && (
+                <p className="text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
+                  {createCustomerError}
+                </p>
+              )}
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowCreateCustomerModal(false)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 font-bold cursor-pointer"
+                >
+                  {kycUi.cancelBtn}
+                </button>
+                <button
+                  type="submit"
+                  disabled={createCustomerBusy}
+                  className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 disabled:opacity-60 text-white font-bold cursor-pointer"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  <span>{createCustomerBusy ? 'กำลังบันทึก...' : 'ลงทะเบียนลูกค้า'}</span>
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
+
+      {/* Admin Edit Full Customer Profile Modal */}
+      {editingCustomer && onAdminUpdateCustomer && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setEditingCustomer(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-3xl border border-indigo-200 max-w-2xl w-full max-h-[92vh] overflow-y-auto p-6 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-indigo-100">
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
+                  <Edit3 className="w-5 h-5" />
+                </div>
+                <div>
+                  <h4 className="font-display text-lg font-bold text-slate-900">
+                    แก้ไขข้อมูลลูกค้า · {editingCustomer.customerId}
+                  </h4>
+                  <p className="text-xs text-slate-500">
+                    แก้ไขรูปโปรไฟล์ ชื่อ เบอร์โทร รหัสผ่านใหม่ ที่อยู่จัดส่ง และบัญชีธนาคารที่ผูกไว้
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingCustomer(null)}
+                className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmitEditCustomer} className="space-y-4 text-xs">
+              {/* Avatar Upload / Remove */}
+              <div className="flex items-center gap-4 p-3 rounded-2xl bg-indigo-50/50 border border-indigo-100">
+                <div className="w-16 h-16 rounded-2xl border border-indigo-200 bg-white overflow-hidden flex items-center justify-center shrink-0">
+                  {editAvatarUrl ? (
+                    <img
+                      src={editAvatarUrl}
+                      alt={editFullName}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <User className="w-7 h-7 text-indigo-400" />
+                  )}
+                </div>
+                <div className="space-y-1.5">
+                  <p className="font-bold text-slate-800">รูปโปรไฟล์ลูกค้า</p>
+                  <div className="flex flex-wrap gap-2">
+                    <input
+                      ref={editAvatarInputRef}
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        try {
+                          const dataUrl = await compressImageFileToDataUrl(file, 480, 0.85);
+                          setEditAvatarUrl(dataUrl);
+                        } catch {
+                          setEditCustomerError('ไม่สามารถอัปโหลดรูปภาพได้');
+                        } finally {
+                          e.target.value = '';
+                        }
+                      }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => editAvatarInputRef.current?.click()}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white border border-indigo-300 text-indigo-800 font-bold hover:bg-indigo-50 cursor-pointer"
+                    >
+                      <Camera className="w-3.5 h-3.5" />
+                      <span>เปลี่ยนรูปโปรไฟล์</span>
+                    </button>
+                    {editAvatarUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setEditAvatarUrl(null)}
+                        className="px-2.5 py-1.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 font-bold cursor-pointer"
+                      >
+                        ลบรูป
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Name, Phone, Optional New Password */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700">ชื่อ-นามสกุล *</label>
+                  <input
+                    type="text"
+                    required
+                    value={editFullName}
+                    onChange={(e) => setEditFullName(e.target.value)}
+                    className="w-full px-3 py-2 border border-sky-200 rounded-xl focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700">เบอร์โทรศัพท์ *</label>
+                  <input
+                    type="tel"
+                    required
+                    value={editPhone}
+                    onChange={(e) => setEditPhone(e.target.value)}
+                    className="w-full px-3 py-2 border border-sky-200 rounded-xl font-mono-tabular focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+                <div className="sm:col-span-2 space-y-1">
+                  <label className="font-bold text-slate-700">
+                    ตั้งรหัสผ่านใหม่ (เว้นว่างหากไม่ต้องการเปลี่ยนรหัสผ่าน)
+                  </label>
+                  <input
+                    type="password"
+                    value={editNewPassword}
+                    onChange={(e) => setEditNewPassword(e.target.value)}
+                    placeholder="กรอกรหัสผ่านใหม่อย่างน้อย 4 ตัวอักษร..."
+                    className="w-full px-3 py-2 border border-sky-200 rounded-xl focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+              </div>
+
+              {/* Shipping Addresses (Up to 3) */}
+              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+                <div className="flex items-center justify-between">
+                  <p className="font-bold text-slate-800 flex items-center gap-1.5">
+                    <MapPin className="w-3.5 h-3.5 text-sky-600" />
+                    <span>ที่อยู่จัดส่ง ({editAddresses.length}/3)</span>
+                  </p>
+                  {editAddresses.length < 3 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditAddresses((prev) => [
+                          ...prev,
+                          {
+                            id: `addr-${Date.now()}`,
+                            label: `ที่อยู่ ${prev.length + 1}`,
+                            province: '',
+                            district: '',
+                            village: '',
+                            shippingBranch: '',
+                          },
+                        ])
+                      }
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-bold cursor-pointer"
+                    >
+                      <Plus className="w-3 h-3" />
+                      <span>เพิ่มที่อยู่</span>
+                    </button>
+                  )}
+                </div>
+
+                {editAddresses.length === 0 ? (
+                  <p className="text-slate-400 text-center py-2">ยังไม่มีที่อยู่จัดส่ง</p>
+                ) : (
+                  <div className="space-y-2.5">
+                    {editAddresses.map((addr, idx) => (
+                      <div
+                        key={addr.id || idx}
+                        className="p-3 rounded-xl bg-white border border-slate-200 space-y-2"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-slate-700">
+                            ที่อยู่ #{idx + 1}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEditAddresses((prev) =>
+                                prev.filter((_, i) => i !== idx)
+                              )
+                            }
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 border border-rose-200 font-bold cursor-pointer"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                            <span>ลบ</span>
+                          </button>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <input
+                            type="text"
+                            value={addr.province || ''}
+                            onChange={(e) =>
+                              setEditAddresses((prev) =>
+                                prev.map((item, i) =>
+                                  i === idx ? { ...item, province: e.target.value } : item
+                                )
+                              )
+                            }
+                            placeholder="แขวง / จังหวัด"
+                            className="px-2.5 py-1.5 border border-slate-200 rounded-lg"
+                          />
+                          <input
+                            type="text"
+                            value={addr.district || ''}
+                            onChange={(e) =>
+                              setEditAddresses((prev) =>
+                                prev.map((item, i) =>
+                                  i === idx ? { ...item, district: e.target.value } : item
+                                )
+                              )
+                            }
+                            placeholder="เมือง / อำเภอ"
+                            className="px-2.5 py-1.5 border border-slate-200 rounded-lg"
+                          />
+                          <input
+                            type="text"
+                            value={addr.village || ''}
+                            onChange={(e) =>
+                              setEditAddresses((prev) =>
+                                prev.map((item, i) =>
+                                  i === idx ? { ...item, village: e.target.value } : item
+                                )
+                              )
+                            }
+                            placeholder="บ้าน / ตำบล"
+                            className="px-2.5 py-1.5 border border-slate-200 rounded-lg"
+                          />
+                          <input
+                            type="text"
+                            value={addr.shippingBranch || ''}
+                            onChange={(e) =>
+                              setEditAddresses((prev) =>
+                                prev.map((item, i) =>
+                                  i === idx
+                                    ? { ...item, shippingBranch: e.target.value }
+                                    : item
+                                )
+                              )
+                            }
+                            placeholder="สาขาขนส่ง"
+                            className="px-2.5 py-1.5 border border-slate-200 rounded-lg"
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Linked Bank Account */}
+              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="font-bold text-slate-800 flex items-center gap-1.5">
+                    <Building2 className="w-3.5 h-3.5 text-sky-600" />
+                    <span>บัญชีธนาคารที่ผูกกับลูกค้า</span>
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setEditHasBank((v) => !v)}
+                    className={`px-2.5 py-1 rounded-lg font-bold border cursor-pointer ${
+                      editHasBank
+                        ? 'bg-rose-50 text-rose-700 border-rose-200'
+                        : 'bg-sky-50 text-sky-800 border-sky-200'
+                    }`}
+                  >
+                    {editHasBank ? 'ลบบัญชีธนาคารที่ผูก' : '+ ผูกบัญชีธนาคาร'}
+                  </button>
+                </div>
+
+                {editHasBank ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <select
+                      value={editBankId}
+                      onChange={(e) => setEditBankId(e.target.value as CustomerBankId)}
+                      className="px-3 py-2 bg-white border border-slate-200 rounded-xl"
+                    >
+                      {CUSTOMER_BANK_OPTIONS.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.shortName}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="text"
+                      value={editBankAccName}
+                      onChange={(e) => setEditBankAccName(e.target.value)}
+                      placeholder="ชื่อบัญชี"
+                      className="px-3 py-2 bg-white border border-slate-200 rounded-xl"
+                    />
+                    <input
+                      type="text"
+                      value={editBankAccNumber}
+                      onChange={(e) =>
+                        setEditBankAccNumber(e.target.value.replace(/\D/g, ''))
+                      }
+                      placeholder="เลขบัญชี (ตัวเลข)"
+                      className="px-3 py-2 bg-white border border-slate-200 rounded-xl font-mono-tabular"
+                    />
+                  </div>
+                ) : (
+                  <p className="text-slate-400">ไม่ได้ผูกบัญชีธนาคาร</p>
+                )}
+              </div>
+
+              {editCustomerError && (
+                <p className="text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
+                  {editCustomerError}
+                </p>
+              )}
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingCustomer(null)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 font-bold cursor-pointer"
+                >
+                  {kycUi.cancelBtn}
+                </button>
+                <button
+                  type="submit"
+                  disabled={editCustomerBusy}
+                  className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white font-bold cursor-pointer"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  <span>{editCustomerBusy ? 'กำลังบันทึก...' : 'บันทึกข้อมูลลูกค้า'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Full-Screen Zoomable Photo Lightbox */}
+      <ImageLightboxModal
+        isOpen={Boolean(zoomPhotoUrl)}
+        images={zoomPhotoUrl ? [{ url: zoomPhotoUrl, caption: 'KYC Preview' }] : []}
+        onClose={() => setZoomPhotoUrl(null)}
+      />
     </div>
   );
 };

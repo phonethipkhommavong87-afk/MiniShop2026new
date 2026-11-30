@@ -1,3 +1,8 @@
+import {
+  AdminLoginMode,
+  AdminRole,
+  ManagedAdminAccount,
+} from '../types/shop';
 import { BOOTSTRAPPED_ADMIN_EMAIL } from './firebaseDb';
 
 export interface AdminAuthStatus {
@@ -44,13 +49,17 @@ export interface AdminApprovalStatusPoll {
 
 export interface AdminSessionState {
   authenticated: boolean;
+  accountId?: string;
   adminId?: string;
   phone?: string;
   displayName?: string;
+  role?: AdminRole;
+  storeId?: string;
+  storeName?: string;
   expiresAt?: number;
 }
 
-export const ADMIN_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // Exactly 7 days (1 week)
+export const ADMIN_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days (1 week)
 export const WHITELISTED_ADMIN_PHONE = '02097315462';
 export const WHITELISTED_ADMIN_ID = 'Admin-2005';
 
@@ -140,7 +149,34 @@ export function isValidWhitelistedAdminSession(
   }
   const cleanId = cleanAdminIdStrict(session.adminId || '');
   const cleanPhone = normalizePhoneDigits(session.phone || '');
-  return cleanId === WHITELISTED_ADMIN_ID && cleanPhone === WHITELISTED_ADMIN_PHONE;
+  if (!cleanId || !cleanPhone) return false;
+
+  // Super Admin session
+  if (cleanId === WHITELISTED_ADMIN_ID && cleanPhone === WHITELISTED_ADMIN_PHONE) {
+    return true;
+  }
+  // Approved Managed Admin or Shop Owner session (verified by Express server)
+  if (
+    session.accountId &&
+    (session.role === 'admin' || session.role === 'shop_owner')
+  ) {
+    if (session.role === 'shop_owner' && !session.storeId) return false;
+    return true;
+  }
+  return false;
+}
+
+export function getEffectiveSessionRole(session: AdminSessionState | null | undefined): AdminRole {
+  if (!session || !session.authenticated) return 'shop_owner';
+  if (session.role === 'super_admin' || session.role === 'admin' || session.role === 'shop_owner') {
+    return session.role;
+  }
+  const cleanId = cleanAdminIdStrict(session.adminId || '');
+  const cleanPhone = normalizePhoneDigits(session.phone || '');
+  if (cleanId === WHITELISTED_ADMIN_ID && cleanPhone === WHITELISTED_ADMIN_PHONE) {
+    return 'super_admin';
+  }
+  return 'shop_owner';
 }
 
 function purgeLegacyAdminStorage(): void {
@@ -162,7 +198,6 @@ export function readPersistedStrictAdminSession(): PersistedStrictAdminSession |
       localStorage.removeItem(STRICT_ADMIN_SESSION_KEY);
       return null;
     }
-    // Enforce hard 7-day cap from current time
     if (parsed.expiresAt && parsed.expiresAt > Date.now() + ADMIN_SESSION_TTL_MS + 60_000) {
       localStorage.removeItem(STRICT_ADMIN_SESSION_KEY);
       return null;
@@ -188,15 +223,18 @@ function persistStrictAdminSession(
   }
 }
 
-// Immediately purge any legacy multi-admin storage on module load
 purgeLegacyAdminStorage();
 const initialStored = readPersistedStrictAdminSession();
 if (initialStored) {
   inMemoryAdminSession = {
     authenticated: true,
+    accountId: initialStored.accountId || 'super_admin',
     adminId: initialStored.adminId,
     phone: initialStored.phone,
     displayName: initialStored.displayName || 'Admin',
+    role: getEffectiveSessionRole(initialStored),
+    storeId: initialStored.storeId,
+    storeName: initialStored.storeName,
     expiresAt: initialStored.expiresAt,
   };
   if (typeof initialStored.token === 'string' && initialStored.token) {
@@ -251,9 +289,13 @@ export async function fetchAdminSession(): Promise<AdminSessionState> {
       if (isValidWhitelistedAdminSession(serverSession)) {
         const normalized: AdminSessionState = {
           authenticated: true,
-          adminId: WHITELISTED_ADMIN_ID,
-          phone: WHITELISTED_ADMIN_PHONE,
+          accountId: serverSession.accountId || 'super_admin',
+          adminId: serverSession.adminId,
+          phone: serverSession.phone,
           displayName: serverSession.displayName || 'Admin',
+          role: getEffectiveSessionRole(serverSession),
+          storeId: serverSession.storeId,
+          storeName: serverSession.storeName,
           expiresAt: serverSession.expiresAt,
         };
         inMemoryAdminSession = normalized;
@@ -263,14 +305,13 @@ export async function fetchAdminSession(): Promise<AdminSessionState> {
         });
         return normalized;
       }
-      // Server says unauthenticated / expired / revoked -> kick immediately
       inMemoryAdminToken = null;
       inMemoryAdminSession = null;
       persistStrictAdminSession(null);
       return { authenticated: false };
     }
   } catch {
-    // Only fall back to persisted 7-day whitelisted session if Express API is unreachable (static deploy)
+    // Fallback only if Express API is unreachable (static deploy)
   }
 
   if (isValidWhitelistedAdminSession(inMemoryAdminSession)) {
@@ -279,9 +320,13 @@ export async function fetchAdminSession(): Promise<AdminSessionState> {
   if (persisted && isValidWhitelistedAdminSession(persisted)) {
     const restored: AdminSessionState = {
       authenticated: true,
-      adminId: WHITELISTED_ADMIN_ID,
-      phone: WHITELISTED_ADMIN_PHONE,
+      accountId: persisted.accountId || 'super_admin',
+      adminId: persisted.adminId,
+      phone: persisted.phone,
       displayName: persisted.displayName || 'Admin',
+      role: getEffectiveSessionRole(persisted),
+      storeId: persisted.storeId,
+      storeName: persisted.storeName,
       expiresAt: persisted.expiresAt,
     };
     inMemoryAdminSession = restored;
@@ -297,19 +342,21 @@ export async function loginAdminWithCredentials(params: {
   phone: string;
   adminId: string;
   password: string;
+  loginMode?: AdminLoginMode;
 }): Promise<AdminSessionState> {
   purgeLegacyAdminStorage();
   const cleanPhone = normalizePhoneDigits(params.phone);
   const cleanAdminId = cleanAdminIdStrict(params.adminId);
   const cleanPass = normalizePasswordInput(params.password);
+  const loginMode: AdminLoginMode =
+    params.loginMode === 'shop_owner' ? 'shop_owner' : 'admin';
 
   if (!cleanPhone || !cleanAdminId || !cleanPass) {
     throw new Error(
-      'ກະລຸນາປ້ອນຂໍ້ມູນໃຫ້ຄົບທັງ 3 ຊ່ອງ: ເບີໂທລະສັບ, Admin ID ແລະ ລະຫັດຜ່ານ'
+      'ກະລຸນາປ້ອນຂໍ້ມູນໃຫ້ຄົບທັງ 3 ຊ່ອງ: ເບີໂທລະສັບ, ID ແລະ ລະຫັດຜ່ານ'
     );
   }
 
-  // 1) Primary verification on Express backend
   try {
     const res = await fetch('/api/admin/login-phone', {
       method: 'POST',
@@ -319,6 +366,7 @@ export async function loginAdminWithCredentials(params: {
         phone: cleanPhone,
         adminId: cleanAdminId,
         password: cleanPass,
+        loginMode,
       }),
     });
     if (!isApiEndpointUnavailable(res)) {
@@ -332,9 +380,13 @@ export async function loginAdminWithCredentials(params: {
         }
         const session: AdminSessionState = {
           authenticated: true,
-          adminId: WHITELISTED_ADMIN_ID,
-          phone: WHITELISTED_ADMIN_PHONE,
+          accountId: data.accountId || 'super_admin',
+          adminId: data.adminId,
+          phone: data.phone,
           displayName: data.displayName || 'Admin',
+          role: getEffectiveSessionRole(data),
+          storeId: data.storeId,
+          storeName: data.storeName,
           expiresAt: data.expiresAt || Date.now() + ADMIN_SESSION_TTL_MS,
         };
         inMemoryAdminSession = session;
@@ -346,7 +398,7 @@ export async function loginAdminWithCredentials(params: {
       }
       throw new Error(
         data.error ||
-          'ຂໍ້ມູນບໍ່ຖືກຕ້ອງ — ຕ້ອງປ້ອນເບີໂທລະສັບ, Admin ID ແລະ ລະຫັດຜ່ານໃຫ້ຕົງກັນທັງ 3 ຢ່າງ'
+          'ຂໍ້ມູນບໍ່ຖືກຕ້ອງ — ກະລຸນາກວດສອບເບີໂທລະສັບ, ID ແລະ ລະຫັດຜ່ານ'
       );
     }
   } catch (err) {
@@ -360,20 +412,23 @@ export async function loginAdminWithCredentials(params: {
     }
   }
 
-  // 2) Static-hosting fallback (when Express /api/* is not mounted) — checks salted SHA-256 of all 3 fields
+  // Static-hosting fallback (Super Admin only, admin mode only)
   const digest = await sha256Hex(
     `${STATIC_ADMIN_SALT}:${cleanPhone}|${cleanAdminId}|${cleanPass}`
   );
   if (
+    loginMode === 'admin' &&
     cleanPhone === WHITELISTED_ADMIN_PHONE &&
     cleanAdminId === WHITELISTED_ADMIN_ID &&
     digest === STATIC_ADMIN_ALL3_DIGEST
   ) {
     const session: AdminSessionState = {
       authenticated: true,
+      accountId: 'super_admin',
       adminId: WHITELISTED_ADMIN_ID,
       phone: WHITELISTED_ADMIN_PHONE,
-      displayName: 'Admin',
+      displayName: 'Super Admin',
+      role: 'super_admin',
       expiresAt: Date.now() + ADMIN_SESSION_TTL_MS,
     };
     inMemoryAdminSession = session;
@@ -382,20 +437,22 @@ export async function loginAdminWithCredentials(params: {
   }
 
   throw new Error(
-    'ຂໍ້ມູນບໍ່ຖືກຕ້ອງ — ຕ້ອງປ້ອນເບີໂທລະສັບ, Admin ID ແລະ ລະຫັດຜ່ານໃຫ້ຕົງກັນທັງ 3 ຢ່າງ'
+    'ຂໍ້ມູນບໍ່ຖືກຕ້ອງ — ກະລຸນາກວດສອບເບີໂທລະສັບ, ID ແລະ ລະຫັດຜ່ານ'
   );
 }
 
-// Legacy alias kept for compatibility — enforces all 3 fields
+// Legacy aliases kept for compatibility
 export async function loginAdminByPhone(params: {
   phone: string;
   adminId?: string;
   password: string;
+  loginMode?: AdminLoginMode;
 }): Promise<AdminSessionState> {
   return loginAdminWithCredentials({
     phone: params.phone,
     adminId: params.adminId || '',
     password: params.password,
+    loginMode: params.loginMode,
   });
 }
 
@@ -403,11 +460,13 @@ export async function loginAdminAccount(params: {
   phone?: string;
   password: string;
   adminId?: string;
+  loginMode?: AdminLoginMode;
 }): Promise<AdminSessionState> {
   return loginAdminWithCredentials({
     phone: params.phone || '',
     adminId: params.adminId || '',
     password: params.password,
+    loginMode: params.loginMode,
   });
 }
 
@@ -442,7 +501,6 @@ export async function verifyAdminPassword(password: string): Promise<boolean> {
     }
   }
 
-  // Static deployment fallback
   const digest = await sha256Hex(`${STATIC_ADMIN_SALT}:${cleanPass}`);
   if (digest === STATIC_ADMIN_PASS_DIGEST) {
     return true;
@@ -450,29 +508,132 @@ export async function verifyAdminPassword(password: string): Promise<boolean> {
   throw new Error('ລະຫັດຜ່ານແອັດມິນບໍ່ຖືກຕ້ອງ');
 }
 
-// Disabled admin registration & alternate login endpoints (single whitelisted admin only)
+// =========================================================================
+// MANAGED ADMIN & SHOP OWNER ACCOUNTS API
+// =========================================================================
+
+export async function fetchManagedAdminAccounts(): Promise<ManagedAdminAccount[]> {
+  const res = await fetch('/api/admin/accounts', {
+    method: 'GET',
+    credentials: 'include',
+    cache: 'no-store',
+    headers: getAdminAuthHeaders(false),
+  });
+  const data = (await res.json().catch(() => ({}))) as {
+    accounts?: ManagedAdminAccount[];
+    error?: string;
+  };
+  if (!res.ok) {
+    throw new Error(data.error || 'ไม่สามารถโหลดรายชื่อผู้ดูแลระบบได้');
+  }
+  return Array.isArray(data.accounts) ? data.accounts : [];
+}
+
+export async function createManagedAdminAccount(payload: {
+  displayName: string;
+  phone: string;
+  adminId: string;
+  password: string;
+  role: 'admin' | 'shop_owner';
+  storeId?: string;
+  storeName?: string;
+}): Promise<ManagedAdminAccount> {
+  const res = await fetch('/api/admin/accounts', {
+    method: 'POST',
+    credentials: 'include',
+    headers: getAdminAuthHeaders(true),
+    body: JSON.stringify(payload),
+  });
+  const data = (await res.json().catch(() => ({}))) as {
+    account?: ManagedAdminAccount;
+    error?: string;
+  };
+  if (!res.ok || !data.account) {
+    throw new Error(data.error || 'ไม่สามารถสร้างบัญชีได้');
+  }
+  return data.account;
+}
+
+export async function approveManagedAdminAccount(
+  id: string,
+  superAdminPassword: string
+): Promise<ManagedAdminAccount> {
+  const res = await fetch(`/api/admin/accounts/${encodeURIComponent(id)}/approve`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: getAdminAuthHeaders(true),
+    body: JSON.stringify({ superAdminPassword }),
+  });
+  const data = (await res.json().catch(() => ({}))) as {
+    account?: ManagedAdminAccount;
+    error?: string;
+  };
+  if (!res.ok || !data.account) {
+    throw new Error(data.error || 'ไม่สามารถอนุมัติสิทธิ์บัญชีได้');
+  }
+  return data.account;
+}
+
+export async function updateManagedAdminAccount(
+  id: string,
+  payload: {
+    displayName?: string;
+    phone?: string;
+    adminId?: string;
+    role?: 'admin' | 'shop_owner';
+    storeId?: string;
+    storeName?: string;
+    status?: 'active' | 'suspended';
+    newPassword?: string;
+  }
+): Promise<ManagedAdminAccount> {
+  const res = await fetch(`/api/admin/accounts/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: getAdminAuthHeaders(true),
+    body: JSON.stringify(payload),
+  });
+  const data = (await res.json().catch(() => ({}))) as {
+    account?: ManagedAdminAccount;
+    error?: string;
+  };
+  if (!res.ok || !data.account) {
+    throw new Error(data.error || 'ไม่สามารถบันทึกการแก้ไขบัญชีได้');
+  }
+  return data.account;
+}
+
+export async function deleteManagedAdminAccount(id: string): Promise<void> {
+  const res = await fetch(`/api/admin/accounts/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    credentials: 'include',
+    headers: getAdminAuthHeaders(false),
+  });
+  const data = (await res.json().catch(() => ({}))) as { error?: string };
+  if (!res.ok) {
+    throw new Error(data.error || 'ไม่สามารถลบบัญชีได้');
+  }
+}
+
+// Disabled legacy self-registration endpoints kept for backwards-compatible imports
 export async function registerAdminByPhone(
   _params?: unknown
 ): Promise<AdminSessionState> {
   throw new Error(
-    'ປິດການສະໝັກສະມາຊິກແອັດມິນແລ້ວ — ອະນຸຍາດສະເພາະບັນຊີແອັດມິນຫຼັກເທົ່ານັ້ນ'
+    'ປິດການສະໝັກສະມາຊິກແອັດມິນດ້ວຍຕົນເອງ — ໃຫ້ແອັດມິນຫຼັກເພີ່ມໃນເມນູຈັດການແອັດມິນ'
   );
 }
 
 export async function claimInitialAdminAccount(
   _params?: unknown
 ): Promise<AdminSessionState> {
-  throw new Error(
-    'ປິດການສະໝັກ ແລະ ຕັ້ງຄ່າບັນຊີແອັດມິນເພີ່ມເຕີມແລ້ວ'
-  );
+  throw new Error('ປິດການຕັ້ງຄ່າບັນຊີແອັດມິນຈາກພາຍນອກແລ້ວ');
 }
 
 export async function createAdminApprovalRequest(
   _params?: unknown
 ): Promise<AdminApprovalRequestCreated> {
-  throw new Error(
-    'ປິດການຂໍສິດແອັດມິນເພີ່ມເຕີມແລ້ວ — ອະນຸຍາດສະເພາະບັນຊີແອັດມິນຫຼັກເທົ່ານັ້ນ'
-  );
+  throw new Error('ປິດການຂໍສິດແອັດມິນຈາກພາຍນອກແລ້ວ');
 }
 
 export async function previewAdminApprovalRequest(
@@ -481,7 +642,7 @@ export async function previewAdminApprovalRequest(
 ): Promise<AdminApprovalPreview> {
   return {
     valid: false,
-    error: 'ປິດລະບົບຄຳຂໍສິດແອັດມິນເພີ່ມເຕີມແລ້ວ',
+    error: 'ປິດລະບົບຄຳຂໍສິດແອັດມິນຈາກພາຍນອກແລ້ວ',
   };
 }
 
@@ -496,13 +657,13 @@ export async function approveAdminApprovalRequest(
 ): Promise<
   AdminSessionState & { approvedByEmail?: string; approvedAt?: number }
 > {
-  throw new Error('ປິດການອະນຸມັດບັນຊີແອັດມິນເພີ່ມເຕີມແລ້ວ');
+  throw new Error('ກະລຸນາອະນຸມັດຜ່ານເມນູຈັດການແອັດມິນໂດຍແອັດມິນຫຼັກ');
 }
 
 export async function rejectAdminApprovalRequest(
   _params?: unknown
 ): Promise<void> {
-  throw new Error('ປິດລະບົບຄຳຂໍສິດແອັດມິນແລ້ວ');
+  throw new Error('ປິດລະບົບຄຳຂໍສິດແອັດມິນຈາກພາຍນອກແລ້ວ');
 }
 
 export async function recordAdminApprovalSheet(
@@ -515,7 +676,7 @@ export async function loginAdminWithGoogle(
   _params?: unknown
 ): Promise<AdminSessionState> {
   throw new Error(
-    'ກະລຸນາເຂົ້າສູ່ລະບົບແອັດມິນດ້ວຍເບີໂທລະສັບ, Admin ID ແລະ ລະຫັດຜ່ານໃຫ້ຄົບທັງ 3 ຊ່ອງ'
+    'ກະລຸນາເຂົ້າສູ່ລະບົບຫຼັງບ້ານດ້ວຍເບີໂທລະສັບ, ID ແລະ ລະຫັດຜ່ານໃຫ້ຄົບທັງ 3 ຊ່ອງ'
   );
 }
 

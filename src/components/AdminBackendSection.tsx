@@ -1,6 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import { User } from 'firebase/auth';
 import {
+  ArrowLeft,
   BellRing,
   CheckCircle2,
   ClipboardList,
@@ -13,16 +14,19 @@ import {
   RefreshCw,
   ShieldCheck,
   Store,
+  UserCog,
   Users,
   XCircle,
 } from 'lucide-react';
 import {
   AdminExpenseRecord,
+  AdminRole,
   AppLanguage,
   BankAccountSettings,
   CustomerKycData,
   CustomerProfile,
   DiscountVoucher,
+  ManagedAdminAccount,
   OrderRecord,
   OrderTrackingStatus,
   Product,
@@ -34,10 +38,16 @@ import { ADMIN_I18N } from '../i18n/adminTranslations';
 import { GoogleSignInButton } from './GoogleSignInButton';
 import { AdminOrderLookupTab } from './admin/AdminOrderLookupTab';
 import { AdminStoreManagerTab } from './admin/AdminStoreManagerTab';
-import { AdminCustomersTab } from './admin/AdminCustomersTab';
+import {
+  AdminCreateCustomerPayload,
+  AdminCustomersTab,
+  AdminUpdateCustomerPayload,
+} from './admin/AdminCustomersTab';
 import { AdminPaymentsTab } from './admin/AdminPaymentsTab';
 import { AdminVouchersTab } from './admin/AdminVouchersTab';
 import { AdminChatCenterTab } from './admin/AdminChatCenterTab';
+import { AdminRolesManagerTab } from './admin/AdminRolesManagerTab';
+import { getStoreIdForProduct } from '../data/storeReviews';
 import {
   readSupportSessions,
   startFirestoreChatSync,
@@ -54,11 +64,15 @@ type AdminTabId =
   | 'payments'
   | 'vouchers'
   | 'chats'
+  | 'admins'
   | 'workspace';
 
 interface AdminBackendSectionProps {
   language: AppLanguage;
   adminDisplayName?: string;
+  adminRole?: AdminRole;
+  assignedStoreId?: string;
+  assignedStoreName?: string;
   // Stores & Products
   stores: StoreProfile[];
   onSaveStore: (store: StoreProfile) => void;
@@ -66,6 +80,7 @@ interface AdminBackendSectionProps {
   products: Product[];
   onSaveProductEdit: (product: Product) => void;
   onAddProductToStore: (product: Product) => void;
+  onDeleteProduct?: (productId: string) => void;
   // Vouchers
   vouchers: DiscountVoucher[];
   onSaveVoucher: (voucher: DiscountVoucher) => void;
@@ -80,6 +95,11 @@ interface AdminBackendSectionProps {
   ) => void;
   onApproveCustomerKyc?: (customerId: string) => void;
   onRejectCustomerKyc?: (customerId: string, reason: string) => void;
+  onAdminCreateCustomer?: (payload: AdminCreateCustomerPayload) => Promise<void>;
+  onAdminUpdateCustomer?: (
+    customerId: string,
+    payload: AdminUpdateCustomerPayload
+  ) => Promise<void>;
   // Orders & Bills
   orders: OrderRecord[];
   onOpenReceipt: (order: OrderRecord) => void;
@@ -103,6 +123,7 @@ interface AdminBackendSectionProps {
   onSaveBankSettings: (settings: BankAccountSettings) => void;
   adminExpenses: AdminExpenseRecord[];
   onAddAdminExpense: (expense: AdminExpenseRecord) => void;
+  onUpdateAdminExpense?: (expense: AdminExpenseRecord) => void;
   onDeleteAdminExpense: (expenseId: string) => void;
   // Google Workspace
   onRequestSyncProductsToSheet: () => void;
@@ -131,12 +152,16 @@ interface AdminBackendSectionProps {
 export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
   language,
   adminDisplayName,
+  adminRole = 'super_admin',
+  assignedStoreId,
+  assignedStoreName,
   stores,
   onSaveStore,
   onDeleteStore,
   products,
   onSaveProductEdit,
   onAddProductToStore,
+  onDeleteProduct,
   vouchers,
   onSaveVoucher,
   onDeleteVoucher,
@@ -145,6 +170,8 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
   onAdminUpdateCustomerKyc,
   onApproveCustomerKyc,
   onRejectCustomerKyc,
+  onAdminCreateCustomer,
+  onAdminUpdateCustomer,
   orders,
   onOpenReceipt,
   onConfirmBankPaymentReceived,
@@ -158,6 +185,7 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
   onSaveBankSettings,
   adminExpenses,
   onAddAdminExpense,
+  onUpdateAdminExpense,
   onDeleteAdminExpense,
   onRequestSyncProductsToSheet,
   onPullProductsFromSheet,
@@ -176,17 +204,91 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
   workspaceFeedback,
 }) => {
   const t = ADMIN_I18N[language] || ADMIN_I18N.lo;
-  const pendingOrders = orders.filter((o) => o.paymentStatus === 'ລໍຖ້າຊຳລະ');
+
+  // Super Admin Impersonation ("Login as Shop Owner") state
+  const [impersonatingOwner, setImpersonatingOwner] =
+    useState<ManagedAdminAccount | null>(null);
+
+  const isEffectiveShopOwner =
+    adminRole === 'shop_owner' || Boolean(impersonatingOwner);
+  const effectiveStoreId = impersonatingOwner
+    ? impersonatingOwner.storeId
+    : adminRole === 'shop_owner'
+    ? assignedStoreId
+    : undefined;
+  const effectiveStoreName = useMemo(() => {
+    if (impersonatingOwner) {
+      return (
+        impersonatingOwner.storeName ||
+        stores.find((s) => s.id === impersonatingOwner.storeId)?.name ||
+        impersonatingOwner.storeId
+      );
+    }
+    if (adminRole === 'shop_owner') {
+      return (
+        assignedStoreName ||
+        stores.find((s) => s.id === assignedStoreId)?.name ||
+        assignedStoreId
+      );
+    }
+    return undefined;
+  }, [impersonatingOwner, adminRole, assignedStoreId, assignedStoreName, stores]);
+
+  // Scoped datasets for Shop Owner (or Super Admin impersonating a Shop Owner)
+  const visibleOrders = useMemo(() => {
+    if (!isEffectiveShopOwner || !effectiveStoreId) return orders;
+    const productById = new Map(products.map((p) => [p.id, p]));
+    return orders.filter((o) =>
+      (o.items || []).some((item) => {
+        if (item.storeId === effectiveStoreId) return true;
+        const matchedProduct = productById.get(item.productId);
+        return matchedProduct
+          ? getStoreIdForProduct(matchedProduct) === effectiveStoreId
+          : false;
+      })
+    );
+  }, [isEffectiveShopOwner, effectiveStoreId, orders, products]);
+
+  const visibleStores = useMemo(() => {
+    if (!isEffectiveShopOwner || !effectiveStoreId) return stores;
+    return stores.filter((s) => s.id === effectiveStoreId);
+  }, [isEffectiveShopOwner, effectiveStoreId, stores]);
+
+  const visibleProducts = useMemo(() => {
+    if (!isEffectiveShopOwner || !effectiveStoreId) return products;
+    return products.filter((p) => getStoreIdForProduct(p) === effectiveStoreId);
+  }, [isEffectiveShopOwner, effectiveStoreId, products]);
+
+  const visibleExpenses = useMemo(() => {
+    if (!isEffectiveShopOwner || !effectiveStoreId) return adminExpenses;
+    return adminExpenses.filter((e) => e.storeId === effectiveStoreId);
+  }, [isEffectiveShopOwner, effectiveStoreId, adminExpenses]);
+
+  const pendingOrders = visibleOrders.filter((o) => o.paymentStatus === 'ລໍຖ້າຊຳລະ');
   const awaitingApprovalOrders = pendingOrders.filter(
     (o) => o.paymentApprovalState !== 'rejected'
   );
-  const pendingKycCustomers = registeredCustomers.filter(
-    (c) => c.kyc?.status === 'pending'
-  );
+  const pendingKycCustomers = isEffectiveShopOwner
+    ? []
+    : registeredCustomers.filter((c) => c.kyc?.status === 'pending');
+
   const [activeTab, setActiveTab] = useState<AdminTabId>(() =>
     awaitingApprovalOrders.length > 0 ? 'payments' : 'orders'
   );
   const [orderLookupInitialQuery, setOrderLookupInitialQuery] = useState('');
+
+  // Ensure Shop Owner never lands on a forbidden tab
+  useEffect(() => {
+    if (
+      isEffectiveShopOwner &&
+      activeTab !== 'orders' &&
+      activeTab !== 'stores' &&
+      activeTab !== 'payments' &&
+      activeTab !== 'chats'
+    ) {
+      setActiveTab('orders');
+    }
+  }, [isEffectiveShopOwner, activeTab]);
 
   // Google Sheet Form
   const [sheetInput, setSheetInput] = useState('');
@@ -201,21 +303,33 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
     setActiveTab('orders');
   };
 
-  const [urgentChatAlerts, setUrgentChatAlerts] = useState<number>(() => {
-    const list = readSupportSessions();
-    return list.filter(
+  const countUrgentChats = (list = readSupportSessions()) => {
+    const scoped =
+      isEffectiveShopOwner && effectiveStoreId
+        ? list.filter((s) => s.channel === 'store' && s.storeId === effectiveStoreId)
+        : list;
+    return scoped.filter(
       (s) => s.status === 'waiting_agent' || (s.unreadByAdmin || 0) > 0
     ).length;
-  });
+  };
+
+  const [urgentChatAlerts, setUrgentChatAlerts] = useState<number>(() =>
+    countUrgentChats()
+  );
 
   useEffect(() => {
     const syncChatBadges = (list = readSupportSessions()) => {
+      const scoped =
+        isEffectiveShopOwner && effectiveStoreId
+          ? list.filter((s) => s.channel === 'store' && s.storeId === effectiveStoreId)
+          : list;
       setUrgentChatAlerts(
-        list.filter(
+        scoped.filter(
           (s) => s.status === 'waiting_agent' || (s.unreadByAdmin || 0) > 0
         ).length
       );
     };
+    syncChatBadges();
     const handleEvent = () => syncChatBadges();
     window.addEventListener(SUPPORT_CHAT_UPDATED_EVENT, handleEvent);
 
@@ -233,26 +347,29 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
       window.removeEventListener(SUPPORT_CHAT_UPDATED_EVENT, handleEvent);
       if (unsubChats) unsubChats();
     };
-  }, []);
+  }, [isEffectiveShopOwner, effectiveStoreId]);
 
-  const adminTabs: Array<{
+  const allAdminTabs: Array<{
     id: AdminTabId;
     label: string;
     count?: number;
     urgent?: boolean;
     icon: React.ReactNode;
+    shopOwnerAllowed?: boolean;
   }> = [
     {
       id: 'orders',
       label: t.tabOrders,
-      count: orders.length,
+      count: visibleOrders.length,
       icon: <ClipboardList className="w-3.5 h-3.5 shrink-0" />,
+      shopOwnerAllowed: true,
     },
     {
       id: 'stores',
-      label: t.tabStores,
-      count: stores.length,
+      label: isEffectiveShopOwner ? 'จัดการร้านค้า & สินค้าของฉัน' : t.tabStores,
+      count: isEffectiveShopOwner ? visibleProducts.length : visibleStores.length,
       icon: <Store className="w-3.5 h-3.5 shrink-0" />,
+      shopOwnerAllowed: true,
     },
     {
       id: 'customers',
@@ -263,13 +380,15 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
           : registeredCustomers.length,
       urgent: pendingKycCustomers.length > 0,
       icon: <Users className="w-3.5 h-3.5 shrink-0" />,
+      shopOwnerAllowed: false,
     },
     {
       id: 'payments',
-      label: t.tabPayments,
+      label: isEffectiveShopOwner ? 'รายรับ-รายจ่ายร้าน' : t.tabPayments,
       count: pendingOrders.length,
       urgent: awaitingApprovalOrders.length > 0,
       icon: <Landmark className="w-3.5 h-3.5 shrink-0" />,
+      shopOwnerAllowed: true,
     },
     {
       id: 'vouchers',
@@ -282,20 +401,33 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
           className="w-4 h-4 rounded-sm bg-white p-0.5 object-contain shrink-0"
         />
       ),
+      shopOwnerAllowed: false,
     },
     {
       id: 'chats',
-      label: 'ແຊັດລູກຄ້າ & ຮ້ານຄ້າ',
+      label: isEffectiveShopOwner ? 'แชตลูกค้าของร้าน' : 'ແຊັດລູກຄ້າ & ຮ້ານຄ້າ',
       count: urgentChatAlerts,
       urgent: urgentChatAlerts > 0,
       icon: <MessageSquare className="w-3.5 h-3.5 shrink-0" />,
+      shopOwnerAllowed: true,
+    },
+    {
+      id: 'admins',
+      label: 'จัดการแอดมิน',
+      icon: <UserCog className="w-3.5 h-3.5 shrink-0" />,
+      shopOwnerAllowed: false,
     },
     {
       id: 'workspace',
       label: t.tabWorkspace,
       icon: <FileSpreadsheet className="w-3.5 h-3.5 shrink-0" />,
+      shopOwnerAllowed: false,
     },
   ];
+
+  const adminTabs = isEffectiveShopOwner
+    ? allAdminTabs.filter((tab) => tab.shopOwnerAllowed)
+    : allAdminTabs;
 
   return (
     <section
@@ -308,34 +440,46 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
           <div className="p-5 border-b border-sky-100 bg-gradient-to-br from-[#0284C7] via-[#0EA5E9] to-[#2563EB] text-white space-y-2.5">
             <div>
               <p className="text-[11px] font-bold text-sky-100 uppercase tracking-wider">
-                {t.controlCenterLabel}
+                {isEffectiveShopOwner
+                  ? 'SHOP OWNER MODE'
+                  : adminRole === 'super_admin'
+                  ? 'SUPER ADMIN'
+                  : t.controlCenterLabel}
               </p>
               <h2 className="font-display text-lg font-bold tracking-tight leading-snug mt-0.5">
-                {t.controlCenterTitle}
+                {isEffectiveShopOwner
+                  ? effectiveStoreName || 'ระบบจัดการร้านค้า'
+                  : t.controlCenterTitle}
               </h2>
-              {adminDisplayName && (
+              {(impersonatingOwner?.displayName || adminDisplayName) && (
                 <p className="text-xs text-sky-100/90 mt-1 truncate">
-                  {adminDisplayName}
+                  {impersonatingOwner
+                    ? `ควบคุมโดยแอดมิน · ${impersonatingOwner.displayName}`
+                    : adminDisplayName}
                 </p>
               )}
             </div>
             <div className="grid grid-cols-2 gap-2 pt-1 text-[11px] font-mono-tabular">
               <div className="px-2.5 py-1.5 rounded-xl bg-white/15 border border-white/20">
                 <span className="text-sky-100 block text-[10px]">{t.statOrders}</span>
-                <strong className="text-sm font-extrabold">{orders.length}</strong>
+                <strong className="text-sm font-extrabold">{visibleOrders.length}</strong>
               </div>
               <div className="px-2.5 py-1.5 rounded-xl bg-white/15 border border-white/20">
                 <span className="text-sky-100 block text-[10px]">{t.statStores}</span>
-                <strong className="text-sm font-extrabold">{stores.length}</strong>
+                <strong className="text-sm font-extrabold">{visibleStores.length}</strong>
               </div>
               <div className="px-2.5 py-1.5 rounded-xl bg-white/15 border border-white/20">
                 <span className="text-sky-100 block text-[10px]">{t.statProducts}</span>
-                <strong className="text-sm font-extrabold">{products.length}</strong>
+                <strong className="text-sm font-extrabold">{visibleProducts.length}</strong>
               </div>
-              <div className="px-2.5 py-1.5 rounded-xl bg-white/15 border border-white/20">
-                <span className="text-sky-100 block text-[10px]">{t.statMembers}</span>
-                <strong className="text-sm font-extrabold">{registeredCustomers.length}</strong>
-              </div>
+              {!isEffectiveShopOwner && (
+                <div className="px-2.5 py-1.5 rounded-xl bg-white/15 border border-white/20">
+                  <span className="text-sky-100 block text-[10px]">{t.statMembers}</span>
+                  <strong className="text-sm font-extrabold">
+                    {registeredCustomers.length}
+                  </strong>
+                </div>
+              )}
             </div>
           </div>
 
@@ -397,17 +541,19 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
 
               <div className="flex flex-wrap items-center gap-2 text-xs font-mono-tabular">
                 <span className="px-3 py-1.5 rounded-xl bg-white/15 backdrop-blur-xs border border-white/25 font-bold">
-                  {t.statOrders}: {orders.length}
+                  {t.statOrders}: {visibleOrders.length}
                 </span>
                 <span className="px-3 py-1.5 rounded-xl bg-white/15 backdrop-blur-xs border border-white/25 font-bold">
-                  {t.statStores}: {stores.length}
+                  {t.statStores}: {visibleStores.length}
                 </span>
                 <span className="px-3 py-1.5 rounded-xl bg-white/15 backdrop-blur-xs border border-white/25 font-bold">
-                  {t.statProducts}: {products.length}
+                  {t.statProducts}: {visibleProducts.length}
                 </span>
-                <span className="px-3 py-1.5 rounded-xl bg-white/15 backdrop-blur-xs border border-white/25 font-bold">
-                  {t.statMembers}: {registeredCustomers.length}
-                </span>
+                {!isEffectiveShopOwner && (
+                  <span className="px-3 py-1.5 rounded-xl bg-white/15 backdrop-blur-xs border border-white/25 font-bold">
+                    {t.statMembers}: {registeredCustomers.length}
+                  </span>
+                )}
               </div>
             </div>
 
@@ -450,6 +596,37 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
               })}
             </div>
           </div>
+
+        {/* SUPER ADMIN IMPERSONATION CONTROL BANNER */}
+        {impersonatingOwner && (
+          <div className="rounded-2xl border-2 border-indigo-400 bg-gradient-to-r from-indigo-600 via-sky-600 to-indigo-700 text-white p-4 shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-white/20 border border-white/30 flex items-center justify-center shrink-0">
+                <UserCog className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-bold uppercase tracking-wider text-sky-100">
+                  โหมดควบคุมบัญชีเจ้าของร้าน (Super Admin Impersonation)
+                </p>
+                <p className="text-sm sm:text-base font-extrabold truncate">
+                  กำลังจัดการบัญชี: {impersonatingOwner.displayName} ({impersonatingOwner.phone}) · ร้าน:{' '}
+                  {effectiveStoreName || impersonatingOwner.storeId}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setImpersonatingOwner(null);
+                setActiveTab('admins');
+              }}
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-white text-indigo-900 hover:bg-sky-50 text-xs font-extrabold shadow-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <ArrowLeft className="w-4 h-4 shrink-0" />
+              <span>กลับสู่โหมดแอดมินหลัก</span>
+            </button>
+          </div>
+        )}
 
         {/* LIVE REAL-TIME ADMIN APPROVAL ALERT BANNER (Visible across ALL Admin tabs whenever a customer opens QR to pay) */}
         {awaitingApprovalOrders.length > 0 && activeTab !== 'payments' && (
@@ -606,9 +783,9 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
         {activeTab === 'orders' && (
           <AdminOrderLookupTab
             language={language}
-            orders={orders}
-            products={products}
-            stores={stores}
+            orders={visibleOrders}
+            products={visibleProducts}
+            stores={visibleStores}
             initialSearchQuery={orderLookupInitialQuery}
             onOpenReceipt={onOpenReceipt}
             onUpdateOrderTrackingStatus={onUpdateOrderTrackingStatus}
@@ -620,21 +797,24 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
           />
         )}
 
-        {/* TAB 2: Store Create/Delete/Search + Products */}
+        {/* TAB 2: Store Create/Delete/Search + Products (Scoped for Shop Owner — No Delete Store) */}
         {activeTab === 'stores' && (
           <AdminStoreManagerTab
             language={language}
             stores={stores}
             products={products}
             onSaveStore={onSaveStore}
-            onDeleteStore={onDeleteStore}
+            onDeleteStore={isEffectiveShopOwner ? undefined : onDeleteStore}
             onSaveProductEdit={onSaveProductEdit}
             onAddProductToStore={onAddProductToStore}
+            onDeleteProduct={onDeleteProduct}
+            isShopOwnerView={isEffectiveShopOwner}
+            scopedStoreId={effectiveStoreId}
           />
         )}
 
-        {/* TAB 3: Registered Customers Directory + KYC Inspection/Edit/Approve/Reject */}
-        {activeTab === 'customers' && (
+        {/* TAB 3: Registered Customers Directory + Register/Edit Customer + KYC (Admin ONLY) */}
+        {activeTab === 'customers' && !isEffectiveShopOwner && (
           <AdminCustomersTab
             language={language}
             customers={registeredCustomers}
@@ -645,6 +825,8 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
             onAdminUpdateCustomerKyc={onAdminUpdateCustomerKyc}
             onApproveCustomerKyc={onApproveCustomerKyc}
             onRejectCustomerKyc={onRejectCustomerKyc}
+            onAdminCreateCustomer={onAdminCreateCustomer}
+            onAdminUpdateCustomer={onAdminUpdateCustomer}
           />
         )}
 
@@ -654,20 +836,24 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
             language={language}
             bankSettings={bankSettings}
             onSaveBankSettings={onSaveBankSettings}
-            orders={orders}
-            adminExpenses={adminExpenses}
+            orders={visibleOrders}
+            adminExpenses={visibleExpenses}
             onAddAdminExpense={onAddAdminExpense}
+            onUpdateAdminExpense={onUpdateAdminExpense}
             onDeleteAdminExpense={onDeleteAdminExpense}
             onConfirmBankPaymentReceived={onConfirmBankPaymentReceived}
             onRejectBankPayment={onRejectBankPayment}
             onUpdateOrderTrackingStatus={onUpdateOrderTrackingStatus}
             onAdminUpdateOrderStage={onAdminUpdateOrderStage}
             onOpenReceipt={onOpenReceipt}
+            isShopOwnerView={isEffectiveShopOwner}
+            scopedStoreId={effectiveStoreId}
+            scopedStoreName={effectiveStoreName}
           />
         )}
 
-        {/* TAB 5: Discount Vouchers (#minishopXXXXXXX) */}
-        {activeTab === 'vouchers' && (
+        {/* TAB 5: Discount Vouchers (#minishopXXXXXXX) (Admin ONLY) */}
+        {activeTab === 'vouchers' && !isEffectiveShopOwner && (
           <AdminVouchersTab
             language={language}
             vouchers={vouchers}
@@ -676,16 +862,36 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
           />
         )}
 
-        {/* TAB 6: Live Support & Store Chat Center */}
+        {/* TAB 6: Live Support & Store Chat Center (Scoped for Shop Owner) */}
         {activeTab === 'chats' && (
           <AdminChatCenterTab
             language={language}
-            adminDisplayName={adminDisplayName || 'ແອັດມິນ'}
+            adminDisplayName={
+              impersonatingOwner
+                ? `${impersonatingOwner.displayName} (${effectiveStoreName || 'ร้านค้า'})`
+                : adminDisplayName || 'ແອັດມິນ'
+            }
+            isShopOwnerView={isEffectiveShopOwner}
+            scopedStoreId={effectiveStoreId}
+            scopedStoreName={effectiveStoreName}
           />
         )}
 
-        {/* TAB 5: Google Sheets & Gmail Connection */}
-        {activeTab === 'workspace' && (
+        {/* TAB 7: Admin & Shop Owner RBAC Management (Admin ONLY) */}
+        {activeTab === 'admins' && !isEffectiveShopOwner && (
+          <AdminRolesManagerTab
+            language={language}
+            currentRole={adminRole}
+            stores={stores}
+            onImpersonateShopOwner={(owner, targetTab) => {
+              setImpersonatingOwner(owner);
+              setActiveTab(targetTab || 'orders');
+            }}
+          />
+        )}
+
+        {/* TAB 8: Google Sheets & Gmail Connection (Admin ONLY) */}
+        {activeTab === 'workspace' && !isEffectiveShopOwner && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
             <div className="lg:col-span-6 bg-white border border-sky-200 rounded-2xl p-6 space-y-5">
               <div className="flex items-start justify-between gap-4 pb-4 border-b border-sky-100">

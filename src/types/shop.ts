@@ -419,6 +419,28 @@ export interface AdminExpenseRecord {
   createdAt: string;
   timestamp: number;
   relatedOrderId?: string;
+  storeId?: string;
+  storeName?: string;
+}
+
+export type AdminRole = 'super_admin' | 'admin' | 'shop_owner';
+export type AdminLoginMode = 'admin' | 'shop_owner';
+export type ManagedAdminStatus = 'pending_approval' | 'active' | 'suspended';
+
+export interface ManagedAdminAccount {
+  id: string;
+  adminId: string;
+  phone: string;
+  displayName: string;
+  role: AdminRole;
+  storeId?: string;
+  storeName?: string;
+  status: ManagedAdminStatus;
+  isSuperAdmin?: boolean;
+  approvedBy?: string;
+  approvedAt?: number;
+  createdAt: number;
+  updatedAt: number;
 }
 
 export interface WorkspaceConfig {

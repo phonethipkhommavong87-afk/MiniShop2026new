@@ -66,6 +66,7 @@ import {
   adminUpdateCustomerKycInCloud,
   deductCustomerCheckoutBenefitsInCloud,
   deleteOrderFromCloud,
+  deleteProductFromCloud,
   deleteVoucherFromCloud,
   ensureAndLoadUserCloudAccount,
   isAppAdminUser,
@@ -88,6 +89,8 @@ import {
   CustomerSessionSnapshot,
   SharedStorefrontSnapshot,
   addAdminExpenseOnServer,
+  adminCreateCustomerOnServer,
+  adminUpdateCustomerOnServer,
   deleteAdminExpenseOnServer,
   deleteUnpaidOrderOnServer,
   fetchAdminFullSyncSnapshot,
@@ -99,6 +102,7 @@ import {
   syncAdminOrderToServer,
   syncAdminStorefrontToServer,
   syncCustomerAccountToServer,
+  updateAdminExpenseOnServer,
   upsertCustomerOrderOnServer,
 } from './services/accountSyncService';
 import {
@@ -116,9 +120,14 @@ import {
 import {
   AdminSessionState,
   fetchAdminSession,
+  getEffectiveSessionRole,
   isValidWhitelistedAdminSession,
   logoutAdminAccount,
 } from './services/adminAuthService';
+import {
+  AdminCreateCustomerPayload,
+  AdminUpdateCustomerPayload,
+} from './components/admin/AdminCustomersTab';
 import { ADMIN_I18N } from './i18n/adminTranslations';
 import { Navbar } from './components/Navbar';
 import { TopSearchBar } from './components/TopSearchBar';
@@ -1969,6 +1978,21 @@ export default function App() {
     [broadcastLiveUpdate, language, showToast]
   );
 
+  const handleUpdateAdminExpense = useCallback(
+    (updatedExpense: AdminExpenseRecord) => {
+      setAdminExpenses((prev) => {
+        const next = prev.map((e) =>
+          e.id === updatedExpense.id ? updatedExpense : e
+        );
+        broadcastLiveUpdate({ type: 'expenses_updated', adminExpenses: next });
+        return next;
+      });
+      void updateAdminExpenseOnServer(updatedExpense);
+      showToast('อัปเดตรายการรายจ่ายเรียบร้อยแล้ว');
+    },
+    [broadcastLiveUpdate, showToast]
+  );
+
   const handleDeleteAdminExpense = useCallback(
     (expenseId: string) => {
       setAdminExpenses((prev) => {
@@ -2776,6 +2800,56 @@ export default function App() {
       );
     },
     [language, showToast]
+  );
+
+  const handleDeleteProduct = useCallback(
+    (productId: string) => {
+      const target = productsRef.current.find((p) => p.id === productId);
+      const nextProducts = productsRef.current.filter((p) => p.id !== productId);
+      setProducts(nextProducts);
+      void syncAdminStorefrontToServer({ products: nextProducts });
+      if (isAppAdminUser(firebaseUserRef.current)) {
+        deleteProductFromCloud(productId).catch(() => {});
+      }
+      showToast(
+        target ? `ลบสินค้า "${target.name}" เรียบร้อยแล้ว` : 'ลบสินค้าเรียบร้อยแล้ว'
+      );
+    },
+    [showToast]
+  );
+
+  const handleAdminCreateCustomer = useCallback(
+    async (payload: AdminCreateCustomerPayload) => {
+      const created = await adminCreateCustomerOnServer(payload);
+      setRegisteredCustomers((prev) => [
+        created,
+        ...prev.filter((c) => c.customerId !== created.customerId),
+      ]);
+      showToast(`ลงทะเบียนลูกค้า "${created.fullName}" สำเร็จแล้ว`);
+    },
+    [showToast]
+  );
+
+  const handleAdminUpdateCustomer = useCallback(
+    async (customerId: string, payload: AdminUpdateCustomerPayload) => {
+      const updated = await adminUpdateCustomerOnServer(customerId, payload);
+      setRegisteredCustomers((prev) =>
+        prev.map((c) =>
+          c.customerId === customerId
+            ? {
+                ...c,
+                ...updated,
+                password: '',
+              }
+            : c
+        )
+      );
+      if (isAppAdminUser(firebaseUserRef.current) && updated.firebaseUid) {
+        saveUserProfileToCloud(updated.firebaseUid, updated).catch(() => {});
+      }
+      showToast(`บันทึกการแก้ไขข้อมูลลูกค้า "${updated.fullName}" เรียบร้อยแล้ว`);
+    },
+    [showToast]
   );
 
   const handleAdminSetOrderOutcome = useCallback(
@@ -5643,8 +5717,9 @@ export default function App() {
 
         {activeView === 'profile' && (() => {
           const isCurrentUserAdmin = Boolean(
-            isValidWhitelistedAdminSession(adminSession) ||
-              isAdminPhoneNumber(currentCustomer.phone)
+            isAdminPhoneNumber(currentCustomer.phone) ||
+              (isValidWhitelistedAdminSession(adminSession) &&
+                getEffectiveSessionRole(adminSession) === 'super_admin')
           );
           return (
             <div className="pb-12">
@@ -5698,7 +5773,17 @@ export default function App() {
                   </div>
                   <div>
                     <p className="text-xs font-bold tracking-tight">
-                      {language === 'th'
+                      {getEffectiveSessionRole(adminSession) === 'shop_owner'
+                        ? `โหมดเจ้าของร้าน (Shop Owner)${
+                            adminSession.storeName ? ` · ${adminSession.storeName}` : ''
+                          }`
+                        : getEffectiveSessionRole(adminSession) === 'super_admin'
+                        ? language === 'th'
+                          ? 'โหมดแอดมินหลัก (Super Admin)'
+                          : language === 'en'
+                          ? 'Super Admin Mode'
+                          : 'ໂໝດແອັດມິນຫຼັກ (Super Admin)'
+                        : language === 'th'
                         ? 'โหมดแอดมิน (Admin Mode)'
                         : language === 'en'
                         ? 'Admin Mode'
@@ -5707,7 +5792,7 @@ export default function App() {
                         : 'ໂໝດແອັດມິນ (Admin Mode)'}
                     </p>
                     <p className="text-[11px] text-sky-200 font-mono-tabular">
-                      {currentCustomer.fullName || adminSession.displayName || 'Admin'}
+                      {adminSession.displayName || currentCustomer.fullName || 'Admin'}
                       {' · '}
                       ID: {adminSession.adminId || currentCustomer.customerId}
                     </p>
@@ -5755,17 +5840,21 @@ export default function App() {
             <AdminBackendSection
               language={language}
               adminDisplayName={
-                currentCustomer.fullName ||
                 adminSession.displayName ||
+                currentCustomer.fullName ||
                 adminSession.adminId ||
                 OWNER_ADMIN_ID
               }
+              adminRole={getEffectiveSessionRole(adminSession)}
+              assignedStoreId={adminSession.storeId}
+              assignedStoreName={adminSession.storeName}
               stores={stores}
               onSaveStore={handleSaveStore}
               onDeleteStore={handleDeleteStore}
               products={products}
               onSaveProductEdit={handleSaveProductEdit}
               onAddProductToStore={handleAddProductToStore}
+              onDeleteProduct={handleDeleteProduct}
               vouchers={vouchers}
               onSaveVoucher={handleSaveVoucher}
               onDeleteVoucher={handleDeleteVoucher}
@@ -5774,6 +5863,8 @@ export default function App() {
               onAdminUpdateCustomerKyc={handleAdminUpdateCustomerKyc}
               onApproveCustomerKyc={handleApproveCustomerKyc}
               onRejectCustomerKyc={handleRejectCustomerKyc}
+              onAdminCreateCustomer={handleAdminCreateCustomer}
+              onAdminUpdateCustomer={handleAdminUpdateCustomer}
               orders={orders}
               onOpenReceipt={(order) => setReceiptOrderId(order.orderId)}
               onConfirmBankPaymentReceived={handleConfirmBankPaymentReceived}
@@ -5787,6 +5878,7 @@ export default function App() {
               onSaveBankSettings={handleSaveBankSettings}
               adminExpenses={adminExpenses}
               onAddAdminExpense={handleAddAdminExpense}
+              onUpdateAdminExpense={handleUpdateAdminExpense}
               onDeleteAdminExpense={handleDeleteAdminExpense}
               onRequestSyncProductsToSheet={() =>
                 setPendingConfirm({ kind: 'sync-products' })

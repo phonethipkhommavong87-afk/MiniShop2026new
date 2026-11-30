@@ -1039,6 +1039,16 @@ export async function saveProductToCloud(product: Product): Promise<void> {
   }
 }
 
+export async function deleteProductFromCloud(productId: string): Promise<void> {
+  const safeId = sanitizeId(productId, 'prod');
+  const prodPath = `products/${safeId}`;
+  try {
+    await deleteDoc(doc(db, 'products', safeId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, prodPath);
+  }
+}
+
 export async function saveBankSettingsToCloud(
   settings: BankAccountSettings
 ): Promise<void> {

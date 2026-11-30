@@ -14,6 +14,9 @@ import {
   Tag,
   Video,
   Sparkles,
+  ChevronLeft,
+  ChevronRight,
+  ZoomIn,
 } from 'lucide-react';
 import {
   AppLanguage,
@@ -35,6 +38,7 @@ import { StoreLogoAvatar } from './StoreLogoAvatar';
 import { RedDiscountBadge } from './RedDiscountBadge';
 import { PageNavBar } from './PageNavBar';
 import { ProductMediaBox } from './ProductMediaBox';
+import { ImageLightboxModal, LightboxImageItem } from './ImageLightboxModal';
 import { getProductStoreMeta, ProductReview } from '../data/storeReviews';
 import {
   getShippingFeeForSize,
@@ -103,7 +107,8 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   const [selectedVariantId, setSelectedVariantId] = useState<string>('');
   const [selectedSizeId, setSelectedSizeId] = useState<string>('');
   const [selectedBrand, setSelectedBrand] = useState<string>('');
-  const [activePhotoUrl, setActivePhotoUrl] = useState<string>('');
+  const [activeSlideIndex, setActiveSlideIndex] = useState<number>(0);
+  const [isLightboxOpen, setIsLightboxOpen] = useState<boolean>(false);
   const [quantity, setQuantity] = useState<number>(1);
   const [historyStack, setHistoryStack] = useState<Product[]>([]);
   const [similarCount, setSimilarCount] = useState<number>(8);
@@ -115,6 +120,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
 
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
+  const swipePointerRef = useRef<{ x: number; y: number; dragged: boolean } | null>(null);
 
   const t = TRANSLATIONS[language];
   const { formatPrice } = useCurrency();
@@ -127,7 +133,8 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
         : getDefaultSizesForCategory(product.category);
       setSelectedSizeId(sizes[1]?.id || sizes[0]?.id || '');
       setSelectedBrand(product.brandOptions?.[0] || '');
-      setActivePhotoUrl(product.image);
+      setActiveSlideIndex(0);
+      setIsLightboxOpen(false);
       setQuantity(1);
       setSimilarCount(8);
       setNewReviewStars(0);
@@ -137,6 +144,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
       }
     } else {
       setHistoryStack([]);
+      setIsLightboxOpen(false);
     }
   }, [product]);
 
@@ -165,6 +173,48 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
     [product, language, stores]
   );
 
+  // Build immediate swipeable store photo gallery: current product photos FIRST,
+  // followed by all other product photos in the same store (no option selection needed)
+  const storeGallerySlides = useMemo(() => {
+    if (!product || !storeMeta) return [];
+    const slides: Array<{
+      url: string;
+      ownerProduct: Product;
+      caption: string;
+      subcaption: string;
+      isCurrentProduct: boolean;
+    }> = [];
+    const seen = new Set<string>();
+
+    const pushProductImages = (p: Product, isCurrent: boolean) => {
+      const urls = [p.image, ...(p.extraImages || [])].filter(Boolean);
+      const pName = getLocalizedProductName(p, language);
+      urls.forEach((url, idx) => {
+        const key = `${p.id}::${url}`;
+        if (seen.has(key)) return;
+        seen.add(key);
+        slides.push({
+          url,
+          ownerProduct: p,
+          caption: pName,
+          subcaption: `${storeMeta.storeName} · ${p.sku}${idx > 0 ? ` (#${idx + 1})` : ''}`,
+          isCurrentProduct: isCurrent,
+        });
+      });
+    };
+
+    pushProductImages(product, true);
+
+    const sameStoreOthers = allProducts.filter((p) => {
+      if (p.id === product.id) return false;
+      const meta = getProductStoreMeta(p, language, stores);
+      return meta.store.id === storeMeta.store.id;
+    });
+    sameStoreOthers.forEach((p) => pushProductImages(p, false));
+
+    return slides;
+  }, [product, storeMeta, allProducts, language, stores]);
+
   // Ordered similar products pool (same category first, then other products)
   const similarPool = useMemo(() => {
     if (!product) return [];
@@ -189,6 +239,34 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   }, [similarPool, similarCount]);
 
   if (!product || !storeMeta) return null;
+
+  const safeSlideIndex = Math.max(
+    0,
+    Math.min(activeSlideIndex, Math.max(0, storeGallerySlides.length - 1))
+  );
+  const currentSlide = storeGallerySlides[safeSlideIndex] || {
+    url: product.image,
+    ownerProduct: product,
+    caption: getLocalizedProductName(product, language),
+    subcaption: storeMeta.storeName,
+    isCurrentProduct: true,
+  };
+  const lightboxItems: LightboxImageItem[] = storeGallerySlides.map((s) => ({
+    url: s.url,
+    caption: s.caption,
+    subcaption: s.subcaption,
+  }));
+
+  const goPrevSlide = () => {
+    if (storeGallerySlides.length <= 1) return;
+    setActiveSlideIndex(
+      (prev) => (prev - 1 + storeGallerySlides.length) % storeGallerySlides.length
+    );
+  };
+  const goNextSlide = () => {
+    if (storeGallerySlides.length <= 1) return;
+    setActiveSlideIndex((prev) => (prev + 1) % storeGallerySlides.length);
+  };
 
   const sizes = product.sizes?.length
     ? product.sizes
@@ -334,31 +412,159 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                     : 'w-full'
                 }
               >
-                {/* Product Main Photo */}
-                <div className="relative w-full">
-                  <div className="absolute top-2.5 left-2.5 z-10 flex items-center gap-1.5 flex-wrap">
-                    {product.discountPercent && product.discountPercent > 0 && (
-                      <RedDiscountBadge
-                        discountPercent={product.discountPercent}
-                        size="md"
-                      />
-                    )}
-                    {product.isBuyOneGetOne && (
-                      <span className="inline-flex items-center gap-1 rounded-lg bg-gradient-to-r from-rose-600 to-orange-500 text-white px-2.5 py-1 text-xs font-bold shadow-xs">
-                        {t.bogoBadge}
-                      </span>
+                {/* Product Main Photo — Immediate Horizontal Swipe + Click to Zoom */}
+                <div className="relative w-full space-y-2">
+                  <div
+                    className="relative w-full select-none cursor-zoom-in group"
+                    onTouchStart={(e) => {
+                      if (e.touches.length === 1) {
+                        swipePointerRef.current = {
+                          x: e.touches[0].clientX,
+                          y: e.touches[0].clientY,
+                          dragged: false,
+                        };
+                      }
+                    }}
+                    onTouchMove={(e) => {
+                      if (!swipePointerRef.current || e.touches.length !== 1) return;
+                      const dx = e.touches[0].clientX - swipePointerRef.current.x;
+                      if (Math.abs(dx) > 15) {
+                        swipePointerRef.current.dragged = true;
+                      }
+                    }}
+                    onTouchEnd={(e) => {
+                      if (!swipePointerRef.current) return;
+                      const changed = e.changedTouches[0];
+                      if (changed) {
+                        const dx = changed.clientX - swipePointerRef.current.x;
+                        const dy = changed.clientY - swipePointerRef.current.y;
+                        if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.1) {
+                          swipePointerRef.current.dragged = true;
+                          if (dx < 0) goNextSlide();
+                          else goPrevSlide();
+                        }
+                      }
+                    }}
+                    onMouseDown={(e) => {
+                      if (e.button !== 0) return;
+                      swipePointerRef.current = {
+                        x: e.clientX,
+                        y: e.clientY,
+                        dragged: false,
+                      };
+                    }}
+                    onMouseUp={(e) => {
+                      if (!swipePointerRef.current) return;
+                      const dx = e.clientX - swipePointerRef.current.x;
+                      const dy = e.clientY - swipePointerRef.current.y;
+                      if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.1) {
+                        swipePointerRef.current.dragged = true;
+                        if (dx < 0) goNextSlide();
+                        else goPrevSlide();
+                      }
+                    }}
+                    onClick={() => {
+                      if (swipePointerRef.current?.dragged) {
+                        swipePointerRef.current = null;
+                        return;
+                      }
+                      setIsLightboxOpen(true);
+                    }}
+                  >
+                    <div className="absolute top-2.5 left-2.5 z-10 flex items-center gap-1.5 flex-wrap pointer-events-none">
+                      {currentSlide.ownerProduct.discountPercent &&
+                        currentSlide.ownerProduct.discountPercent > 0 && (
+                          <RedDiscountBadge
+                            discountPercent={currentSlide.ownerProduct.discountPercent}
+                            size="md"
+                          />
+                        )}
+                      {currentSlide.ownerProduct.isBuyOneGetOne && (
+                        <span className="inline-flex items-center gap-1 rounded-lg bg-gradient-to-r from-rose-600 to-orange-500 text-white px-2.5 py-1 text-xs font-bold shadow-xs">
+                          {t.bogoBadge}
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Top-right slide counter & zoom trigger */}
+                    <div className="absolute top-2.5 right-2.5 z-20 flex items-center gap-1.5">
+                      {storeGallerySlides.length > 1 && (
+                        <span className="px-2.5 py-1 rounded-full bg-slate-900/65 text-white text-[11px] font-mono-tabular font-bold backdrop-blur-xs">
+                          {safeSlideIndex + 1} / {storeGallerySlides.length}
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setIsLightboxOpen(true);
+                        }}
+                        aria-label="Zoom image full screen"
+                        className="w-8 h-8 rounded-full bg-slate-900/65 hover:bg-sky-600 text-white flex items-center justify-center backdrop-blur-xs transition-colors"
+                      >
+                        <ZoomIn className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    <ProductVisualPreview
+                      image={currentSlide.url}
+                      alt={currentSlide.caption}
+                      variant={activeVariant}
+                      selectedSize={activeSize}
+                      isBuyOneGetOne={currentSlide.ownerProduct.isBuyOneGetOne}
+                      language={language}
+                      className="w-full aspect-[4/3]"
+                    />
+
+                    {/* Immediate Left / Right Swipe Arrows */}
+                    {storeGallerySlides.length > 1 && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            goPrevSlide();
+                          }}
+                          aria-label="Previous store photo"
+                          className="absolute left-2 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-white/90 hover:bg-white text-slate-800 border border-sky-200 shadow-md flex items-center justify-center transition-all"
+                        >
+                          <ChevronLeft className="w-5 h-5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            goNextSlide();
+                          }}
+                          aria-label="Next store photo"
+                          className="absolute right-2 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-white/90 hover:bg-white text-slate-800 border border-sky-200 shadow-md flex items-center justify-center transition-all"
+                        >
+                          <ChevronRight className="w-5 h-5" />
+                        </button>
+                      </>
                     )}
                   </div>
 
-                  <ProductVisualPreview
-                    image={activePhotoUrl || product.image}
-                    alt={displayName}
-                    variant={activeVariant}
-                    selectedSize={activeSize}
-                    isBuyOneGetOne={product.isBuyOneGetOne}
-                    language={language}
-                    className="w-full aspect-[4/3]"
-                  />
+                  {/* If swiped onto another product from the same store, offer 1-click switch */}
+                  {!currentSlide.isCurrentProduct && (
+                    <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white border border-sky-200 shadow-2xs">
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-slate-900 truncate">
+                          {currentSlide.caption}
+                        </p>
+                        <p className="text-[11px] font-mono-tabular font-semibold text-sky-700">
+                          {formatPrice(currentSlide.ownerProduct.price)}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenSimilar(currentSlide.ownerProduct)}
+                        className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-bold shrink-0 transition-colors"
+                      >
+                        {language === 'th' ? 'เลือกสินค้านี้' : 'ເລືອກສິນຄ້ານີ້'}
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 {/* AI Product Review Video beside Product Image */}
@@ -366,7 +572,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                   <div className="space-y-1.5">
                     <ProductReviewVideoPlayer
                       video={product.reviewVideo}
-                      productImage={activePhotoUrl || product.image}
+                      productImage={currentSlide.url}
                       productName={displayName}
                     />
                     <p className="text-[10px] text-sky-800 font-semibold flex items-center gap-1 px-1">
@@ -377,24 +583,26 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                 )}
               </div>
 
-              {product.extraImages && product.extraImages.length > 0 && (
-                <div className="flex items-center gap-2 overflow-x-auto w-full justify-center">
-                  {[product.image, ...product.extraImages].map((imgUrl, idx) => {
-                    const isSelected = (activePhotoUrl || product.image) === imgUrl;
+              {/* Swipeable Store Photos Strip */}
+              {storeGallerySlides.length > 1 && (
+                <div className="flex items-center gap-2 overflow-x-auto w-full py-1 px-0.5">
+                  {storeGallerySlides.map((slide, idx) => {
+                    const isSelected = safeSlideIndex === idx;
                     return (
                       <button
-                        key={`pdp-thumb-${idx}`}
+                        key={`pdp-store-thumb-${slide.ownerProduct.id}-${idx}`}
                         type="button"
-                        onClick={() => setActivePhotoUrl(imgUrl)}
-                        className={`w-12 h-12 rounded-xl border-2 bg-white p-1 overflow-hidden shrink-0 transition-colors ${
+                        onClick={() => setActiveSlideIndex(idx)}
+                        title={slide.caption}
+                        className={`relative w-13 h-13 rounded-xl border-2 bg-white p-1 overflow-hidden shrink-0 transition-all ${
                           isSelected
-                            ? 'border-sky-600'
-                            : 'border-sky-100 hover:border-sky-300'
+                            ? 'border-sky-600 ring-2 ring-sky-200 scale-105'
+                            : 'border-sky-100 hover:border-sky-300 opacity-80 hover:opacity-100'
                         }`}
                       >
                         <img
-                          src={imgUrl}
-                          alt={`${displayName} ${idx + 1}`}
+                          src={slide.url}
+                          alt={slide.caption}
                           referrerPolicy="no-referrer"
                           className="w-full h-full object-contain"
                         />
@@ -405,7 +613,9 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
               )}
 
               <p className="text-[11px] text-slate-500 text-center">
-                {t.tapPreviewHint}
+                {language === 'th'
+                  ? 'ปัดซ้าย-ขวาเพื่อเลื่อนดูรูปสินค้าทั้งหมดในร้าน · แตะที่รูปเพื่อขยายเต็มจอและซูม'
+                  : 'ປັດຊ້າຍ-ຂວາເພື່ອເລື່ອນເບິ່ງຮູບສິນຄ້າທັງໝົດໃນຮ້ານ · ແຕະຮູບເພື່ອຂະຫຍາຍເຕັມຈໍ ແລະ ຊູມ'}
               </p>
             </div>
 
@@ -987,6 +1197,13 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
           </div>
         </div>
       </div>
+
+      <ImageLightboxModal
+        isOpen={isLightboxOpen}
+        images={lightboxItems}
+        initialIndex={safeSlideIndex}
+        onClose={() => setIsLightboxOpen(false)}
+      />
     </div>
   );
 };

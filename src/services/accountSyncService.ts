@@ -216,6 +216,17 @@ export async function addAdminExpenseOnServer(
   }).catch(() => {});
 }
 
+export async function updateAdminExpenseOnServer(
+  expense: AdminExpenseRecord
+): Promise<void> {
+  await fetch(`/api/admin/expenses/${encodeURIComponent(expense.id)}`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: getAdminAuthHeaders(true),
+    body: JSON.stringify(expense),
+  }).catch(() => {});
+}
+
 export async function deleteAdminExpenseOnServer(
   expenseId: string
 ): Promise<void> {
@@ -224,4 +235,49 @@ export async function deleteAdminExpenseOnServer(
     credentials: 'include',
     headers: getAdminAuthHeaders(false),
   }).catch(() => {});
+}
+
+export async function adminCreateCustomerOnServer(payload: {
+  fullName: string;
+  phone: string;
+  password: string;
+  avatarUrl?: string;
+  addresses?: CustomerProfile['addresses'];
+  bankAccounts?: CustomerProfile['bankAccounts'];
+  storeCreditBalance?: number;
+}): Promise<CustomerProfile> {
+  const res = await fetch('/api/admin/customers', {
+    method: 'POST',
+    credentials: 'include',
+    headers: getAdminAuthHeaders(true),
+    body: JSON.stringify(payload),
+  });
+  const data = await parseResponse<{ ok: boolean; profile: CustomerProfile }>(res);
+  return data.profile;
+}
+
+export async function adminUpdateCustomerOnServer(
+  customerId: string,
+  payload: {
+    fullName?: string;
+    phone?: string;
+    avatarUrl?: string | null;
+    addresses?: CustomerProfile['addresses'];
+    bankAccounts?: CustomerProfile['bankAccounts'];
+    kyc?: CustomerProfile['kyc'];
+    storeCreditBalance?: number;
+    newPassword?: string;
+  }
+): Promise<CustomerProfile> {
+  const res = await fetch(
+    `/api/admin/customers/${encodeURIComponent(customerId)}`,
+    {
+      method: 'PUT',
+      credentials: 'include',
+      headers: getAdminAuthHeaders(true),
+      body: JSON.stringify(payload),
+    }
+  );
+  const data = await parseResponse<{ ok: boolean; profile: CustomerProfile }>(res);
+  return data.profile;
 }

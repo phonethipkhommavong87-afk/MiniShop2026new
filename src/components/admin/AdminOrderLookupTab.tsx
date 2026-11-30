@@ -36,6 +36,7 @@ import {
   STORE_CHAT_UPDATED_EVENT,
 } from '../../utils/storeChatStorage';
 import { compressImageFileToDataUrl } from '../../utils/safeImage';
+import { ImageLightboxModal, LightboxImageItem } from '../ImageLightboxModal';
 
 interface AdminOrderLookupTabProps {
   language: AppLanguage;
@@ -83,6 +84,10 @@ export const AdminOrderLookupTab: React.FC<AdminOrderLookupTabProps> = ({
   const [chatMessages, setChatMessages] = useState<StoreChatMessage[]>(readStoreChatMessages);
   const [activeChatOrder, setActiveChatOrder] = useState<OrderRecord | null>(null);
   const [adminReplyText, setAdminReplyText] = useState('');
+  const [lightboxState, setLightboxState] = useState<{
+    images: LightboxImageItem[];
+    index: number;
+  } | null>(null);
   const [noteInputs, setNoteInputs] = useState<Record<string, string>>({});
   const [stageDrafts, setStageDrafts] = useState<
     Record<string, 'paid' | 'packing' | 'shipping' | 'delivered' | 'cancelled'>
@@ -790,13 +795,39 @@ export const AdminOrderLookupTab: React.FC<AdminOrderLookupTabProps> = ({
                         · {msg.timeLabel}
                       </span>
                       <div
-                        className={`max-w-[82%] px-3.5 py-2 rounded-2xl text-xs sm:text-sm leading-relaxed break-words ${
+                        className={`max-w-[82%] px-3.5 py-2 rounded-2xl text-xs sm:text-sm leading-relaxed break-words space-y-1.5 ${
                           isStore
                             ? 'bg-sky-700 text-white rounded-br-sm'
                             : 'bg-white text-slate-800 border border-sky-200 rounded-bl-sm'
                         }`}
                       >
-                        {msg.text}
+                        {msg.text && <p>{msg.text}</p>}
+                        {msg.attachmentUrl && msg.attachmentType === 'image' && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const imgs = activeChatList
+                                .filter((m) => m.attachmentUrl && m.attachmentType === 'image')
+                                .map((m) => ({
+                                  url: m.attachmentUrl!,
+                                  caption: m.attachmentName || activeChatOrder.orderId,
+                                  subcaption: m.timeLabel,
+                                }));
+                              const idx = Math.max(
+                                0,
+                                imgs.findIndex((i) => i.url === msg.attachmentUrl)
+                              );
+                              setLightboxState({ images: imgs, index: idx });
+                            }}
+                            className="block rounded-lg overflow-hidden cursor-zoom-in"
+                          >
+                            <img
+                              src={msg.attachmentUrl}
+                              alt={msg.attachmentName || 'image'}
+                              className="max-h-44 rounded-lg object-contain"
+                            />
+                          </button>
+                        )}
                       </div>
                     </div>
                   );
@@ -827,6 +858,13 @@ export const AdminOrderLookupTab: React.FC<AdminOrderLookupTabProps> = ({
           </div>
         </div>
       )}
+
+      <ImageLightboxModal
+        isOpen={Boolean(lightboxState)}
+        images={lightboxState?.images || []}
+        initialIndex={lightboxState?.index || 0}
+        onClose={() => setLightboxState(null)}
+      />
     </div>
   );
 };
