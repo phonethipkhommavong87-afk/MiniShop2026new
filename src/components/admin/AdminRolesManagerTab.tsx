@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
+  Camera,
   CheckCircle2,
   Clock,
   Edit3,
@@ -8,12 +9,15 @@ import {
   KeyRound,
   Lock,
   LogIn,
+  Mail,
+  MapPin,
   Plus,
   Shield,
   ShieldAlert,
   ShieldCheck,
   Store,
   Trash2,
+  Upload,
   UserCheck,
   UserPlus,
   Wallet,
@@ -22,9 +26,16 @@ import {
 import {
   AdminRole,
   AppLanguage,
+  CustomerBankId,
+  KycDocumentType,
   ManagedAdminAccount,
+  ShopApplicationRecord,
   StoreProfile,
 } from '../../types/shop';
+import { CUSTOMER_BANK_OPTIONS } from '../BankLogos';
+import { LAO_PROVINCE_DISTRICTS } from '../../data/laoShipping';
+import { compressImageFileToDataUrl } from '../../utils/safeImage';
+import { ImageLightboxModal } from '../ImageLightboxModal';
 import {
   approveManagedAdminAccount,
   createManagedAdminAccount,
@@ -32,18 +43,25 @@ import {
   fetchManagedAdminAccounts,
   updateManagedAdminAccount,
 } from '../../services/adminAuthService';
+import { adminCreateFullShopOwnerOnServer } from '../../services/accountSyncService';
 
 interface AdminRolesManagerTabProps {
   language: AppLanguage;
   currentRole: AdminRole;
   stores: StoreProfile[];
   onImpersonateShopOwner: (owner: ManagedAdminAccount, initialTab?: 'orders' | 'stores' | 'payments' | 'chats') => void;
+  onFullShopOwnerCreated?: (payload: {
+    account: ManagedAdminAccount;
+    store: StoreProfile;
+    application: ShopApplicationRecord;
+  }) => void;
 }
 
 export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
   currentRole,
   stores,
   onImpersonateShopOwner,
+  onFullShopOwnerCreated,
 }) => {
   const isSuperAdmin = currentRole === 'super_admin';
   const [accounts, setAccounts] = useState<ManagedAdminAccount[]>([]);
@@ -60,7 +78,32 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
   const [showNewPass, setShowNewPass] = useState(false);
   const [newRole, setNewRole] = useState<'admin' | 'shop_owner'>('shop_owner');
   const [newStoreId, setNewStoreId] = useState<string>(stores[0]?.id || '');
+  const [newBankId, setNewBankId] = useState<CustomerBankId>('bcel_one');
+  const [newBankAccountName, setNewBankAccountName] = useState('');
+  const [newBankAccountNumber, setNewBankAccountNumber] = useState('');
+  // Unified full Shop Owner dataset (same complete fields as customer shop registration)
+  const [shopStoreName, setShopStoreName] = useState('');
+  const [shopCategoryText, setShopCategoryText] = useState('');
+  const [shopProvince, setShopProvince] = useState(
+    LAO_PROVINCE_DISTRICTS[0]?.province || ''
+  );
+  const [shopDistrict, setShopDistrict] = useState(
+    LAO_PROVINCE_DISTRICTS[0]?.districts[0] || ''
+  );
+  const [shopVillage, setShopVillage] = useState('');
+  const [shopEmail, setShopEmail] = useState('');
+  const [shopDocType, setShopDocType] = useState<KycDocumentType>('id_card');
+  const [shopDocNumber, setShopDocNumber] = useState('');
+  const [shopLogoUrl, setShopLogoUrl] = useState('');
+  const [shopDocFrontUrl, setShopDocFrontUrl] = useState('');
+  const [shopDocBackUrl, setShopDocBackUrl] = useState('');
+  const [shopDocSelfieUrl, setShopDocSelfieUrl] = useState('');
+  const [shopOwnerFaceUrl, setShopOwnerFaceUrl] = useState('');
   const [creating, setCreating] = useState(false);
+
+  // Compact row detail/document inspection modal + lightbox
+  const [inspectedAccount, setInspectedAccount] = useState<ManagedAdminAccount | null>(null);
+  const [lightboxImage, setLightboxImage] = useState<{ url: string; caption: string } | null>(null);
 
   // Super Admin approval modal state
   const [approvingAccount, setApprovingAccount] = useState<ManagedAdminAccount | null>(null);
@@ -75,6 +118,9 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
   const [editAdminId, setEditAdminId] = useState('');
   const [editRole, setEditRole] = useState<'admin' | 'shop_owner'>('shop_owner');
   const [editStoreId, setEditStoreId] = useState('');
+  const [editBankId, setEditBankId] = useState<CustomerBankId>('bcel_one');
+  const [editBankAccountName, setEditBankAccountName] = useState('');
+  const [editBankAccountNumber, setEditBankAccountNumber] = useState('');
   const [editStatus, setEditStatus] = useState<'active' | 'suspended'>('active');
   const [editNewPassword, setEditNewPassword] = useState('');
   const [savingEdit, setSavingEdit] = useState(false);
@@ -106,21 +152,96 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
     }
   }, [stores, newStoreId]);
 
+  const handlePickShopOwnerPhoto = async (
+    setter: (val: string) => void,
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const dataUrl = await compressImageFileToDataUrl(file, 960, 0.85);
+      setter(dataUrl);
+    } catch {
+      setError('ບໍ່ສາມາດອັບໂຫຼດຮູບພາບນີ້ໄດ້ ກະລຸນາລອງໃໝ່');
+    }
+  };
+
   const handleCreateAccount = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     setFeedback(null);
     setCreating(true);
     try {
-      const selectedStore = stores.find((s) => s.id === newStoreId);
+      const selectedBank = CUSTOMER_BANK_OPTIONS.find((b) => b.id === newBankId);
+
+      if (newRole === 'shop_owner') {
+        if (!shopStoreName.trim()) {
+          setError('ກະລຸນາປ້ອນຊື່ຮ້ານຄ້າ');
+          setCreating(false);
+          return;
+        }
+        const res = await adminCreateFullShopOwnerOnServer({
+          storeName: shopStoreName.trim(),
+          ownerFullName: newDisplayName.trim(),
+          productCategoryText: shopCategoryText.trim() || 'ສິນຄ້າທົ່ວໄປ',
+          phone: newPhone.trim(),
+          logoUrl: shopLogoUrl || undefined,
+          province: shopProvince,
+          district: shopDistrict,
+          village: shopVillage.trim(),
+          docType: shopDocType,
+          docNumber: shopDocNumber.trim(),
+          docFrontImageUrl: shopDocFrontUrl,
+          docBackImageUrl: shopDocBackUrl || undefined,
+          docSelfieImageUrl: shopDocSelfieUrl,
+          ownerFaceImageUrl: shopOwnerFaceUrl,
+          bankId: newBankId,
+          bankName: selectedBank?.shortName || newBankId,
+          bankAccountName: newBankAccountName.trim(),
+          bankAccountNumber: newBankAccountNumber.replace(/\D/g, ''),
+          email: shopEmail.trim(),
+          shopCode:
+            newAdminId.trim() ||
+            `SHOP-${Math.floor(100000 + Math.random() * 900000)}`,
+          password: newPassword.trim(),
+        });
+        setAccounts((prev) => {
+          const superAcc = prev.find((a) => a.isSuperAdmin);
+          const others = prev.filter((a) => !a.isSuperAdmin);
+          return superAcc ? [superAcc, res.account, ...others] : [res.account, ...others];
+        });
+        onFullShopOwnerCreated?.(res);
+        setShowCreateForm(false);
+        setNewDisplayName('');
+        setNewPhone('');
+        setNewAdminId('');
+        setNewPassword('');
+        setNewBankId('bcel_one');
+        setNewBankAccountName('');
+        setNewBankAccountNumber('');
+        setShopStoreName('');
+        setShopCategoryText('');
+        setShopVillage('');
+        setShopEmail('');
+        setShopDocNumber('');
+        setShopLogoUrl('');
+        setShopDocFrontUrl('');
+        setShopDocBackUrl('');
+        setShopDocSelfieUrl('');
+        setShopOwnerFaceUrl('');
+        setFeedback(
+          `ເພີ່ມເຈົ້າຂອງຮ້ານ "${res.store.name}" ສຳເລັດແລ້ວ · ລະຫັດຮ້ານຄ້າ: ${res.account.shopCode || res.account.adminId}`
+        );
+        return;
+      }
+
       const created = await createManagedAdminAccount({
         displayName: newDisplayName.trim(),
         phone: newPhone.trim(),
         adminId: newAdminId.trim(),
         password: newPassword.trim(),
-        role: newRole,
-        storeId: newRole === 'shop_owner' ? newStoreId : undefined,
-        storeName: newRole === 'shop_owner' ? selectedStore?.name : undefined,
+        role: 'admin',
       });
       setAccounts((prev) => {
         const superAcc = prev.find((a) => a.isSuperAdmin);
@@ -179,6 +300,9 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
     setEditAdminId(acc.adminId);
     setEditRole(acc.role === 'shop_owner' ? 'shop_owner' : 'admin');
     setEditStoreId(acc.storeId || stores[0]?.id || '');
+    setEditBankId((acc.bankId as CustomerBankId) || 'bcel_one');
+    setEditBankAccountName(acc.bankAccountName || '');
+    setEditBankAccountNumber(acc.bankAccountNumber || '');
     setEditStatus(acc.status === 'suspended' ? 'suspended' : 'active');
     setEditNewPassword('');
     setEditError(null);
@@ -191,6 +315,7 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
     setSavingEdit(true);
     try {
       const selectedStore = stores.find((s) => s.id === editStoreId);
+      const selectedBank = CUSTOMER_BANK_OPTIONS.find((b) => b.id === editBankId);
       const updated = await updateManagedAdminAccount(editingAccount.id, {
         displayName: editDisplayName.trim(),
         phone: editPhone.trim(),
@@ -198,6 +323,13 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
         role: editRole,
         storeId: editRole === 'shop_owner' ? editStoreId : undefined,
         storeName: editRole === 'shop_owner' ? selectedStore?.name : undefined,
+        bankId: editRole === 'shop_owner' ? editBankId : undefined,
+        bankName:
+          editRole === 'shop_owner' ? selectedBank?.shortName : undefined,
+        bankAccountName:
+          editRole === 'shop_owner' ? editBankAccountName.trim() : undefined,
+        bankAccountNumber:
+          editRole === 'shop_owner' ? editBankAccountNumber.trim() : undefined,
         status: editingAccount.status === 'pending_approval' ? undefined : editStatus,
         newPassword: editNewPassword.trim() || undefined,
       });
@@ -398,36 +530,238 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
           </div>
 
           {newRole === 'shop_owner' && (
-            <div className="space-y-1">
-              <label className="text-xs font-semibold text-slate-700">
-                ເລືອກຮ້ານຄ້າທີ່ຮັບຜິດຊອບ *
-              </label>
-              <select
-                required
-                value={newStoreId}
-                onChange={(e) => setNewStoreId(e.target.value)}
-                className="w-full sm:max-w-md px-3 py-2 text-xs sm:text-sm bg-white border border-amber-300 rounded-xl focus:outline-none focus:border-amber-500 font-semibold text-slate-800"
-              >
-                {stores.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name} ({s.id})
-                  </option>
-                ))}
-              </select>
+            <div className="p-4 rounded-2xl bg-amber-50/70 border border-amber-200 space-y-4 text-xs">
+              <p className="font-bold text-amber-950 flex items-center gap-1.5">
+                <Store className="w-4 h-4 text-amber-600" />
+                <span>ຂໍ້ມູນຮ້ານຄ້າ & ເອກະສານຢືນຢັນຕົວຕົນ (ຊຸດຂໍ້ມູນຄົບຖ້ວນຄືກັບໜ້າສະໝັກຮ້ານຄ້າ)</span>
+              </p>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700">ຊື່ຮ້ານຄ້າ *</label>
+                  <input
+                    type="text"
+                    required
+                    value={shopStoreName}
+                    onChange={(e) => setShopStoreName(e.target.value)}
+                    placeholder="ຊື່ຮ້ານຄ້າ..."
+                    className="w-full px-3 py-2 bg-white border border-amber-300 rounded-xl"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700">ປະເພດສິນຄ້າທີ່ຂາຍ *</label>
+                  <input
+                    type="text"
+                    required
+                    value={shopCategoryText}
+                    onChange={(e) => setShopCategoryText(e.target.value)}
+                    placeholder="ເຊັ່ນ ເສື້ອຜ້າແຟຊັ່ນ, ອຸປະກອນມືຖື..."
+                    className="w-full px-3 py-2 bg-white border border-amber-300 rounded-xl"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700 flex items-center gap-1">
+                    <Mail className="w-3 h-3 text-amber-600" />
+                    <span>ອີເມວ (Email) *</span>
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    value={shopEmail}
+                    onChange={(e) => setShopEmail(e.target.value)}
+                    placeholder="shop@example.com"
+                    className="w-full px-3 py-2 bg-white border border-amber-300 rounded-xl"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700 flex items-center gap-1">
+                    <MapPin className="w-3 h-3 text-amber-600" />
+                    <span>ແຂວງ *</span>
+                  </label>
+                  <select
+                    value={shopProvince}
+                    onChange={(e) => {
+                      const nextProv = e.target.value;
+                      setShopProvince(nextProv);
+                      const entry = LAO_PROVINCE_DISTRICTS.find(
+                        (p) => p.province === nextProv
+                      );
+                      setShopDistrict(entry?.districts[0] || '');
+                    }}
+                    className="w-full px-3 py-2 bg-white border border-amber-300 rounded-xl"
+                  >
+                    {LAO_PROVINCE_DISTRICTS.map((entry) => (
+                      <option key={entry.province} value={entry.province}>
+                        {entry.province}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700">ເມືອງ *</label>
+                  <select
+                    value={shopDistrict}
+                    onChange={(e) => setShopDistrict(e.target.value)}
+                    className="w-full px-3 py-2 bg-white border border-amber-300 rounded-xl"
+                  >
+                    {(
+                      LAO_PROVINCE_DISTRICTS.find((p) => p.province === shopProvince)
+                        ?.districts || []
+                    ).map((d) => (
+                      <option key={d} value={d}>
+                        {d}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700">ຊື່ບ້ານ *</label>
+                  <input
+                    type="text"
+                    required
+                    value={shopVillage}
+                    onChange={(e) => setShopVillage(e.target.value)}
+                    placeholder="ຊື່ບ້ານ..."
+                    className="w-full px-3 py-2 bg-white border border-amber-300 rounded-xl"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700">ປະເພດເອກະສານຢືນຢັນຕົວຕົນ</label>
+                  <select
+                    value={shopDocType}
+                    onChange={(e) => setShopDocType(e.target.value as KycDocumentType)}
+                    className="w-full px-3 py-2 bg-white border border-amber-300 rounded-xl"
+                  >
+                    <option value="id_card">ບັດປະຈຳຕົວ</option>
+                    <option value="census">ປຶ້ມສຳມະໂນຄົວ</option>
+                    <option value="passport">ພາສປອດ (Passport)</option>
+                    <option value="driver_license">ໃບຂັບຂີ່</option>
+                  </select>
+                </div>
+                <div className="space-y-1 sm:col-span-2">
+                  <label className="font-bold text-slate-700">ເລກເອກະສານຢືນຢັນຕົວຕົນ *</label>
+                  <input
+                    type="text"
+                    required
+                    value={shopDocNumber}
+                    onChange={(e) => setShopDocNumber(e.target.value)}
+                    placeholder="ເລກບັດປະຈຳຕົວ / ສຳມະໂນຄົວ / ພາສປອດ / ໃບຂັບຂີ່"
+                    className="w-full px-3 py-2 bg-white border border-amber-300 rounded-xl font-mono-tabular"
+                  />
+                </div>
+              </div>
+
+              {/* 5 Device Photo Uploads (Admin Only) */}
+              <div className="space-y-2 pt-2 border-t border-amber-200/70">
+                <p className="font-bold text-amber-950 flex items-center gap-1.5">
+                  <Camera className="w-3.5 h-3.5 text-amber-600" />
+                  <span>ອັບໂຫຼດຮູບໂລໂກ້ & ເອກະສານເຈົ້າຂອງຮ້ານ (ຈາກເຄື່ອງ)</span>
+                </p>
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+                  {(
+                    [
+                      { label: 'ໂລໂກ້ຮ້ານ', value: shopLogoUrl, setter: setShopLogoUrl },
+                      { label: 'ດ້ານໜ້າເອກະສານ', value: shopDocFrontUrl, setter: setShopDocFrontUrl },
+                      { label: 'ດ້ານຫຼັງເອກະສານ', value: shopDocBackUrl, setter: setShopDocBackUrl },
+                      { label: 'ຮູບຄູ່ເອກະສານ', value: shopDocSelfieUrl, setter: setShopDocSelfieUrl },
+                      { label: 'ໃບໜ້າເຈົ້າຂອງຮ້ານ', value: shopOwnerFaceUrl, setter: setShopOwnerFaceUrl },
+                    ] as const
+                  ).map((item) => (
+                    <div
+                      key={item.label}
+                      className="p-2 rounded-xl bg-white border border-amber-200 flex flex-col gap-1.5"
+                    >
+                      <span className="text-[10px] font-bold text-slate-700 truncate">
+                        {item.label}
+                      </span>
+                      {item.value ? (
+                        <img
+                          src={item.value}
+                          alt={item.label}
+                          className="w-full h-20 rounded-lg object-cover border border-amber-100"
+                        />
+                      ) : (
+                        <div className="w-full h-20 rounded-lg bg-amber-50/50 border border-dashed border-amber-300 flex items-center justify-center text-[10px] text-slate-400">
+                          ຍັງບໍ່ມີຮູບ
+                        </div>
+                      )}
+                      <label className="w-full inline-flex items-center justify-center gap-1 px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 text-[10px] font-bold cursor-pointer">
+                        <Upload className="w-3 h-3" />
+                        <span>ເລືອກຮູບ</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => void handlePickShopOwnerPhoto(item.setter, e)}
+                        />
+                      </label>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-amber-200/70">
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700">ເລືອກທະນາຄານ (4 ທະນາຄານ)</label>
+                  <select
+                    value={newBankId}
+                    onChange={(e) => setNewBankId(e.target.value as CustomerBankId)}
+                    className="w-full px-3 py-2 bg-white border border-amber-300 rounded-xl"
+                  >
+                    {CUSTOMER_BANK_OPTIONS.map((bank) => (
+                      <option key={bank.id} value={bank.id}>
+                        {bank.shortName}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700">ຊື່ບັນຊີ *</label>
+                  <input
+                    type="text"
+                    required
+                    value={newBankAccountName}
+                    onChange={(e) => setNewBankAccountName(e.target.value)}
+                    placeholder="ຊື່ບັນຊີຮັບເງິນຂອງເຈົ້າຂອງຮ້ານ"
+                    className="w-full px-3 py-2 bg-white border border-amber-300 rounded-xl"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700">ເລກບັນຊີ *</label>
+                  <input
+                    type="text"
+                    required
+                    value={newBankAccountNumber}
+                    onChange={(e) =>
+                      setNewBankAccountNumber(e.target.value.replace(/\D/g, ''))
+                    }
+                    placeholder="ເລກບັນຊີທະນາຄານ"
+                    className="w-full px-3 py-2 font-mono-tabular bg-white border border-amber-300 rounded-xl"
+                  />
+                </div>
+              </div>
             </div>
           )}
 
           <div className="flex items-center justify-between gap-3 pt-2 border-t border-sky-100">
             <p className="text-[11px] text-amber-800 font-medium flex items-center gap-1.5">
               <Lock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-              <span>ບັນຊີທີ່ເພີ່ມໃໝ່ຈະຍັງບໍ່ສາມາດໃຊ້ງານໄດ້ ຈົນກວ່າແອັດມິນຫຼັກ (Super Admin) ຈະຢືນຢັນອະນຸມັດສິດ</span>
+              <span>
+                {newRole === 'shop_owner'
+                  ? 'ລະບົບຈະສ້າງຮ້ານຄ້າໃໝ່ພ້ອມລະຫັດ Shop ID ແລະ ບັນທຶກເອກະສານເຂົ້າລະບົບທັນທີ'
+                  : 'ບັນຊີແອັດມິນທີ່ເພີ່ມໃໝ່ຈະຕ້ອງໄດ້ຮັບອະນຸມັດຈາກແອັດມິນຫຼັກ (Super Admin)'}
+              </span>
             </p>
             <button
               type="submit"
               disabled={creating}
-              className="px-5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 disabled:bg-slate-300 text-white text-xs sm:text-sm font-bold shrink-0"
+              className="px-5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 disabled:bg-slate-300 text-white text-xs sm:text-sm font-bold shrink-0 cursor-pointer"
             >
-              {creating ? 'ກຳລັງບັນທຶກ...' : 'ສ້າງບັນຊີ (ສົ່ງຂໍອະນຸມັດ)'}
+              {creating
+                ? 'ກຳລັງບັນທຶກ...'
+                : newRole === 'shop_owner'
+                ? 'ບັນທຶກ & ເປີດບັນຊີເຈົ້າຂອງຮ້ານ'
+                : 'ສ້າງບັນຊີ (ສົ່ງຂໍອະນຸມັດ)'}
             </button>
           </div>
         </form>
@@ -503,132 +837,326 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
         </div>
       )}
 
-      {/* Active & Managed Accounts List */}
+      {/* Active & Managed Accounts Compact Horizontal Table */}
       <div className="bg-white border border-sky-200 rounded-2xl overflow-hidden shadow-xs">
         <div className="px-5 py-3.5 bg-[#F4FAFF] border-b border-sky-100 flex items-center justify-between">
-          <h3 className="text-sm font-bold text-sky-950">
-            ລາຍຊື່ບັນຊີຜູ້ດູແລລະບົບ ແລະ ເຈົ້າຂອງຮ້ານ ({activeOrSuspendedAccounts.length})
-          </h3>
+          <div>
+            <h3 className="text-sm font-bold text-sky-950">
+              ລາຍຊື່ບັນຊີຜູ້ດູແລລະບົບ ແລະ ເຈົ້າຂອງຮ້ານ ({activeOrSuspendedAccounts.length})
+            </h3>
+            <p className="text-[11px] text-slate-500">
+              ກົດທີ່ແຖວເພື່ອເປີດເບິ່ງຂໍ້ມູນລະອຽດ, ບັນຊີທະນາຄານ ແລະ ເອກະສານຍ້ອນຫຼັງ
+            </p>
+          </div>
           {loading && <span className="text-xs text-slate-400">ກຳລັງໂຫຼດ...</span>}
         </div>
 
-        <div className="divide-y divide-slate-100">
-          {activeOrSuspendedAccounts.map((acc) => {
-            const isOwnerRole = acc.role === 'shop_owner';
-            return (
-              <div
-                key={acc.id}
-                className="p-4 flex flex-wrap items-center justify-between gap-3 hover:bg-slate-50/60 transition-colors"
-              >
-                <div className="space-y-1 min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-sm font-bold text-slate-900">
-                      {acc.displayName}
-                    </span>
-                    {acc.isSuperAdmin ? (
-                      <span className="px-2 py-0.5 rounded-md bg-indigo-100 text-indigo-800 text-[10px] font-bold">
-                        Super Admin (ແອັດມິນຫຼັກ)
-                      </span>
-                    ) : isOwnerRole ? (
-                      <span className="px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[10px] font-bold">
-                        ເຈົ້າຂອງຮ້ານ (Shop Owner)
-                      </span>
-                    ) : (
-                      <span className="px-2 py-0.5 rounded-md bg-sky-100 text-sky-800 text-[10px] font-bold">
-                        ແອັດມິນ (Admin)
-                      </span>
-                    )}
-                    {acc.status === 'suspended' ? (
-                      <span className="px-2 py-0.5 rounded-md bg-rose-100 text-rose-700 text-[10px] font-bold">
-                        ລະງັບຊົ່ວຄາວ
-                      </span>
-                    ) : (
-                      <span className="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-700 text-[10px] font-bold">
-                        ໃຊ້ງານໄດ້
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-xs text-slate-500 font-mono-tabular">
-                    ID: <strong className="text-slate-700">{acc.adminId}</strong> · ໂທ:{' '}
-                    <strong className="text-slate-700">{acc.phone}</strong>
-                    {isOwnerRole && (
-                      <>
-                        {' '}
-                        · ຮ້ານຄ້າ:{' '}
-                        <strong className="text-amber-800">
-                          {acc.storeName || acc.storeId || '-'}
-                        </strong>
-                      </>
-                    )}
-                  </p>
-                </div>
-
-                {!acc.isSuperAdmin && isSuperAdmin && (
-                  <div className="flex flex-wrap items-center gap-2">
-                    {isOwnerRole && acc.storeId && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => onImpersonateShopOwner(acc, 'orders')}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs transition-colors"
-                        >
-                          <LogIn className="w-3.5 h-3.5" />
-                          <span>ເຂົ້າຄວບຄຸມບັນຊີ (Login as)</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onImpersonateShopOwner(acc, 'payments')}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold transition-colors"
-                        >
-                          <Wallet className="w-3.5 h-3.5" />
-                          <span>ຈັດການລາຍຮັບ-ລາຍຈ່າຍຮ້ານ</span>
-                        </button>
-                      </>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={() => openEditModal(acc)}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-900 border border-sky-200 text-xs font-semibold"
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[880px] text-left text-xs border-collapse">
+            <thead className="bg-[#F8FCFF] text-slate-600 border-b border-sky-100">
+              <tr>
+                <th className="px-3.5 py-2.5 font-bold whitespace-nowrap">ຊື່ / ຕຳແໜ່ງ</th>
+                <th className="px-3.5 py-2.5 font-bold whitespace-nowrap">ID / ລະຫັດຮ້ານ</th>
+                <th className="px-3.5 py-2.5 font-bold whitespace-nowrap">ເບີໂທ</th>
+                <th className="px-3.5 py-2.5 font-bold whitespace-nowrap">ຮ້ານຄ້າ</th>
+                <th className="px-3.5 py-2.5 font-bold whitespace-nowrap">ທະນາຄານ</th>
+                <th className="px-3.5 py-2.5 font-bold whitespace-nowrap">ສະຖານະ</th>
+                <th className="px-3.5 py-2.5 font-bold text-right whitespace-nowrap">ຈັດການ</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {activeOrSuspendedAccounts.map((acc) => {
+                const isOwnerRole = acc.role === 'shop_owner';
+                return (
+                  <tr
+                    key={acc.id}
+                    onClick={() => setInspectedAccount(acc)}
+                    className="hover:bg-sky-50/70 transition-colors cursor-pointer"
+                  >
+                    <td className="px-3.5 py-2.5 whitespace-nowrap">
+                      <div className="flex items-center gap-2">
+                        {acc.logoUrl ? (
+                          <img
+                            src={acc.logoUrl}
+                            alt={acc.displayName}
+                            className="w-8 h-8 rounded-lg object-cover border border-sky-200 shrink-0"
+                          />
+                        ) : (
+                          <div className="w-8 h-8 rounded-lg bg-sky-50 border border-sky-200 flex items-center justify-center shrink-0">
+                            {isOwnerRole ? (
+                              <Store className="w-4 h-4 text-amber-600" />
+                            ) : (
+                              <ShieldCheck className="w-4 h-4 text-sky-600" />
+                            )}
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <p className="font-bold text-slate-900 max-w-[150px] truncate">
+                            {acc.displayName}
+                          </p>
+                          <span
+                            className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                              acc.isSuperAdmin
+                                ? 'bg-indigo-100 text-indigo-800'
+                                : isOwnerRole
+                                ? 'bg-amber-100 text-amber-800'
+                                : 'bg-sky-100 text-sky-800'
+                            }`}
+                          >
+                            {acc.isSuperAdmin
+                              ? 'Super Admin'
+                              : isOwnerRole
+                              ? 'ເຈົ້າຂອງຮ້ານ'
+                              : 'ແອັດມິນ'}
+                          </span>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-3.5 py-2.5 whitespace-nowrap font-mono-tabular font-bold text-sky-900">
+                      {acc.shopCode || acc.adminId}
+                    </td>
+                    <td className="px-3.5 py-2.5 whitespace-nowrap font-mono-tabular text-slate-700">
+                      {acc.phone}
+                    </td>
+                    <td className="px-3.5 py-2.5 whitespace-nowrap text-slate-800 max-w-[140px] truncate">
+                      {isOwnerRole ? acc.storeName || acc.storeId || '-' : 'ທັງລະບົບ'}
+                    </td>
+                    <td className="px-3.5 py-2.5 whitespace-nowrap text-slate-600 max-w-[150px] truncate">
+                      {acc.bankAccountNumber
+                        ? `${acc.bankName || acc.bankId || ''} · ${acc.bankAccountNumber}`
+                        : '-'}
+                    </td>
+                    <td className="px-3.5 py-2.5 whitespace-nowrap">
+                      {acc.status === 'suspended' ? (
+                        <span className="px-2 py-0.5 rounded-md bg-rose-100 text-rose-700 text-[10px] font-bold">
+                          ລະງັບຊົ່ວຄາວ
+                        </span>
+                      ) : (
+                        <span className="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-700 text-[10px] font-bold">
+                          ໃຊ້ງານໄດ້
+                        </span>
+                      )}
+                    </td>
+                    <td
+                      onClick={(e) => e.stopPropagation()}
+                      className="px-3.5 py-2.5 text-right whitespace-nowrap"
                     >
-                      <Edit3 className="w-3.5 h-3.5" />
-                      <span>ແກ້ໄຂຂໍ້ມູນ / ລະຫັດຜ່ານ</span>
-                    </button>
-
-                    {confirmDeleteId === acc.id ? (
                       <div className="inline-flex items-center gap-1.5">
                         <button
                           type="button"
-                          onClick={() => handleDeleteAccount(acc.id)}
-                          className="px-2.5 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-bold"
+                          onClick={() => setInspectedAccount(acc)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-900 border border-sky-200 text-[11px] font-bold cursor-pointer"
                         >
-                          ຢືນຢັນລົບ
+                          <Eye className="w-3 h-3" />
+                          <span>ລາຍລະອຽດ</span>
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeleteId(null)}
-                          className="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-600 text-xs font-semibold"
-                        >
-                          ຍົກເລີກ
-                        </button>
+                        {!acc.isSuperAdmin && isSuperAdmin && isOwnerRole && acc.storeId && (
+                          <button
+                            type="button"
+                            onClick={() => onImpersonateShopOwner(acc, 'orders')}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold cursor-pointer"
+                          >
+                            <LogIn className="w-3 h-3" />
+                            <span>ຄວບຄຸມ</span>
+                          </button>
+                        )}
                       </div>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDeleteId(acc.id)}
-                        className="p-1.5 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 border border-transparent hover:border-rose-200"
-                        title="ລົບບັນຊີ"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
-            );
-          })}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       </div>
+
+      {/* Inspected Account & Historical Documents Modal */}
+      {inspectedAccount && (
+        <div
+          className="fixed inset-0 z-[95] flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-3 sm:p-5"
+          onClick={() => setInspectedAccount(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-3xl bg-white rounded-3xl border border-sky-200 shadow-2xl overflow-hidden flex flex-col max-h-[92vh]"
+          >
+            <div className="px-5 py-4 bg-gradient-to-r from-[#0C4A6E] to-[#0284C7] text-white flex items-center justify-between gap-3 shrink-0">
+              <div className="min-w-0">
+                <h4 className="font-display text-base sm:text-lg font-extrabold truncate">
+                  {inspectedAccount.displayName} ({inspectedAccount.shopCode || inspectedAccount.adminId})
+                </h4>
+                <p className="text-xs text-sky-100 font-mono-tabular truncate">
+                  ໂທ: {inspectedAccount.phone}
+                  {inspectedAccount.storeName ? ` · ຮ້ານ: ${inspectedAccount.storeName}` : ''}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setInspectedAccount(null)}
+                className="p-2 rounded-xl bg-white/15 hover:bg-white/25 text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 overflow-y-auto space-y-4 text-xs">
+              {!inspectedAccount.isSuperAdmin && isSuperAdmin && (
+                <div className="flex flex-wrap items-center gap-2">
+                  {inspectedAccount.role === 'shop_owner' && inspectedAccount.storeId && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const target = inspectedAccount;
+                          setInspectedAccount(null);
+                          onImpersonateShopOwner(target, 'orders');
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold cursor-pointer"
+                      >
+                        <LogIn className="w-3.5 h-3.5" />
+                        <span>ເຂົ້າຄວບຄຸມບັນຊີ (Login as)</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const target = inspectedAccount;
+                          setInspectedAccount(null);
+                          onImpersonateShopOwner(target, 'payments');
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold cursor-pointer"
+                      >
+                        <Wallet className="w-3.5 h-3.5" />
+                        <span>ລາຍຮັບ-ລາຍຈ່າຍຮ້ານ</span>
+                      </button>
+                    </>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = inspectedAccount;
+                      setInspectedAccount(null);
+                      openEditModal(target);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-900 border border-sky-200 font-bold cursor-pointer"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                    <span>ແກ້ໄຂຂໍ້ມູນ / ລະຫັດຜ່ານ</span>
+                  </button>
+                  {confirmDeleteId === inspectedAccount.id ? (
+                    <div className="inline-flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await handleDeleteAccount(inspectedAccount.id);
+                          setInspectedAccount(null);
+                        }}
+                        className="px-3 py-2 rounded-xl bg-rose-600 text-white font-bold cursor-pointer"
+                      >
+                        ຢືນຢັນລົບ
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(null)}
+                        className="px-3 py-2 rounded-xl bg-slate-100 text-slate-600 font-bold cursor-pointer"
+                      >
+                        ຍົກເລີກ
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteId(inspectedAccount.id)}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>ລົບບັນຊີ</span>
+                    </button>
+                  )}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-2xl bg-[#F8FCFF] border border-sky-100">
+                <p>
+                  <span className="text-slate-500">ຊື່ຮ້ານຄ້າ:</span>{' '}
+                  <strong className="text-slate-900">{inspectedAccount.storeName || '-'}</strong>
+                </p>
+                <p>
+                  <span className="text-slate-500">ປະເພດສິນຄ້າ:</span>{' '}
+                  <strong className="text-slate-900">{inspectedAccount.productCategoryText || '-'}</strong>
+                </p>
+                <p>
+                  <span className="text-slate-500">ທີ່ຕັ້ງ:</span>{' '}
+                  <strong className="text-slate-900">
+                    {[inspectedAccount.province, inspectedAccount.district, inspectedAccount.village]
+                      .filter(Boolean)
+                      .join(' · ') || '-'}
+                  </strong>
+                </p>
+                <p>
+                  <span className="text-slate-500">ອີເມວ:</span>{' '}
+                  <strong className="text-slate-900">{inspectedAccount.email || '-'}</strong>
+                </p>
+                <p>
+                  <span className="text-slate-500">ເອກະສານ:</span>{' '}
+                  <strong className="font-mono-tabular text-slate-900">
+                    {inspectedAccount.docType || '-'} · {inspectedAccount.docNumber || '-'}
+                  </strong>
+                </p>
+                <p>
+                  <span className="text-slate-500">ບັນຊີທະນາຄານ:</span>{' '}
+                  <strong className="text-emerald-800">
+                    {inspectedAccount.bankName || '-'} · {inspectedAccount.bankAccountName || '-'} (
+                    {inspectedAccount.bankAccountNumber || '-'})
+                  </strong>
+                </p>
+              </div>
+
+              {(inspectedAccount.logoUrl ||
+                inspectedAccount.docFrontImageUrl ||
+                inspectedAccount.docBackImageUrl ||
+                inspectedAccount.docSelfieImageUrl ||
+                inspectedAccount.ownerFaceImageUrl) && (
+                <div className="space-y-2">
+                  <p className="font-bold text-slate-800">
+                    ເອກະສານ ແລະ ຮູບພາບຍ້ອນຫຼັງ (ກົດທີ່ຮູບເພື່ອຊູມ)
+                  </p>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+                    {(
+                      [
+                        { label: 'ໂລໂກ້ຮ້ານ', url: inspectedAccount.logoUrl },
+                        { label: 'ດ້ານໜ້າເອກະສານ', url: inspectedAccount.docFrontImageUrl },
+                        { label: 'ດ້ານຫຼັງເອກະສານ', url: inspectedAccount.docBackImageUrl },
+                        { label: 'ຮູບຄູ່ເອກະສານ', url: inspectedAccount.docSelfieImageUrl },
+                        { label: 'ໃບໜ້າເຈົ້າຂອງ', url: inspectedAccount.ownerFaceImageUrl },
+                      ] as const
+                    )
+                      .filter((x) => Boolean(x.url))
+                      .map((photo) => (
+                        <button
+                          key={photo.label}
+                          type="button"
+                          onClick={() =>
+                            setLightboxImage({ url: photo.url!, caption: photo.label })
+                          }
+                          className="rounded-xl overflow-hidden border border-sky-200 bg-white cursor-zoom-in text-left"
+                        >
+                          <img
+                            src={photo.url!}
+                            alt={photo.label}
+                            className="w-full h-24 object-cover"
+                          />
+                          <p className="px-2 py-1 text-[10px] font-bold text-slate-700 truncate">
+                            {photo.label}
+                          </p>
+                        </button>
+                      ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Super Admin Explicit Approval Confirmation Modal */}
       {approvingAccount && (
@@ -795,19 +1323,69 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
             </div>
 
             {editRole === 'shop_owner' && (
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-700">ຮ້ານຄ້າທີ່ດູແລ</label>
-                <select
-                  value={editStoreId}
-                  onChange={(e) => setEditStoreId(e.target.value)}
-                  className="w-full px-3 py-2 text-xs sm:text-sm border border-amber-300 rounded-xl bg-white"
-                >
-                  {stores.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name} ({s.id})
-                    </option>
-                  ))}
-                </select>
+              <div className="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200 space-y-3">
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-slate-700">ຮ້ານຄ້າທີ່ດູແລ</label>
+                  <select
+                    value={editStoreId}
+                    onChange={(e) => setEditStoreId(e.target.value)}
+                    className="w-full px-3 py-2 text-xs sm:text-sm border border-amber-300 rounded-xl bg-white"
+                  >
+                    {stores.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name} ({s.id})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-2 pt-2 border-t border-amber-200/70">
+                  <p className="text-[11px] font-bold text-amber-900">
+                    ບັນຊີທະນາຄານເຈົ້າຂອງຮ້ານ (ແກ້ໄຂໄດ້ສະເພາະແອັດມິນເທົ່ານັ້ນ)
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-semibold text-slate-700">
+                        ເລືອກທະນາຄານ
+                      </label>
+                      <select
+                        value={editBankId}
+                        onChange={(e) => setEditBankId(e.target.value as CustomerBankId)}
+                        className="w-full px-2.5 py-2 text-xs border border-amber-300 rounded-xl bg-white"
+                      >
+                        {CUSTOMER_BANK_OPTIONS.map((bank) => (
+                          <option key={bank.id} value={bank.id}>
+                            {bank.shortName}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-semibold text-slate-700">
+                        ຊື່ບັນຊີ
+                      </label>
+                      <input
+                        type="text"
+                        value={editBankAccountName}
+                        onChange={(e) => setEditBankAccountName(e.target.value)}
+                        placeholder="ຊື່ບັນຊີ"
+                        className="w-full px-2.5 py-2 text-xs border border-amber-300 rounded-xl bg-white"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-semibold text-slate-700">
+                        ເລກບັນຊີ
+                      </label>
+                      <input
+                        type="text"
+                        value={editBankAccountNumber}
+                        onChange={(e) => setEditBankAccountNumber(e.target.value)}
+                        placeholder="ເລກບັນຊີ"
+                        className="w-full px-2.5 py-2 text-xs font-mono-tabular border border-amber-300 rounded-xl bg-white"
+                      />
+                    </div>
+                  </div>
+                </div>
               </div>
             )}
 
@@ -868,6 +1446,11 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
           </form>
         </div>
       )}
+      <ImageLightboxModal
+        isOpen={Boolean(lightboxImage)}
+        images={lightboxImage ? [lightboxImage] : []}
+        onClose={() => setLightboxImage(null)}
+      />
     </div>
   );
 };

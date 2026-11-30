@@ -67,6 +67,7 @@ import {
   sanitizeImageUrl,
 } from '../utils/safeImage';
 import { LOGO_STORE_CREDIT_URL, LOGO_VOUCHER_URL } from '../data/brandLogos';
+import { notifyQrPaymentOpenedWebhook } from '../services/gmailWebhookService';
 
 export const OFFICIAL_RECEIVING_ACCOUNT_NAME = 'PHONETHIP KHAMMAVONG MR';
 export const OFFICIAL_RECEIVING_ACCOUNT_NUMBER = '0191213197000';
@@ -219,6 +220,7 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
   const [slipNote, setSlipNote] = useState<string>('');
   const [slipError, setSlipError] = useState<string | null>(null);
   const slipFileInputRef = useRef<HTMLInputElement | null>(null);
+  const notifiedQrOrdersRef = useRef<Set<string>>(new Set());
 
   // Sync selected keys when items are added/removed from cart; newly added items default to checked
   useEffect(() => {
@@ -308,6 +310,28 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
       onChangeTab('payment');
     }
   }, [pendingOrderId, pendingOrderExpiresAt, onChangeTab]);
+
+  // Automatic Gmail Webhook when QR payment screen is displayed to the customer
+  useEffect(() => {
+    if (
+      !open ||
+      step !== 'payment-qr' ||
+      !pendingOrder ||
+      pendingOrder.paymentStatus === 'ຈ່າຍແລ້ວ' ||
+      notifiedQrOrdersRef.current.has(pendingOrder.orderId)
+    ) {
+      return;
+    }
+    notifiedQrOrdersRef.current.add(pendingOrder.orderId);
+    void notifyQrPaymentOpenedWebhook({
+      orderId: pendingOrder.orderId,
+      itemsSummary: pendingOrder.itemsSummary,
+      total: pendingOrder.total,
+      customerName: pendingOrder.customerName,
+      customerId: currentCustomer?.customerId || pendingOrder.customerId,
+      customerPhone: pendingOrder.customerPhone,
+    });
+  }, [open, step, pendingOrder, currentCustomer?.customerId]);
 
   // 5-minute (300s) single-use QR countdown timer — pauses when paid, slip attached, or rejected by Admin
   useEffect(() => {
@@ -1332,7 +1356,9 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
                   const key = getCartItemKey(item);
                   const isChecked = selectedKeys.includes(key);
                   const unitPrice =
-                    item.product.price + (item.selectedSize?.priceDelta || 0);
+                    item.product.price +
+                    (item.selectedSize?.priceDelta || 0) +
+                    (item.customOptionsPriceDelta || 0);
                   const sizeId = item.selectedSize?.id;
                   const sizeTier = getShippingSizeTier(item.selectedSize);
                   const sizeShippingUnit = getShippingFeeForSize(item.selectedSize);
@@ -1403,6 +1429,17 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
                                 {item.selectedBrand}
                               </span>
                             )}
+                            {item.selectedCustomOptions &&
+                              Object.entries(item.selectedCustomOptions).map(
+                                ([groupName, choiceLabel]) => (
+                                  <span
+                                    key={`${groupName}-${choiceLabel}`}
+                                    className="px-1.5 py-0.5 rounded bg-violet-50 border border-violet-200 text-violet-800 font-semibold"
+                                  >
+                                    {groupName}: {choiceLabel}
+                                  </span>
+                                )
+                              )}
                             <span className="text-[10px] text-slate-500 font-mono-tabular">
                               ({sizeTier} {formatPrice(sizeShippingUnit)})
                             </span>
@@ -1820,27 +1857,13 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
 
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  {language === 'th'
-                    ? 'หมายเหตุถึงร้านค้า'
-                    : language === 'en'
-                    ? 'Note to Store'
-                    : language === 'zh'
-                    ? '给商家的留言'
-                    : 'ໝາຍເຫດເຖິງຮ້ານຄ້າ'}
+                  ລາຍລະອຽດການຈັດສົ່ງ
                 </label>
                 <input
                   type="text"
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
-                  placeholder={
-                    language === 'th'
-                      ? 'เช่น โทรแจ้งก่อนส่ง'
-                      : language === 'en'
-                      ? 'e.g. Call before delivery'
-                      : language === 'zh'
-                      ? '例如：派送前请致电'
-                      : 'ເຊັ່ນ ໂທແຈ້ງກ່ອນສົ່ງ'
-                  }
+                  placeholder="ເຊັ່ນ ໂທແຈ້ງກ່ອນສົ່ງ ຫຼື ລາຍລະອຽດເພີ່ມເຕີມສຳລັບການຈັດສົ່ງ"
                   className="w-full px-3.5 py-2 text-sm border border-sky-200 rounded-xl focus:outline-none focus:border-sky-500"
                 />
               </div>

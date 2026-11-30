@@ -1,12 +1,14 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  Ban,
   Building2,
   Camera,
   Check,
   CheckCircle2,
   Clock,
   Edit3,
+  Eye,
   KeyRound,
   MapPin,
   Phone,
@@ -16,6 +18,8 @@ import {
   ShieldCheck,
   ShoppingBag,
   Trash2,
+  Unlock,
+  Upload,
   User,
   UserPlus,
   Wallet,
@@ -83,6 +87,8 @@ interface AdminCustomersTabProps {
     customerId: string,
     payload: AdminUpdateCustomerPayload
   ) => Promise<void>;
+  onToggleBlockCustomer?: (customerId: string, blocked: boolean) => Promise<void>;
+  onDeleteCustomer?: (customerId: string) => Promise<void>;
 }
 
 export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
@@ -97,6 +103,8 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
   onRejectCustomerKyc,
   onAdminCreateCustomer,
   onAdminUpdateCustomer,
+  onToggleBlockCustomer,
+  onDeleteCustomer,
 }) => {
   const t = ADMIN_I18N[language] || ADMIN_I18N.lo;
   const { formatPrice } = useCurrency();
@@ -110,6 +118,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
   const [rejectReasonDraft, setRejectReasonDraft] = useState('');
   const [rejectReasonError, setRejectReasonError] = useState('');
   const [zoomPhotoUrl, setZoomPhotoUrl] = useState<string | null>(null);
+  const [inspectedCustomerId, setInspectedCustomerId] = useState<string | null>(null);
 
   // Admin Create New Customer modal state
   const createAvatarInputRef = useRef<HTMLInputElement | null>(null);
@@ -143,6 +152,40 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
   const [editCustomerBusy, setEditCustomerBusy] = useState(false);
   const [editCustomerError, setEditCustomerError] = useState('');
   const [customerActionBanner, setCustomerActionBanner] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [busyCustomerActionId, setBusyCustomerActionId] = useState<string | null>(null);
+
+  const handleToggleBlock = async (customer: CustomerProfile) => {
+    if (!onToggleBlockCustomer) return;
+    setBusyCustomerActionId(customer.customerId);
+    try {
+      const nextBlocked = !customer.blocked;
+      await onToggleBlockCustomer(customer.customerId, nextBlocked);
+      setCustomerActionBanner(
+        nextBlocked
+          ? `ບລັອກບັນຊີ "${customer.fullName}" (${customer.phone}) ແລ້ວ — ບໍ່ສາມາດເຂົ້າສູ່ລະບົບ ຫຼື ສະໝັກໃໝ່ໄດ້`
+          : `ປົດບລັອກບັນຊີ "${customer.fullName}" (${customer.phone}) ແລ້ວ`
+      );
+      window.setTimeout(() => setCustomerActionBanner(null), 4000);
+    } finally {
+      setBusyCustomerActionId(null);
+    }
+  };
+
+  const handleConfirmDelete = async (customer: CustomerProfile) => {
+    if (!onDeleteCustomer) return;
+    setBusyCustomerActionId(customer.customerId);
+    try {
+      await onDeleteCustomer(customer.customerId);
+      setConfirmDeleteId(null);
+      setCustomerActionBanner(
+        `ລຶບບັນຊີ "${customer.fullName}" ອອກຈາກລະບົບແລ້ວ — ເບີ ${customer.phone} ສາມາດສະໝັກສະມາຊິກໃໝ່ໄດ້ປົກກະຕິ`
+      );
+      window.setTimeout(() => setCustomerActionBanner(null), 4500);
+    } finally {
+      setBusyCustomerActionId(null);
+    }
+  };
 
   const openCreateCustomerModal = () => {
     setCreateFullName('');
@@ -737,17 +780,18 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
           </p>
         </div>
       ) : (
-        <div className="bg-white border border-sky-200 rounded-2xl overflow-hidden">
+        <div className="bg-white border border-sky-200 rounded-2xl overflow-hidden shadow-xs">
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-[#F8FCFF] text-slate-600 border-b border-sky-100">
+            <table className="w-full min-w-[860px] text-left text-xs border-collapse">
+              <thead className="bg-[#F2F9FE] text-sky-950 border-b border-sky-200">
                 <tr>
-                  <th className="px-4 py-3 font-semibold">{t.colProfileAccount}</th>
-                  <th className="px-4 py-3 font-semibold">{t.colProfileId}</th>
-                  <th className="px-4 py-3 font-semibold">{t.colCustomerPhone}</th>
-                  <th className="px-4 py-3 font-semibold">{t.colAccountPassword}</th>
-                  <th className="px-4 py-3 font-semibold">{t.colLinkedAccounts}</th>
-                  <th className="px-4 py-3 font-semibold text-right">{t.colOrdersSpent}</th>
+                  <th className="px-3.5 py-3 font-bold whitespace-nowrap">ລູກຄ້າ</th>
+                  <th className="px-3.5 py-3 font-bold whitespace-nowrap">ລະຫັດ ID</th>
+                  <th className="px-3.5 py-3 font-bold whitespace-nowrap">ເບີໂທ</th>
+                  <th className="px-3.5 py-3 font-bold whitespace-nowrap">ສະຖານະ KYC</th>
+                  <th className="px-3.5 py-3 font-bold whitespace-nowrap">ທະນາຄານ</th>
+                  <th className="px-3.5 py-3 font-bold text-right whitespace-nowrap">ອໍເດີ້ / ຍອດຊື້</th>
+                  <th className="px-3.5 py-3 font-bold text-right whitespace-nowrap">ຈັດການ</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -757,15 +801,15 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                     totalSpent: 0,
                   };
                   const banks = customer.bankAccounts || [];
-                  const isResetting = resetTargetId === customer.customerId;
-                  const wasReset = resetSuccessId === customer.customerId;
-
                   return (
-                    <tr key={customer.customerId} className="hover:bg-sky-50/30 align-top">
-                      {/* Profile Avatar + Full Name + Registered Date */}
-                      <td className="px-4 py-3.5 min-w-[190px]">
+                    <tr
+                      key={customer.customerId}
+                      onClick={() => setInspectedCustomerId(customer.customerId)}
+                      className="hover:bg-sky-50/70 transition-colors cursor-pointer"
+                    >
+                      <td className="px-3.5 py-2.5 whitespace-nowrap">
                         <div className="flex items-center gap-2.5">
-                          <div className="w-9 h-9 rounded-xl border border-sky-200 bg-sky-50 overflow-hidden flex items-center justify-center shrink-0">
+                          <div className="w-8 h-8 rounded-xl border border-sky-200 bg-sky-50 overflow-hidden flex items-center justify-center shrink-0">
                             {customer.avatarUrl ? (
                               <img
                                 src={customer.avatarUrl}
@@ -780,16 +824,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5">
                               <span
-                                title={
-                                  customer.kyc?.status === 'verified'
-                                    ? kycUi.verifiedBadge
-                                    : customer.kyc?.status === 'pending'
-                                    ? kycUi.pendingBadge
-                                    : customer.kyc?.status === 'rejected'
-                                    ? kycUi.rejectedBadge
-                                    : kycUi.unverifiedBadge
-                                }
-                                className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+                                className={`w-2 h-2 rounded-full shrink-0 ${
                                   customer.kyc?.status === 'verified'
                                     ? 'bg-emerald-500'
                                     : customer.kyc?.status === 'pending'
@@ -797,192 +832,92 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                                     : 'bg-rose-500'
                                 }`}
                               />
-                              <p className="font-bold text-slate-900 truncate">
+                              <span className="font-bold text-slate-900 max-w-[150px] truncate">
                                 {customer.fullName}
-                              </p>
-                            </div>
-                            <p className="text-[11px] text-slate-500 font-mono-tabular">
-                              {t.registeredPrefix} {customer.registeredAt || '-'}
-                            </p>
-                            <div className="flex flex-wrap items-center gap-1.5 mt-1">
-                              <span
-                                className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold ${
-                                  customer.kyc?.status === 'verified'
-                                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                    : customer.kyc?.status === 'pending'
-                                    ? 'bg-amber-50 text-amber-800 border border-amber-300'
-                                    : customer.kyc?.status === 'rejected'
-                                    ? 'bg-rose-100 text-rose-800 border border-rose-300'
-                                    : 'bg-rose-50 text-rose-700 border border-rose-200'
-                                }`}
-                              >
-                                {customer.kyc?.status === 'verified'
-                                  ? kycUi.verifiedBadge
-                                  : customer.kyc?.status === 'pending'
-                                  ? kycUi.pendingBadge
-                                  : customer.kyc?.status === 'rejected'
-                                  ? kycUi.rejectedBadge
-                                  : kycUi.unverifiedBadge}
                               </span>
-                              {(customer.storeCreditBalance || 0) > 0 && (
-                                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-sky-50 text-sky-800 border border-sky-200 text-[10px] font-bold font-mono-tabular">
-                                  <Wallet className="w-2.5 h-2.5" />
-                                  {formatPrice(customer.storeCreditBalance || 0)}
+                              {customer.blocked && (
+                                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-rose-600 text-white text-[10px] font-extrabold">
+                                  <Ban className="w-2.5 h-2.5" />
+                                  <span>ບລັອກ</span>
                                 </span>
                               )}
-                              {customer.kyc && onAdminUpdateCustomerKyc && (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setKycModalCustomer(customer);
-                                    setKycDraft({ ...customer.kyc! });
-                                  }}
-                                  className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-[10px] font-bold cursor-pointer"
-                                >
-                                  <ShieldCheck className="w-2.5 h-2.5" />
-                                  <span>ເບິ່ງ/ແກ້ໄຂ KYC</span>
-                                </button>
-                              )}
                             </div>
-                            {customer.kyc?.status === 'rejected' &&
-                              customer.kyc.rejectionReason && (
-                                <p className="text-[10px] text-rose-700 bg-rose-50 border border-rose-200 rounded-md px-2 py-1 mt-1 line-clamp-2">
-                                  {kycUi.lastRejectReason} {customer.kyc.rejectionReason}
-                                </p>
-                              )}
+                            <p className="text-[10px] text-slate-400 font-mono-tabular">
+                              {customer.registeredAt || '-'}
+                            </p>
                           </div>
                         </div>
-                        {customer.addresses && customer.addresses.length > 0 && (
-                          <p className="text-[11px] text-slate-500 mt-1.5 flex items-center gap-1 truncate max-w-[230px]">
-                            <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
-                            <span className="truncate">
-                              {customer.addresses[0].province} ·{' '}
-                              {customer.addresses[0].shippingBranch}
-                            </span>
-                          </p>
-                        )}
                       </td>
 
-                      {/* Profile ID */}
-                      <td className="px-4 py-3.5 whitespace-nowrap">
-                        <span className="font-mono-tabular font-bold text-sky-900">
-                          {customer.customerId}
+                      <td className="px-3.5 py-2.5 whitespace-nowrap font-mono-tabular font-bold text-sky-900">
+                        {customer.customerId}
+                      </td>
+
+                      <td className="px-3.5 py-2.5 whitespace-nowrap font-mono-tabular font-semibold text-slate-800">
+                        {customer.phone}
+                      </td>
+
+                      <td className="px-3.5 py-2.5 whitespace-nowrap">
+                        <span
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-bold border ${
+                            customer.kyc?.status === 'verified'
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : customer.kyc?.status === 'pending'
+                              ? 'bg-amber-50 text-amber-800 border-amber-300'
+                              : customer.kyc?.status === 'rejected'
+                              ? 'bg-rose-100 text-rose-800 border-rose-300'
+                              : 'bg-slate-50 text-slate-600 border-slate-200'
+                          }`}
+                        >
+                          {customer.kyc?.status === 'verified'
+                            ? kycUi.verifiedBadge
+                            : customer.kyc?.status === 'pending'
+                            ? kycUi.pendingBadge
+                            : customer.kyc?.status === 'rejected'
+                            ? kycUi.rejectedBadge
+                            : kycUi.unverifiedBadge}
                         </span>
                       </td>
 
-                      {/* Phone */}
-                      <td className="px-4 py-3.5 whitespace-nowrap">
-                        <span className="inline-flex items-center gap-1 font-mono-tabular font-semibold text-slate-800">
-                          <Phone className="w-3.5 h-3.5 text-sky-600" />
-                          {customer.phone}
+                      <td className="px-3.5 py-2.5 whitespace-nowrap text-slate-600 max-w-[160px] truncate">
+                        {banks.length > 0
+                          ? `${banks[0].bankName} · ${banks[0].accountNumber}`
+                          : '-'}
+                      </td>
+
+                      <td className="px-3.5 py-2.5 text-right whitespace-nowrap">
+                        <span className="font-mono-tabular font-bold text-slate-900">
+                          {stats.count} {t.ordersUnit}
+                        </span>
+                        <span className="block text-[10px] font-mono-tabular text-sky-800">
+                          {formatPrice(stats.totalSpent)}
                         </span>
                       </td>
 
-                      {/* Password (Always Masked — Never Displayed in Plaintext; Admin Can Set New Password) */}
-                      <td className="px-4 py-3.5 min-w-[210px]">
-                        <div className="space-y-2">
-                          <div className="flex items-center gap-1.5">
-                            <span className="font-mono-tabular text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1 min-w-[84px] text-center">
-                              ••••••••
-                            </span>
-
+                      <td
+                        onClick={(e) => e.stopPropagation()}
+                        className="px-3.5 py-2.5 text-right whitespace-nowrap"
+                      >
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setInspectedCustomerId(customer.customerId)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-900 border border-sky-200 text-[11px] font-bold cursor-pointer"
+                          >
+                            <Eye className="w-3 h-3" />
+                            <span>ລາຍລະອຽດ</span>
+                          </button>
+                          {customer.kyc && onAdminUpdateCustomerKyc && (
                             <button
                               type="button"
                               onClick={() => {
-                                setResetTargetId(isResetting ? null : customer.customerId);
-                                setNewPassDraft('');
+                                setKycModalCustomer(customer);
+                                setKycDraft({ ...customer.kyc! });
                               }}
-                              title={t.resetPasswordTitle}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-lg whitespace-nowrap cursor-pointer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-[11px] font-bold cursor-pointer"
                             >
-                              <KeyRound className="w-3 h-3" />
-                              <span>ຕັ້ງລະຫັດຜ່ານໃໝ່</span>
-                            </button>
-                          </div>
-
-                          {wasReset && (
-                            <p className="text-[11px] text-emerald-700 font-semibold flex items-center gap-1">
-                              <Check className="w-3 h-3" />
-                              {t.passwordUpdatedInline}
-                            </p>
-                          )}
-
-                          {isResetting && (
-                            <div className="flex items-center gap-1.5">
-                              <input
-                                type="password"
-                                value={newPassDraft}
-                                onChange={(e) => setNewPassDraft(e.target.value)}
-                                placeholder={t.newPasswordPlaceholder}
-                                className="w-32 px-2 py-1 text-xs bg-white border border-sky-300 rounded-lg focus:outline-none focus:border-sky-600"
-                              />
-                              <button
-                                type="button"
-                                disabled={newPassDraft.trim().length < 4}
-                                onClick={() =>
-                                  handleConfirmResetPassword(customer.customerId)
-                                }
-                                className="px-2.5 py-1 text-[11px] font-bold text-white bg-sky-600 hover:bg-sky-700 disabled:bg-slate-300 rounded-lg cursor-pointer"
-                              >
-                                {t.saveBtn}
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      </td>
-
-                      {/* Linked Accounts (Bank Accounts linked to Profile) */}
-                      <td className="px-4 py-3.5 min-w-[200px]">
-                        {banks.length === 0 ? (
-                          <span className="text-slate-400">{t.noLinkedBank}</span>
-                        ) : (
-                          <div className="space-y-1.5">
-                            {banks.map((b) => (
-                              <div
-                                key={b.id}
-                                className="text-[11px] bg-[#F8FCFF] border border-sky-100 rounded-lg px-2.5 py-1.5"
-                              >
-                                <p className="font-bold text-slate-800 flex items-center gap-1">
-                                  <Building2 className="w-3 h-3 text-sky-600 shrink-0" />
-                                  <span>{b.bankName}</span>
-                                </p>
-                                <p className="text-slate-700 truncate">{b.accountName}</p>
-                                <p className="font-mono-tabular text-slate-500">
-                                  {b.accountNumber}
-                                </p>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </td>
-
-                      {/* Orders Count & Quick Inspect & Edit Customer Profile */}
-                      <td className="px-4 py-3.5 text-right whitespace-nowrap">
-                        <p className="font-mono-tabular font-bold text-slate-900">
-                          {stats.count} {t.ordersUnit}
-                        </p>
-                        <p className="font-mono-tabular text-[11px] text-sky-800 mt-0.5">
-                          {formatPrice(stats.totalSpent)}
-                        </p>
-                        <div className="mt-1.5 flex flex-wrap justify-end gap-1.5">
-                          {onAdminUpdateCustomer && (
-                            <button
-                              type="button"
-                              onClick={() => openEditCustomerModal(customer)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-indigo-900 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-lg cursor-pointer"
-                            >
-                              <Edit3 className="w-3 h-3" />
-                              <span>ແກ້ໄຂຂໍ້ມູນລູກຄ້າ</span>
-                            </button>
-                          )}
-                          {stats.count > 0 && (
-                            <button
-                              type="button"
-                              onClick={() => onInspectCustomerOrders(customer.customerId)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-sky-900 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-lg cursor-pointer"
-                            >
-                              <ShoppingBag className="w-3 h-3" />
-                              <span>{t.viewOrderHistoryBtn}</span>
+                              <ShieldCheck className="w-3 h-3" />
+                              <span>KYC</span>
                             </button>
                           )}
                         </div>
@@ -995,6 +930,322 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
           </div>
         </div>
       )}
+
+      {/* Full Customer Detail & Historical Document Inspection Modal (opened by clicking any compact row) */}
+      {inspectedCustomerId &&
+        (() => {
+          const customer = mergedCustomers.find((c) => c.customerId === inspectedCustomerId);
+          if (!customer) return null;
+          const stats = orderStatsByCustomer[customer.customerId] || {
+            count: 0,
+            totalSpent: 0,
+          };
+          const banks = customer.bankAccounts || [];
+          const isResetting = resetTargetId === customer.customerId;
+          const wasReset = resetSuccessId === customer.customerId;
+
+          return (
+            <div
+              className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5"
+              onClick={() => setInspectedCustomerId(null)}
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="bg-white rounded-3xl border border-sky-200 max-w-3xl w-full max-h-[92vh] overflow-hidden flex flex-col shadow-2xl"
+              >
+                <div className="px-5 py-4 bg-gradient-to-r from-[#0C4A6E] to-[#0284C7] text-white flex items-center justify-between gap-3 shrink-0">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-11 h-11 rounded-2xl bg-white/15 border border-white/30 overflow-hidden flex items-center justify-center shrink-0">
+                      {customer.avatarUrl ? (
+                        <img
+                          src={customer.avatarUrl}
+                          alt={customer.fullName}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <User className="w-5 h-5 text-white" />
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <h4 className="font-display text-base sm:text-lg font-extrabold truncate">
+                        {customer.fullName}
+                      </h4>
+                      <p className="text-xs text-sky-100 font-mono-tabular truncate">
+                        {customer.customerId} · {customer.phone} · ສະໝັກເມື່ອ {customer.registeredAt || '-'}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setInspectedCustomerId(null)}
+                    className="p-2 rounded-xl bg-white/15 hover:bg-white/25 text-white cursor-pointer shrink-0"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="p-5 overflow-y-auto space-y-4 text-xs">
+                  {/* Quick Action Toolbar */}
+                  <div className="flex flex-wrap items-center gap-2">
+                    {onAdminUpdateCustomer && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setInspectedCustomerId(null);
+                          openEditCustomerModal(customer);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold cursor-pointer"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                        <span>ແກ້ໄຂຂໍ້ມູນໂປຣໄຟລ໌ລູກຄ້າ</span>
+                      </button>
+                    )}
+                    {onAdminUpdateCustomerKyc && customer.kyc && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setInspectedCustomerId(null);
+                          setKycModalCustomer(customer);
+                          setKycDraft({ ...customer.kyc! });
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold cursor-pointer"
+                      >
+                        <ShieldCheck className="w-3.5 h-3.5" />
+                        <span>ເບິ່ງ / ແກ້ໄຂເອກະສານ KYC ຍ້ອນຫຼັງ</span>
+                      </button>
+                    )}
+                    {stats.count > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setInspectedCustomerId(null);
+                          onInspectCustomerOrders(customer.customerId);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-900 border border-sky-200 font-bold cursor-pointer"
+                      >
+                        <ShoppingBag className="w-3.5 h-3.5" />
+                        <span>ປະຫວັດຄຳສັ່ງຊື້ ({stats.count})</span>
+                      </button>
+                    )}
+                    {onToggleBlockCustomer && (
+                      <button
+                        type="button"
+                        disabled={busyCustomerActionId === customer.customerId}
+                        onClick={() => void handleToggleBlock(customer)}
+                        className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl font-bold border cursor-pointer disabled:opacity-50 ${
+                          customer.blocked
+                            ? 'text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border-emerald-300'
+                            : 'text-amber-900 bg-amber-50 hover:bg-amber-100 border-amber-300'
+                        }`}
+                      >
+                        {customer.blocked ? (
+                          <>
+                            <Unlock className="w-3.5 h-3.5" />
+                            <span>ປົດບລັອກ</span>
+                          </>
+                        ) : (
+                          <>
+                            <Ban className="w-3.5 h-3.5" />
+                            <span>ບລັອກບັນຊີ</span>
+                          </>
+                        )}
+                      </button>
+                    )}
+                    {onDeleteCustomer &&
+                      (confirmDeleteId === customer.customerId ? (
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={busyCustomerActionId === customer.customerId}
+                            onClick={async () => {
+                              await handleConfirmDelete(customer);
+                              setInspectedCustomerId(null);
+                            }}
+                            className="px-3 py-2 rounded-xl bg-rose-600 text-white font-bold cursor-pointer"
+                          >
+                            ຢືນຢັນລຶບ
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(null)}
+                            className="px-3 py-2 rounded-xl bg-slate-100 text-slate-600 font-bold cursor-pointer"
+                          >
+                            ຍົກເລີກ
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(customer.customerId)}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>ລຶບບັນຊີ</span>
+                        </button>
+                      ))}
+                  </div>
+
+                  {/* Summary Metrics */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="p-3 rounded-xl bg-[#F8FCFF] border border-sky-100">
+                      <p className="text-slate-500">ຄຳສັ່ງຊື້ / ຍອດຊື້ສະສົມ</p>
+                      <p className="font-mono-tabular text-sm font-extrabold text-sky-900 mt-0.5">
+                        {stats.count} {t.ordersUnit} · {formatPrice(stats.totalSpent)}
+                      </p>
+                    </div>
+                    <div className="p-3 rounded-xl bg-[#F8FCFF] border border-sky-100">
+                      <p className="text-slate-500">ຍອດເງິນສະສົມ (Store Credit)</p>
+                      <p className="font-mono-tabular text-sm font-extrabold text-emerald-700 mt-0.5 flex items-center gap-1">
+                        <Wallet className="w-3.5 h-3.5" />
+                        {formatPrice(customer.storeCreditBalance || 0)}
+                      </p>
+                    </div>
+                    <div className="p-3 rounded-xl bg-[#F8FCFF] border border-sky-100 space-y-1">
+                      <p className="text-slate-500">ລະຫັດຜ່ານບັນຊີ</p>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setResetTargetId(isResetting ? null : customer.customerId);
+                            setNewPassDraft('');
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-sky-200 text-sky-800 font-bold cursor-pointer"
+                        >
+                          <KeyRound className="w-3 h-3" />
+                          <span>ຕັ້ງລະຫັດຜ່ານໃໝ່</span>
+                        </button>
+                        {wasReset && (
+                          <span className="text-emerald-700 font-bold flex items-center gap-0.5">
+                            <Check className="w-3 h-3" />
+                            ສຳເລັດ
+                          </span>
+                        )}
+                      </div>
+                      {isResetting && (
+                        <div className="flex items-center gap-1.5 pt-1">
+                          <input
+                            type="password"
+                            value={newPassDraft}
+                            onChange={(e) => setNewPassDraft(e.target.value)}
+                            placeholder={t.newPasswordPlaceholder}
+                            className="flex-1 min-w-0 px-2 py-1 text-xs bg-white border border-sky-300 rounded-lg"
+                          />
+                          <button
+                            type="button"
+                            disabled={newPassDraft.trim().length < 4}
+                            onClick={() => handleConfirmResetPassword(customer.customerId)}
+                            className="px-2.5 py-1 rounded-lg bg-sky-600 text-white font-bold disabled:bg-slate-300 cursor-pointer"
+                          >
+                            {t.saveBtn}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Addresses & Banks */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+                      <p className="font-bold text-slate-800 flex items-center gap-1.5">
+                        <MapPin className="w-3.5 h-3.5 text-sky-600" />
+                        <span>ທີ່ຢູ່ຈັດສົ່ງ ({customer.addresses?.length || 0})</span>
+                      </p>
+                      {(customer.addresses || []).length === 0 ? (
+                        <p className="text-slate-400">ຍັງບໍ່ມີທີ່ຢູ່ຈັດສົ່ງ</p>
+                      ) : (
+                        customer.addresses.map((a) => (
+                          <div key={a.id} className="p-2 rounded-xl bg-white border border-slate-200">
+                            <p className="font-bold text-slate-800">{a.label || 'ທີ່ຢູ່'}</p>
+                            <p className="text-slate-600">
+                              {[a.province, a.district, a.village, a.shippingBranch]
+                                .filter(Boolean)
+                                .join(' · ')}
+                            </p>
+                          </div>
+                        ))
+                      )}
+                    </div>
+
+                    <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+                      <p className="font-bold text-slate-800 flex items-center gap-1.5">
+                        <Building2 className="w-3.5 h-3.5 text-sky-600" />
+                        <span>ບັນຊີທະນາຄານ ({banks.length})</span>
+                      </p>
+                      {banks.length === 0 ? (
+                        <p className="text-slate-400">{t.noLinkedBank}</p>
+                      ) : (
+                        banks.map((b) => (
+                          <div key={b.id} className="p-2 rounded-xl bg-white border border-slate-200">
+                            <p className="font-bold text-slate-800">{b.bankName}</p>
+                            <p className="text-slate-700">{b.accountName}</p>
+                            <p className="font-mono-tabular text-slate-500">{b.accountNumber}</p>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Historical KYC Documents Section */}
+                  {customer.kyc && (
+                    <div className="p-4 rounded-2xl bg-indigo-50/50 border border-indigo-200 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="font-bold text-indigo-950 flex items-center gap-1.5">
+                          <ShieldCheck className="w-4 h-4 text-indigo-600" />
+                          <span>ເອກະສານຢືນຢັນຕົວຕົນ (KYC ຍ້ອນຫຼັງ)</span>
+                        </p>
+                        <span className="px-2 py-0.5 rounded-md bg-white border border-indigo-200 text-indigo-800 text-[11px] font-bold">
+                          {customer.kyc.status === 'verified'
+                            ? kycUi.verifiedBadge
+                            : customer.kyc.status === 'pending'
+                            ? kycUi.pendingBadge
+                            : kycUi.rejectedBadge}
+                        </span>
+                      </div>
+                      <p className="text-slate-700">
+                        <strong>{customer.kyc.fullName}</strong> · {customer.kyc.countryLabel} ·{' '}
+                        {customer.kyc.docType.toUpperCase()} ({customer.kyc.docNumber})
+                      </p>
+                      <div className="grid grid-cols-2 gap-3">
+                        {customer.kyc.docSelfiePhotoUrl && (
+                          <button
+                            type="button"
+                            onClick={() => setZoomPhotoUrl(customer.kyc!.docSelfiePhotoUrl)}
+                            className="rounded-xl overflow-hidden border border-indigo-200 bg-white cursor-zoom-in text-left"
+                          >
+                            <img
+                              src={customer.kyc.docSelfiePhotoUrl}
+                              alt="KYC Document Selfie"
+                              className="w-full h-36 object-cover"
+                            />
+                            <p className="px-2.5 py-1 text-[11px] font-bold text-slate-700">
+                              {kycUi.docSelfieLabel} (ກົດເພື່ອຊູມ)
+                            </p>
+                          </button>
+                        )}
+                        {customer.kyc.liveFacePhotoUrl && (
+                          <button
+                            type="button"
+                            onClick={() => setZoomPhotoUrl(customer.kyc!.liveFacePhotoUrl)}
+                            className="rounded-xl overflow-hidden border border-indigo-200 bg-white cursor-zoom-in text-left"
+                          >
+                            <img
+                              src={customer.kyc.liveFacePhotoUrl}
+                              alt="KYC Live Face"
+                              className="w-full h-36 object-cover"
+                            />
+                            <p className="px-2.5 py-1 text-[11px] font-bold text-slate-700">
+                              {kycUi.liveFaceLabel} (ກົດເພື່ອຊູມ)
+                            </p>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          );
+        })()}
       {/* Admin KYC Inspection & Edit Modal */}
       {kycModalCustomer && kycDraft && onAdminUpdateCustomerKyc && (
         <div
@@ -1038,31 +1289,92 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              {kycDraft.docSelfiePhotoUrl && (
-                <div className="space-y-1">
-                  <p className="text-[11px] font-bold text-slate-600">
-                    ຮູບຖືເອກະສານຢືນຢັນຕົວຕົນ
-                  </p>
-                  <img
-                    src={kycDraft.docSelfiePhotoUrl}
-                    alt="Document selfie"
-                    className="w-full h-36 object-cover rounded-xl border border-sky-200"
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="p-2.5 rounded-2xl bg-[#F8FCFF] border border-sky-200 space-y-2">
+                <p className="text-[11px] font-bold text-slate-700">
+                  ຮູບຖືເອກະສານຢືນຢັນຕົວຕົນ (ກົດເພື່ອຊູມ)
+                </p>
+                {kycDraft.docSelfiePhotoUrl ? (
+                  <button
+                    type="button"
+                    onClick={() => setZoomPhotoUrl(kycDraft.docSelfiePhotoUrl)}
+                    className="w-full h-36 rounded-xl overflow-hidden border border-sky-200 cursor-zoom-in block"
+                  >
+                    <img
+                      src={kycDraft.docSelfiePhotoUrl}
+                      alt="Document selfie"
+                      className="w-full h-full object-cover"
+                    />
+                  </button>
+                ) : (
+                  <div className="w-full h-36 rounded-xl border border-dashed border-slate-300 bg-white flex items-center justify-center text-[11px] text-slate-400">
+                    ຍັງບໍ່ມີຮູບ
+                  </div>
+                )}
+                <label className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-sky-50 border border-sky-300 text-sky-900 text-[11px] font-bold cursor-pointer">
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>ປ່ຽນຮູບຈາກເຄື່ອງ (ແອັດມິນ)</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      if (!file) return;
+                      try {
+                        const dataUrl = await compressImageFileToDataUrl(file, 960, 0.85);
+                        setKycDraft({ ...kycDraft, docSelfiePhotoUrl: dataUrl });
+                      } catch {
+                        // ignore invalid file
+                      }
+                    }}
                   />
-                </div>
-              )}
-              {kycDraft.liveFacePhotoUrl && (
-                <div className="space-y-1">
-                  <p className="text-[11px] font-bold text-slate-600">
-                    ຮູບສະແກນໃບໜ້າສົດ
-                  </p>
-                  <img
-                    src={kycDraft.liveFacePhotoUrl}
-                    alt="Live face scan"
-                    className="w-full h-36 object-cover rounded-xl border border-sky-200"
+                </label>
+              </div>
+
+              <div className="p-2.5 rounded-2xl bg-[#F8FCFF] border border-sky-200 space-y-2">
+                <p className="text-[11px] font-bold text-slate-700">
+                  ຮູບສະແກນໃບໜ້າສົດ (ກົດເພື່ອຊູມ)
+                </p>
+                {kycDraft.liveFacePhotoUrl ? (
+                  <button
+                    type="button"
+                    onClick={() => setZoomPhotoUrl(kycDraft.liveFacePhotoUrl)}
+                    className="w-full h-36 rounded-xl overflow-hidden border border-sky-200 cursor-zoom-in block"
+                  >
+                    <img
+                      src={kycDraft.liveFacePhotoUrl}
+                      alt="Live face scan"
+                      className="w-full h-full object-cover"
+                    />
+                  </button>
+                ) : (
+                  <div className="w-full h-36 rounded-xl border border-dashed border-slate-300 bg-white flex items-center justify-center text-[11px] text-slate-400">
+                    ຍັງບໍ່ມີຮູບ
+                  </div>
+                )}
+                <label className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-sky-50 border border-sky-300 text-sky-900 text-[11px] font-bold cursor-pointer">
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>ປ່ຽນຮູບຈາກເຄື່ອງ (ແອັດມິນ)</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      if (!file) return;
+                      try {
+                        const dataUrl = await compressImageFileToDataUrl(file, 960, 0.85);
+                        setKycDraft({ ...kycDraft, liveFacePhotoUrl: dataUrl });
+                      } catch {
+                        // ignore invalid file
+                      }
+                    }}
                   />
-                </div>
-              )}
+                </label>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">

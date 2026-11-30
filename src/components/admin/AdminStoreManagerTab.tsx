@@ -2,9 +2,12 @@ import React, { useMemo, useState } from 'react';
 import {
   Calendar,
   Check,
+  Edit3,
   ImagePlus,
+  Layers,
   Lock,
   Minus,
+  Palette,
   Plus,
   Ruler,
   Save,
@@ -19,7 +22,9 @@ import {
   AppLanguage,
   Product,
   ProductCategory,
+  ProductOptionGroup,
   ProductSize,
+  ProductVariant,
   StoreProfile,
 } from '../../types/shop';
 import {
@@ -27,6 +32,10 @@ import {
   getDefaultSizesForCategory,
   getDefaultVariants,
 } from '../../data/products';
+import {
+  STANDARD_PRODUCT_COLORS,
+  standardColorToVariant,
+} from '../../data/standardColors';
 import { getStoreIdForProduct } from '../../data/storeReviews';
 import { ADMIN_I18N, AdminTranslations } from '../../i18n/adminTranslations';
 import {
@@ -90,6 +99,315 @@ function getPromoStatusLabel(
   return { text: t.promoActive, cls: 'text-emerald-700' };
 }
 
+interface ColorAndCustomOptionsEditorProps {
+  variants: ProductVariant[];
+  onChangeVariants: (next: ProductVariant[]) => void;
+  customGroups: ProductOptionGroup[];
+  onChangeCustomGroups: (next: ProductOptionGroup[]) => void;
+}
+
+const ColorAndCustomOptionsEditor: React.FC<ColorAndCustomOptionsEditorProps> = ({
+  variants,
+  onChangeVariants,
+  customGroups,
+  onChangeCustomGroups,
+}) => {
+  const [newGroupName, setNewGroupName] = useState('');
+  const [choiceDrafts, setChoiceDrafts] = useState<
+    Record<string, { label: string; priceDelta: string }>
+  >({});
+
+  const toggleStandardColor = (preset: (typeof STANDARD_PRODUCT_COLORS)[number]) => {
+    const exists = variants.some(
+      (v) =>
+        v.id === preset.id ||
+        v.colorHex.toLowerCase() === preset.colorHex.toLowerCase() ||
+        v.label === preset.labelLo
+    );
+    if (exists) {
+      if (variants.length <= 1) return; // Keep at least 1 color
+      onChangeVariants(
+        variants.filter(
+          (v) =>
+            v.id !== preset.id &&
+            v.colorHex.toLowerCase() !== preset.colorHex.toLowerCase() &&
+            v.label !== preset.labelLo
+        )
+      );
+    } else {
+      onChangeVariants([...variants, standardColorToVariant(preset)]);
+    }
+  };
+
+  const handleAddGroup = () => {
+    const clean = newGroupName.trim();
+    if (!clean) return;
+    const group: ProductOptionGroup = {
+      id: `optgrp-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      name: clean,
+      options: [],
+    };
+    onChangeCustomGroups([...customGroups, group]);
+    setNewGroupName('');
+  };
+
+  const handleAddChoice = (groupId: string) => {
+    const draft = choiceDrafts[groupId];
+    const cleanLabel = (draft?.label || '').trim();
+    if (!cleanLabel) return;
+    const delta = Math.max(0, Number(draft?.priceDelta || 0) || 0);
+    onChangeCustomGroups(
+      customGroups.map((grp) =>
+        grp.id === groupId
+          ? {
+              ...grp,
+              options: [
+                ...grp.options,
+                {
+                  id: `opt-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+                  label: cleanLabel,
+                  priceDelta: delta > 0 ? delta : undefined,
+                },
+              ],
+            }
+          : grp
+      )
+    );
+    setChoiceDrafts((prev) => ({
+      ...prev,
+      [groupId]: { label: '', priceDelta: '0' },
+    }));
+  };
+
+  return (
+    <div className="space-y-4 pt-2 border-t border-sky-100">
+      {/* 12 Standard International Product Colors */}
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+            <Palette className="w-3.5 h-3.5 text-sky-600" />
+            <span>ສີສິນຄ້າ (12 ສີມາດຕະຖານສາກົນ · ເລືອກແລ້ວ {variants.length} ສີ)</span>
+          </p>
+          <span className="text-[10px] text-slate-500">
+            ຄລິກເພື່ອເລືອກ ຫຼື ຍົກເລີກ (ຕ້ອງມີຢ່າງໜ້ອຍ 1 ສີ)
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
+          {STANDARD_PRODUCT_COLORS.map((preset) => {
+            const isSelected = variants.some(
+              (v) =>
+                v.id === preset.id ||
+                v.colorHex.toLowerCase() === preset.colorHex.toLowerCase() ||
+                v.label === preset.labelLo
+            );
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => toggleStandardColor(preset)}
+                className={`flex items-center gap-2 px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer ${
+                  isSelected
+                    ? 'bg-sky-50 border-sky-500 text-sky-950 ring-1 ring-sky-400'
+                    : 'bg-white border-slate-200 text-slate-600 hover:border-sky-300'
+                }`}
+              >
+                <span
+                  className="w-4 h-4 rounded-full border border-slate-300 shrink-0 flex items-center justify-center"
+                  style={{ backgroundColor: preset.colorHex }}
+                >
+                  {isSelected && (
+                    <Check
+                      className={`w-2.5 h-2.5 ${
+                        preset.id === 'std-white' ||
+                        preset.id === 'std-yellow' ||
+                        preset.id === 'std-silver'
+                          ? 'text-slate-900'
+                          : 'text-white'
+                      }`}
+                    />
+                  )}
+                </span>
+                <span className="truncate">{preset.labelLo}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Unlimited Custom Option Groups */}
+      <div className="space-y-2.5 pt-2 border-t border-sky-100">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+            <Layers className="w-3.5 h-3.5 text-indigo-600" />
+            <span>
+              ກຸ່ມຕົວເລືອກສິນຄ້າແບບກຳນົດເອງ ({customGroups.length} ກຸ່ມ)
+            </span>
+          </p>
+          <span className="text-[10px] text-slate-500">
+            ເຊັ່ນ: ຄວາມຈຸ, ລຸ້ນ, ວັດສະດຸ, ແພັກເກັດ (ເພີ່ມໄດ້ບໍ່ຈຳກັດ)
+          </span>
+        </div>
+
+        <div className="flex flex-col sm:flex-row gap-2">
+          <input
+            type="text"
+            value={newGroupName}
+            onChange={(e) => setNewGroupName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                handleAddGroup();
+              }
+            }}
+            placeholder="ຊື່ກຸ່ມຕົວເລືອກໃໝ່ (ເຊັ່ນ: ຄວາມຈຸ, ລຸ້ນ, ປະເພດປັກສຽບ)"
+            className="flex-1 px-3 py-1.5 text-xs bg-white border border-indigo-200 rounded-lg focus:outline-none focus:border-indigo-500"
+          />
+          <button
+            type="button"
+            onClick={handleAddGroup}
+            className="inline-flex items-center justify-center gap-1 px-3.5 py-1.5 text-xs font-bold text-indigo-900 bg-indigo-100 hover:bg-indigo-200 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>ເພີ່ມກຸ່ມຕົວເລືອກ</span>
+          </button>
+        </div>
+
+        {customGroups.length > 0 && (
+          <div className="space-y-2.5">
+            {customGroups.map((group) => {
+              const draft = choiceDrafts[group.id] || {
+                label: '',
+                priceDelta: '0',
+              };
+              return (
+                <div
+                  key={group.id}
+                  className="p-3 rounded-xl bg-white border border-indigo-200/80 space-y-2.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <input
+                      type="text"
+                      value={group.name}
+                      onChange={(e) =>
+                        onChangeCustomGroups(
+                          customGroups.map((g) =>
+                            g.id === group.id ? { ...g, name: e.target.value } : g
+                          )
+                        )
+                      }
+                      className="flex-1 px-2.5 py-1 text-xs font-bold text-indigo-950 bg-indigo-50/50 border border-indigo-200 rounded-lg"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onChangeCustomGroups(
+                          customGroups.filter((g) => g.id !== group.id)
+                        )
+                      }
+                      title="ລຶບກຸ່ມຕົວເລືອກ"
+                      className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-lg cursor-pointer"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                      <span>ລຶບກຸ່ມ</span>
+                    </button>
+                  </div>
+
+                  {/* Existing Choices */}
+                  <div className="flex flex-wrap gap-1.5">
+                    {group.options.length === 0 ? (
+                      <span className="text-[11px] text-slate-400">
+                        ຍັງບໍ່ມີຕົວເລືອກຍ່ອຍໃນກຸ່ມນີ້ — ເພີ່ມດ້ານລຸ່ມ
+                      </span>
+                    ) : (
+                      group.options.map((opt) => (
+                        <span
+                          key={opt.id}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-50 border border-indigo-200 text-xs font-semibold text-indigo-950"
+                        >
+                          <span>{opt.label}</span>
+                          {opt.priceDelta && opt.priceDelta > 0 && (
+                            <span className="font-mono-tabular text-[11px] text-sky-700">
+                              +₭{opt.priceDelta.toLocaleString('en-US')}
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onChangeCustomGroups(
+                                customGroups.map((g) =>
+                                  g.id === group.id
+                                    ? {
+                                        ...g,
+                                        options: g.options.filter(
+                                          (o) => o.id !== opt.id
+                                        ),
+                                      }
+                                    : g
+                                )
+                              )
+                            }
+                            aria-label="ລຶບຕົວເລືອກ"
+                            className="text-slate-400 hover:text-rose-600 cursor-pointer"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </span>
+                      ))
+                    )}
+                  </div>
+
+                  {/* Add New Choice Row */}
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                    <input
+                      type="text"
+                      value={draft.label}
+                      onChange={(e) =>
+                        setChoiceDrafts((prev) => ({
+                          ...prev,
+                          [group.id]: { ...draft, label: e.target.value },
+                        }))
+                      }
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddChoice(group.id);
+                        }
+                      }}
+                      placeholder="ຊື່ຕົວເລືອກຍ່ອຍ (ເຊັ່ນ: 128GB, 256GB)"
+                      className="sm:col-span-6 px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
+                    />
+                    <input
+                      type="number"
+                      min="0"
+                      value={draft.priceDelta}
+                      onChange={(e) =>
+                        setChoiceDrafts((prev) => ({
+                          ...prev,
+                          [group.id]: { ...draft, priceDelta: e.target.value },
+                        }))
+                      }
+                      placeholder="ລາຄາບວກເພີ່ມ (ກີບ)"
+                      className="sm:col-span-3 px-2.5 py-1.5 text-xs font-mono-tabular bg-white border border-slate-200 rounded-lg"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleAddChoice(group.id)}
+                      className="sm:col-span-3 px-2.5 py-1.5 text-xs font-bold text-sky-900 bg-sky-100 hover:bg-sky-200 rounded-lg cursor-pointer"
+                    >
+                      + ເພີ່ມຕົວເລືອກ
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
 export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
   language,
   stores,
@@ -138,6 +456,8 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
   );
 
   const [storeDraftName, setStoreDraftName] = useState('');
+  const [isQuickRenamingStore, setIsQuickRenamingStore] = useState(false);
+  const [quickRenameValue, setQuickRenameValue] = useState('');
   const [storeDraftLogo, setStoreDraftLogo] = useState('');
   const [promoTitle, setPromoTitle] = useState('');
   const [promoDiscount, setPromoDiscount] = useState('');
@@ -163,6 +483,7 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
   const [newProdCategory, setNewProdCategory] =
     useState<Exclude<ProductCategory, 'all'>>('clothing');
   const [newProdPrice, setNewProdPrice] = useState('250000');
+  const [newProdCostPrice, setNewProdCostPrice] = useState('0');
   const [newProdStock, setNewProdStock] = useState('20');
   const [newProdDiscount, setNewProdDiscount] = useState('0');
   const [newProdPromo, setNewProdPromo] = useState('');
@@ -174,6 +495,12 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
   const [newProdSizes, setNewProdSizes] = useState<ProductSize[]>(() =>
     getDefaultSizesForCategory('clothing')
   );
+  const [newProdVariants, setNewProdVariants] = useState<ProductVariant[]>(() =>
+    STANDARD_PRODUCT_COLORS.slice(0, 3).map(standardColorToVariant)
+  );
+  const [newProdCustomGroups, setNewProdCustomGroups] = useState<
+    ProductOptionGroup[]
+  >([]);
   const [createSizeLabel, setCreateSizeLabel] = useState('');
   const [createSizeDim, setCreateSizeDim] = useState('');
   const [createSizeDelta, setCreateSizeDelta] = useState('0');
@@ -182,6 +509,8 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
   const selectStoreForEdit = (store: StoreProfile) => {
     setSelectedStoreId(store.id);
     setStoreDraftName(store.name);
+    setIsQuickRenamingStore(false);
+    setQuickRenameValue(store.name);
     setStoreDraftLogo(store.logoUrl || '');
     setPromoTitle(store.promotion?.title || '');
     setPromoDiscount(
@@ -289,6 +618,21 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
     window.setTimeout(() => setStoreFeedback(null), 3000);
   };
 
+  const handleQuickRenameSave = () => {
+    if (!selectedStore) return;
+    const cleanName = quickRenameValue.trim();
+    if (!cleanName) return;
+    const updatedStore: StoreProfile = {
+      ...selectedStore,
+      name: cleanName,
+    };
+    onSaveStore(updatedStore);
+    setStoreDraftName(cleanName);
+    setIsQuickRenamingStore(false);
+    setStoreFeedback(`ແກ້ໄຂຊື່ຮ້ານເປັນ "${cleanName}" ສຳເລັດແລ້ວ`);
+    window.setTimeout(() => setStoreFeedback(null), 3000);
+  };
+
   const handleCreateNewStore = (e: React.FormEvent) => {
     e.preventDefault();
     const cleanName = newStoreName.trim();
@@ -337,7 +681,16 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
     setEditingProductId(product.id);
     setProductDraft({
       ...product,
+      costPrice: product.costPrice ?? 0,
       extraImages: [...(product.extraImages || [])],
+      variants:
+        product.variants && product.variants.length > 0
+          ? product.variants.map((v) => ({ ...v }))
+          : STANDARD_PRODUCT_COLORS.slice(0, 3).map(standardColorToVariant),
+      customOptionGroups: (product.customOptionGroups || []).map((g) => ({
+        ...g,
+        options: g.options.map((o) => ({ ...o })),
+      })),
       sizes,
     });
     setNewSizeLabel('');
@@ -422,6 +775,7 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
       .filter(Boolean);
 
     const cleanPrice = Math.max(0, Number(productDraft.price) || 0);
+    const cleanCostPrice = Math.max(0, Number(productDraft.costPrice) || 0);
     const cleanDiscount =
       productDraft.discountPercent && productDraft.discountPercent > 0
         ? Math.min(99, Math.max(0, Number(productDraft.discountPercent)))
@@ -439,15 +793,30 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
       nextTags.add('promotion');
     }
 
+    const cleanedCustomGroups = (productDraft.customOptionGroups || [])
+      .map((g) => ({
+        ...g,
+        name: g.name.trim(),
+        options: g.options.filter((o) => o.label.trim()),
+      }))
+      .filter((g) => g.name && g.options.length > 0);
+
     const updatedProduct: Product = {
       ...productDraft,
       storeId: selectedStore.id,
       image: safeMainImg,
       extraImages: safeExtras,
       price: cleanPrice,
+      costPrice: cleanCostPrice,
       originalPrice: nextOriginalPrice,
       discountPercent: cleanDiscount,
       stock: Math.max(0, Number(productDraft.stock) || 0),
+      variants:
+        productDraft.variants && productDraft.variants.length > 0
+          ? productDraft.variants
+          : getDefaultVariants(),
+      customOptionGroups:
+        cleanedCustomGroups.length > 0 ? cleanedCustomGroups : undefined,
       collectionTags: Array.from(nextTags),
     };
     onSaveProductEdit(updatedProduct);
@@ -484,11 +853,20 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
       '/src/assets/images/prod_ceramic_tumbler_1795798107046.jpg'
     );
     const cleanPrice = Math.max(0, Number(newProdPrice) || 0);
+    const cleanCostPrice = Math.max(0, Number(newProdCostPrice) || 0);
     const cleanDiscount = Math.min(99, Math.max(0, Number(newProdDiscount) || 0));
     const originalPrice =
       cleanDiscount > 0
         ? Math.round(cleanPrice / (1 - cleanDiscount / 100) / 1000) * 1000
         : undefined;
+
+    const cleanedCustomGroups = newProdCustomGroups
+      .map((g) => ({
+        ...g,
+        name: g.name.trim(),
+        options: g.options.filter((o) => o.label.trim()),
+      }))
+      .filter((g) => g.name && g.options.length > 0);
 
     const created: Product = {
       id,
@@ -501,6 +879,7 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
       category: newProdCategory,
       categoryLabel: catObj?.label || 'ເສື້ອຜ້າ ແລະ ແຟຊັນ',
       price: cleanPrice,
+      costPrice: cleanCostPrice,
       originalPrice,
       discountPercent: cleanDiscount > 0 ? cleanDiscount : undefined,
       stock: Math.max(0, Number(newProdStock) || 0),
@@ -510,7 +889,10 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
       extraImages: newProdExtraImages,
       description: newProdDesc.trim() || t.qualityProductFromStore(selectedStore.name),
       specs: t.readyToShipDefault,
-      variants: getDefaultVariants(),
+      variants:
+        newProdVariants.length > 0 ? newProdVariants : getDefaultVariants(),
+      customOptionGroups:
+        cleanedCustomGroups.length > 0 ? cleanedCustomGroups : undefined,
       sizes:
         newProdSizes.length > 0
           ? newProdSizes
@@ -523,10 +905,15 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
     setShowAddProductForm(false);
     setNewProdSku(generateUniqueProductSku([created, ...products]));
     setNewProdName('');
+    setNewProdCostPrice('0');
     setNewProdDiscount('0');
     setNewProdPromo('');
     setNewProdDesc('');
     setNewProdExtraImages([]);
+    setNewProdVariants(
+      STANDARD_PRODUCT_COLORS.slice(0, 3).map(standardColorToVariant)
+    );
+    setNewProdCustomGroups([]);
     setStoreFeedback(t.productAddedFeedback(created.name, selectedStore.name));
     window.setTimeout(() => setStoreFeedback(null), 3000);
   };
@@ -736,7 +1123,19 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuickRenameValue(selectedStore.name);
+                    setIsQuickRenamingStore((v) => !v);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  <Edit3 className="w-3.5 h-3.5" />
+                  <span>ແກ້ໄຂຊື່ຮ້ານ</span>
+                </button>
+
                 {!isShopOwnerView && onDeleteStore && stores.length > 1 && (
                   confirmDeleteStoreId === selectedStore.id ? (
                     <div className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-rose-50 border border-rose-200">
@@ -779,6 +1178,39 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                 </button>
               </div>
             </div>
+
+            {/* Quick Inline Store Rename Bar */}
+            {isQuickRenamingStore && (
+              <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-300 flex flex-col sm:flex-row sm:items-center gap-2.5">
+                <span className="text-xs font-extrabold text-amber-950 whitespace-nowrap">
+                  ແກ້ໄຂຊື່ຮ້ານດ່ວນ:
+                </span>
+                <input
+                  type="text"
+                  value={quickRenameValue}
+                  onChange={(e) => setQuickRenameValue(e.target.value)}
+                  placeholder="ປ້ອນຊື່ຮ້ານຄ້າໃໝ່"
+                  className="flex-1 px-3 py-1.5 text-xs sm:text-sm font-bold bg-white border border-amber-300 rounded-xl focus:outline-none focus:border-amber-500"
+                />
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleQuickRenameSave}
+                    className="inline-flex items-center gap-1 px-3.5 py-1.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl cursor-pointer"
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                    <span>ບັນທຶກຊື່ຮ້ານ</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsQuickRenamingStore(false)}
+                    className="px-3 py-1.5 text-xs font-semibold text-slate-600 bg-white border border-slate-200 rounded-xl cursor-pointer"
+                  >
+                    ຍົກເລີກ
+                  </button>
+                </div>
+              </div>
+            )}
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-1.5">
@@ -1009,7 +1441,7 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                   </select>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
                   <div className="space-y-1">
                     <label className="text-[11px] text-slate-500">
                       {t.priceKipLabel}
@@ -1022,6 +1454,28 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                       onChange={(e) => setNewProdPrice(e.target.value)}
                       className="w-full px-3 py-2 text-xs font-mono-tabular bg-white border border-sky-200 rounded-xl"
                     />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-semibold text-amber-800">
+                      ລາຄາຕົ້ນທຶນ (ກີບ)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={newProdCostPrice}
+                      onChange={(e) => setNewProdCostPrice(e.target.value)}
+                      placeholder="0"
+                      className="w-full px-3 py-2 text-xs font-mono-tabular bg-amber-50/40 border border-amber-300 rounded-xl"
+                    />
+                    {Number(newProdPrice) > 0 && Number(newProdCostPrice) > 0 && (
+                      <p className="text-[10px] font-bold text-emerald-700 font-mono-tabular">
+                        ກຳໄລ/ຊິ້ນ: ₭
+                        {Math.max(
+                          0,
+                          Number(newProdPrice) - Number(newProdCostPrice)
+                        ).toLocaleString('en-US')}
+                      </p>
+                    )}
                   </div>
                   <div className="space-y-1">
                     <label className="text-[11px] text-slate-500">
@@ -1224,6 +1678,14 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                   </div>
                 </div>
 
+                {/* 12 Standard Colors & Custom Option Groups for New Product */}
+                <ColorAndCustomOptionsEditor
+                  variants={newProdVariants}
+                  onChangeVariants={setNewProdVariants}
+                  customGroups={newProdCustomGroups}
+                  onChangeCustomGroups={setNewProdCustomGroups}
+                />
+
                 <div className="flex justify-end gap-2 pt-2">
                   <button
                     type="button"
@@ -1297,9 +1759,22 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                             <p className="text-sm font-bold text-slate-900 truncate">
                               {displayName}
                             </p>
-                            <p className="text-xs font-mono-tabular text-sky-900 font-semibold mt-0.5">
-                              {formatPrice(product.price)}
-                            </p>
+                            <div className="flex flex-wrap items-center gap-2 mt-0.5">
+                              <p className="text-xs font-mono-tabular text-sky-900 font-semibold">
+                                {formatPrice(product.price)}
+                              </p>
+                              {(product.costPrice || 0) > 0 && (
+                                <span className="text-[11px] font-mono-tabular px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-amber-800 font-semibold">
+                                  ຕົ້ນທຶນ: ₭{(product.costPrice || 0).toLocaleString('en-US')} · ກຳໄລ: ₭
+                                  {Math.max(0, product.price - (product.costPrice || 0)).toLocaleString('en-US')}
+                                </span>
+                              )}
+                              {product.customOptionGroups && product.customOptionGroups.length > 0 && (
+                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-indigo-50 border border-indigo-200 text-indigo-800">
+                                  {product.customOptionGroups.length} ກຸ່ມຕົວເລືອກ
+                                </span>
+                              )}
+                            </div>
                           </div>
                         </div>
 
@@ -1385,7 +1860,7 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                       {/* Expanded Product Editor */}
                       {isEditing && productDraft && (
                         <div className="px-4 pb-5 pt-2 bg-[#F8FCFF] border-t border-sky-100 space-y-4">
-                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
                             <div className="space-y-1">
                               <label className="text-[11px] font-medium text-slate-500 flex items-center gap-1">
                                 <span>{t.skuLabel}</span>
@@ -1431,6 +1906,23 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                                   })
                                 }
                                 className="w-full px-3 py-1.5 text-xs font-mono-tabular bg-white border border-sky-200 rounded-lg"
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <label className="text-[11px] font-semibold text-amber-800">
+                                ລາຄາຕົ້ນທຶນ (ກີບ)
+                              </label>
+                              <input
+                                type="number"
+                                min="0"
+                                value={productDraft.costPrice ?? 0}
+                                onChange={(e) =>
+                                  setProductDraft({
+                                    ...productDraft,
+                                    costPrice: Math.max(0, Number(e.target.value) || 0),
+                                  })
+                                }
+                                className="w-full px-3 py-1.5 text-xs font-mono-tabular bg-amber-50/40 border border-amber-300 rounded-lg"
                               />
                             </div>
                           </div>
@@ -1701,6 +2193,24 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                               </button>
                             </div>
                           </div>
+
+                          {/* 12 Standard Colors & Custom Option Groups Manager */}
+                          <ColorAndCustomOptionsEditor
+                            variants={productDraft.variants || []}
+                            onChangeVariants={(nextVariants) =>
+                              setProductDraft({
+                                ...productDraft,
+                                variants: nextVariants,
+                              })
+                            }
+                            customGroups={productDraft.customOptionGroups || []}
+                            onChangeCustomGroups={(nextGroups) =>
+                              setProductDraft({
+                                ...productDraft,
+                                customOptionGroups: nextGroups,
+                              })
+                            }
+                          />
 
                           {/* Save Product Action */}
                           <div className="flex items-center justify-between gap-3 pt-3 border-t border-sky-100">

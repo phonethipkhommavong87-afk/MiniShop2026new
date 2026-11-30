@@ -5,6 +5,7 @@ import {
   FileText,
   ImagePlus,
   Loader2,
+  Lock,
   LogOut,
   Package,
   Paperclip,
@@ -39,6 +40,7 @@ import {
   SUPPORT_CHAT_UPDATED_EVENT,
 } from '../services/supportChatService';
 import { useCurrency } from '../context/CurrencyContext';
+import { notifySupportContactWebhook } from '../services/gmailWebhookService';
 
 interface SupportCenterViewProps {
   language: AppLanguage;
@@ -62,11 +64,11 @@ type SupportFlowStep =
 const ADMIN_AVATAR_URL = '/assets/aistudio/images__2__27efdbd2.jpg';
 
 const QUICK_TOPICS = [
-  { id: 'product', label: 'ຂ້ອຍຕ້ອງການແຈ້ງບັນຫາກ່ຽວກັບສິນຄ້າ' },
-  { id: 'payment', label: 'ຂ້ອຍຕ້ອງການແຈ້ງບັນຫາກ່ຽວກັບການຊຳລະເງິນ' },
-  { id: 'not_received', label: 'ຂ້ອຍຕ້ອງການແຈ້ງບັນຫາກ່ຽວກັບການບໍ່ໄດ້ຮັບສິນຄ້າ' },
-  { id: 'damaged', label: 'ຂ້ອຍຕ້ອງການແຈ້ງບັນຫາກ່ຽວກັບສິນຄ້າເສຍຫາຍ' },
-  { id: 'agent', label: 'ຂ້ອຍຕ້ອງການຕິດຕໍ່ກັບພະນັກງານບໍລິການ' },
+  { id: 'product', label: 'ແຈ້ງບັນຫາກ່ຽວກັບສິນຄ້າ' },
+  { id: 'payment', label: 'ແຈ້ງບັນຫາກ່ຽວກັບການຊຳລະເງິນ' },
+  { id: 'not_received', label: 'ແຈ້ງບັນຫາບໍ່ໄດ້ຮັບສິນຄ້າ' },
+  { id: 'damaged', label: 'ແຈ້ງບັນຫາສິນຄ້າເສຍຫາຍ' },
+  { id: 'agent', label: 'ຕິດຕໍ່ພະນັກງານ' },
 ] as const;
 
 const PAYMENT_SUB_OPTIONS = [
@@ -101,6 +103,13 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
   );
 
   const [flowStep, setFlowStep] = useState<SupportFlowStep>('idle');
+  const [selectedTopicId, setSelectedTopicId] = useState<
+    (typeof QUICK_TOPICS)[number]['id'] | null
+  >(() =>
+    session.status === 'waiting_agent' || session.status === 'agent_active'
+      ? 'agent'
+      : null
+  );
   const [inputText, setInputText] = useState('');
   const [orderIdInput, setOrderIdInput] = useState('');
   const [damageComment, setDamageComment] = useState('');
@@ -126,6 +135,19 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
 
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const prevStatusRef = useRef<SupportChatSession['status']>(session.status);
+  const supportWebhookNotifiedRef = useRef(false);
+
+  // Automatic Gmail Webhook when customer opens Customer Support
+  useEffect(() => {
+    if (supportWebhookNotifiedRef.current) return;
+    supportWebhookNotifiedRef.current = true;
+    void notifySupportContactWebhook({
+      customerName: resolvedCustomerName,
+      customerId: resolvedCustomerId,
+      phone: resolvedCustomerPhone,
+      topic: 'ເປີດໜ້າແຊັດຕິດຕໍ່ສູນບໍລິການ',
+    });
+  }, [resolvedCustomerName, resolvedCustomerId, resolvedCustomerPhone]);
 
   // Real-time Firestore onSnapshot sync (when Admin accepts, replies, or closes chat on another device)
   useEffect(() => {
@@ -171,6 +193,11 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
   const isLocked = session.status === 'closed';
   const isAiPaused =
     session.status === 'waiting_agent' || session.status === 'agent_active';
+  const hasCustomerSelectedTopic =
+    Boolean(selectedTopicId) ||
+    isAiPaused ||
+    session.messages.some((m) => m.sender === 'customer');
+  const isComposerLocked = isLocked || !hasCustomerSelectedTopic;
 
   const pushMessage = (
     msg: Omit<StoreChatMessage, 'id' | 'timeLabel' | 'timestamp' | 'channel' | 'sessionId'>,
@@ -208,6 +235,7 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
     const topic = QUICK_TOPICS.find((item) => item.id === topicId);
     if (!topic) return;
 
+    setSelectedTopicId(topicId);
     setUploadError(null);
     setPendingEvidence(null);
     setOrderIdInput('');
@@ -217,6 +245,13 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
       sender: 'customer',
       senderRole: 'customer',
       text: topic.label,
+    });
+
+    void notifySupportContactWebhook({
+      customerName: resolvedCustomerName,
+      customerId: resolvedCustomerId,
+      phone: resolvedCustomerPhone,
+      topic: topic.label,
     });
 
     if (topicId === 'agent') {
@@ -441,7 +476,7 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
   ) => {
     const file = e.target.files?.[0];
     e.target.value = '';
-    if (!file || isLocked) return;
+    if (!file || isComposerLocked) return;
     setUploadError(null);
     try {
       const prepared = await prepareChatAttachment(file);
@@ -473,7 +508,7 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
   const handleSendTextMessage = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = inputText.trim();
-    if (!trimmed || isLocked) return;
+    if (!trimmed || isComposerLocked) return;
 
     setInputText('');
     setUploadError(null);
@@ -546,6 +581,7 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
     });
     setSession(fresh);
     setFlowStep('idle');
+    setSelectedTopicId(null);
     setRatingComment('');
     setRatingStars(5);
     setRatingSubmitted(false);
@@ -603,13 +639,13 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
                 </h1>
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/20 text-[10px] font-bold backdrop-blur-xs">
                   <ShieldCheck className="w-3 h-3" />
-                  Official Support
+                  ສູນບໍລິການທາງການ
                 </span>
               </div>
               <p className="text-[11px] text-sky-50 truncate">
                 {session.status === 'agent_active'
                   ? `ກຳລັງສົນທະນາກັບພະນັກງານ ${session.assignedAdminName || 'ແອັດມິນ'}`
-                  : 'ແຊັດບໍລິການລູກຄ້າພາຍໃນແອັບ Mini Shop (ຮອງຮັບຮູບພາບ ກ້ອງ ແລະ ໄຟລ໌ສູງສຸດ 100 MB)'}
+                  : 'ແຊັດບໍລິການລູກຄ້າ Mini Shop (ເລືອກຫົວຂໍ້ດ້ານລຸ່ມເພື່ອເລີ່ມສົນທະນາ)'}
               </p>
             </div>
           </div>
@@ -635,33 +671,7 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
           </div>
         </div>
 
-        {/* 5 Quick-Select Support Topics (Always available when chat is open) */}
-        {!isLocked && (
-          <div className="px-4 py-3 bg-[#F0F8FF] border-b border-sky-100 space-y-2">
-            <p className="text-[11px] font-bold text-sky-900 flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-sky-600" />
-              <span>ຫົວຂໍ້ຊ່ວຍເຫຼືອດ່ວນ (ເລືອກຫົວຂໍ້ທີ່ຕ້ອງການຕິດຕໍ່)</span>
-            </p>
-            <div className="flex flex-wrap gap-1.5">
-              {QUICK_TOPICS.map((topic) => (
-                <button
-                  key={topic.id}
-                  type="button"
-                  onClick={() => handleSelectTopic(topic.id)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer text-left ${
-                    topic.id === 'agent'
-                      ? 'bg-indigo-600 text-white border-indigo-600 hover:bg-indigo-700 shadow-xs'
-                      : 'bg-white text-sky-900 border-sky-200 hover:border-sky-400 hover:bg-sky-50'
-                  }`}
-                >
-                  {topic.label}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Messages Area */}
+        {/* Messages Area (Quick topics moved to bottom right above input bar) */}
         <div className="p-4 sm:p-6 h-[420px] sm:h-[480px] lg:h-[calc(100vh-320px)] lg:min-h-[460px] overflow-y-auto bg-gradient-to-b from-[#F8FCFF] to-white space-y-3">
           {session.messages.map((msg) => {
             if (msg.senderRole === 'system') {
@@ -1018,6 +1028,49 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
           </div>
         )}
 
+        {/* Bottom Quick-Select Support Topics (Required before unlocking chat input & image upload) */}
+        {!isLocked && (
+          <div className="px-4 py-3 bg-[#F0F8FF] border-t border-sky-100 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-[11px] font-bold text-sky-900 flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                <span>
+                  {hasCustomerSelectedTopic
+                    ? 'ປ່ຽນຫົວຂໍ້ຕິດຕໍ່ ຫຼື ກົດ "ຕິດຕໍ່ພະນັກງານ" ໄດ້ທຸກເວລາ'
+                    : 'ກະລຸນາເລືອກຫົວຂໍ້ຕິດຕໍ່ດ້ານລຸ່ມກ່ອນ ເພື່ອປົດລັອກຊ່ອງພິມຂໍ້ຄວາມ ແລະ ສົ່ງຮູບພາບ'}
+                </span>
+              </p>
+              {!hasCustomerSelectedTopic && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-100 border border-amber-200 text-amber-800 text-[10px] font-bold">
+                  <Lock className="w-3 h-3" />
+                  <span>ລັອກຊ່ອງແຊັດຈົນກວ່າຈະເລືອກຫົວຂໍ້</span>
+                </span>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {QUICK_TOPICS.map((topic) => {
+                const isSelected = selectedTopicId === topic.id;
+                return (
+                  <button
+                    key={topic.id}
+                    type="button"
+                    onClick={() => handleSelectTopic(topic.id)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer text-left ${
+                      topic.id === 'agent'
+                        ? 'bg-indigo-600 text-white border-indigo-600 hover:bg-indigo-700 shadow-xs'
+                        : isSelected
+                        ? 'bg-sky-600 text-white border-sky-600 shadow-xs'
+                        : 'bg-white text-sky-900 border-sky-200 hover:border-sky-400 hover:bg-sky-50'
+                    }`}
+                  >
+                    {topic.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {/* Chat Input Bar OR Closed Session Restart Bar */}
         {isLocked ? (
           <div className="p-4 bg-slate-50 border-t border-sky-100 flex flex-wrap items-center justify-between gap-3">
@@ -1048,17 +1101,28 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
         ) : (
           <form
             onSubmit={handleSendTextMessage}
-            className="p-3 bg-white border-t border-sky-100 flex items-center gap-1.5 sm:gap-2"
+            className={`p-3 border-t border-sky-100 flex items-center gap-1.5 sm:gap-2 ${
+              isComposerLocked ? 'bg-slate-50/90' : 'bg-white'
+            }`}
           >
             {/* Image Upload */}
             <label
-              title="ສົ່ງຮູບພາບ"
-              className="p-2 rounded-xl text-sky-700 hover:bg-sky-50 border border-sky-100 cursor-pointer shrink-0 transition-colors"
+              title={
+                isComposerLocked
+                  ? 'ກະລຸນາເລືອກຫົວຂໍ້ຕິດຕໍ່ກ່ອນສົ່ງຮູບພາບ'
+                  : 'ສົ່ງຮູບພາບ'
+              }
+              className={`p-2 rounded-xl border shrink-0 transition-colors ${
+                isComposerLocked
+                  ? 'text-slate-400 bg-slate-100 border-slate-200 cursor-not-allowed opacity-60'
+                  : 'text-sky-700 hover:bg-sky-50 border-sky-100 cursor-pointer'
+              }`}
             >
               <ImagePlus className="w-4 h-4" />
               <input
                 type="file"
                 accept="image/*"
+                disabled={isComposerLocked}
                 onChange={handleQuickChatFileUpload}
                 className="hidden"
               />
@@ -1066,14 +1130,23 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
 
             {/* Camera Capture */}
             <label
-              title="ຖ່າຍຮູບຈາກກ້ອງ"
-              className="p-2 rounded-xl text-sky-700 hover:bg-sky-50 border border-sky-100 cursor-pointer shrink-0 transition-colors"
+              title={
+                isComposerLocked
+                  ? 'ກະລຸນາເລືອກຫົວຂໍ້ຕິດຕໍ່ກ່ອນຖ່າຍຮູບ'
+                  : 'ຖ່າຍຮູບຈາກກ້ອງ'
+              }
+              className={`p-2 rounded-xl border shrink-0 transition-colors ${
+                isComposerLocked
+                  ? 'text-slate-400 bg-slate-100 border-slate-200 cursor-not-allowed opacity-60'
+                  : 'text-sky-700 hover:bg-sky-50 border-sky-100 cursor-pointer'
+              }`}
             >
               <Camera className="w-4 h-4" />
               <input
                 type="file"
                 accept="image/*"
                 capture="environment"
+                disabled={isComposerLocked}
                 onChange={handleQuickChatFileUpload}
                 className="hidden"
               />
@@ -1081,12 +1154,21 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
 
             {/* Any File Upload (Max 100 MB) */}
             <label
-              title="ແນບໄຟລ໌ (ສູງສຸດ 100 MB)"
-              className="p-2 rounded-xl text-sky-700 hover:bg-sky-50 border border-sky-100 cursor-pointer shrink-0 transition-colors"
+              title={
+                isComposerLocked
+                  ? 'ກະລຸນາເລືອກຫົວຂໍ້ຕິດຕໍ່ກ່ອນແນບໄຟລ໌'
+                  : 'ແນບໄຟລ໌ (ສູງສຸດ 100 MB)'
+              }
+              className={`p-2 rounded-xl border shrink-0 transition-colors ${
+                isComposerLocked
+                  ? 'text-slate-400 bg-slate-100 border-slate-200 cursor-not-allowed opacity-60'
+                  : 'text-sky-700 hover:bg-sky-50 border-sky-100 cursor-pointer'
+              }`}
             >
               <Paperclip className="w-4 h-4" />
               <input
                 type="file"
+                disabled={isComposerLocked}
                 onChange={handleQuickChatFileUpload}
                 className="hidden"
               />
@@ -1095,19 +1177,22 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
             <input
               type="text"
               value={inputText}
+              disabled={isComposerLocked}
               onChange={(e) => setInputText(e.target.value)}
               placeholder={
-                session.status === 'waiting_agent'
+                isComposerLocked
+                  ? 'ກະລຸນາເລືອກຫົວຂໍ້ຕິດຕໍ່ດ້ານເທິງກ່ອນເພື່ອປົດລັອກຊ່ອງພິມ...'
+                  : session.status === 'waiting_agent'
                   ? 'ພິມຂໍ້ຄວາມເພີ່ມເຕີມລໍຖ້າພະນັກງານຕອບກັບ...'
                   : 'ພິມຂໍ້ຄວາມຫາແອັດມິນ...'
               }
-              className="flex-1 min-w-0 px-3.5 py-2 text-xs sm:text-sm border border-sky-200 rounded-xl focus:outline-none focus:border-sky-500 bg-[#F8FCFF] focus:bg-white"
+              className="flex-1 min-w-0 px-3.5 py-2 text-xs sm:text-sm border border-sky-200 rounded-xl focus:outline-none focus:border-sky-500 bg-[#F8FCFF] focus:bg-white disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed"
             />
 
             <button
               type="submit"
-              disabled={!inputText.trim() || isAiThinking}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-700 hover:to-blue-700 disabled:from-slate-300 disabled:to-slate-300 rounded-xl transition-all shrink-0 cursor-pointer"
+              disabled={isComposerLocked || !inputText.trim() || isAiThinking}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-700 hover:to-blue-700 disabled:from-slate-300 disabled:to-slate-300 rounded-xl transition-all shrink-0 cursor-pointer disabled:cursor-not-allowed"
             >
               <Send className="w-3.5 h-3.5 shrink-0" />
               <span className="hidden sm:inline">ສົ່ງ</span>

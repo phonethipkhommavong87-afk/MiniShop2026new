@@ -81,6 +81,7 @@ const UI_COPY: Record<
       store_chat: 'เปิดแชตร้าน',
       daily_promo: 'ดูโปรโมชั่น',
       kyc_status: 'ไปหน้ายืนยันตัวตน KYC',
+      shop_application: 'ดูสถานะสมัครร้านค้า',
     },
   },
   lo: {
@@ -110,6 +111,7 @@ const UI_COPY: Record<
       store_chat: 'ເປີດແຊັດຮ້ານ',
       daily_promo: 'ເບິ່ງໂປຣໂມຊັນ',
       kyc_status: 'ໄປໜ້າຢືນຢັນຕົວຕົນ KYC',
+      shop_application: 'ເບິ່ງສະຖານະສະໝັກຮ້ານຄ້າ',
     },
   },
   en: {
@@ -139,6 +141,7 @@ const UI_COPY: Record<
       store_chat: 'Open chat',
       daily_promo: 'View promo',
       kyc_status: 'Open KYC verification',
+      shop_application: 'View shop application',
     },
   },
   zh: {
@@ -168,6 +171,7 @@ const UI_COPY: Record<
       store_chat: '进入聊天',
       daily_promo: '查看优惠',
       kyc_status: '查看实名认证',
+      shop_application: '查看开店申请',
     },
   },
 };

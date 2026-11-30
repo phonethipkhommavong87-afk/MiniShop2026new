@@ -8,6 +8,7 @@ import {
   LogOut,
   ArrowLeftRight,
   ChevronRight,
+  Store,
 } from 'lucide-react';
 import { AppLanguage } from '../types/shop';
 import { LANGUAGE_OPTIONS, TRANSLATIONS } from '../i18n/translations';
@@ -23,7 +24,8 @@ export type DrawerSection =
   | 'notifications'
   | 'support'
   | 'language'
-  | 'terms';
+  | 'terms'
+  | 'shop_registration';
 
 interface SideMenuDrawerProps {
   open: boolean;
@@ -40,6 +42,7 @@ interface SideMenuDrawerProps {
   savedVoucherCount?: number;
   isKycVerified?: boolean;
   notificationCount?: number;
+  shopApplicationStatus?: 'pending' | 'rejected' | 'approved' | null;
 }
 
 export const SideMenuDrawer: React.FC<SideMenuDrawerProps> = ({
@@ -57,6 +60,7 @@ export const SideMenuDrawer: React.FC<SideMenuDrawerProps> = ({
   savedVoucherCount = 0,
   isKycVerified = false,
   notificationCount = 0,
+  shopApplicationStatus = null,
 }) => {
   const { currency, currencyOption, formatPrice } = useCurrency();
 
@@ -294,6 +298,39 @@ export const SideMenuDrawer: React.FC<SideMenuDrawerProps> = ({
                 <span className="truncate">{t.menuTerms}</span>
               </span>
               <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+            </button>
+
+            {/* 8. Shop Registration (ສະໝັກຮ້ານຄ້າ) — directly below ເງື່ອນໄຂການໃຫ້ບໍລິການ */}
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onSelectSection('shop_registration');
+              }}
+              className="w-full px-3 py-3 rounded-xl flex items-center justify-between gap-2 text-left text-xs sm:text-sm font-bold text-sky-900 bg-sky-50/70 hover:bg-sky-100/80 border border-sky-200/80 transition-colors"
+            >
+              <span className="flex items-center gap-2.5 min-w-0">
+                <Store className="w-4 h-4 text-sky-600 shrink-0" />
+                <span className="truncate">ສະໝັກຮ້ານຄ້າ</span>
+              </span>
+              <span className="flex items-center gap-1.5 shrink-0">
+                {shopApplicationStatus === 'pending' && (
+                  <span className="px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[10px] font-bold">
+                    ລໍຖ້າອະນຸມັດ
+                  </span>
+                )}
+                {shopApplicationStatus === 'rejected' && (
+                  <span className="px-1.5 py-0.5 rounded-md bg-rose-500 text-white text-[10px] font-bold animate-pulse">
+                    ແກ້ໄຂ
+                  </span>
+                )}
+                {shopApplicationStatus === 'approved' && (
+                  <span className="px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                    ອະນຸມັດແລ້ວ
+                  </span>
+                )}
+                <ChevronRight className="w-4 h-4 text-sky-500" />
+              </span>
             </button>
 
             <div className="my-1.5 border-t border-sky-100 pt-1.5 space-y-1">

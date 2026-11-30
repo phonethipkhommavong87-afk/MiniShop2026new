@@ -7,8 +7,9 @@ import {
   Package,
   Clock,
   Sparkles,
+  Store,
 } from 'lucide-react';
-import { AppLanguage, Product } from '../types/shop';
+import { AppLanguage, Product, StoreProfile } from '../types/shop';
 import {
   TRANSLATIONS,
   getLocalizedCategoryLabel,
@@ -17,11 +18,12 @@ import {
 import { RedDiscountBadge } from './RedDiscountBadge';
 import { getProductStoreMeta } from '../data/storeReviews';
 import { useCurrency } from '../context/CurrencyContext';
+import { StoreLogoAvatar } from './StoreLogoAvatar';
 
 const SEARCH_HISTORY_KEY = 'minishop_search_history_v1';
 const MAX_HISTORY_ITEMS = 10;
 
-// Popular phrase completions for instant inline ghost auto-complete
+// Popular Lao phrases for instant inline ghost auto-complete
 const AUTOCOMPLETE_PHRASES: string[] = [
   'ເສື້ອຜ້າ ເສື້ອແຟຊັ່ນ',
   'ເສື້ອຢືດໂອເວີໄຊສ໌ ຜ້າຄອດຕອນ',
@@ -72,23 +74,148 @@ function saveSearchHistory(list: string[]) {
   }
 }
 
+function normalizeText(text: string): string {
+  return text
+    .normalize('NFC')
+    .toLowerCase()
+    .replace(/[\u200B-\u200D\uFEFF]/g, '')
+    .trim();
+}
+
+function levenshteinDistance(a: string, b: string, maxLimit = 3): number {
+  if (a === b) return 0;
+  if (!a.length) return b.length;
+  if (!b.length) return a.length;
+  if (Math.abs(a.length - b.length) > maxLimit) return maxLimit + 1;
+
+  const prev = new Array<number>(b.length + 1);
+  const curr = new Array<number>(b.length + 1);
+  for (let j = 0; j <= b.length; j += 1) prev[j] = j;
+
+  for (let i = 1; i <= a.length; i += 1) {
+    curr[0] = i;
+    let rowMin = curr[0];
+    for (let j = 1; j <= b.length; j += 1) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      curr[j] = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost);
+      if (curr[j] < rowMin) rowMin = curr[j];
+    }
+    if (rowMin > maxLimit) return maxLimit + 1;
+    for (let j = 0; j <= b.length; j += 1) prev[j] = curr[j];
+  }
+  return prev[b.length];
+}
+
+function isOrderedSubsequence(query: string, target: string): boolean {
+  let qi = 0;
+  for (let ti = 0; ti < target.length && qi < query.length; ti += 1) {
+    if (target[ti] === query[qi]) qi += 1;
+  }
+  return qi === query.length;
+}
+
+/**
+ * Computes a fuzzy relevance score (0 = no match, higher = better match).
+ * Supports exact prefix, substring, multi-token, ordered subsequence (missing chars),
+ * and Levenshtein typo tolerance for Lao & Latin search terms.
+ */
+export function computeFuzzyMatchScore(rawQuery: string, rawTarget: string): number {
+  const q = normalizeText(rawQuery);
+  const target = normalizeText(rawTarget);
+  if (!q || !target) return 0;
+
+  if (target === q) return 120;
+  if (target.startsWith(q)) return 100;
+  if (target.includes(q)) return 85;
+
+  const qCompact = q.replace(/\s+/g, '');
+  const tCompact = target.replace(/\s+/g, '');
+  if (tCompact.includes(qCompact)) return 80;
+
+  // Token-level matching
+  const qTokens = q.split(/\s+/).filter(Boolean);
+  const tWords = target.split(/[\s\-_·/(),]+/).filter(Boolean);
+  if (qTokens.length > 0) {
+    let matchedTokens = 0;
+    let tokenScore = 0;
+    for (const qt of qTokens) {
+      if (target.includes(qt)) {
+        matchedTokens += 1;
+        tokenScore += 28;
+        continue;
+      }
+      let bestWordBonus = 0;
+      for (const tw of tWords) {
+        if (tw.startsWith(qt)) {
+          bestWordBonus = Math.max(bestWordBonus, 26);
+        } else if (qt.length >= 2) {
+          const maxDist = qt.length >= 5 ? 2 : 1;
+          const slice = tw.slice(0, Math.min(tw.length, qt.length + maxDist));
+          const dist = Math.min(
+            levenshteinDistance(qt, tw, maxDist),
+            levenshteinDistance(qt, slice, maxDist)
+          );
+          if (dist <= maxDist) {
+            bestWordBonus = Math.max(bestWordBonus, 22 - dist * 5);
+          }
+        }
+      }
+      if (bestWordBonus > 0) {
+        matchedTokens += 1;
+        tokenScore += bestWordBonus;
+      }
+    }
+    if (matchedTokens === qTokens.length && tokenScore > 0) {
+      return Math.min(78, 35 + tokenScore);
+    }
+  }
+
+  // Sliding window typo tolerance & subsequence match for short/partial Lao & Latin strings
+  if (qCompact.length >= 2) {
+    if (qCompact.length >= 3 && isOrderedSubsequence(qCompact, tCompact)) {
+      const density = qCompact.length / Math.max(tCompact.length, 1);
+      if (density >= 0.35 || qCompact.length >= 4) {
+        return Math.round(45 + density * 25);
+      }
+    }
+
+    const maxDist = qCompact.length >= 6 ? 2 : 1;
+    const winLen = qCompact.length;
+    if (tCompact.length >= winLen - 1 && tCompact.length <= 80) {
+      for (let i = 0; i <= Math.max(0, tCompact.length - winLen + 1); i += 1) {
+        const sub = tCompact.slice(i, i + winLen);
+        const dist = levenshteinDistance(qCompact, sub, maxDist);
+        if (dist <= maxDist) {
+          return 52 - dist * 12;
+        }
+      }
+    }
+  }
+
+  return 0;
+}
+
 interface TopSearchBarProps {
   products: Product[];
+  stores?: StoreProfile[];
   language: AppLanguage;
   searchQuery: string;
   onSearchChange: (q: string) => void;
   onSubmitSearch: (overrideQuery?: string) => void;
   onSelectProduct: (product: Product) => void;
+  onSelectStore?: (store: StoreProfile) => void;
   onOpenImageScan: () => void;
 }
 
 export const TopSearchBar: React.FC<TopSearchBarProps> = ({
   products,
+  stores = [],
   language,
   searchQuery,
   onSearchChange,
   onSubmitSearch,
   onSelectProduct,
+  onSelectStore,
   onOpenImageScan,
 }) => {
   const [isFocused, setIsFocused] = useState(false);
@@ -117,7 +244,6 @@ export const TopSearchBar: React.FC<TopSearchBarProps> = ({
       const deduped = prev.filter(
         (item) => item.toLowerCase() !== cleaned.toLowerCase()
       );
-      // FIFO cap at 10 items (newest first, drops oldest beyond 10)
       const next = [cleaned, ...deduped].slice(0, MAX_HISTORY_ITEMS);
       saveSearchHistory(next);
       return next;
@@ -132,64 +258,103 @@ export const TopSearchBar: React.FC<TopSearchBarProps> = ({
     });
   };
 
-  // Compute inline ghost suggestion matching prefix of user's typed text
-  const inlineSuggestion = useMemo(() => {
-    const raw = searchQuery;
-    const trimmedLower = raw.trimStart().toLowerCase();
-    if (!trimmedLower) return '';
+  // Fuzzy store matches
+  const matchedStores = useMemo(() => {
+    const q = searchQuery.trim();
+    if (!q) return [];
+    return stores
+      .map((store) => {
+        const cityStr = store.city?.[language] || store.city?.lo || '';
+        const score = Math.max(
+          computeFuzzyMatchScore(q, store.name),
+          computeFuzzyMatchScore(q, cityStr) * 0.75
+        );
+        return { store, score };
+      })
+      .filter((entry) => entry.score >= 35)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 4);
+  }, [stores, searchQuery, language]);
 
-    // 1. Check curated phrases first (e.g. "เสื้อ" -> "เสื้อผ้า เสื้อแฟชั่น")
-    const phraseHit = AUTOCOMPLETE_PHRASES.find(
-      (phrase) =>
-        phrase.toLowerCase().startsWith(trimmedLower) &&
-        phrase.length > raw.length
-    );
-    if (phraseHit) {
-      return raw + phraseHit.slice(raw.length);
+  // Fuzzy product matches (matches product name, English/Thai/Chinese name, SKU, store name, category)
+  const quickMatches = useMemo(() => {
+    const q = searchQuery.trim();
+    if (!q) return [];
+    return products
+      .map((p) => {
+        const meta = getProductStoreMeta(p, language);
+        const localized = getLocalizedProductName(p, language);
+        const score = Math.max(
+          computeFuzzyMatchScore(q, localized),
+          computeFuzzyMatchScore(q, p.name),
+          computeFuzzyMatchScore(q, p.nameEn || ''),
+          computeFuzzyMatchScore(q, p.nameTh || ''),
+          computeFuzzyMatchScore(q, p.sku || '') * 0.95,
+          computeFuzzyMatchScore(q, meta.storeName) * 0.9,
+          computeFuzzyMatchScore(q, p.categoryLabel || '') * 0.8
+        );
+        return { product: p, score };
+      })
+      .filter((entry) => entry.score >= 35)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 6)
+      .map((entry) => entry.product);
+  }, [products, searchQuery, language]);
+
+  // Smart autocomplete suggestion (prefix ghost text OR best fuzzy completion)
+  const { inlineSuggestion, autocompleteChips } = useMemo(() => {
+    const raw = searchQuery;
+    const trimmed = raw.trim();
+    const trimmedLower = raw.trimStart().toLowerCase();
+    if (!trimmedLower) {
+      return { inlineSuggestion: '', autocompleteChips: [] as string[] };
     }
 
-    // 2. Check product localized names
-    for (const p of products) {
-      const candidates = [
-        getLocalizedProductName(p, language),
-        p.nameTh,
-        p.nameEn,
-        p.name,
-      ].filter((s): s is string => Boolean(s));
-      const hit = candidates.find(
-        (c) => c.toLowerCase().startsWith(trimmedLower) && c.length > raw.length
-      );
-      if (hit) {
-        return raw + hit.slice(raw.length);
+    const candidateNames: string[] = [];
+    stores.forEach((s) => {
+      if (s.name) candidateNames.push(s.name);
+    });
+    products.forEach((p) => {
+      const loc = getLocalizedProductName(p, language);
+      if (loc) candidateNames.push(loc);
+      if (p.nameEn) candidateNames.push(p.nameEn);
+    });
+    AUTOCOMPLETE_PHRASES.forEach((ph) => candidateNames.push(ph));
+
+    // 1. Exact prefix match for inline ghost text
+    let prefixHit = '';
+    for (const cand of candidateNames) {
+      if (cand.toLowerCase().startsWith(trimmedLower) && cand.length > raw.length) {
+        prefixHit = raw + cand.slice(raw.length);
+        break;
       }
     }
 
-    return '';
-  }, [searchQuery, products, language]);
+    // 2. Fuzzy top autocomplete suggestions (fills missing words even when user types partial/misspelled terms)
+    const seen = new Set<string>();
+    const ranked = candidateNames
+      .map((cand) => ({ cand, score: computeFuzzyMatchScore(trimmed, cand) }))
+      .filter((x) => x.score >= 42 && x.cand.toLowerCase() !== trimmed.toLowerCase())
+      .sort((a, b) => b.score - a.score)
+      .filter((x) => {
+        const key = x.cand.toLowerCase();
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      })
+      .slice(0, 4)
+      .map((x) => x.cand);
+
+    return {
+      inlineSuggestion: prefixHit,
+      autocompleteChips: ranked,
+    };
+  }, [searchQuery, stores, products, language]);
 
   const ghostRemainder =
     inlineSuggestion && inlineSuggestion.length > searchQuery.length
       ? inlineSuggestion.slice(searchQuery.length)
       : '';
-
-  const quickMatches = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return [];
-    return products
-      .filter((p) => {
-        const meta = getProductStoreMeta(p, language);
-        return (
-          p.name.toLowerCase().includes(q) ||
-          p.nameEn.toLowerCase().includes(q) ||
-          (p.nameTh && p.nameTh.toLowerCase().includes(q)) ||
-          (p.nameZh && p.nameZh.toLowerCase().includes(q)) ||
-          meta.storeName.toLowerCase().includes(q) ||
-          p.categoryLabel.toLowerCase().includes(q) ||
-          p.promotion.toLowerCase().includes(q)
-        );
-      })
-      .slice(0, 6);
-  }, [products, searchQuery, language]);
 
   const executeSearch = (term?: string) => {
     const chosen = (term ?? (ghostRemainder ? inlineSuggestion : searchQuery)).trim();
@@ -245,7 +410,7 @@ export const TopSearchBar: React.FC<TopSearchBarProps> = ({
                   onSearchChange(inlineSuggestion);
                 }
               }}
-              placeholder={t.searchPlaceholder}
+              placeholder="ຄົ້ນຫາຊື່ສິນຄ້າ ຫຼື ຊື່ຮ້ານຄ້າ..."
               aria-label={t.searchBtn}
               className="relative w-full h-10 pl-10 pr-9 text-xs sm:text-sm bg-[#F6FBFE]/75 border border-sky-200 rounded-xl text-slate-900 placeholder:text-slate-400 focus:outline-none focus:bg-white/70 focus:border-sky-500 focus:ring-2 focus:ring-sky-100 transition-colors"
             />
@@ -254,7 +419,7 @@ export const TopSearchBar: React.FC<TopSearchBarProps> = ({
                 type="button"
                 onClick={() => onSearchChange('')}
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 rounded-lg z-10"
-                aria-label="Clear"
+                aria-label="ລ້າງຄຳຄົ້ນຫາ"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -263,7 +428,7 @@ export const TopSearchBar: React.FC<TopSearchBarProps> = ({
 
           <button
             type="submit"
-            className="hidden sm:inline-flex h-10 items-center gap-1.5 px-4 text-xs font-bold text-white bg-gradient-to-r from-sky-600 to-cyan-500 hover:from-sky-700 hover:to-cyan-600 rounded-xl shadow-xs transition-all whitespace-nowrap shrink-0"
+            className="hidden sm:inline-flex h-10 items-center gap-1.5 px-4 text-xs font-bold text-white bg-gradient-to-r from-sky-600 to-cyan-500 hover:from-sky-700 hover:to-cyan-600 rounded-xl shadow-xs transition-all whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Search className="w-3.5 h-3.5 shrink-0" />
             <span>{t.searchBtn}</span>
@@ -272,7 +437,7 @@ export const TopSearchBar: React.FC<TopSearchBarProps> = ({
           <button
             type="button"
             onClick={onOpenImageScan}
-            className="h-10 inline-flex items-center gap-1.5 px-3.5 text-xs font-semibold text-[#0E7490] bg-[#ECFEFF] hover:bg-[#CFFAFE] border border-[#A5F3FC] rounded-xl transition-colors whitespace-nowrap shrink-0"
+            className="h-10 inline-flex items-center gap-1.5 px-3.5 text-xs font-semibold text-[#0E7490] bg-[#ECFEFF] hover:bg-[#CFFAFE] border border-[#A5F3FC] rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             aria-label={t.scanBtn}
           >
             <Camera className="w-4 h-4 shrink-0" />
@@ -281,13 +446,13 @@ export const TopSearchBar: React.FC<TopSearchBarProps> = ({
         </form>
 
         {showDropdown && (
-          <div className="absolute left-4 right-4 sm:left-6 sm:right-6 top-full mt-1.5 bg-white border border-sky-200 rounded-2xl shadow-xl overflow-hidden z-40">
+          <div className="absolute left-4 right-4 sm:left-6 sm:right-6 top-full mt-1.5 bg-white border border-sky-200 rounded-2xl shadow-xl overflow-hidden z-40 max-h-[75vh] overflow-y-auto">
             {/* Inline Auto-Complete Quick Accept Bar */}
             {ghostRemainder && (
               <button
                 type="button"
                 onClick={() => executeSearch(inlineSuggestion)}
-                className="w-full px-3.5 py-2.5 bg-sky-50/90 hover:bg-sky-100/80 border-b border-sky-100 flex items-center justify-between gap-2 text-left transition-colors"
+                className="w-full px-3.5 py-2.5 bg-sky-50/90 hover:bg-sky-100/80 border-b border-sky-100 flex items-center justify-between gap-2 text-left transition-colors cursor-pointer"
               >
                 <span className="inline-flex items-center gap-2 text-xs sm:text-sm min-w-0">
                   <Sparkles className="w-3.5 h-3.5 text-sky-600 shrink-0" />
@@ -297,12 +462,34 @@ export const TopSearchBar: React.FC<TopSearchBarProps> = ({
                   </span>
                 </span>
                 <span className="text-[11px] font-bold text-sky-700 shrink-0">
-                  ຄົ້ນຫາຄຳແນະນຳ
+                  ຕື່ມຄຳອັດຕະໂນມັດ
                 </span>
               </button>
             )}
 
-            {/* Search History (Max 10 items, FIFO oldest removed, individual delete) */}
+            {/* Fuzzy Autocomplete Word Suggestions */}
+            {searchQuery.trim().length > 0 && autocompleteChips.length > 0 && (
+              <div className="px-3.5 py-2.5 bg-[#F8FCFF] border-b border-sky-100 space-y-1.5">
+                <p className="text-[11px] font-bold text-sky-700 flex items-center gap-1.5">
+                  <Sparkles className="w-3 h-3 shrink-0" />
+                  <span>ຄຳແນະນຳການຄົ້ນຫາໃກ້ຄຽງ</span>
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {autocompleteChips.map((chip) => (
+                    <button
+                      key={chip}
+                      type="button"
+                      onClick={() => executeSearch(chip)}
+                      className="px-2.5 py-1 rounded-xl bg-white hover:bg-sky-100 border border-sky-200 text-xs font-semibold text-sky-900 transition-colors cursor-pointer max-w-[240px] truncate"
+                    >
+                      {chip}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Search History */}
             {searchQuery.trim().length === 0 && history.length > 0 && (
               <div className="p-3 space-y-2">
                 <div className="flex items-center justify-between px-1">
@@ -343,12 +530,56 @@ export const TopSearchBar: React.FC<TopSearchBarProps> = ({
               </div>
             )}
 
-            {/* Live Product Matches */}
+            {/* Matching Stores Section */}
+            {searchQuery.trim().length > 0 && matchedStores.length > 0 && (
+              <div className="border-b border-sky-100">
+                <div className="px-3.5 py-2 bg-sky-50/60 flex items-center gap-1.5 text-[11px] font-extrabold text-sky-900">
+                  <Store className="w-3.5 h-3.5 text-sky-600" />
+                  <span>ຮ້ານຄ້າທີ່ກົງກັນ ({matchedStores.length})</span>
+                </div>
+                <div className="divide-y divide-sky-50">
+                  {matchedStores.map(({ store }) => (
+                    <button
+                      key={store.id}
+                      type="button"
+                      onClick={() => {
+                        recordHistory(store.name);
+                        setIsFocused(false);
+                        if (onSelectStore) {
+                          onSelectStore(store);
+                        } else {
+                          executeSearch(store.name);
+                        }
+                      }}
+                      className="w-full px-3.5 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-sky-50/80 transition-colors cursor-pointer"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <StoreLogoAvatar store={store} size="sm" />
+                        <div className="min-w-0">
+                          <p className="text-xs sm:text-sm font-bold text-slate-900 truncate">
+                            {store.name}
+                          </p>
+                          <p className="text-[11px] text-slate-500 truncate">
+                            {store.city?.[language] || store.city?.lo || 'ຮ້ານຄ້າໃນລະບົບ'}
+                          </p>
+                        </div>
+                      </div>
+                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-sky-700 shrink-0">
+                        <span>ເຂົ້າຊົມຮ້ານ</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Live Fuzzy Product Matches */}
             {searchQuery.trim().length > 0 &&
-              (quickMatches.length === 0 ? (
+              (quickMatches.length === 0 && matchedStores.length === 0 ? (
                 <div className="p-4 text-center space-y-2">
                   <p className="text-xs sm:text-sm text-slate-600">
-                    {t.noSearchMatch} "{searchQuery}"
+                    {t.noSearchMatch} &quot;{searchQuery}&quot;
                   </p>
                   <button
                     type="button"
@@ -362,8 +593,12 @@ export const TopSearchBar: React.FC<TopSearchBarProps> = ({
                     <span>{t.tryImageScan}</span>
                   </button>
                 </div>
-              ) : (
+              ) : quickMatches.length > 0 ? (
                 <div className="divide-y divide-sky-50">
+                  <div className="px-3.5 py-2 bg-slate-50/70 flex items-center gap-1.5 text-[11px] font-extrabold text-slate-700">
+                    <Package className="w-3.5 h-3.5 text-sky-600" />
+                    <span>ສິນຄ້າທີ່ແນະນຳ ({quickMatches.length})</span>
+                  </div>
                   {quickMatches.map((product) => (
                     <button
                       key={product.id}
@@ -373,7 +608,7 @@ export const TopSearchBar: React.FC<TopSearchBarProps> = ({
                         setIsFocused(false);
                         onSelectProduct(product);
                       }}
-                      className="w-full p-3 flex items-center justify-between gap-3 text-left hover:bg-sky-50/70 transition-colors"
+                      className="w-full p-3 flex items-center justify-between gap-3 text-left hover:bg-sky-50/70 transition-colors cursor-pointer"
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         <div className="w-11 h-11 rounded-xl bg-[#EEF2F6] overflow-hidden shrink-0">
@@ -413,12 +648,12 @@ export const TopSearchBar: React.FC<TopSearchBarProps> = ({
                   <button
                     type="button"
                     onClick={() => executeSearch(searchQuery)}
-                    className="w-full py-2.5 px-4 text-xs font-semibold text-sky-700 bg-[#F6FBFE] hover:bg-sky-50 text-center transition-colors"
+                    className="w-full py-2.5 px-4 text-xs font-semibold text-sky-700 bg-[#F6FBFE] hover:bg-sky-50 text-center transition-colors cursor-pointer"
                   >
                     {t.seeAllSearchResults}
                   </button>
                 </div>
-              ))}
+              ) : null)}
           </div>
         )}
       </div>

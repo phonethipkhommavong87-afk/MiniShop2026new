@@ -537,6 +537,10 @@ export async function createManagedAdminAccount(payload: {
   role: 'admin' | 'shop_owner';
   storeId?: string;
   storeName?: string;
+  bankId?: import('../types/shop').CustomerBankId;
+  bankName?: string;
+  bankAccountName?: string;
+  bankAccountNumber?: string;
 }): Promise<ManagedAdminAccount> {
   const res = await fetch('/api/admin/accounts', {
     method: 'POST',
@@ -583,6 +587,10 @@ export async function updateManagedAdminAccount(
     role?: 'admin' | 'shop_owner';
     storeId?: string;
     storeName?: string;
+    bankId?: import('../types/shop').CustomerBankId;
+    bankName?: string;
+    bankAccountName?: string;
+    bankAccountNumber?: string;
     status?: 'active' | 'suspended';
     newPassword?: string;
   }

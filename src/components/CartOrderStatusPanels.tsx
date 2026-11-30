@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   Calendar,
+  Camera,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -27,6 +28,7 @@ import { getCarrierInfoByNameOrId } from '../data/laoShipping';
 import { SYSTEM_FEE_PER_ITEM } from '../data/pricing';
 import { BankLogo, CUSTOMER_BANK_OPTIONS } from './BankLogos';
 import { useCurrency } from '../context/CurrencyContext';
+import { ImageLightboxModal } from './ImageLightboxModal';
 
 export function resolveOrderStage(order: OrderRecord): OrderFulfillmentStage {
   if (order.fulfillmentStage) return order.fulfillmentStage;
@@ -471,6 +473,11 @@ export const CartOrderStatusPanels: React.FC<CartOrderStatusPanelsProps> = ({
   const [toDate, setToDate] = useState<string>('');
   const [activePreset, setActivePreset] = useState<'all' | 'today' | '7d' | '30d' | 'custom'>('all');
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [proofLightbox, setProofLightbox] = useState<{
+    url: string;
+    caption: string;
+    subcaption?: string;
+  } | null>(null);
 
   useEffect(() => {
     if (activeTab !== 'payment') return;
@@ -794,6 +801,76 @@ export const CartOrderStatusPanels: React.FC<CartOrderStatusPanelsProps> = ({
                     </span>
                   </div>
                 </div>
+
+                {/* Live Camera Proof Photos (Packing & Delivery Evidence) */}
+                {(order.packingProofImageUrl || order.deliveryProofImageUrl) && (
+                  <div className="px-3 py-2.5 bg-sky-50/70 border-t border-sky-100 space-y-1.5">
+                    <p className="text-[11px] font-bold text-sky-900 flex items-center gap-1.5">
+                      <Camera className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                      <span>ຮູບພາບຫຼັກຖານການດຳເນີນງານຈາກຮ້ານຄ້າ (ກົດເພື່ອຂະຫຍາຍ)</span>
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {order.packingProofImageUrl && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setProofLightbox({
+                              url: order.packingProofImageUrl!,
+                              caption: `ຫຼັກຖານການແພັກສິນຄ້າ · #${order.orderId}`,
+                              subcaption: order.packingProofAt,
+                            })
+                          }
+                          className="flex items-center gap-2 p-1.5 pr-3 rounded-xl bg-white border border-indigo-200 hover:border-indigo-400 transition-colors cursor-zoom-in text-left"
+                        >
+                          <img
+                            src={order.packingProofImageUrl}
+                            alt="ຫຼັກຖານການແພັກສິນຄ້າ"
+                            className="w-11 h-11 rounded-lg object-cover border border-indigo-100 shrink-0"
+                          />
+                          <div className="min-w-0">
+                            <p className="text-[11px] font-bold text-indigo-900">
+                              ຫຼັກຖານການແພັກສິນຄ້າ
+                            </p>
+                            {order.packingProofAt && (
+                              <p className="text-[10px] text-slate-500 font-mono-tabular">
+                                {order.packingProofAt}
+                              </p>
+                            )}
+                          </div>
+                        </button>
+                      )}
+                      {order.deliveryProofImageUrl && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setProofLightbox({
+                              url: order.deliveryProofImageUrl!,
+                              caption: `ຫຼັກຖານການຈັດສົ່ງເຖິງທີ່ໝາຍ · #${order.orderId}`,
+                              subcaption: order.deliveryProofAt,
+                            })
+                          }
+                          className="flex items-center gap-2 p-1.5 pr-3 rounded-xl bg-white border border-emerald-200 hover:border-emerald-400 transition-colors cursor-zoom-in text-left"
+                        >
+                          <img
+                            src={order.deliveryProofImageUrl}
+                            alt="ຫຼັກຖານການຈັດສົ່ງເຖິງທີ່ໝາຍ"
+                            className="w-11 h-11 rounded-lg object-cover border border-emerald-100 shrink-0"
+                          />
+                          <div className="min-w-0">
+                            <p className="text-[11px] font-bold text-emerald-900">
+                              ຫຼັກຖານການຈັດສົ່ງເຖິງທີ່ໝາຍ
+                            </p>
+                            {order.deliveryProofAt && (
+                              <p className="text-[10px] text-slate-500 font-mono-tabular">
+                                {order.deliveryProofAt}
+                              </p>
+                            )}
+                          </div>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
 
                 {/* Expandable Full Permanent Order & Bill Details (especially rich in History) */}
                 {isExpanded && (
@@ -1165,6 +1242,22 @@ export const CartOrderStatusPanels: React.FC<CartOrderStatusPanelsProps> = ({
           })}
         </div>
       )}
+
+      <ImageLightboxModal
+        isOpen={Boolean(proofLightbox)}
+        images={
+          proofLightbox
+            ? [
+                {
+                  url: proofLightbox.url,
+                  caption: proofLightbox.caption,
+                  subcaption: proofLightbox.subcaption,
+                },
+              ]
+            : []
+        }
+        onClose={() => setProofLightbox(null)}
+      />
     </div>
   );
 };

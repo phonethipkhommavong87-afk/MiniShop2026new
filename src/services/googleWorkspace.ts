@@ -865,3 +865,86 @@ export async function sendAdminApprovedConfirmationGmail(
   });
   await handleApiResponse(res);
 }
+
+export async function exportFinanceReportToSheet(
+  accessToken: string,
+  spreadsheetId: string,
+  payload: {
+    reportTitle: string;
+    dateRangeLabel: string;
+    categoryLabel: string;
+    headers: string[];
+    rows: (string | number)[][];
+    summaryRows: (string | number)[][];
+  }
+): Promise<{ tabName: string; spreadsheetUrl: string }> {
+  const tabName = 'FinanceReport';
+  const inspectRes = await fetch(
+    `${SHEETS_BASE}/${encodeURIComponent(spreadsheetId)}?fields=sheets.properties.title`,
+    {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    }
+  );
+  const inspected = (await handleApiResponse(inspectRes)) as {
+    sheets?: Array<{ properties?: { title?: string } }>;
+  };
+  const titles = (inspected.sheets || []).map((s) => s.properties?.title || '');
+  if (!titles.includes(tabName)) {
+    const addTabRes = await fetch(
+      `${SHEETS_BASE}/${encodeURIComponent(spreadsheetId)}:batchUpdate`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          requests: [{ addSheet: { properties: { title: tabName } } }],
+        }),
+      }
+    );
+    await handleApiResponse(addTabRes);
+  }
+
+  // Clear existing contents in FinanceReport tab before writing fresh report
+  await fetch(
+    `${SHEETS_BASE}/${encodeURIComponent(spreadsheetId)}/values/${encodeURIComponent(
+      `${tabName}!A1:Z2000`
+    )}:clear`,
+    {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}` },
+    }
+  ).catch(() => {});
+
+  const values: (string | number)[][] = [
+    [payload.reportTitle, '', '', '', '', '', '', '', ''],
+    [`ຊ່ວງເວລາ: ${payload.dateRangeLabel}`, `ໝວດລາຍງານ: ${payload.categoryLabel}`, `ສົ່ງອອກເມື່ອ: ${new Date().toLocaleString('lo-LA')}`],
+    [],
+    payload.headers,
+    ...payload.rows,
+    [],
+    ...payload.summaryRows,
+  ];
+
+  const writeRes = await fetch(
+    `${SHEETS_BASE}/${encodeURIComponent(spreadsheetId)}/values/${encodeURIComponent(
+      `${tabName}!A1`
+    )}?valueInputOption=USER_ENTERED`,
+    {
+      method: 'PUT',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ values }),
+    }
+  );
+  await handleApiResponse(writeRes);
+
+  return {
+    tabName,
+    spreadsheetUrl: `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit`,
+  };
+}
+

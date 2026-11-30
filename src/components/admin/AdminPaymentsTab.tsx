@@ -4,15 +4,19 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   BellRing,
+  Calendar,
+  Camera,
   CheckCircle2,
   CreditCard,
   Edit3,
   Eye,
   EyeOff,
+  FileSpreadsheet,
   FileText,
   KeyRound,
   Landmark,
   Lock,
+  Maximize2,
   Plus,
   QrCode,
   Save,
@@ -33,6 +37,7 @@ import {
   CustomerBankId,
   OrderRecord,
   OrderTrackingStatus,
+  Product,
 } from '../../types/shop';
 import { BankLogo, CUSTOMER_BANK_OPTIONS } from '../BankLogos';
 import { ADMIN_I18N } from '../../i18n/adminTranslations';
@@ -43,6 +48,15 @@ import {
 import { verifyAdminPassword } from '../../services/adminAuthService';
 import { resolveOrderStage } from '../CartOrderStatusPanels';
 import { ImageLightboxModal } from '../ImageLightboxModal';
+import { LiveCameraCaptureModal } from '../LiveCameraCaptureModal';
+import {
+  computeOrderCost,
+  FinanceReportCategory,
+  FinanceReportFullscreenModal,
+  FinanceReportPreset,
+  getPresetDateRange,
+  GoogleSheetsExportPayload,
+} from './FinanceReportFullscreenModal';
 
 export const DEFAULT_ADMIN_QR_IMAGE =
   '/assets/aistudio/WhatsApp_Image_2026-11-28_at_08.01.45_043ab09f.jpeg';
@@ -62,9 +76,14 @@ interface AdminPaymentsTabProps {
   onAdminUpdateOrderStage?: (
     orderId: string,
     stage: 'paid' | 'packing' | 'shipping' | 'delivered' | 'cancelled',
-    note?: string
+    note?: string,
+    proofImageUrl?: string
   ) => void;
   onOpenReceipt: (order: OrderRecord) => void;
+  products?: Product[];
+  onExportFinanceReportToGoogleSheets?: (
+    payload: GoogleSheetsExportPayload
+  ) => Promise<{ spreadsheetUrl: string }>;
   isShopOwnerView?: boolean;
   scopedStoreId?: string;
   scopedStoreName?: string;
@@ -103,6 +122,8 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
   onUpdateOrderTrackingStatus,
   onAdminUpdateOrderStage,
   onOpenReceipt,
+  products = [],
+  onExportFinanceReportToGoogleSheets,
   isShopOwnerView = false,
   scopedStoreId,
   scopedStoreName,
@@ -114,6 +135,17 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
   >({});
   const [confirmedStageId, setConfirmedStageId] = useState<string | null>(null);
   const [slipLightboxUrl, setSlipLightboxUrl] = useState<string | null>(null);
+  const [pendingProofCapture, setPendingProofCapture] = useState<{
+    orderId: string;
+    stage: 'packing' | 'delivered';
+  } | null>(null);
+
+  // Financial Report Fullscreen Modal & Filter Launcher state
+  const [reportModalOpen, setReportModalOpen] = useState(false);
+  const [reportStartDate, setReportStartDate] = useState('');
+  const [reportEndDate, setReportEndDate] = useState('');
+  const [reportPreset, setReportPreset] = useState<FinanceReportPreset | null>('all');
+  const [reportCategory, setReportCategory] = useState<FinanceReportCategory>('all');
 
   const bankIsBound = isRealBankConfigured(bankSettings);
 
@@ -176,16 +208,23 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
     [orders]
   );
 
-  // Automatic Real-Time Financial Summary (Income from Approved Orders vs Expenses)
+  const productById = useMemo(
+    () => new Map(products.map((p) => [p.id, p])),
+    [products]
+  );
+
+  // Automatic Real-Time Financial Summary (Income from Approved Orders vs Cost & Expenses)
   const financialTotals = useMemo(() => {
     let totalIncome = 0;
     let totalProductSales = 0;
+    let totalProductCost = 0;
     let totalSystemFee = 0;
     let totalShippingFee = 0;
 
     paidOrders.forEach((order) => {
       totalIncome += Number(order.total || 0);
       totalProductSales += Number(order.subtotal || 0);
+      totalProductCost += computeOrderCost(order, productById);
       totalSystemFee += Number(order.systemFee || 0);
       totalShippingFee += Number(order.shippingFee || 0);
     });
@@ -195,16 +234,20 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
       0
     );
     const netBalance = totalIncome - totalExpenses;
+    const netProfit =
+      totalIncome - totalProductCost - totalExpenses - totalShippingFee;
 
     return {
       totalIncome,
       totalProductSales,
+      totalProductCost,
       totalSystemFee,
       totalShippingFee,
       totalExpenses,
       netBalance,
+      netProfit,
     };
-  }, [paidOrders, adminExpenses]);
+  }, [paidOrders, adminExpenses, productById]);
 
   const categoryLabels: Record<AdminExpenseCategory, string> = {
     shipping: t.expenseCatShipping,
@@ -635,11 +678,124 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
                 : t.financeSummarySubtitle}
             </p>
           </div>
-          {isShopOwnerView && scopedStoreName && (
-            <span className="px-3 py-1 rounded-xl bg-sky-50 border border-sky-200 text-xs font-bold text-sky-800">
-              ຮ້ານ: {scopedStoreName}
-            </span>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {isShopOwnerView && scopedStoreName && (
+              <span className="px-3 py-1.5 rounded-xl bg-sky-50 border border-sky-200 text-xs font-bold text-sky-800">
+                ຮ້ານ: {scopedStoreName}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => setReportModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-extrabold text-white bg-gradient-to-r from-[#0284C7] to-[#2563EB] hover:opacity-95 rounded-xl shadow-xs transition-all whitespace-nowrap cursor-pointer"
+            >
+              <Maximize2 className="w-3.5 h-3.5 shrink-0" />
+              <span>ເປີດລາຍງານສະຫຼຸບເຕັມຈໍ</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Report Filter & Full-Screen Launcher Bar */}
+        <div className="p-4 rounded-2xl bg-gradient-to-br from-[#F0F9FF] via-white to-[#EEF2FF] border border-sky-200 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-extrabold text-sky-950 flex items-center gap-1.5">
+              <FileSpreadsheet className="w-4 h-4 text-sky-600 shrink-0" />
+              <span>ລະບົບລາຍງານລາຍຮັບ-ລາຍຈ່າຍ & ສົ່ງອອກ (ຮູບພາບ / Excel / Google Sheets)</span>
+            </p>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  { id: '1m', label: '1 ເດືອນ' },
+                  { id: '3m', label: '3 ເດືອນ' },
+                  { id: '6m', label: '6 ເດືອນ' },
+                  { id: '1y', label: '1 ປີ' },
+                  { id: 'all', label: 'ທັງໝົດ' },
+                ] as Array<{ id: FinanceReportPreset; label: string }>
+              ).map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => {
+                    const range = getPresetDateRange(preset.id);
+                    setReportPreset(preset.id);
+                    setReportStartDate(range.startDate);
+                    setReportEndDate(range.endDate);
+                  }}
+                  className={`px-2.5 py-1 text-[11px] font-bold rounded-lg border transition-colors cursor-pointer ${
+                    reportPreset === preset.id
+                      ? 'bg-sky-600 text-white border-sky-600'
+                      : 'bg-white text-sky-900 border-sky-200 hover:bg-sky-50'
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5 items-end">
+            <div className="lg:col-span-3 space-y-1">
+              <label className="text-[11px] font-bold text-slate-600 flex items-center gap-1">
+                <Calendar className="w-3 h-3 text-sky-600" />
+                <span>ວັນທີເລີ່ມຕົ້ນ</span>
+              </label>
+              <input
+                type="date"
+                value={reportStartDate}
+                onChange={(e) => {
+                  setReportStartDate(e.target.value);
+                  setReportPreset(null);
+                }}
+                className="w-full px-3 py-1.5 text-xs font-mono-tabular bg-white border border-sky-200 rounded-xl focus:outline-none focus:border-sky-500"
+              />
+            </div>
+
+            <div className="lg:col-span-3 space-y-1">
+              <label className="text-[11px] font-bold text-slate-600 flex items-center gap-1">
+                <Calendar className="w-3 h-3 text-rose-500" />
+                <span>ວັນທີສິ້ນສຸດ</span>
+              </label>
+              <input
+                type="date"
+                value={reportEndDate}
+                onChange={(e) => {
+                  setReportEndDate(e.target.value);
+                  setReportPreset(null);
+                }}
+                className="w-full px-3 py-1.5 text-xs font-mono-tabular bg-white border border-sky-200 rounded-xl focus:outline-none focus:border-sky-500"
+              />
+            </div>
+
+            <div className="lg:col-span-3 space-y-1">
+              <label className="text-[11px] font-bold text-slate-600 block">
+                ເລືອກໝວດໝູ່ລາຍງານ
+              </label>
+              <select
+                value={reportCategory}
+                onChange={(e) =>
+                  setReportCategory(e.target.value as FinanceReportCategory)
+                }
+                className="w-full px-3 py-1.5 text-xs font-bold bg-white border border-sky-200 rounded-xl focus:outline-none focus:border-sky-500"
+              >
+                <option value="all">ຍອດທັງໝົດ</option>
+                <option value="shipping">ຍອດຄ່າຈັດສົ່ງ</option>
+                <option value="income">ຍອດລາຍຮັບ</option>
+                <option value="expense">ຍອດລາຍຈ່າຍ</option>
+                <option value="profit">ກຳໄລສຸດທິ</option>
+              </select>
+            </div>
+
+            <div className="lg:col-span-3">
+              <button
+                type="button"
+                onClick={() => setReportModalOpen(true)}
+                className="w-full inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-extrabold text-white bg-slate-900 hover:bg-slate-800 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Maximize2 className="w-3.5 h-3.5 shrink-0" />
+                <span>ເບິ່ງຕາຕະລາງ & ສົ່ງອອກ</span>
+              </button>
+            </div>
+          </div>
         </div>
 
         {/* 4 Financial KPI Cards */}
@@ -664,18 +820,18 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
             </p>
           </div>
 
-          <div className="p-4 rounded-2xl bg-sky-50/80 border border-sky-200 space-y-1.5">
-            <div className="flex items-center justify-between text-sky-900">
-              <span className="text-xs font-bold">{t.netBalanceLabel}</span>
+          <div className="p-4 rounded-2xl bg-indigo-50/80 border border-indigo-200 space-y-1.5">
+            <div className="flex items-center justify-between text-indigo-900">
+              <span className="text-xs font-bold">ກຳໄລສຸດທິ (ຫັກຕົ້ນທຶນແລ້ວ)</span>
               <Wallet className="w-4 h-4 shrink-0" />
             </div>
             <p
               className={`font-mono-tabular text-2xl font-extrabold ${
-                financialTotals.netBalance >= 0 ? 'text-sky-950' : 'text-rose-700'
+                financialTotals.netProfit >= 0 ? 'text-indigo-950' : 'text-rose-700'
               }`}
             >
-              {financialTotals.netBalance >= 0 ? '+' : '-'}₭
-              {Math.abs(financialTotals.netBalance).toLocaleString('en-US')}
+              {financialTotals.netProfit >= 0 ? '+' : '-'}₭
+              {Math.abs(financialTotals.netProfit).toLocaleString('en-US')}
             </p>
           </div>
 
@@ -693,8 +849,8 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
           </div>
         </div>
 
-        {/* Automatic Income Breakdown Strip */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3.5 rounded-2xl bg-[#F6FBFE] border border-sky-100 text-xs">
+        {/* Automatic Income & Cost Breakdown Strip */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 p-3.5 rounded-2xl bg-[#F6FBFE] border border-sky-100 text-xs">
           <div className="flex items-center justify-between sm:block sm:space-y-0.5">
             <span className="text-slate-600 font-medium">
               {t.incomeProductSalesLabel}
@@ -703,7 +859,15 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
               ₭{financialTotals.totalProductSales.toLocaleString('en-US')}
             </p>
           </div>
-          <div className="flex items-center justify-between sm:block sm:space-y-0.5 sm:border-l sm:border-sky-200 sm:pl-3">
+          <div className="flex items-center justify-between sm:block sm:space-y-0.5 lg:border-l lg:border-sky-200 lg:pl-3">
+            <span className="text-amber-700 font-semibold">
+              ຕົ້ນທຶນສິນຄ້າລວມ
+            </span>
+            <p className="font-mono-tabular text-sm font-bold text-amber-800">
+              ₭{financialTotals.totalProductCost.toLocaleString('en-US')}
+            </p>
+          </div>
+          <div className="flex items-center justify-between sm:block sm:space-y-0.5 lg:border-l lg:border-sky-200 lg:pl-3">
             <span className="text-slate-600 font-medium">
               {t.incomeSystemFeeLabel}
             </span>
@@ -711,12 +875,21 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
               ₭{financialTotals.totalSystemFee.toLocaleString('en-US')}
             </p>
           </div>
-          <div className="flex items-center justify-between sm:block sm:space-y-0.5 sm:border-l sm:border-sky-200 sm:pl-3">
+          <div className="flex items-center justify-between sm:block sm:space-y-0.5 lg:border-l lg:border-sky-200 lg:pl-3">
             <span className="text-slate-600 font-medium">
               {t.incomeShippingFeeLabel}
             </span>
             <p className="font-mono-tabular text-sm font-bold text-slate-900">
               ₭{financialTotals.totalShippingFee.toLocaleString('en-US')}
+            </p>
+          </div>
+          <div className="flex items-center justify-between sm:block sm:space-y-0.5 lg:border-l lg:border-sky-200 lg:pl-3">
+            <span className="text-indigo-700 font-semibold">
+              ຍອດຄົງເຫຼືອສຸດທິ
+            </span>
+            <p className="font-mono-tabular text-sm font-bold text-indigo-900">
+              {financialTotals.netBalance >= 0 ? '+' : '-'}₭
+              {Math.abs(financialTotals.netBalance).toLocaleString('en-US')}
             </p>
           </div>
         </div>
@@ -1471,6 +1644,30 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
                         ₭{order.total.toLocaleString('en-US')}
                       </strong>
                     </p>
+                    {(order.packingProofImageUrl || order.deliveryProofImageUrl) && (
+                      <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                        {order.packingProofImageUrl && (
+                          <button
+                            type="button"
+                            onClick={() => setSlipLightboxUrl(order.packingProofImageUrl || null)}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-indigo-50 border border-indigo-200 text-[10px] font-bold text-indigo-800 cursor-zoom-in"
+                          >
+                            <Camera className="w-3 h-3" />
+                            <span>ຮູບແພັກສິນຄ້າ</span>
+                          </button>
+                        )}
+                        {order.deliveryProofImageUrl && (
+                          <button
+                            type="button"
+                            onClick={() => setSlipLightboxUrl(order.deliveryProofImageUrl || null)}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 border border-emerald-200 text-[10px] font-bold text-emerald-800 cursor-zoom-in"
+                          >
+                            <Camera className="w-3 h-3" />
+                            <span>ຮູບຈັດສົ່ງສຳເລັດ</span>
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -1499,6 +1696,13 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
                     <button
                       type="button"
                       onClick={() => {
+                        if (draftStage === 'packing' || draftStage === 'delivered') {
+                          setPendingProofCapture({
+                            orderId: order.orderId,
+                            stage: draftStage,
+                          });
+                          return;
+                        }
                         if (onAdminUpdateOrderStage) {
                           onAdminUpdateOrderStage(order.orderId, draftStage);
                         } else {
@@ -1550,6 +1754,55 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
         isOpen={Boolean(slipLightboxUrl)}
         images={slipLightboxUrl ? [{ url: slipLightboxUrl, caption: 'Transfer Slip' }] : []}
         onClose={() => setSlipLightboxUrl(null)}
+      />
+
+      {/* Fullscreen Financial Report Modal (Image / Excel / Google Sheets Export) */}
+      <FinanceReportFullscreenModal
+        isOpen={reportModalOpen}
+        onClose={() => setReportModalOpen(false)}
+        orders={orders}
+        adminExpenses={adminExpenses}
+        products={products}
+        storeTitle={isShopOwnerView && scopedStoreName ? scopedStoreName : undefined}
+        initialStartDate={reportStartDate}
+        initialEndDate={reportEndDate}
+        initialCategory={reportCategory}
+        onExportToGoogleSheets={onExportFinanceReportToGoogleSheets}
+      />
+      {/* Mandatory Live Camera Proof Modal for Packing / Delivered */}
+      <LiveCameraCaptureModal
+        isOpen={Boolean(pendingProofCapture)}
+        title={
+          pendingProofCapture?.stage === 'packing'
+            ? 'ຖ່າຍຮູບຫຼັກຖານການແພັກສິນຄ້າ'
+            : 'ຖ່າຍຮູບຫຼັກຖານການຈັດສົ່ງເຖິງທີ່ໝາຍ'
+        }
+        instructionText={
+          pendingProofCapture?.stage === 'packing'
+            ? 'ກະລຸນາຖ່າຍຮູບຫຼັກຖານການແພັກສິນຄ້າ'
+            : 'ກະລຸນາຖ່າຍຮູບຫຼັກຖານການຈັດສົ່ງເຖິງທີ່ໝາຍ'
+        }
+        initialFacingMode="environment"
+        allowCameraSwitch={true}
+        guideType="proof"
+        onClose={() => setPendingProofCapture(null)}
+        onCapture={(capturedDataUrl) => {
+          if (!pendingProofCapture) return;
+          const { orderId, stage } = pendingProofCapture;
+          setPendingProofCapture(null);
+          if (onAdminUpdateOrderStage) {
+            onAdminUpdateOrderStage(orderId, stage, undefined, capturedDataUrl);
+          } else {
+            onUpdateOrderTrackingStatus(
+              orderId,
+              stage === 'packing' ? 'ກຳລັງກຽມອໍເດີ້' : 'ອໍເດີ້ເຖິງປາຍທາງແລ້ວ'
+            );
+          }
+          setConfirmedStageId(orderId);
+          window.setTimeout(() => {
+            setConfirmedStageId((curr) => (curr === orderId ? null : curr));
+          }, 2500);
+        }}
       />
     </div>
   );

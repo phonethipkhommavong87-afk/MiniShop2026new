@@ -207,7 +207,10 @@ interface StoredCustomerRecord {
   storeCreditBalance?: number;
   storeCreditHistory?: unknown[];
   savedVoucherCodes?: string[];
+  usedVoucherCodes?: string[];
   kyc?: Record<string, unknown>;
+  blocked?: boolean;
+  blockedAt?: string;
   accountState: StoredCustomerState;
   updatedAt: number;
 }
@@ -217,6 +220,7 @@ interface SharedStorefrontDb {
   products?: unknown[];
   bankSettings?: Record<string, unknown>;
   chats?: Record<string, unknown[]>;
+  vouchers?: unknown[];
 }
 
 interface StoredAdminExpense {
@@ -244,6 +248,24 @@ interface ManagedAdminRecord {
   role: 'admin' | 'shop_owner';
   storeId?: string;
   storeName?: string;
+  shopCode?: string;
+  shopApplicationId?: string;
+  productCategoryText?: string;
+  logoUrl?: string;
+  province?: string;
+  district?: string;
+  village?: string;
+  email?: string;
+  docType?: 'id_card' | 'passport' | 'family_book' | 'driver_license';
+  docNumber?: string;
+  docFrontImageUrl?: string;
+  docBackImageUrl?: string;
+  docSelfieImageUrl?: string;
+  ownerFaceImageUrl?: string;
+  bankId?: string;
+  bankName?: string;
+  bankAccountName?: string;
+  bankAccountNumber?: string;
   status: ManagedAdminStatus;
   passwordSalt: string;
   passwordHashHex: string;
@@ -253,6 +275,53 @@ interface ManagedAdminRecord {
   updatedAt: number;
 }
 
+interface StoredShopApplicationFieldRejection {
+  fieldKey: string;
+  fieldLabel: string;
+  reason: string;
+  updatedAt: string;
+}
+
+interface StoredShopApplicationRecord {
+  id: string;
+  customerId: string;
+  customerPhone: string;
+  storeName: string;
+  ownerFullName: string;
+  productCategoryText: string;
+  phone: string;
+  logoUrl?: string;
+  province: string;
+  district: string;
+  village: string;
+  docType: 'id_card' | 'passport' | 'family_book' | 'driver_license';
+  docNumber: string;
+  docFrontImageUrl: string;
+  docBackImageUrl?: string;
+  docSelfieImageUrl: string;
+  ownerFaceImageUrl: string;
+  bankId: 'bcel_one' | 'ldb' | 'jdb' | 'indochina';
+  bankName: string;
+  bankAccountName: string;
+  bankAccountNumber: string;
+  email: string;
+  status: 'pending' | 'rejected' | 'approved';
+  rejectedFields?: StoredShopApplicationFieldRejection[];
+  adminNote?: string;
+  approvedShopCode?: string;
+  approvedStoreId?: string;
+  approvedAdminAccountId?: string;
+  createdAt: string;
+  updatedAt: string;
+  createdTimestamp: number;
+}
+
+interface BlockedPhoneRecord {
+  phoneNormalized: string;
+  customerId?: string;
+  blockedAt: string;
+}
+
 interface PersistentMiniShopDb {
   adminSessionSecret?: string;
   claimedAdmin: ClaimedAdminRecord | null;
@@ -260,10 +329,12 @@ interface PersistentMiniShopDb {
   pendingAdminApprovals: Record<string, PendingAdminApprovalRecord>;
   managedAdmins: Record<string, ManagedAdminRecord>;
   customers: Record<string, StoredCustomerRecord>;
+  blockedPhones: Record<string, BlockedPhoneRecord>;
   orders: Record<string, Record<string, unknown>>;
   shared: SharedStorefrontDb;
   adminExpenses: StoredAdminExpense[];
   supportChatSessions: Record<string, Record<string, unknown>>;
+  shopApplications: Record<string, StoredShopApplicationRecord>;
 }
 
 function createEmptyDb(): PersistentMiniShopDb {
@@ -274,10 +345,12 @@ function createEmptyDb(): PersistentMiniShopDb {
     pendingAdminApprovals: {},
     managedAdmins: {},
     customers: {},
+    blockedPhones: {},
     orders: {},
     shared: {},
     adminExpenses: [],
     supportChatSessions: {},
+    shopApplications: {},
   };
 }
 
@@ -305,6 +378,10 @@ function loadPersistentDb(): PersistentMiniShopDb {
         parsed.customers && typeof parsed.customers === 'object'
           ? parsed.customers
           : {},
+      blockedPhones:
+        parsed.blockedPhones && typeof parsed.blockedPhones === 'object'
+          ? parsed.blockedPhones
+          : {},
       orders:
         parsed.orders && typeof parsed.orders === 'object' ? parsed.orders : {},
       shared:
@@ -316,6 +393,11 @@ function loadPersistentDb(): PersistentMiniShopDb {
         parsed.supportChatSessions &&
         typeof parsed.supportChatSessions === 'object'
           ? parsed.supportChatSessions
+          : {},
+      shopApplications:
+        parsed.shopApplications &&
+        typeof parsed.shopApplications === 'object'
+          ? parsed.shopApplications
           : {},
     };
   } catch {
@@ -529,6 +611,24 @@ function toPublicManagedAdmin(rec: ManagedAdminRecord) {
     role: rec.role,
     storeId: rec.storeId,
     storeName: rec.storeName,
+    shopCode: rec.role === 'shop_owner' ? rec.shopCode || rec.adminId : undefined,
+    shopApplicationId: rec.role === 'shop_owner' ? rec.shopApplicationId : undefined,
+    productCategoryText: rec.role === 'shop_owner' ? rec.productCategoryText : undefined,
+    logoUrl: rec.role === 'shop_owner' ? rec.logoUrl : undefined,
+    province: rec.role === 'shop_owner' ? rec.province : undefined,
+    district: rec.role === 'shop_owner' ? rec.district : undefined,
+    village: rec.role === 'shop_owner' ? rec.village : undefined,
+    email: rec.role === 'shop_owner' ? rec.email : undefined,
+    docType: rec.role === 'shop_owner' ? rec.docType : undefined,
+    docNumber: rec.role === 'shop_owner' ? rec.docNumber : undefined,
+    docFrontImageUrl: rec.role === 'shop_owner' ? rec.docFrontImageUrl : undefined,
+    docBackImageUrl: rec.role === 'shop_owner' ? rec.docBackImageUrl : undefined,
+    docSelfieImageUrl: rec.role === 'shop_owner' ? rec.docSelfieImageUrl : undefined,
+    ownerFaceImageUrl: rec.role === 'shop_owner' ? rec.ownerFaceImageUrl : undefined,
+    bankId: rec.role === 'shop_owner' ? rec.bankId : undefined,
+    bankName: rec.role === 'shop_owner' ? rec.bankName : undefined,
+    bankAccountName: rec.role === 'shop_owner' ? rec.bankAccountName : undefined,
+    bankAccountNumber: rec.role === 'shop_owner' ? rec.bankAccountNumber : undefined,
     status: rec.status,
     isSuperAdmin: false,
     approvedBy: rec.approvedBy,
@@ -946,7 +1046,12 @@ function toPublicCustomerProfile(record: StoredCustomerRecord) {
     savedVoucherCodes: Array.isArray(record.savedVoucherCodes)
       ? record.savedVoucherCodes.slice(0, 50)
       : [],
+    usedVoucherCodes: Array.isArray(record.usedVoucherCodes)
+      ? record.usedVoucherCodes.slice(0, 100)
+      : [],
     kyc: record.kyc || undefined,
+    blocked: Boolean(record.blocked),
+    blockedAt: record.blockedAt,
   };
 }
 
@@ -999,14 +1104,16 @@ function isCustomerIdTaken(candidate: string): boolean {
   return false;
 }
 
+const BLOCKED_ACCOUNT_ERROR_LAO = 'ບັນຊີຖືກລະງັບ ກະລຸນາຕິດຕໍ່ແອັດມິນ';
+
 function generateServerCustomerId(): string {
-  for (let i = 0; i < 80; i += 1) {
-    const timeTail = String(Date.now()).slice(-4);
-    const randDigits = String(crypto.randomInt(10000, 100000));
-    const candidate = `CUS-${timeTail}${randDigits}`;
+  for (let i = 0; i < 120; i += 1) {
+    const rand7 = String(crypto.randomInt(1000000, 10000000));
+    const candidate = `CUS-${rand7}`;
     if (!isCustomerIdTaken(candidate)) return candidate;
   }
-  return `CUS-${Date.now()}${crypto.randomInt(100, 999)}`;
+  const fallback7 = String(Date.now()).slice(-7).padStart(7, '9');
+  return `CUS-${fallback7}`;
 }
 
 function findCustomerByNormalizedPhone(
@@ -1018,6 +1125,17 @@ function findCustomerByNormalizedPhone(
     }
   }
   return null;
+}
+
+function isPhoneBlocked(phoneNormalized: string): boolean {
+  if (!phoneNormalized) return false;
+  for (const entry of Object.values(persistentDb.blockedPhones || {})) {
+    if (entry && phonesMatch(entry.phoneNormalized, phoneNormalized)) {
+      return true;
+    }
+  }
+  const existing = findCustomerByNormalizedPhone(phoneNormalized);
+  return Boolean(existing?.blocked);
 }
 
 function getCustomerOrdersSorted(customerId: string): Record<string, unknown>[] {
@@ -1516,6 +1634,10 @@ async function startServer() {
       role?: unknown;
       storeId?: unknown;
       storeName?: unknown;
+      bankId?: unknown;
+      bankName?: unknown;
+      bankAccountName?: unknown;
+      bankAccountNumber?: unknown;
     };
 
     const displayName = sanitizeShortString(body.displayName, 120);
@@ -1533,6 +1655,15 @@ async function startServer() {
       resolveStoreNameFromShared(storeId) ||
       sanitizeShortString(body.storeName, 120) ||
       undefined;
+    const validBankIds = new Set(['bcel_one', 'ldb', 'jdb', 'indochina']);
+    const bankId =
+      typeof body.bankId === 'string' && validBankIds.has(body.bankId)
+        ? body.bankId
+        : undefined;
+    const bankName = sanitizeShortString(body.bankName, 80) || undefined;
+    const bankAccountName = sanitizeShortString(body.bankAccountName, 120) || undefined;
+    const bankAccountNumber =
+      sanitizeShortString(body.bankAccountNumber, 64).replace(/[^0-9]/g, '') || undefined;
 
     if (!displayName || phoneNormalized.replace(/\D/g, '').length < 8 || !adminId || password.length < 4) {
       res.status(400).json({
@@ -1579,6 +1710,10 @@ async function startServer() {
       role,
       storeId: role === 'shop_owner' ? storeId : undefined,
       storeName: role === 'shop_owner' ? storeName : undefined,
+      bankId: role === 'shop_owner' ? bankId : undefined,
+      bankName: role === 'shop_owner' ? bankName : undefined,
+      bankAccountName: role === 'shop_owner' ? bankAccountName : undefined,
+      bankAccountNumber: role === 'shop_owner' ? bankAccountNumber : undefined,
       status: 'pending_approval',
       passwordSalt: salt,
       passwordHashHex: hash,
@@ -1658,6 +1793,10 @@ async function startServer() {
       role?: unknown;
       storeId?: unknown;
       storeName?: unknown;
+      bankId?: unknown;
+      bankName?: unknown;
+      bankAccountName?: unknown;
+      bankAccountNumber?: unknown;
       status?: unknown;
       newPassword?: unknown;
     };
@@ -1713,9 +1852,27 @@ async function startServer() {
           sanitizeShortString(body.storeName, 120) ||
           record.storeName;
       }
+      const validBankIds = new Set(['bcel_one', 'ldb', 'jdb', 'indochina']);
+      if (typeof body.bankId === 'string' && validBankIds.has(body.bankId)) {
+        record.bankId = body.bankId;
+      }
+      if (body.bankName !== undefined) {
+        record.bankName = sanitizeShortString(body.bankName, 80) || undefined;
+      }
+      if (body.bankAccountName !== undefined) {
+        record.bankAccountName = sanitizeShortString(body.bankAccountName, 120) || undefined;
+      }
+      if (body.bankAccountNumber !== undefined) {
+        record.bankAccountNumber =
+          sanitizeShortString(body.bankAccountNumber, 64).replace(/[^0-9]/g, '') || undefined;
+      }
     } else {
       record.storeId = undefined;
       record.storeName = undefined;
+      record.bankId = undefined;
+      record.bankName = undefined;
+      record.bankAccountName = undefined;
+      record.bankAccountNumber = undefined;
     }
 
     if (body.status === 'active' || body.status === 'suspended') {
@@ -1799,11 +1956,28 @@ async function startServer() {
       });
       return;
     }
+    if (record.blocked || isPhoneBlocked(record.phoneNormalized)) {
+      res.setHeader(
+        'Set-Cookie',
+        buildCustomerCookieHeader('', 0, isSecureRequest(req))
+      );
+      res.json({
+        authenticated: false,
+        blocked: true,
+        error: BLOCKED_ACCOUNT_ERROR_LAO,
+        shared: persistentDb.shared,
+      });
+      return;
+    }
+    const customerShopApps = Object.values(persistentDb.shopApplications || {})
+      .filter((a) => a && a.customerId === record.customerId)
+      .sort((a, b) => (b.createdTimestamp || 0) - (a.createdTimestamp || 0));
     res.json({
       authenticated: true,
       profile: toPublicCustomerProfile(record),
       accountState: record.accountState,
       orders: getCustomerOrdersSorted(record.customerId),
+      shopApplications: customerShopApps,
       shared: persistentDb.shared,
     });
   });
@@ -1839,6 +2013,13 @@ async function startServer() {
     if (password.length < 4 || password.length > 128) {
       res.status(400).json({
         error: 'ກະລຸນາຕັ້ງລະຫັດຜ່ານຢ່າງໜ້ອຍ 4 ຕົວອັກສອນ',
+      });
+      return;
+    }
+
+    if (isPhoneBlocked(phoneNormalized)) {
+      res.status(403).json({
+        error: BLOCKED_ACCOUNT_ERROR_LAO,
       });
       return;
     }
@@ -1942,9 +2123,22 @@ async function startServer() {
       return;
     }
 
+    if (isPhoneBlocked(phoneNormalized)) {
+      res.status(403).json({
+        error: BLOCKED_ACCOUNT_ERROR_LAO,
+      });
+      return;
+    }
+
     let record = findCustomerByNormalizedPhone(phoneNormalized);
 
     if (record) {
+      if (record.blocked) {
+        res.status(403).json({
+          error: BLOCKED_ACCOUNT_ERROR_LAO,
+        });
+        return;
+      }
       const candidateHash = hashPasswordScrypt(password, record.passwordSalt);
       let passOk = timingSafeHexEqual(candidateHash, record.passwordHashHex);
       if (!passOk && rawPassword !== password) {
@@ -2110,6 +2304,10 @@ async function startServer() {
       res.status(404).json({ error: 'ບໍ່ພົບບັນຊີຜູ້ໃຊ້' });
       return;
     }
+    if (record.blocked || isPhoneBlocked(record.phoneNormalized)) {
+      res.status(403).json({ error: BLOCKED_ACCOUNT_ERROR_LAO });
+      return;
+    }
 
     const body = req.body as {
       profile?: Record<string, unknown>;
@@ -2118,22 +2316,26 @@ async function startServer() {
 
     if (body.profile && typeof body.profile === 'object') {
       const p = body.profile;
-      const nextFullName = sanitizeShortString(p.fullName, 120);
-      if (nextFullName) record.fullName = nextFullName;
+      const isKycVerifiedLocked = record.kyc?.status === 'verified';
 
-      if (typeof p.phone === 'string') {
-        const nextPhoneNorm = normalizePhoneDigits(p.phone);
-        if (nextPhoneNorm.replace(/\D/g, '').length >= 8) {
-          const conflict = findCustomerByNormalizedPhone(nextPhoneNorm);
-          if (!conflict || conflict.customerId === record.customerId) {
-            record.phone = nextPhoneNorm;
-            record.phoneNormalized = nextPhoneNorm;
+      if (!isKycVerifiedLocked) {
+        const nextFullName = sanitizeShortString(p.fullName, 120);
+        if (nextFullName) record.fullName = nextFullName;
+
+        if (typeof p.phone === 'string') {
+          const nextPhoneNorm = normalizePhoneDigits(p.phone);
+          if (nextPhoneNorm.replace(/\D/g, '').length >= 8) {
+            const conflict = findCustomerByNormalizedPhone(nextPhoneNorm);
+            if (!conflict || conflict.customerId === record.customerId) {
+              record.phone = nextPhoneNorm;
+              record.phoneNormalized = nextPhoneNorm;
+            }
           }
         }
-      }
 
-      if (p.avatarUrl !== undefined) {
-        record.avatarUrl = sanitizeSafeMediaUrl(p.avatarUrl, 500000);
+        if (p.avatarUrl !== undefined) {
+          record.avatarUrl = sanitizeSafeMediaUrl(p.avatarUrl, 500000);
+        }
       }
       if (p.avatarFrameColor !== undefined) {
         record.avatarFrameColor =
@@ -2149,7 +2351,11 @@ async function startServer() {
         record.addresses = p.addresses.slice(0, 3);
       }
       if (Array.isArray(p.bankAccounts)) {
-        record.bankAccounts = p.bankAccounts.slice(0, 1);
+        const isLockedByVerifiedKyc =
+          record.kyc && record.kyc.status === 'verified' && record.kyc.locked === true;
+        if (!isLockedByVerifiedKyc) {
+          record.bankAccounts = p.bankAccounts.slice(0, 1);
+        }
       }
       if (typeof p.storeCreditBalance === 'number' && Number.isFinite(p.storeCreditBalance)) {
         record.storeCreditBalance = Math.max(0, p.storeCreditBalance);
@@ -2162,13 +2368,42 @@ async function startServer() {
           .filter((c): c is string => typeof c === 'string')
           .slice(0, 50);
       }
+      if (Array.isArray(p.usedVoucherCodes)) {
+        record.usedVoucherCodes = p.usedVoucherCodes
+          .filter((c): c is string => typeof c === 'string')
+          .slice(0, 100);
+      }
       if (p.kyc && typeof p.kyc === 'object' && !Array.isArray(p.kyc)) {
-        record.kyc = p.kyc as Record<string, unknown>;
+        // Protect Admin-approved (verified) KYC from being overwritten back to pending by stale tabs
+        const serverKycStatus = record.kyc?.status;
+        const incomingKyc = p.kyc as Record<string, unknown>;
+        if (serverKycStatus !== 'verified') {
+          record.kyc = incomingKyc;
+        }
       }
     }
 
     if (body.accountState && typeof body.accountState === 'object') {
       const s = body.accountState;
+      const existingNotifs = Array.isArray(record.accountState.notifications)
+        ? (record.accountState.notifications as Array<{ id?: unknown }>)
+        : [];
+      let mergedNotifications = record.accountState.notifications;
+      if (Array.isArray(s.notifications)) {
+        const incomingNotifs = s.notifications as Array<{ id?: unknown }>;
+        const incomingIds = new Set(
+          incomingNotifs.map((n) => (typeof n?.id === 'string' ? n.id : '')).filter(Boolean)
+        );
+        // Preserve any server-pushed KYC & Shop Application notifications not yet synced to client
+        const serverOnlyNotifs = existingNotifs.filter(
+          (n) =>
+            typeof n?.id === 'string' &&
+            (n.id.startsWith('KYC-') || n.id.startsWith('SHOPAPP-')) &&
+            !incomingIds.has(n.id)
+        );
+        mergedNotifications = [...serverOnlyNotifs, ...incomingNotifs].slice(0, 50);
+      }
+
       record.accountState = {
         cart: Array.isArray(s.cart)
           ? s.cart.slice(0, 50)
@@ -2181,9 +2416,7 @@ async function startServer() {
           s.language !== undefined
             ? sanitizeLanguage(s.language)
             : record.accountState.language,
-        notifications: Array.isArray(s.notifications)
-          ? s.notifications.slice(0, 50)
-          : record.accountState.notifications,
+        notifications: mergedNotifications,
       };
     }
 
@@ -2194,6 +2427,106 @@ async function startServer() {
       profile: toPublicCustomerProfile(record),
       accountState: record.accountState,
     });
+  });
+
+  // Track customer voucher claim / usage into shared vouchers registry
+  app.post('/api/customer/vouchers/track', (req, res) => {
+    if (!verifyMutationOrigin(req)) {
+      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
+      return;
+    }
+    const session = verifyCustomerToken(extractCustomerTokenFromReq(req));
+    if (!session) {
+      res.status(401).json({ error: 'ກະລຸນາເຂົ້າສູ່ລະບົບກ່ອນ' });
+      return;
+    }
+    const record = persistentDb.customers[session.customerId];
+    if (!record || record.blocked) {
+      res.status(403).json({ error: BLOCKED_ACCOUNT_ERROR_LAO });
+      return;
+    }
+
+    const body = req.body as {
+      action?: unknown;
+      code?: unknown;
+      orderId?: unknown;
+      discountApplied?: unknown;
+    };
+    const action = body.action === 'use' ? 'use' : 'claim';
+    const rawCode = sanitizeShortString(body.code, 64).toLowerCase();
+    if (!rawCode) {
+      res.status(400).json({ error: 'ບໍ່ພົບລະຫັດບັດສ່ວນຫຼຸດ' });
+      return;
+    }
+
+    const vouchers = Array.isArray(persistentDb.shared.vouchers)
+      ? (persistentDb.shared.vouchers as Array<Record<string, unknown>>)
+      : [];
+    const nowTs = Date.now();
+    const nowStr = new Date(nowTs).toLocaleString('lo-LA');
+
+    let changed = false;
+    const nextVouchers = vouchers.map((v) => {
+      if (!v || typeof v.code !== 'string' || v.code.toLowerCase() !== rawCode) {
+        return v;
+      }
+      changed = true;
+      if (action === 'claim') {
+        const existingClaims = Array.isArray(v.claimedBy)
+          ? (v.claimedBy as Array<Record<string, unknown>>)
+          : [];
+        const already = existingClaims.some((c) => c?.customerId === record.customerId);
+        if (already) return v;
+        return {
+          ...v,
+          claimedBy: [
+            {
+              customerId: record.customerId,
+              customerName: record.fullName,
+              customerPhone: record.phone,
+              customerAvatarUrl: record.avatarUrl,
+              claimedAt: nowStr,
+              claimedTimestamp: nowTs,
+            },
+            ...existingClaims,
+          ].slice(0, 200),
+        };
+      }
+      const orderId = sanitizeShortString(body.orderId, 64) || '-';
+      const existingUses = Array.isArray(v.usedBy)
+        ? (v.usedBy as Array<Record<string, unknown>>)
+        : [];
+      const alreadyUsedForOrder = existingUses.some(
+        (u) => u?.orderId === orderId && u?.customerId === record.customerId
+      );
+      if (alreadyUsedForOrder) return v;
+      return {
+        ...v,
+        usedCount: Math.max(Number(v.usedCount || 0) + 1, existingUses.length + 1),
+        usedBy: [
+          {
+            customerId: record.customerId,
+            customerName: record.fullName,
+            customerPhone: record.phone,
+            customerAvatarUrl: record.avatarUrl,
+            orderId,
+            usedAt: nowStr,
+            usedTimestamp: nowTs,
+            discountApplied:
+              typeof body.discountApplied === 'number'
+                ? Math.max(0, body.discountApplied)
+                : Number(v.discountAmount || 0),
+          },
+          ...existingUses,
+        ].slice(0, 200),
+      };
+    });
+
+    if (changed) {
+      persistentDb.shared.vouchers = nextVouchers;
+      savePersistentDb();
+    }
+    res.json({ ok: true, vouchers: persistentDb.shared.vouchers || [] });
   });
 
   app.post('/api/customer/orders', (req, res) => {
@@ -2345,11 +2678,18 @@ async function startServer() {
       ? persistentDb.adminExpenses.filter((e) => e.storeId === scopedStoreId)
       : persistentDb.adminExpenses;
 
+    const shopApplications = isShopOwner
+      ? []
+      : Object.values(persistentDb.shopApplications || {}).sort(
+          (a, b) => (b.createdTimestamp || 0) - (a.createdTimestamp || 0)
+        );
+
     res.json({
       customers,
       orders,
       shared: persistentDb.shared,
       adminExpenses,
+      shopApplications,
     });
   });
 
@@ -2478,6 +2818,9 @@ async function startServer() {
     }
     if (body.chats && typeof body.chats === 'object') {
       persistentDb.shared.chats = body.chats;
+    }
+    if (Array.isArray(body.vouchers)) {
+      persistentDb.shared.vouchers = body.vouchers.slice(0, 300);
     }
     savePersistentDb();
     res.json({ ok: true, shared: persistentDb.shared });
@@ -2781,6 +3124,7 @@ async function startServer() {
       kyc?: unknown;
       storeCreditBalance?: unknown;
       newPassword?: unknown;
+      notification?: unknown;
     };
 
     let record = persistentDb.customers[customerId];
@@ -2814,6 +3158,7 @@ async function startServer() {
         storeCreditBalance: 0,
         storeCreditHistory: [],
         savedVoucherCodes: [],
+        usedVoucherCodes: [],
         accountState: {
           cart: [],
           welcomeCouponClaimed: false,
@@ -2869,10 +3214,112 @@ async function startServer() {
       record.passwordSalt = salt;
       record.passwordHashHex = hashPasswordScrypt(cleanPass, salt);
     }
+    if (body.notification && typeof body.notification === 'object' && !Array.isArray(body.notification)) {
+      const incomingNotif = body.notification as { id?: unknown };
+      const existingNotifs = Array.isArray(record.accountState?.notifications)
+        ? (record.accountState.notifications as Array<{ id?: unknown }>)
+        : [];
+      const filtered =
+        typeof incomingNotif.id === 'string'
+          ? existingNotifs.filter((n) => n?.id !== incomingNotif.id)
+          : existingNotifs;
+      record.accountState = {
+        ...(record.accountState || {
+          cart: [],
+          welcomeCouponClaimed: false,
+          language: 'lo',
+          notifications: [],
+        }),
+        notifications: [incomingNotif, ...filtered].slice(0, 50),
+      };
+    }
 
     record.updatedAt = Date.now();
     savePersistentDb();
     res.json({ ok: true, profile: toPublicCustomerProfile(record) });
+  });
+
+  // Admin-Only: Block or Unblock customer account without deleting
+  app.post('/api/admin/customers/:customerId/block', (req, res) => {
+    if (!verifyMutationOrigin(req)) {
+      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
+      return;
+    }
+    const session = verifyAdminToken(extractAdminTokenFromReq(req));
+    if (!session) {
+      res.status(401).json({ error: 'ກະລຸນາເຂົ້າສູ່ລະບົບແອັດມິນກ່ອນ' });
+      return;
+    }
+    if (session.role === 'shop_owner') {
+      res.status(403).json({ error: 'ເຈົ້າຂອງຮ້ານບໍ່ມີສິດບລັອກບັນຊີລູກຄ້າ' });
+      return;
+    }
+
+    const customerId = sanitizeShortString(req.params.customerId, 64);
+    const record = persistentDb.customers[customerId];
+    if (!record) {
+      res.status(404).json({ error: 'ບໍ່ພົບບັນຊີລູກຄ້າ' });
+      return;
+    }
+
+    const { blocked } = req.body as { blocked?: unknown };
+    const nextBlocked = Boolean(blocked);
+    record.blocked = nextBlocked;
+    record.blockedAt = nextBlocked ? new Date().toLocaleString('lo-LA') : undefined;
+    record.updatedAt = Date.now();
+
+    if (!persistentDb.blockedPhones) {
+      persistentDb.blockedPhones = {};
+    }
+    if (nextBlocked) {
+      persistentDb.blockedPhones[record.phoneNormalized] = {
+        phoneNormalized: record.phoneNormalized,
+        customerId: record.customerId,
+        blockedAt: record.blockedAt || new Date().toLocaleString('lo-LA'),
+      };
+    } else {
+      for (const [k, entry] of Object.entries(persistentDb.blockedPhones)) {
+        if (entry && phonesMatch(entry.phoneNormalized, record.phoneNormalized)) {
+          delete persistentDb.blockedPhones[k];
+        }
+      }
+    }
+
+    savePersistentDb();
+    res.json({ ok: true, profile: toPublicCustomerProfile(record) });
+  });
+
+  // Admin-Only: Permanently delete customer account (allows re-registration with same phone)
+  app.delete('/api/admin/customers/:customerId', (req, res) => {
+    if (!verifyMutationOrigin(req)) {
+      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
+      return;
+    }
+    const session = verifyAdminToken(extractAdminTokenFromReq(req));
+    if (!session) {
+      res.status(401).json({ error: 'ກະລຸນາເຂົ້າສູ່ລະບົບແອັດມິນກ່ອນ' });
+      return;
+    }
+    if (session.role === 'shop_owner') {
+      res.status(403).json({ error: 'ເຈົ້າຂອງຮ້ານບໍ່ມີສິດລຶບບັນຊີລູກຄ້າ' });
+      return;
+    }
+
+    const customerId = sanitizeShortString(req.params.customerId, 64);
+    const existing = persistentDb.customers[customerId];
+    if (existing) {
+      // Remove any block entries on this phone so customer can register again normally
+      if (persistentDb.blockedPhones) {
+        for (const [k, entry] of Object.entries(persistentDb.blockedPhones)) {
+          if (entry && phonesMatch(entry.phoneNormalized, existing.phoneNormalized)) {
+            delete persistentDb.blockedPhones[k];
+          }
+        }
+      }
+      delete persistentDb.customers[customerId];
+      savePersistentDb();
+    }
+    res.json({ ok: true });
   });
 
   app.post('/api/admin/customers/:customerId/reset-password', (req, res) => {
@@ -2910,6 +3357,761 @@ async function startServer() {
     record.updatedAt = Date.now();
     savePersistentDb();
     res.json({ ok: true });
+  });
+
+  // =========================================================================
+  // SHOP REGISTRATION APPLICATIONS (CUSTOMER SUBMIT + ADMIN REVIEW/APPROVE)
+  // =========================================================================
+
+  const VALID_SHOP_DOC_TYPES = new Set([
+    'id_card',
+    'passport',
+    'family_book',
+    'driver_license',
+  ]);
+  const VALID_SHOP_BANK_IDS = new Set(['bcel_one', 'ldb', 'jdb', 'indochina']);
+
+  function generateUniqueShopCode(): string {
+    for (let i = 0; i < 80; i += 1) {
+      const code = `SHOP-${crypto.randomInt(100000, 999999)}`;
+      const existsInManaged = Object.values(persistentDb.managedAdmins).some(
+        (m) => normalizeAdminId(m.adminId) === normalizeAdminId(code)
+      );
+      const existsInApps = Object.values(persistentDb.shopApplications || {}).some(
+        (a) =>
+          a.approvedShopCode &&
+          normalizeAdminId(a.approvedShopCode) === normalizeAdminId(code)
+      );
+      if (!existsInManaged && !existsInApps) return code;
+    }
+    return `SHOP-${String(Date.now()).slice(-6)}`;
+  }
+
+  function pushNotificationToCustomer(
+    customerId: string,
+    notification: Record<string, unknown>
+  ): void {
+    const cust = persistentDb.customers[customerId];
+    if (!cust) return;
+    const existing = Array.isArray(cust.accountState?.notifications)
+      ? (cust.accountState.notifications as Array<{ id?: unknown }>)
+      : [];
+    const filtered =
+      typeof notification.id === 'string'
+        ? existing.filter((n) => n?.id !== notification.id)
+        : existing;
+    cust.accountState = {
+      ...(cust.accountState || {
+        cart: [],
+        welcomeCouponClaimed: false,
+        language: 'lo',
+        notifications: [],
+      }),
+      notifications: [notification, ...filtered].slice(0, 50),
+    };
+    cust.updatedAt = Date.now();
+  }
+
+  app.post('/api/customer/shop-applications', (req, res) => {
+    if (!verifyMutationOrigin(req)) {
+      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
+      return;
+    }
+    const session = verifyCustomerToken(extractCustomerTokenFromReq(req));
+    if (!session) {
+      res.status(401).json({ error: 'ກະລຸນາເຂົ້າສູ່ລະບົບກ່ອນສະໝັກຮ້ານຄ້າ' });
+      return;
+    }
+    const customer = persistentDb.customers[session.customerId];
+    if (!customer || customer.blocked) {
+      res.status(403).json({ error: BLOCKED_ACCOUNT_ERROR_LAO });
+      return;
+    }
+
+    const body = req.body as Record<string, unknown>;
+    const storeName = sanitizeShortString(body.storeName, 120);
+    const ownerFullName = sanitizeShortString(body.ownerFullName, 120);
+    const productCategoryText = sanitizeShortString(body.productCategoryText, 200);
+    const phone = normalizePhoneDigits(typeof body.phone === 'string' ? body.phone : '');
+    const province = sanitizeShortString(body.province, 100);
+    const district = sanitizeShortString(body.district, 100);
+    const village = sanitizeShortString(body.village, 120);
+    const docType =
+      typeof body.docType === 'string' && VALID_SHOP_DOC_TYPES.has(body.docType)
+        ? (body.docType as StoredShopApplicationRecord['docType'])
+        : 'id_card';
+    const docNumber = sanitizeShortString(body.docNumber, 80);
+    const docFrontImageUrl = sanitizeSafeMediaUrl(body.docFrontImageUrl, 1_500_000) || '';
+    const docBackImageUrl = sanitizeSafeMediaUrl(body.docBackImageUrl, 1_500_000);
+    const docSelfieImageUrl = sanitizeSafeMediaUrl(body.docSelfieImageUrl, 1_500_000) || '';
+    const ownerFaceImageUrl = sanitizeSafeMediaUrl(body.ownerFaceImageUrl, 1_500_000) || '';
+    const logoUrl = sanitizeSafeMediaUrl(body.logoUrl, 900_000);
+    const bankId =
+      typeof body.bankId === 'string' && VALID_SHOP_BANK_IDS.has(body.bankId)
+        ? (body.bankId as StoredShopApplicationRecord['bankId'])
+        : 'bcel_one';
+    const bankName = sanitizeShortString(body.bankName, 80) || 'BCEL One';
+    const bankAccountName = sanitizeShortString(body.bankAccountName, 120);
+    const bankAccountNumber = sanitizeShortString(body.bankAccountNumber, 64).replace(
+      /[^0-9]/g,
+      ''
+    );
+    const email = sanitizeShortString(body.email, 160).toLowerCase();
+
+    if (
+      !storeName ||
+      !ownerFullName ||
+      !productCategoryText ||
+      phone.replace(/\D/g, '').length < 8 ||
+      !province ||
+      !district ||
+      !village ||
+      !docNumber ||
+      !docFrontImageUrl ||
+      (docType === 'id_card' && !docBackImageUrl) ||
+      !docSelfieImageUrl ||
+      !ownerFaceImageUrl ||
+      !bankAccountName ||
+      bankAccountNumber.length < 6 ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)
+    ) {
+      res.status(400).json({
+        error: 'ກະລຸນາປ້ອນຂໍ້ມູນ ແລະ ຖ່າຍຮູບເອກະສານປະກອບການສະໝັກຮ້ານຄ້າໃຫ້ຄົບຖ້ວນ',
+      });
+      return;
+    }
+
+    if (!persistentDb.shopApplications) {
+      persistentDb.shopApplications = {};
+    }
+
+    const requestedId = sanitizeShortString(body.applicationId, 80);
+    const existing =
+      requestedId && persistentDb.shopApplications[requestedId]
+        ? persistentDb.shopApplications[requestedId]
+        : Object.values(persistentDb.shopApplications).find(
+            (a) => a.customerId === customer.customerId && a.status !== 'approved'
+          );
+
+    if (existing && existing.customerId !== customer.customerId) {
+      res.status(403).json({ error: 'ບໍ່ມີສິດແກ້ໄຂຄຳຂໍຂອງຜູ້ອື່ນ' });
+      return;
+    }
+
+    const nowTs = Date.now();
+    const nowStr = new Date(nowTs).toLocaleString('lo-LA');
+    const id = existing ? existing.id : `SHOPAPP-${nowTs}-${crypto.randomInt(100, 999)}`;
+
+    const record: StoredShopApplicationRecord = {
+      id,
+      customerId: customer.customerId,
+      customerPhone: customer.phone,
+      storeName,
+      ownerFullName,
+      productCategoryText,
+      phone,
+      logoUrl,
+      province,
+      district,
+      village,
+      docType,
+      docNumber,
+      docFrontImageUrl,
+      docBackImageUrl: docType === 'id_card' ? docBackImageUrl : undefined,
+      docSelfieImageUrl,
+      ownerFaceImageUrl,
+      bankId,
+      bankName,
+      bankAccountName,
+      bankAccountNumber,
+      email,
+      status: 'pending',
+      rejectedFields: [],
+      adminNote: undefined,
+      createdAt: existing ? existing.createdAt : nowStr,
+      updatedAt: nowStr,
+      createdTimestamp: existing ? existing.createdTimestamp : nowTs,
+    };
+
+    persistentDb.shopApplications[id] = record;
+    savePersistentDb();
+    res.status(201).json({ ok: true, application: record });
+  });
+
+  app.put('/api/admin/shop-applications/:id', (req, res) => {
+    if (!verifyMutationOrigin(req)) {
+      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
+      return;
+    }
+    const session = verifyAdminToken(extractAdminTokenFromReq(req));
+    if (!session || session.role === 'shop_owner') {
+      res.status(403).json({ error: 'ສະເພາະແອັດມິນເທົ່ານັ້ນທີ່ສາມາດແກ້ໄຂຂໍ້ມູນສະໝັກຮ້ານຄ້າໄດ້' });
+      return;
+    }
+
+    const id = sanitizeShortString(req.params.id, 80);
+    const existing = persistentDb.shopApplications?.[id];
+    if (!existing) {
+      res.status(404).json({ error: 'ບໍ່ພົບຄຳຂໍສະໝັກຮ້ານຄ້ານີ້' });
+      return;
+    }
+
+    const body = req.body as Record<string, unknown>;
+    if (typeof body.storeName === 'string' && body.storeName.trim()) {
+      existing.storeName = sanitizeShortString(body.storeName, 120);
+    }
+    if (typeof body.ownerFullName === 'string' && body.ownerFullName.trim()) {
+      existing.ownerFullName = sanitizeShortString(body.ownerFullName, 120);
+    }
+    if (typeof body.productCategoryText === 'string') {
+      existing.productCategoryText = sanitizeShortString(body.productCategoryText, 200);
+    }
+    if (typeof body.phone === 'string' && body.phone.trim()) {
+      const nextPhone = normalizePhoneDigits(body.phone);
+      if (nextPhone.replace(/\D/g, '').length >= 8) existing.phone = nextPhone;
+    }
+    if (typeof body.province === 'string' && body.province.trim()) {
+      existing.province = sanitizeShortString(body.province, 100);
+    }
+    if (typeof body.district === 'string' && body.district.trim()) {
+      existing.district = sanitizeShortString(body.district, 100);
+    }
+    if (typeof body.village === 'string' && body.village.trim()) {
+      existing.village = sanitizeShortString(body.village, 120);
+    }
+    if (typeof body.docType === 'string' && VALID_SHOP_DOC_TYPES.has(body.docType)) {
+      existing.docType = body.docType as StoredShopApplicationRecord['docType'];
+    }
+    if (typeof body.docNumber === 'string' && body.docNumber.trim()) {
+      existing.docNumber = sanitizeShortString(body.docNumber, 80);
+    }
+    if (body.logoUrl !== undefined) {
+      existing.logoUrl =
+        body.logoUrl === '' || body.logoUrl === null
+          ? undefined
+          : sanitizeSafeMediaUrl(body.logoUrl, 900_000);
+    }
+    if (body.docFrontImageUrl !== undefined) {
+      const safe = sanitizeSafeMediaUrl(body.docFrontImageUrl, 1_500_000);
+      if (safe) existing.docFrontImageUrl = safe;
+    }
+    if (body.docBackImageUrl !== undefined) {
+      existing.docBackImageUrl =
+        body.docBackImageUrl === '' || body.docBackImageUrl === null
+          ? undefined
+          : sanitizeSafeMediaUrl(body.docBackImageUrl, 1_500_000);
+    }
+    if (body.docSelfieImageUrl !== undefined) {
+      const safe = sanitizeSafeMediaUrl(body.docSelfieImageUrl, 1_500_000);
+      if (safe) existing.docSelfieImageUrl = safe;
+    }
+    if (body.ownerFaceImageUrl !== undefined) {
+      const safe = sanitizeSafeMediaUrl(body.ownerFaceImageUrl, 1_500_000);
+      if (safe) existing.ownerFaceImageUrl = safe;
+    }
+    if (typeof body.bankId === 'string' && VALID_SHOP_BANK_IDS.has(body.bankId)) {
+      existing.bankId = body.bankId as StoredShopApplicationRecord['bankId'];
+    }
+    if (typeof body.bankName === 'string' && body.bankName.trim()) {
+      existing.bankName = sanitizeShortString(body.bankName, 80);
+    }
+    if (typeof body.bankAccountName === 'string' && body.bankAccountName.trim()) {
+      existing.bankAccountName = sanitizeShortString(body.bankAccountName, 120);
+    }
+    if (typeof body.bankAccountNumber === 'string' && body.bankAccountNumber.trim()) {
+      existing.bankAccountNumber = sanitizeShortString(body.bankAccountNumber, 64).replace(
+        /[^0-9]/g,
+        ''
+      );
+    }
+    if (typeof body.email === 'string' && body.email.trim()) {
+      existing.email = sanitizeShortString(body.email, 160).toLowerCase();
+    }
+    if (typeof body.adminNote === 'string') {
+      existing.adminNote = sanitizeShortString(body.adminNote, 400) || undefined;
+    }
+    existing.updatedAt = new Date().toLocaleString('lo-LA');
+
+    // Sync updates to linked ManagedAdminRecord & StoreProfile if already approved
+    if (existing.approvedAdminAccountId) {
+      const linkedAcc = persistentDb.managedAdmins[existing.approvedAdminAccountId];
+      if (linkedAcc) {
+        linkedAcc.displayName = existing.ownerFullName;
+        linkedAcc.storeName = existing.storeName;
+        linkedAcc.productCategoryText = existing.productCategoryText;
+        linkedAcc.logoUrl = existing.logoUrl;
+        linkedAcc.province = existing.province;
+        linkedAcc.district = existing.district;
+        linkedAcc.village = existing.village;
+        linkedAcc.email = existing.email;
+        linkedAcc.docType = existing.docType;
+        linkedAcc.docNumber = existing.docNumber;
+        linkedAcc.docFrontImageUrl = existing.docFrontImageUrl;
+        linkedAcc.docBackImageUrl = existing.docBackImageUrl;
+        linkedAcc.docSelfieImageUrl = existing.docSelfieImageUrl;
+        linkedAcc.ownerFaceImageUrl = existing.ownerFaceImageUrl;
+        linkedAcc.bankId = existing.bankId;
+        linkedAcc.bankName = existing.bankName;
+        linkedAcc.bankAccountName = existing.bankAccountName;
+        linkedAcc.bankAccountNumber = existing.bankAccountNumber;
+        linkedAcc.updatedAt = Date.now();
+      }
+    }
+    if (existing.approvedStoreId && Array.isArray(persistentDb.shared.stores)) {
+      persistentDb.shared.stores = (
+        persistentDb.shared.stores as Array<Record<string, unknown>>
+      ).map((st) =>
+        st && st.id === existing.approvedStoreId
+          ? {
+              ...st,
+              name: existing.storeName,
+              logoUrl: existing.logoUrl || st.logoUrl,
+              city: {
+                lo: `${existing.province} · ${existing.district}`,
+                th: `${existing.province} · ${existing.district}`,
+                en: `${existing.province} · ${existing.district}`,
+                zh: `${existing.province} · ${existing.district}`,
+              },
+            }
+          : st
+      );
+    }
+
+    savePersistentDb();
+    res.json({ ok: true, application: existing });
+  });
+
+  app.post('/api/admin/shop-applications/:id/reject', (req, res) => {
+    if (!verifyMutationOrigin(req)) {
+      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
+      return;
+    }
+    const session = verifyAdminToken(extractAdminTokenFromReq(req));
+    if (!session || session.role === 'shop_owner') {
+      res.status(403).json({ error: 'ສະເພາະແອັດມິນເທົ່ານັ້ນທີ່ສາມາດປະຕິເສດຄຳຂໍໄດ້' });
+      return;
+    }
+
+    const id = sanitizeShortString(req.params.id, 80);
+    const existing = persistentDb.shopApplications?.[id];
+    if (!existing) {
+      res.status(404).json({ error: 'ບໍ່ພົບຄຳຂໍສະໝັກຮ້ານຄ້ານີ້' });
+      return;
+    }
+
+    const body = req.body as {
+      rejectedFields?: unknown;
+      adminNote?: unknown;
+    };
+    const nowStr = new Date().toLocaleString('lo-LA');
+    const rawFields = Array.isArray(body.rejectedFields) ? body.rejectedFields : [];
+    const cleanFields: StoredShopApplicationFieldRejection[] = rawFields
+      .filter((f): f is Record<string, unknown> => Boolean(f && typeof f === 'object'))
+      .map((f) => ({
+        fieldKey: sanitizeShortString(f.fieldKey, 64),
+        fieldLabel: sanitizeShortString(f.fieldLabel, 120),
+        reason: sanitizeShortString(f.reason, 300),
+        updatedAt: nowStr,
+      }))
+      .filter((f) => f.fieldKey && f.reason);
+
+    const adminNote = sanitizeShortString(body.adminNote, 400);
+    if (cleanFields.length === 0 && !adminNote) {
+      res.status(400).json({ error: 'ກະລຸນາລະບຸຈຸດທີ່ຕ້ອງແກ້ໄຂ ຫຼື ເຫດຜົນການປະຕິເສດຢ່າງໜ້ອຍ 1 ລາຍການ' });
+      return;
+    }
+
+    existing.status = 'rejected';
+    existing.rejectedFields = cleanFields;
+    existing.adminNote = adminNote || undefined;
+    existing.updatedAt = nowStr;
+
+    const summaryText =
+      cleanFields.length > 0
+        ? cleanFields.map((f) => `${f.fieldLabel}: ${f.reason}`).join(' | ')
+        : adminNote;
+    const bodyText = `ຄຳຂໍສະໝັກຮ້ານ "${existing.storeName}" ຖືກປະຕິເສດ — ຈຸດທີ່ຕ້ອງແກ້ໄຂ: ${summaryText}`;
+    const nowTs = Date.now();
+    pushNotificationToCustomer(existing.customerId, {
+      id: `SHOPAPP-REJ-${nowTs}`,
+      groupKey: `shop_application:${existing.id}`,
+      type: 'shop_application',
+      title: {
+        lo: 'ຄຳຂໍສະໝັກຮ້ານຄ້າຖືກປະຕິເສດ (ກະລຸນາແກ້ໄຂ)',
+        th: 'ຄຳຂໍສະໝັກຮ້ານຄ້າຖືກປະຕິເສດ (ກະລຸນາແກ້ໄຂ)',
+        en: 'ຄຳຂໍສະໝັກຮ້ານຄ້າຖືກປະຕິເສດ (ກະລຸນາແກ້ໄຂ)',
+        zh: 'ຄຳຂໍສະໝັກຮ້ານຄ້າຖືກປະຕິເສດ (ກະລຸນາແກ້ໄຂ)',
+      },
+      body: { lo: bodyText, th: bodyText, en: bodyText, zh: bodyText },
+      count: 1,
+      unreadCount: 1,
+      createdAt: nowTs,
+      updatedAt: nowTs,
+      timeLabel: nowStr,
+      read: false,
+      target: { kind: 'shop_registration', applicationId: existing.id },
+    });
+
+    savePersistentDb();
+    res.json({ ok: true, application: existing });
+  });
+
+  app.post('/api/admin/shop-applications/:id/approve', (req, res) => {
+    if (!verifyMutationOrigin(req)) {
+      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
+      return;
+    }
+    const session = verifyAdminToken(extractAdminTokenFromReq(req));
+    if (!session || session.role === 'shop_owner') {
+      res.status(403).json({ error: 'ສະເພາະແອັດມິນເທົ່ານັ້ນທີ່ສາມາດອະນຸມັດຄຳຂໍເປີດຮ້ານໄດ້' });
+      return;
+    }
+
+    const id = sanitizeShortString(req.params.id, 80);
+    const existing = persistentDb.shopApplications?.[id];
+    if (!existing) {
+      res.status(404).json({ error: 'ບໍ່ພົບຄຳຂໍສະໝັກຮ້ານຄ້ານີ້' });
+      return;
+    }
+
+    const body = req.body as { shopCode?: unknown; password?: unknown };
+    const cleanPass =
+      typeof body.password === 'string' ? normalizePasswordInput(body.password) : '';
+    if (cleanPass.length < 4 || cleanPass.length > 128) {
+      res.status(400).json({ error: 'ກະລຸນາຕັ້ງລະຫັດຜ່ານສຳລັບເຈົ້າຂອງຮ້ານຢ່າງໜ້ອຍ 4 ຕົວອັກສອນ' });
+      return;
+    }
+
+    const requestedShopCode =
+      typeof body.shopCode === 'string' && body.shopCode.trim()
+        ? cleanAdminIdStrict(body.shopCode)
+        : generateUniqueShopCode();
+
+    const superCfg = getSingleAuthorizedAdmin();
+    if (
+      normalizeAdminId(requestedShopCode) === normalizeAdminId(superCfg.adminId) ||
+      phonesMatch(existing.phone, superCfg.phoneNormalized)
+    ) {
+      res.status(409).json({ error: 'ລະຫັດຮ້ານ ຫຼື ເບີໂທຊ້ຳກັບບັນຊີແອັດມິນຫຼັກ' });
+      return;
+    }
+
+    const duplicateManaged = Object.values(persistentDb.managedAdmins).find(
+      (m) =>
+        m.id !== existing.approvedAdminAccountId &&
+        (normalizeAdminId(m.adminId) === normalizeAdminId(requestedShopCode) ||
+          phonesMatch(existing.phone, m.phoneNormalized))
+    );
+    if (duplicateManaged) {
+      res.status(409).json({
+        error: 'ລະຫັດຮ້ານ (Shop ID) ຫຼື ເບີໂທນີ້ມີຢູ່ໃນບັນຊີຫຼັງບ້ານແລ້ວ ກະລຸນາປ່ຽນລະຫັດຮ້ານໃໝ່',
+      });
+      return;
+    }
+
+    const nowTs = Date.now();
+    const nowStr = new Date(nowTs).toLocaleString('lo-LA');
+    const storeId = existing.approvedStoreId || `store-${nowTs}-${crypto.randomInt(100, 999)}`;
+    const newStore = {
+      id: storeId,
+      name: existing.storeName,
+      city: {
+        lo: `${existing.province} · ${existing.district}`,
+        th: `${existing.province} · ${existing.district}`,
+        en: `${existing.province} · ${existing.district}`,
+        zh: `${existing.province} · ${existing.district}`,
+      },
+      logoUrl: existing.logoUrl || undefined,
+      isCustom: true,
+    };
+
+    const existingStores = Array.isArray(persistentDb.shared.stores)
+      ? (persistentDb.shared.stores as Array<Record<string, unknown>>)
+      : [];
+    const storeExists = existingStores.some((s) => s && s.id === storeId);
+    persistentDb.shared.stores = storeExists
+      ? existingStores.map((s) => (s && s.id === storeId ? newStore : s))
+      : [newStore, ...existingStores].slice(0, 200);
+
+    const accountId =
+      existing.approvedAdminAccountId || `SHOPOWN-${nowTs}-${crypto.randomInt(100, 999)}`;
+    const salt = crypto.randomBytes(16).toString('hex');
+    const hash = hashPasswordScrypt(cleanPass, salt);
+    const phoneNormalized = normalizePhoneDigits(existing.phone);
+
+    const ownerAccount: ManagedAdminRecord = {
+      id: accountId,
+      adminId: requestedShopCode,
+      phone: phoneNormalized,
+      phoneNormalized,
+      displayName: existing.ownerFullName,
+      role: 'shop_owner',
+      storeId,
+      storeName: existing.storeName,
+      shopCode: requestedShopCode,
+      shopApplicationId: existing.id,
+      productCategoryText: existing.productCategoryText,
+      logoUrl: existing.logoUrl,
+      province: existing.province,
+      district: existing.district,
+      village: existing.village,
+      email: existing.email,
+      docType: existing.docType,
+      docNumber: existing.docNumber,
+      docFrontImageUrl: existing.docFrontImageUrl,
+      docBackImageUrl: existing.docBackImageUrl,
+      docSelfieImageUrl: existing.docSelfieImageUrl,
+      ownerFaceImageUrl: existing.ownerFaceImageUrl,
+      bankId: existing.bankId,
+      bankName: existing.bankName,
+      bankAccountName: existing.bankAccountName,
+      bankAccountNumber: existing.bankAccountNumber,
+      status: 'active',
+      passwordSalt: salt,
+      passwordHashHex: hash,
+      approvedBy: session.adminId,
+      approvedAt: nowTs,
+      createdAt: nowTs,
+      updatedAt: nowTs,
+    };
+
+    persistentDb.managedAdmins[accountId] = ownerAccount;
+    existing.status = 'approved';
+    existing.rejectedFields = [];
+    existing.approvedShopCode = requestedShopCode;
+    existing.approvedStoreId = storeId;
+    existing.approvedAdminAccountId = accountId;
+    existing.updatedAt = nowStr;
+
+    const approvedBody = `ຍິນດີດ້ວຍ! ຮ້ານ "${existing.storeName}" ໄດ້ຮັບການອະນຸມັດແລ້ວ · ລະຫັດຮ້ານ (Shop ID): ${requestedShopCode} · ເບີໂທເຂົ້າລະບົບ: ${phoneNormalized} (ກະລຸນາເຂົ້າສູ່ລະບົບຫຼັງບ້ານໃນໂໝດເຈົ້າຂອງຮ້ານ)`;
+    pushNotificationToCustomer(existing.customerId, {
+      id: `SHOPAPP-APP-${nowTs}`,
+      groupKey: `shop_application:${existing.id}`,
+      type: 'shop_application',
+      title: {
+        lo: 'ອະນຸມັດເປີດຮ້ານຄ້າສຳເລັດແລ້ວ!',
+        th: 'ອະນຸມັດເປີດຮ້ານຄ້າສຳເລັດແລ້ວ!',
+        en: 'ອະນຸມັດເປີດຮ້ານຄ້າສຳເລັດແລ້ວ!',
+        zh: 'ອະນຸມັດເປີດຮ້ານຄ້າສຳເລັດແລ້ວ!',
+      },
+      body: {
+        lo: approvedBody,
+        th: approvedBody,
+        en: approvedBody,
+        zh: approvedBody,
+      },
+      count: 1,
+      unreadCount: 1,
+      createdAt: nowTs,
+      updatedAt: nowTs,
+      timeLabel: nowStr,
+      read: false,
+      target: { kind: 'shop_registration', applicationId: existing.id },
+    });
+
+    savePersistentDb();
+    res.json({
+      ok: true,
+      application: existing,
+      store: newStore,
+      account: toPublicManagedAdmin(ownerAccount),
+      stores: persistentDb.shared.stores,
+    });
+  });
+
+  // Admin directly creates a full Shop Owner (Store + Approved Application History + Active Managed Admin Account)
+  app.post('/api/admin/shop-owners/full', (req, res) => {
+    if (!verifyMutationOrigin(req)) {
+      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
+      return;
+    }
+    const session = verifyAdminToken(extractAdminTokenFromReq(req));
+    if (!session || session.role === 'shop_owner') {
+      res.status(403).json({ error: 'ສະເພາະແອັດມິນເທົ່ານັ້ນທີ່ສາມາດເພີ່ມເຈົ້າຂອງຮ້ານໄດ້' });
+      return;
+    }
+
+    const body = req.body as Record<string, unknown>;
+    const storeName = sanitizeShortString(body.storeName, 120);
+    const ownerFullName = sanitizeShortString(body.ownerFullName, 120);
+    const productCategoryText = sanitizeShortString(body.productCategoryText, 200);
+    const phoneNormalized = normalizePhoneDigits(
+      typeof body.phone === 'string' ? body.phone : ''
+    );
+    const province = sanitizeShortString(body.province, 100);
+    const district = sanitizeShortString(body.district, 100);
+    const village = sanitizeShortString(body.village, 120);
+    const docType =
+      typeof body.docType === 'string' && VALID_SHOP_DOC_TYPES.has(body.docType)
+        ? (body.docType as StoredShopApplicationRecord['docType'])
+        : 'id_card';
+    const docNumber = sanitizeShortString(body.docNumber, 80);
+    const docFrontImageUrl = sanitizeSafeMediaUrl(body.docFrontImageUrl, 1_500_000) || '';
+    const docBackImageUrl = sanitizeSafeMediaUrl(body.docBackImageUrl, 1_500_000);
+    const docSelfieImageUrl = sanitizeSafeMediaUrl(body.docSelfieImageUrl, 1_500_000) || '';
+    const ownerFaceImageUrl = sanitizeSafeMediaUrl(body.ownerFaceImageUrl, 1_500_000) || '';
+    const logoUrl = sanitizeSafeMediaUrl(body.logoUrl, 900_000);
+    const bankId =
+      typeof body.bankId === 'string' && VALID_SHOP_BANK_IDS.has(body.bankId)
+        ? (body.bankId as StoredShopApplicationRecord['bankId'])
+        : 'bcel_one';
+    const bankName = sanitizeShortString(body.bankName, 80) || 'BCEL One';
+    const bankAccountName = sanitizeShortString(body.bankAccountName, 120);
+    const bankAccountNumber = sanitizeShortString(body.bankAccountNumber, 64).replace(
+      /[^0-9]/g,
+      ''
+    );
+    const email = sanitizeShortString(body.email, 160).toLowerCase();
+    const shopCode =
+      typeof body.shopCode === 'string' && body.shopCode.trim()
+        ? cleanAdminIdStrict(body.shopCode)
+        : generateUniqueShopCode();
+    const cleanPass =
+      typeof body.password === 'string' ? normalizePasswordInput(body.password) : '';
+
+    if (
+      !storeName ||
+      !ownerFullName ||
+      phoneNormalized.replace(/\D/g, '').length < 8 ||
+      !province ||
+      !district ||
+      !village ||
+      cleanPass.length < 4
+    ) {
+      res.status(400).json({
+        error: 'ກະລຸນາປ້ອນຊື່ຮ້ານ, ຊື່ເຈົ້າຂອງຮ້ານ, ເບີໂທ, ທີ່ຕັ້ງ (ແຂວງ/ເມືອງ/ບ້ານ) ແລະ ລະຫັດຜ່ານໃຫ້ຄົບຖ້ວນ',
+      });
+      return;
+    }
+
+    const superCfg = getSingleAuthorizedAdmin();
+    if (
+      normalizeAdminId(shopCode) === normalizeAdminId(superCfg.adminId) ||
+      phonesMatch(phoneNormalized, superCfg.phoneNormalized)
+    ) {
+      res.status(409).json({ error: 'ລະຫັດຮ້ານ ຫຼື ເບີໂທຊ້ຳກັບແອັດມິນຫຼັກ' });
+      return;
+    }
+
+    const duplicateManaged = Object.values(persistentDb.managedAdmins).find(
+      (m) =>
+        normalizeAdminId(m.adminId) === normalizeAdminId(shopCode) ||
+        phonesMatch(phoneNormalized, m.phoneNormalized)
+    );
+    if (duplicateManaged) {
+      res.status(409).json({ error: 'ລະຫັດຮ້ານ (Shop ID) ຫຼື ເບີໂທນີ້ມີໃນລະບົບແລ້ວ' });
+      return;
+    }
+
+    const nowTs = Date.now();
+    const nowStr = new Date(nowTs).toLocaleString('lo-LA');
+    const storeId = `store-${nowTs}-${crypto.randomInt(100, 999)}`;
+    const appId = `SHOPAPP-${nowTs}-${crypto.randomInt(100, 999)}`;
+    const accountId = `SHOPOWN-${nowTs}-${crypto.randomInt(100, 999)}`;
+
+    const newStore = {
+      id: storeId,
+      name: storeName,
+      city: {
+        lo: `${province} · ${district}`,
+        th: `${province} · ${district}`,
+        en: `${province} · ${district}`,
+        zh: `${province} · ${district}`,
+      },
+      logoUrl: logoUrl || undefined,
+      isCustom: true,
+    };
+
+    const existingStores = Array.isArray(persistentDb.shared.stores)
+      ? (persistentDb.shared.stores as Array<Record<string, unknown>>)
+      : [];
+    persistentDb.shared.stores = [newStore, ...existingStores].slice(0, 200);
+
+    const appRecord: StoredShopApplicationRecord = {
+      id: appId,
+      customerId: 'ADMIN-CREATED',
+      customerPhone: phoneNormalized,
+      storeName,
+      ownerFullName,
+      productCategoryText: productCategoryText || 'ສິນຄ້າທົ່ວໄປ',
+      phone: phoneNormalized,
+      logoUrl,
+      province,
+      district,
+      village,
+      docType,
+      docNumber: docNumber || '-',
+      docFrontImageUrl,
+      docBackImageUrl: docType === 'id_card' ? docBackImageUrl : undefined,
+      docSelfieImageUrl,
+      ownerFaceImageUrl,
+      bankId,
+      bankName,
+      bankAccountName: bankAccountName || ownerFullName,
+      bankAccountNumber,
+      email,
+      status: 'approved',
+      approvedShopCode: shopCode,
+      approvedStoreId: storeId,
+      approvedAdminAccountId: accountId,
+      createdAt: nowStr,
+      updatedAt: nowStr,
+      createdTimestamp: nowTs,
+    };
+
+    if (!persistentDb.shopApplications) {
+      persistentDb.shopApplications = {};
+    }
+    persistentDb.shopApplications[appId] = appRecord;
+
+    const salt = crypto.randomBytes(16).toString('hex');
+    const hash = hashPasswordScrypt(cleanPass, salt);
+    const ownerAccount: ManagedAdminRecord = {
+      id: accountId,
+      adminId: shopCode,
+      phone: phoneNormalized,
+      phoneNormalized,
+      displayName: ownerFullName,
+      role: 'shop_owner',
+      storeId,
+      storeName,
+      shopCode,
+      shopApplicationId: appId,
+      productCategoryText: appRecord.productCategoryText,
+      logoUrl,
+      province,
+      district,
+      village,
+      email,
+      docType,
+      docNumber: appRecord.docNumber,
+      docFrontImageUrl,
+      docBackImageUrl: appRecord.docBackImageUrl,
+      docSelfieImageUrl,
+      ownerFaceImageUrl,
+      bankId,
+      bankName,
+      bankAccountName: appRecord.bankAccountName,
+      bankAccountNumber,
+      status: session.role === 'super_admin' ? 'active' : 'pending_approval',
+      passwordSalt: salt,
+      passwordHashHex: hash,
+      approvedBy: session.role === 'super_admin' ? session.adminId : undefined,
+      approvedAt: session.role === 'super_admin' ? nowTs : undefined,
+      createdAt: nowTs,
+      updatedAt: nowTs,
+    };
+
+    persistentDb.managedAdmins[accountId] = ownerAccount;
+    savePersistentDb();
+
+    res.status(201).json({
+      ok: true,
+      application: appRecord,
+      store: newStore,
+      account: toPublicManagedAdmin(ownerAccount),
+      stores: persistentDb.shared.stores,
+    });
   });
 
   app.post('/api/scan-product', async (req, res) => {

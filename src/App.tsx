@@ -14,6 +14,7 @@ import {
   CustomerKycData,
   CustomerProfile,
   DiscountVoucher,
+  ManagedAdminAccount,
   OrderFulfillmentStage,
   OrderRecord,
   OrderTrackingStatus,
@@ -24,8 +25,12 @@ import {
   ProductVariant,
   SavedAddress,
   SavedBankAccount,
+  ShopApplicationFieldRejection,
+  ShopApplicationRecord,
   StoreCreditTransaction,
   StoreProfile,
+  VoucherClaimRecord,
+  VoucherUsageRecord,
   WorkspaceConfig,
 } from './types/shop';
 import {
@@ -88,9 +93,15 @@ import {
 import {
   CustomerSessionSnapshot,
   SharedStorefrontSnapshot,
+  SubmitShopApplicationPayload,
   addAdminExpenseOnServer,
+  adminApproveShopApplicationOnServer,
   adminCreateCustomerOnServer,
+  adminDeleteCustomerOnServer,
+  adminRejectShopApplicationOnServer,
+  adminToggleCustomerBlockOnServer,
   adminUpdateCustomerOnServer,
+  adminUpdateShopApplicationOnServer,
   deleteAdminExpenseOnServer,
   deleteUnpaidOrderOnServer,
   fetchAdminFullSyncSnapshot,
@@ -99,17 +110,24 @@ import {
   logoutCustomerOnServer,
   registerCustomerOnServer,
   resetCustomerPasswordOnServer,
+  submitShopApplicationOnServer,
   syncAdminOrderToServer,
   syncAdminStorefrontToServer,
   syncCustomerAccountToServer,
+  syncCustomerVoucherEventOnServer,
   updateAdminExpenseOnServer,
   upsertCustomerOrderOnServer,
 } from './services/accountSyncService';
+import {
+  notifyKycSubmittedWebhook,
+  notifyShopApplicationWebhook,
+} from './services/gmailWebhookService';
 import {
   createMiniShopSpreadsheet,
   appendCustomerToSheet,
   appendAddressToSheet,
   ensureMiniShopStructure,
+  exportFinanceReportToSheet,
   fetchCustomersFromSheet,
   fetchProductsFromSheet,
   parseSpreadsheetId,
@@ -117,6 +135,7 @@ import {
   updateOrderTrackingInSheet,
   writeProductsToSheet,
 } from './services/googleWorkspace';
+import { GoogleSheetsExportPayload } from './components/admin/FinanceReportFullscreenModal';
 import {
   AdminSessionState,
   fetchAdminSession,
@@ -159,6 +178,7 @@ import {
 } from './components/GameTopUpBanner';
 import { StoreChatModal } from './components/StoreChatModal';
 import { SideMenuDrawer, DrawerSection } from './components/SideMenuDrawer';
+import { ShopRegistrationModal } from './components/ShopRegistrationModal';
 import { ProductColorFiltersSvg } from './components/ProductColorFiltersSvg';
 import { PaymentWalletSection } from './components/PaymentWalletSection';
 import { SplashAdModal } from './components/SplashAdModal';
@@ -585,6 +605,9 @@ export default function App() {
   const [termsAcceptedCustomerIds, setTermsAcceptedCustomerIds] = useState<string[]>([]);
   const [sessionExpiresAt, setSessionExpiresAt] = useState<number | null>(null);
   const [currentCustomerId, setCurrentCustomerId] = useState<string | null>(null);
+  const [shopApplications, setShopApplications] = useState<ShopApplicationRecord[]>([]);
+  const [isShopRegistrationOpen, setIsShopRegistrationOpen] = useState(false);
+  const knownPendingShopAppIdsRef = useRef<Set<string> | null>(null);
 
   // Orders & Active Payment / Tracking State (Synced from Cloud Firestore — Zero Local Storage)
   const [orders, setOrders] = useState<OrderRecord[]>([]);
@@ -798,6 +821,11 @@ export default function App() {
   const languageRef = useRef<AppLanguage>(language);
   const productsRef = useRef<Product[]>(products);
   const adminAuthenticatedRef = useRef<boolean>(adminSession.authenticated);
+  const vouchersRef = useRef<DiscountVoucher[]>(vouchers);
+
+  useEffect(() => {
+    vouchersRef.current = vouchers;
+  }, [vouchers]);
 
   useEffect(() => {
     notificationsRef.current = notifications;
@@ -848,6 +876,9 @@ export default function App() {
       if (shared.bankSettings) {
         setBankSettings(normalizeBankSettings(shared.bankSettings));
       }
+      if (Array.isArray(shared.vouchers) && shared.vouchers.length > 0) {
+        setVouchers(shared.vouchers);
+      }
     },
     []
   );
@@ -858,6 +889,16 @@ export default function App() {
       options?: { isExplicitLogin?: boolean; isBackgroundPoll?: boolean }
     ) => {
       applySharedStorefrontSnapshot(snapshot.shared);
+
+      if (snapshot.blocked) {
+        hasServerCustomerSessionRef.current = false;
+        setCurrentCustomerId(null);
+        setSessionExpiresAt(null);
+        setShowAuthGate(true);
+        setAuthGateMode('login');
+        showToast('ບັນຊີຖືກລະງັບ ກະລຸນາຕິດຕໍ່ແອັດມິນ');
+        return;
+      }
 
       if (!snapshot.authenticated || !snapshot.profile) {
         return;
@@ -936,6 +977,21 @@ export default function App() {
         }
       }
 
+      if (Array.isArray(snapshot.shopApplications)) {
+        if (!adminAuthenticatedRef.current) {
+          setShopApplications(snapshot.shopApplications);
+        } else {
+          setShopApplications((prev) => {
+            const byId = new Map<string, ShopApplicationRecord>();
+            prev.forEach((a) => byId.set(a.id, a));
+            snapshot.shopApplications!.forEach((a) => byId.set(a.id, a));
+            return Array.from(byId.values()).sort(
+              (a, b) => (b.createdTimestamp || 0) - (a.createdTimestamp || 0)
+            );
+          });
+        }
+      }
+
       window.setTimeout(() => {
         isHydratingRemoteRef.current = false;
       }, 60);
@@ -974,14 +1030,46 @@ export default function App() {
     if (Array.isArray(snap.adminExpenses)) {
       setAdminExpenses(snap.adminExpenses);
     }
+    if (Array.isArray(snap.shopApplications)) {
+      const pendingApps = snap.shopApplications.filter((a) => a.status === 'pending');
+      if (knownPendingShopAppIdsRef.current !== null) {
+        const newlyArrived = pendingApps.find(
+          (a) => !knownPendingShopAppIdsRef.current!.has(a.id)
+        );
+        if (newlyArrived) {
+          playIphoneNotificationSound();
+          setToastMessage(
+            `ມີຄຳຂໍສະໝັກເປີດຮ້ານຄ້າໃໝ່: ${newlyArrived.storeName} (${newlyArrived.ownerFullName})`
+          );
+        }
+      }
+      knownPendingShopAppIdsRef.current = new Set(pendingApps.map((a) => a.id));
+      setShopApplications(snap.shopApplications);
+    }
   }, [applySharedStorefrontSnapshot]);
 
   const broadcastLiveUpdate = useCallback(
     (payload: {
-      type: 'orders_updated' | 'bank_updated' | 'expenses_updated';
+      type:
+        | 'orders_updated'
+        | 'bank_updated'
+        | 'expenses_updated'
+        | 'customer_kyc_updated'
+        | 'vouchers_updated'
+        | 'customer_blocked'
+        | 'shop_applications_updated';
       orders?: OrderRecord[];
       bankSettings?: BankAccountSettings;
       adminExpenses?: AdminExpenseRecord[];
+      customerId?: string;
+      fullName?: string;
+      kyc?: CustomerKycData;
+      bankAccounts?: SavedBankAccount[];
+      notification?: AppNotification;
+      vouchers?: DiscountVoucher[];
+      blocked?: boolean;
+      shopApplications?: ShopApplicationRecord[];
+      stores?: StoreProfile[];
     }) => {
       try {
         if (typeof BroadcastChannel !== 'undefined') {
@@ -1607,6 +1695,15 @@ export default function App() {
             orders?: OrderRecord[];
             bankSettings?: Partial<BankAccountSettings>;
             adminExpenses?: AdminExpenseRecord[];
+            customerId?: string;
+            fullName?: string;
+            kyc?: CustomerKycData;
+            bankAccounts?: SavedBankAccount[];
+            notification?: AppNotification;
+            vouchers?: DiscountVoucher[];
+            blocked?: boolean;
+            shopApplications?: ShopApplicationRecord[];
+            stores?: StoreProfile[];
           };
           if (msg?.type === 'orders_updated' && Array.isArray(msg.orders)) {
             setOrders(msg.orders);
@@ -1617,6 +1714,60 @@ export default function App() {
             Array.isArray(msg.adminExpenses)
           ) {
             setAdminExpenses(msg.adminExpenses);
+          } else if (
+            msg?.type === 'customer_kyc_updated' &&
+            msg.customerId &&
+            msg.kyc
+          ) {
+            setRegisteredCustomers((prev) =>
+              prev.map((c) =>
+                c.customerId === msg.customerId
+                  ? {
+                      ...c,
+                      fullName: msg.fullName || c.fullName,
+                      kyc: msg.kyc,
+                      bankAccounts: msg.bankAccounts || c.bankAccounts,
+                    }
+                  : c
+              )
+            );
+            if (
+              msg.notification &&
+              currentCustomerIdRef.current === msg.customerId
+            ) {
+              setNotifications((prev) => [
+                msg.notification!,
+                ...prev.filter((n) => n.id !== msg.notification!.id),
+              ]);
+            }
+          } else if (
+            msg?.type === 'vouchers_updated' &&
+            Array.isArray(msg.vouchers)
+          ) {
+            setVouchers(msg.vouchers);
+          } else if (msg?.type === 'shop_applications_updated') {
+            if (Array.isArray(msg.shopApplications)) {
+              setShopApplications(msg.shopApplications);
+            }
+            if (Array.isArray(msg.stores) && msg.stores.length > 0) {
+              const merged = applyRemoteStores(msg.stores);
+              setStores(merged);
+            }
+          } else if (msg?.type === 'customer_blocked' && msg.customerId) {
+            setRegisteredCustomers((prev) =>
+              prev.map((c) =>
+                c.customerId === msg.customerId
+                  ? { ...c, blocked: Boolean(msg.blocked) }
+                  : c
+              )
+            );
+            if (msg.blocked && currentCustomerIdRef.current === msg.customerId) {
+              hasServerCustomerSessionRef.current = false;
+              setCurrentCustomerId(null);
+              setSessionExpiresAt(null);
+              setShowAuthGate(true);
+              setAuthGateMode('login');
+            }
           }
         };
       }
@@ -2053,6 +2204,38 @@ export default function App() {
         if (isAppAdminUser(firebaseUserRef.current)) {
           saveOrderToCloud(firebaseUserRef.current!.uid, updatedOrder).catch(() => {});
         }
+        // Ensure approved order using a voucher is recorded in voucher tracking
+        if (updatedOrder.voucherCodeUsed) {
+          const usedCodeLower = updatedOrder.voucherCodeUsed.toLowerCase();
+          const matchedCust = registeredCustomersRef.current.find(
+            (c) => c.customerId === updatedOrder.customerId
+          );
+          const nextVouchers = vouchersRef.current.map((v) => {
+            if (v.code.toLowerCase() !== usedCodeLower) return v;
+            const prevUsedBy = v.usedBy || [];
+            if (prevUsedBy.some((u) => u.orderId === updatedOrder.orderId)) {
+              return v;
+            }
+            const usageRecord: VoucherUsageRecord = {
+              customerId: updatedOrder.customerId,
+              customerName: matchedCust?.fullName || updatedOrder.customerName,
+              customerPhone: matchedCust?.phone || updatedOrder.customerPhone,
+              customerAvatarUrl: matchedCust?.avatarUrl,
+              orderId: updatedOrder.orderId,
+              usedAt: paidAt,
+              usedTimestamp: Date.now(),
+              discountApplied: updatedOrder.voucherDiscountAmount || v.discountAmount,
+            };
+            return {
+              ...v,
+              usedCount: Math.max(v.usedCount, prevUsedBy.length + 1),
+              usedBy: [usageRecord, ...prevUsedBy],
+            };
+          });
+          setVouchers(nextVouchers);
+          void syncAdminStorefrontToServer({ vouchers: nextVouchers });
+          broadcastLiveUpdate({ type: 'vouchers_updated', vouchers: nextVouchers });
+        }
       }
 
       if (targetOrder?.cartItemKeys && targetOrder.cartItemKeys.length > 0) {
@@ -2186,7 +2369,8 @@ export default function App() {
     (
       orderId: string,
       stage: 'paid' | 'packing' | 'shipping' | 'delivered' | 'cancelled',
-      note?: string
+      note?: string,
+      proofImageUrl?: string
     ) => {
       const targetOrder = ordersRef.current.find((o) => o.orderId === orderId);
       if (!targetOrder) return;
@@ -2232,6 +2416,22 @@ export default function App() {
               deliveredAt: stage === 'delivered' ? nowLabel : undefined,
               cancelledAt: undefined,
               adminStatusNote: note || targetOrder.adminStatusNote,
+              packingProofImageUrl:
+                stage === 'packing' && proofImageUrl
+                  ? proofImageUrl
+                  : targetOrder.packingProofImageUrl,
+              packingProofAt:
+                stage === 'packing' && proofImageUrl
+                  ? nowLabel
+                  : targetOrder.packingProofAt,
+              deliveryProofImageUrl:
+                stage === 'delivered' && proofImageUrl
+                  ? proofImageUrl
+                  : targetOrder.deliveryProofImageUrl,
+              deliveryProofAt:
+                stage === 'delivered' && proofImageUrl
+                  ? nowLabel
+                  : targetOrder.deliveryProofAt,
             };
 
       setOrders((prev) => {
@@ -2442,29 +2642,41 @@ export default function App() {
 
   const handleSaveVoucher = useCallback(
     (voucher: DiscountVoucher) => {
-      setVouchers((prev) => {
-        const exists = prev.some((v) => v.id === voucher.id);
-        return exists
-          ? prev.map((v) => (v.id === voucher.id ? voucher : v))
-          : [voucher, ...prev];
-      });
+      const exists = vouchersRef.current.some((v) => v.id === voucher.id);
+      const nextVouchers = exists
+        ? vouchersRef.current.map((v) => (v.id === voucher.id ? voucher : v))
+        : [voucher, ...vouchersRef.current];
+      setVouchers(nextVouchers);
+      void syncAdminStorefrontToServer({ vouchers: nextVouchers });
+      broadcastLiveUpdate({ type: 'vouchers_updated', vouchers: nextVouchers });
       if (isAppAdminUser(firebaseUserRef.current)) {
         saveVoucherToCloud(voucher).catch(() => {});
       }
       showToast(`ບັນທຶກບັດສ່ວນຫຼຸດ ${voucher.code} ຮຽບຮ້ອຍແລ້ວ`);
     },
-    [showToast]
+    [broadcastLiveUpdate, showToast]
   );
 
   const handleDeleteVoucher = useCallback(
     (voucherId: string) => {
-      setVouchers((prev) => prev.filter((v) => v.id !== voucherId));
+      const target = vouchersRef.current.find((v) => v.id === voucherId);
+      if (
+        target &&
+        (target.usedCount > 0 || (target.usedBy && target.usedBy.length > 0))
+      ) {
+        showToast('ບໍ່ສາມາດລຶບໄດ້ — ບັດສ່ວນຫຼຸດນີ້ຖືກໃຊ້ງານແລ້ວ');
+        return;
+      }
+      const nextVouchers = vouchersRef.current.filter((v) => v.id !== voucherId);
+      setVouchers(nextVouchers);
+      void syncAdminStorefrontToServer({ vouchers: nextVouchers });
+      broadcastLiveUpdate({ type: 'vouchers_updated', vouchers: nextVouchers });
       if (isAppAdminUser(firebaseUserRef.current)) {
         deleteVoucherFromCloud(voucherId).catch(() => {});
       }
       showToast('ລຶບບັດສ່ວນຫຼຸດຮຽບຮ້ອຍແລ້ວ');
     },
-    [showToast]
+    [broadcastLiveUpdate, showToast]
   );
 
   const handleMarkOrderOutOfStockRefund = useCallback(
@@ -2590,20 +2802,39 @@ export default function App() {
       nextKyc: CustomerKycData,
       nextBankAccounts: SavedBankAccount[]
     ) => {
-      let targetUid: string | undefined;
-      setRegisteredCustomers((prev) =>
-        prev.map((c) => {
-          if (c.customerId !== customerId) return c;
-          targetUid = c.firebaseUid;
-          const updated: CustomerProfile = {
-            ...c,
-            fullName: nextKyc.fullName || c.fullName,
-            kyc: nextKyc,
-            bankAccounts: nextBankAccounts,
-          };
-          return updated;
-        })
+      const targetCustomer = registeredCustomersRef.current.find(
+        (c) => c.customerId === customerId
       );
+      const targetUid = targetCustomer?.firebaseUid;
+      const nextFullName = nextKyc.fullName || targetCustomer?.fullName || '';
+
+      setRegisteredCustomers((prev) =>
+        prev.map((c) =>
+          c.customerId === customerId
+            ? {
+                ...c,
+                fullName: nextFullName || c.fullName,
+                kyc: nextKyc,
+                bankAccounts: nextBankAccounts,
+              }
+            : c
+        )
+      );
+
+      void adminUpdateCustomerOnServer(customerId, {
+        fullName: nextFullName || undefined,
+        kyc: nextKyc,
+        bankAccounts: nextBankAccounts,
+      }).catch(() => {});
+
+      broadcastLiveUpdate({
+        type: 'customer_kyc_updated',
+        customerId,
+        fullName: nextFullName || undefined,
+        kyc: nextKyc,
+        bankAccounts: nextBankAccounts,
+      });
+
       if (isAppAdminUser(firebaseUserRef.current)) {
         void adminUpdateCustomerKycInCloud(
           targetUid,
@@ -2614,74 +2845,98 @@ export default function App() {
       }
       showToast(`ອັບເດດຂໍ້ມູນ KYC ແລະ ບັນຊີຂອງ ${customerId} ຮຽບຮ້ອຍແລ້ວ`);
     },
-    [showToast]
+    [broadcastLiveUpdate, showToast]
   );
 
   const handleApproveCustomerKyc = useCallback(
     (customerId: string) => {
+      const targetCustomer = registeredCustomersRef.current.find(
+        (c) => c.customerId === customerId
+      );
+      if (!targetCustomer || !targetCustomer.kyc) return;
+
       const nowStr = new Date().toLocaleString('lo-LA');
-      let targetUid: string | undefined;
-      let approvedKyc: CustomerKycData | null = null;
-      let lockedBanks: SavedBankAccount[] = [];
+      const nowTs = Date.now();
+      const targetUid = targetCustomer.firebaseUid;
+      const approvedFullName =
+        targetCustomer.kyc.fullName || targetCustomer.fullName;
+      const approvedKyc: CustomerKycData = {
+        ...targetCustomer.kyc,
+        status: 'verified',
+        locked: true,
+        verifiedAt: nowStr,
+        reviewedAt: nowStr,
+        rejectionReason: undefined,
+      };
+      const lockedBanks: SavedBankAccount[] = [
+        {
+          id: `KYC-BNK-${customerId}`,
+          bankId: targetCustomer.kyc.bankId,
+          bankName: targetCustomer.kyc.bankName,
+          accountName: targetCustomer.kyc.bankAccountName,
+          accountNumber: targetCustomer.kyc.bankAccountNumber,
+          createdAt: nowStr,
+          lockedByKyc: true,
+        },
+      ];
+
+      const approveNotification: AppNotification = {
+        id: `KYC-APPROVED-${customerId}-${nowTs}`,
+        groupKey: `kyc-status-${customerId}`,
+        type: 'kyc_status',
+        title: {
+          th: 'ການຢືນຢັນຕົວຕົນ (KYC) ໄດ້ຮັບການອະນຸມັດແລ້ວ!',
+          lo: 'ການຢືນຢັນຕົວຕົນ (KYC) ໄດ້ຮັບການອະນຸມັດແລ້ວ!',
+          en: 'Identity Verification (KYC) Approved!',
+          zh: '实名认证 (KYC) 已通过审核！',
+        },
+        body: {
+          th: 'ແອັດມິນກວດສອບ ແລະ ອະນຸມັດເອກະສານຢືນຢັນຕົວຕົນຂອງທ່ານຮຽບຮ້ອຍແລ້ວ ບັນຊີທະນາຄານຂອງທ່ານຖືກຜູກຢ່າງປອດໄພ',
+          lo: 'ແອັດມິນກວດສອບ ແລະ ອະນຸມັດເອກະສານຢືນຢັນຕົວຕົນຂອງທ່ານຮຽບຮ້ອຍແລ້ວ ບັນຊີທະນາຄານຂອງທ່ານຖືກຜູກຢ່າງປອດໄພ',
+          en: 'Your KYC verification has been approved by Admin and your bank account is now securely verified.',
+          zh: '管理员已审核通过您的实名认证，您的银行账户已安全绑定。',
+        },
+        createdAt: nowTs,
+        updatedAt: nowTs,
+        timeLabel: nowStr,
+        read: false,
+        count: 1,
+        unreadCount: 1,
+        target: { kind: 'kyc' },
+      };
 
       setRegisteredCustomers((prev) =>
-        prev.map((c) => {
-          if (c.customerId !== customerId || !c.kyc) return c;
-          targetUid = c.firebaseUid;
-          approvedKyc = {
-            ...c.kyc,
-            status: 'verified',
-            locked: true,
-            verifiedAt: nowStr,
-            reviewedAt: nowStr,
-            rejectionReason: undefined,
-          };
-          lockedBanks = [
-            {
-              id: `KYC-BNK-${customerId}`,
-              bankId: c.kyc.bankId,
-              bankName: c.kyc.bankName,
-              accountName: c.kyc.bankAccountName,
-              accountNumber: c.kyc.bankAccountNumber,
-              createdAt: nowStr,
-              lockedByKyc: true,
-            },
-          ];
-          return {
-            ...c,
-            fullName: c.kyc.fullName || c.fullName,
-            kyc: approvedKyc,
-            bankAccounts: lockedBanks,
-          };
-        })
+        prev.map((c) =>
+          c.customerId === customerId
+            ? {
+                ...c,
+                fullName: approvedFullName,
+                kyc: approvedKyc,
+                bankAccounts: lockedBanks,
+              }
+            : c
+        )
       );
 
-      if (approvedKyc && isAppAdminUser(firebaseUserRef.current)) {
-        const nowTs = Date.now();
-        const approveNotification: AppNotification = {
-          id: `KYC-APPROVED-${customerId}-${nowTs}`,
-          groupKey: `kyc-status-${customerId}`,
-          type: 'kyc_status',
-          title: {
-            th: 'การยืนยันตัวตน (KYC) ได้รับการอนุมัติแล้ว!',
-            lo: 'ການຢືນຢັນຕົວຕົນ (KYC) ໄດ້ຮັບການອະນຸມັດແລ້ວ!',
-            en: 'Identity Verification (KYC) Approved!',
-            zh: '实名认证 (KYC) 已通过审核！',
-          },
-          body: {
-            th: 'แอดมินตรวจสอบและอนุมัติเอกสารยืนยันตัวตนของคุณเรียบร้อยแล้ว บัญชีธนาคารของคุณถูกผูกอย่างปลอดภัย',
-            lo: 'ແອັດມິນກວດສອບ ແລະ ອະນຸມັດເອກະສານຢືນຢັນຕົວຕົນຂອງທ່ານຮຽບຮ້ອຍແລ້ວ ບັນຊີທະນາຄານຂອງທ່ານຖືກຜູກຢ່າງປອດໄພ',
-            en: 'Your KYC verification has been approved by Admin and your bank account is now securely verified.',
-            zh: '管理员已审核通过您的实名认证，您的银行账户已安全绑定。',
-          },
-          createdAt: nowTs,
-          updatedAt: nowTs,
-          timeLabel: nowStr,
-          read: false,
-          count: 1,
-          unreadCount: 1,
-          target: { kind: 'kyc' },
-        };
+      // Persist immediately on Express server so refresh/re-login always sees verified status
+      void adminUpdateCustomerOnServer(customerId, {
+        fullName: approvedFullName,
+        kyc: approvedKyc,
+        bankAccounts: lockedBanks,
+        notification: approveNotification,
+      }).catch(() => {});
+
+      // Broadcast real-time update to any open customer tabs
+      broadcastLiveUpdate({
+        type: 'customer_kyc_updated',
+        customerId,
+        fullName: approvedFullName,
+        kyc: approvedKyc,
+        bankAccounts: lockedBanks,
+        notification: approveNotification,
+      });
+
+      if (isAppAdminUser(firebaseUserRef.current)) {
         void adminUpdateCustomerKycInCloud(
           targetUid,
           customerId,
@@ -2692,66 +2947,76 @@ export default function App() {
       }
 
       showToast(
-        language === 'th'
-          ? `อนุมัติการยืนยันตัวตน (KYC) ของ ${customerId} และส่งแจ้งเตือนลูกค้าแล้ว`
-          : `ອະນຸມັດການຢືນຢັນຕົວຕົນ (KYC) ຂອງ ${customerId} ແລະ ສົ່ງແຈ້ງເຕືອນລູກຄ້າແລ້ວ`
+        `ອະນຸມັດການຢືນຢັນຕົວຕົນ (KYC) ຂອງ ${customerId} ແລະ ສົ່ງແຈ້ງເຕືອນລູກຄ້າແລ້ວ`
       );
     },
-    [language, showToast]
+    [broadcastLiveUpdate, showToast]
   );
 
   const handleRejectCustomerKyc = useCallback(
     (customerId: string, reason: string) => {
       const cleanReason = reason.trim();
       if (!cleanReason) return;
+      const targetCustomer = registeredCustomersRef.current.find(
+        (c) => c.customerId === customerId
+      );
+      if (!targetCustomer || !targetCustomer.kyc) return;
+
       const nowStr = new Date().toLocaleString('lo-LA');
-      let targetUid: string | undefined;
-      let rejectedKyc: CustomerKycData | null = null;
+      const nowTs = Date.now();
+      const targetUid = targetCustomer.firebaseUid;
+      const rejectedKyc: CustomerKycData = {
+        ...targetCustomer.kyc,
+        status: 'rejected',
+        locked: false,
+        reviewedAt: nowStr,
+        rejectionReason: cleanReason,
+      };
+
+      const rejectNotification: AppNotification = {
+        id: `KYC-REJECTED-${customerId}-${nowTs}`,
+        groupKey: `kyc-status-${customerId}`,
+        type: 'kyc_status',
+        title: {
+          th: 'ການຢືນຢັນຕົວຕົນ (KYC) ບໍ່ຜ່ານການອະນຸມັດ — ກະລຸນາແກ້ໄຂ',
+          lo: 'ການຢືນຢັນຕົວຕົນ (KYC) ບໍ່ຜ່ານການອະນຸມັດ — ກະລຸນາແກ້ໄຂ',
+          en: 'KYC Verification Rejected — Action Required',
+          zh: '实名认证 (KYC) 未通过 — 请修改后重新提交',
+        },
+        body: {
+          th: `ເຫດຜົນຈາກແອັດມິນ: ${cleanReason} (ແຕະເພື່ອເປີດໜ້າຢືນຢັນຕົວຕົນ ແລະ ແກ້ໄຂຂໍ້ມູນສົ່ງໃໝ່)`,
+          lo: `ເຫດຜົນຈາກແອັດມິນ: ${cleanReason} (ແຕະເພື່ອເປີດໜ້າຢືນຢັນຕົວຕົນ ແລະ ແກ້ໄຂຂໍ້ມູນສົ່ງໃໝ່)`,
+          en: `Admin reason: ${cleanReason} (Tap to open KYC verification and resubmit).`,
+          zh: `管理员拒绝原因：${cleanReason}（点击前往实名认证页面修改并重新提交）`,
+        },
+        createdAt: nowTs,
+        updatedAt: nowTs,
+        timeLabel: nowStr,
+        read: false,
+        count: 1,
+        unreadCount: 1,
+        target: { kind: 'kyc' },
+      };
 
       setRegisteredCustomers((prev) =>
-        prev.map((c) => {
-          if (c.customerId !== customerId || !c.kyc) return c;
-          targetUid = c.firebaseUid;
-          rejectedKyc = {
-            ...c.kyc,
-            status: 'rejected',
-            locked: false,
-            reviewedAt: nowStr,
-            rejectionReason: cleanReason,
-          };
-          return {
-            ...c,
-            kyc: rejectedKyc,
-          };
-        })
+        prev.map((c) =>
+          c.customerId === customerId ? { ...c, kyc: rejectedKyc } : c
+        )
       );
 
-      if (rejectedKyc && isAppAdminUser(firebaseUserRef.current)) {
-        const nowTs = Date.now();
-        const rejectNotification: AppNotification = {
-          id: `KYC-REJECTED-${customerId}-${nowTs}`,
-          groupKey: `kyc-status-${customerId}`,
-          type: 'kyc_status',
-          title: {
-            th: 'การยืนยันตัวตน (KYC) ไม่ผ่านการอนุมัติ — กรุณาแก้ไข',
-            lo: 'ການຢືນຢັນຕົວຕົນ (KYC) ບໍ່ຜ່ານການອະນຸມັດ — ກະລຸນາແກ້ໄຂ',
-            en: 'KYC Verification Rejected — Action Required',
-            zh: '实名认证 (KYC) 未通过 — 请修改后重新提交',
-          },
-          body: {
-            th: `เหตุผลจากแอดมิน: ${cleanReason} (แตะเพื่อเปิดหน้ายืนยันตัวตนและแก้ไขข้อมูลส่งใหม่)`,
-            lo: `ເຫດຜົນຈາກແອັດມິນ: ${cleanReason} (ແຕະເພື່ອເປີດໜ້າຢືນຢັນຕົວຕົນ ແລະ ແກ້ໄຂຂໍ້ມູນສົ່ງໃໝ່)`,
-            en: `Admin reason: ${cleanReason} (Tap to open KYC verification and resubmit).`,
-            zh: `管理员拒绝原因：${cleanReason}（点击前往实名认证页面修改并重新提交）`,
-          },
-          createdAt: nowTs,
-          updatedAt: nowTs,
-          timeLabel: nowStr,
-          read: false,
-          count: 1,
-          unreadCount: 1,
-          target: { kind: 'kyc' },
-        };
+      void adminUpdateCustomerOnServer(customerId, {
+        kyc: rejectedKyc,
+        notification: rejectNotification,
+      }).catch(() => {});
+
+      broadcastLiveUpdate({
+        type: 'customer_kyc_updated',
+        customerId,
+        kyc: rejectedKyc,
+        notification: rejectNotification,
+      });
+
+      if (isAppAdminUser(firebaseUserRef.current)) {
         void adminUpdateCustomerKycInCloud(
           targetUid,
           customerId,
@@ -2762,12 +3027,10 @@ export default function App() {
       }
 
       showToast(
-        language === 'th'
-          ? `ปฏิเสธ KYC ของ ${customerId} และส่งเหตุผลเข้ากล่องแจ้งเตือนลูกค้าแล้ว`
-          : `ປະຕິເສດ KYC ຂອງ ${customerId} ແລະ ສົ່ງເຫດຜົນເຂົ້າກ່ອງແຈ້ງເຕືອນລູກຄ້າແລ້ວ`
+        `ປະຕິເສດ KYC ຂອງ ${customerId} ແລະ ສົ່ງເຫດຜົນເຂົ້າກ່ອງແຈ້ງເຕືອນລູກຄ້າແລ້ວ`
       );
     },
-    [language, showToast]
+    [broadcastLiveUpdate, showToast]
   );
 
   const handleSaveProductEdit = useCallback(
@@ -2850,6 +3113,80 @@ export default function App() {
       showToast(`ບັນທຶກການແກ້ໄຂຂໍ້ມູນລູກຄ້າ "${updated.fullName}" ຮຽບຮ້ອຍແລ້ວ`);
     },
     [showToast]
+  );
+
+  const handleToggleBlockCustomer = useCallback(
+    async (customerId: string, blocked: boolean) => {
+      const updated = await adminToggleCustomerBlockOnServer(
+        customerId,
+        blocked
+      );
+      setRegisteredCustomers((prev) =>
+        prev.map((c) =>
+          c.customerId === customerId
+            ? {
+                ...c,
+                ...updated,
+                blocked,
+                blockedAt: blocked ? updated.blockedAt : undefined,
+              }
+            : c
+        )
+      );
+      broadcastLiveUpdate({
+        type: 'customer_blocked',
+        customerId,
+        blocked,
+      });
+      showToast(
+        blocked
+          ? `ບລັອກບັນຊີລູກຄ້າ ${customerId} ຮຽບຮ້ອຍແລ້ວ`
+          : `ປົດບລັອກບັນຊີລູກຄ້າ ${customerId} ຮຽບຮ້ອຍແລ້ວ`
+      );
+    },
+    [broadcastLiveUpdate, showToast]
+  );
+
+  const handleDeleteCustomer = useCallback(
+    async (customerId: string) => {
+      await adminDeleteCustomerOnServer(customerId);
+      setRegisteredCustomers((prev) =>
+        prev.filter((c) => c.customerId !== customerId)
+      );
+      showToast(`ລຶບບັນຊີລູກຄ້າ ${customerId} ຮຽບຮ້ອຍແລ້ວ`);
+    },
+    [showToast]
+  );
+
+  const handleExportFinanceReportToGoogleSheets = useCallback(
+    async (payload: GoogleSheetsExportPayload) => {
+      const token = getAccessToken();
+      if (!token) {
+        throw new Error(
+          'ກະລຸນາເຂົ້າສູ່ລະບົບ Google ໃນແຖບ Google Workspace ກ່ອນສົ່ງອອກໄປ Google Sheets'
+        );
+      }
+      if (!workspaceConfig.spreadsheetId) {
+        throw new Error(
+          'ຍັງບໍ່ໄດ້ເຊື່ອມຕໍ່ Google Sheets — ກະລຸນາສ້າງ ຫຼື ເຊື່ອມຕໍ່ Sheet ໃນແຖບ Google Workspace ກ່ອນ'
+        );
+      }
+      const res = await exportFinanceReportToSheet(
+        token,
+        workspaceConfig.spreadsheetId,
+        {
+          reportTitle: payload.title,
+          dateRangeLabel: payload.dateRangeLabel,
+          categoryLabel: payload.categoryLabel,
+          headers: payload.headers,
+          rows: payload.rows,
+          summaryRows: payload.summaryRows,
+        }
+      );
+      showToast('ສົ່ງອອກລາຍງານໄປ Google Sheets ສຳເລັດແລ້ວ');
+      return { spreadsheetUrl: res.spreadsheetUrl };
+    },
+    [showToast, workspaceConfig.spreadsheetId]
   );
 
   const handleAdminSetOrderOutcome = useCallback(
@@ -3489,21 +3826,34 @@ export default function App() {
     selectedSize?: ProductSize,
     sourceRect?: DOMRect,
     skipFlyAnimation = false,
-    selectedBrand?: string
+    selectedBrand?: string,
+    selectedCustomOptions?: Record<string, string>,
+    customOptionsPriceDelta?: number
   ) => {
     if (!currentCustomer || product.stock <= 0) return;
     const resolvedSize =
       selectedSize || product.sizes?.[1] || product.sizes?.[0];
     const resolvedBrand =
       selectedBrand || product.brandOptions?.[0] || undefined;
+    const cleanCustomOptions =
+      selectedCustomOptions && Object.keys(selectedCustomOptions).length > 0
+        ? selectedCustomOptions
+        : undefined;
+    const cleanCustomDelta =
+      typeof customOptionsPriceDelta === 'number' && customOptionsPriceDelta > 0
+        ? customOptionsPriceDelta
+        : 0;
+    const targetKey = getCartItemKey({
+      product,
+      variant,
+      selectedSize: resolvedSize,
+      selectedBrand: resolvedBrand,
+      selectedCustomOptions: cleanCustomOptions,
+    });
     setPendingPaymentOrderId(null);
     setCart((prev) => {
       const existingIndex = prev.findIndex(
-        (item) =>
-          item.product.id === product.id &&
-          item.variant.id === variant.id &&
-          item.selectedSize?.id === resolvedSize?.id &&
-          (item.selectedBrand || '') === (resolvedBrand || '')
+        (item) => getCartItemKey(item) === targetKey
       );
       if (existingIndex >= 0) {
         return prev.map((item, idx) =>
@@ -3522,6 +3872,9 @@ export default function App() {
           variant,
           selectedSize: resolvedSize,
           selectedBrand: resolvedBrand,
+          selectedCustomOptions: cleanCustomOptions,
+          customOptionsPriceDelta:
+            cleanCustomDelta > 0 ? cleanCustomDelta : undefined,
           quantity: Math.min(product.stock, quantity),
         },
       ];
@@ -3574,13 +3927,19 @@ export default function App() {
     variant: ProductVariant,
     quantity = 1,
     selectedSize?: ProductSize,
-    selectedBrand?: string
+    selectedBrand?: string,
+    selectedCustomOptions?: Record<string, string>,
+    customOptionsPriceDelta?: number
   ) => {
     if (!currentCustomer) return;
     const resolvedSize =
       selectedSize || product.sizes?.[1] || product.sizes?.[0];
     const resolvedBrand =
       selectedBrand || product.brandOptions?.[0] || undefined;
+    const cleanCustomOptions =
+      selectedCustomOptions && Object.keys(selectedCustomOptions).length > 0
+        ? selectedCustomOptions
+        : undefined;
     addToCart(
       product,
       variant,
@@ -3588,7 +3947,9 @@ export default function App() {
       resolvedSize,
       undefined,
       true,
-      resolvedBrand
+      resolvedBrand,
+      cleanCustomOptions,
+      customOptionsPriceDelta
     );
     setPendingPaymentOrderId(null);
     setCartFocusItemKey(
@@ -3597,6 +3958,7 @@ export default function App() {
         variant,
         selectedSize: resolvedSize,
         selectedBrand: resolvedBrand,
+        selectedCustomOptions: cleanCustomOptions,
       })
     );
     setCartHubTab('cart');
@@ -3849,6 +4211,14 @@ export default function App() {
     const cleanPassword = data.password.trim();
     const cleanName = data.fullName.trim();
 
+    if (
+      registeredCustomersRef.current.some(
+        (c) => normalizePhoneCanonical(c.phone) === cleanPhone && c.blocked
+      )
+    ) {
+      throw new Error('ບັນຊີຖືກລະງັບ ກະລຸນາຕິດຕໍ່ແອັດມິນ');
+    }
+
     isPhoneAuthInProgressRef.current = true;
     try {
       const { user, canonicalPhone } = await registerWithPhoneAndPassword({
@@ -3954,6 +4324,14 @@ export default function App() {
     const cleanPhone = normalizePhoneCanonical(phone);
     const cleanPassword = password.trim();
 
+    if (
+      registeredCustomersRef.current.some(
+        (c) => normalizePhoneCanonical(c.phone) === cleanPhone && c.blocked
+      )
+    ) {
+      throw new Error('ບັນຊີຖືກລະງັບ ກະລຸນາຕິດຕໍ່ແອັດມິນ');
+    }
+
     isPhoneAuthInProgressRef.current = true;
     try {
       const { user, canonicalPhone } = await loginWithPhoneAndPassword({
@@ -4010,6 +4388,11 @@ export default function App() {
             ? 'เข้าสู่ระบบ Firebase Authentication สำเร็จแล้ว แต่ไม่สามารถดึงข้อมูลจาก Firestore (minishop-real-project) ได้ กรุณาตรวจสอบว่าได้สร้าง Firestore Database และเผยแพร่ Security Rules ใน Firebase Console แล้ว'
             : 'ເຂົ້າສູ່ລະບົບ Firebase Authentication ສຳເລັດແລ້ວ ແຕ່ບໍ່ສາມາດດຶງຂໍ້ມູນຈາກ Firestore (minishop-real-project) ໄດ້ ກະລຸນາກວດສອບການຕັ້ງຄ່າ Firestore Database ແລະ Security Rules ໃນ Firebase Console'
         );
+      }
+
+      if (profile.blocked) {
+        void logoutGoogle();
+        throw new Error('ບັນຊີຖືກລະງັບ ກະລຸນາຕິດຕໍ່ແອັດມິນ');
       }
 
       if (
@@ -4125,6 +4508,10 @@ export default function App() {
   }, [showToast, termsAcceptedCustomerIds]);
 
   const handleLoginSuccess = (customer: CustomerProfile) => {
+    if (customer.blocked) {
+      showToast('ບັນຊີຖືກລະງັບ ກະລຸນາຕິດຕໍ່ແອັດມິນ');
+      return;
+    }
     // If switching to a different customer account, revoke any prior Admin Mode session
     if (
       adminSession.authenticated &&
@@ -4305,6 +4692,12 @@ export default function App() {
 
   const handleUpdateCustomerAvatar = (avatarUrl: string) => {
     if (!currentCustomer) return;
+    if (currentCustomer.kyc?.status === 'verified') {
+      showToast(
+        'ທ່ານບໍ່ສາມາດປ່ຽນຂໍ້ມູນໄດ້ດ້ວຍຕົນເອງ ກະລຸນາຕິດຕໍ່ຫາແອັດມິນເພື່ອທຳການປ່ຽນແປງຂໍ້ມູນໃໝ່'
+      );
+      return;
+    }
     const updatedCustomer: CustomerProfile = { ...currentCustomer, avatarUrl };
     setRegisteredCustomers((prev) =>
       prev.map((c) =>
@@ -4332,6 +4725,12 @@ export default function App() {
 
   const handleUpdateCustomerFullName = (fullName: string) => {
     if (!currentCustomer) return;
+    if (currentCustomer.kyc?.status === 'verified') {
+      showToast(
+        'ທ່ານບໍ່ສາມາດປ່ຽນຂໍ້ມູນໄດ້ດ້ວຍຕົນເອງ ກະລຸນາຕິດຕໍ່ຫາແອັດມິນເພື່ອທຳການປ່ຽນແປງຂໍ້ມູນໃໝ່'
+      );
+      return;
+    }
     const updatedCustomer: CustomerProfile = { ...currentCustomer, fullName };
     setRegisteredCustomers((prev) =>
       prev.map((c) =>
@@ -4344,6 +4743,12 @@ export default function App() {
 
   const handleUpdateCustomerPhone = (newPhone: string) => {
     if (!currentCustomer) return;
+    if (currentCustomer.kyc?.status === 'verified') {
+      showToast(
+        'ທ່ານບໍ່ສາມາດປ່ຽນຂໍ້ມູນໄດ້ດ້ວຍຕົນເອງ ກະລຸນາຕິດຕໍ່ຫາແອັດມິນເພື່ອທຳການປ່ຽນແປງຂໍ້ມູນໃໝ່'
+      );
+      return;
+    }
     const updatedCustomer: CustomerProfile = {
       ...currentCustomer,
       phone: newPhone,
@@ -4466,6 +4871,34 @@ export default function App() {
         c.customerId === currentCustomer.customerId ? updatedCustomer : c
       )
     );
+    // Record customer claim on the voucher so Admin tracking shows "ຖືກເພີ່ມແລ້ວ"
+    const claimRecord: VoucherClaimRecord = {
+      customerId: currentCustomer.customerId,
+      customerName: currentCustomer.fullName,
+      customerPhone: currentCustomer.phone,
+      customerAvatarUrl: currentCustomer.avatarUrl,
+      claimedAt: new Date().toLocaleString('lo-LA'),
+      claimedTimestamp: Date.now(),
+    };
+    const nextVouchers = vouchersRef.current.map((v) => {
+      if (v.code.toLowerCase() !== found.code.toLowerCase()) return v;
+      const existingClaims = v.claimedBy || [];
+      if (existingClaims.some((c) => c.customerId === currentCustomer.customerId)) {
+        return v;
+      }
+      return {
+        ...v,
+        claimedBy: [claimRecord, ...existingClaims],
+      };
+    });
+    setVouchers(nextVouchers);
+    broadcastLiveUpdate({ type: 'vouchers_updated', vouchers: nextVouchers });
+    if (hasServerCustomerSessionRef.current) {
+      void syncCustomerVoucherEventOnServer({
+        action: 'claim',
+        code: found.code,
+      });
+    }
     syncProfileMutation(updatedCustomer);
     showToast(`ສຳເລັດ — ເກັບບັດສ່ວນຫຼຸດ ${found.code} ຮຽບຮ້ອຍແລ້ວ`);
     return {
@@ -4504,12 +4937,157 @@ export default function App() {
       )
     );
     syncProfileMutation(updatedCustomer);
-    showToast(
-      language === 'th'
-        ? 'ส่งคำขอยืนยันตัวตน (KYC) เรียบร้อยแล้ว · รอแอดมินตรวจสอบอนุมัติ'
-        : 'ສົ່ງຄຳຂໍຢືນຢັນຕົວຕົນ (KYC) ຮຽບຮ້ອຍແລ້ວ · ລໍຖ້າແອັດມິນກວດສອບອະນຸມັດ'
-    );
+    void notifyKycSubmittedWebhook({
+      customerName: kycData.fullName || currentCustomer.fullName,
+      customerId: currentCustomer.customerId,
+      phone: currentCustomer.phone,
+      docType: kycData.docType,
+    });
+    showToast('ສົ່ງຄຳຂໍຢືນຢັນຕົວຕົນ (KYC) ຮຽບຮ້ອຍແລ້ວ · ລໍຖ້າແອັດມິນກວດສອບອະນຸມັດ');
   };
+
+  const handleSubmitShopApplication = useCallback(
+    async (
+      payload: SubmitShopApplicationPayload
+    ): Promise<ShopApplicationRecord> => {
+      const created = await submitShopApplicationOnServer(payload);
+      setShopApplications((prev) => {
+        const next = [created, ...prev.filter((a) => a.id !== created.id)];
+        broadcastLiveUpdate({
+          type: 'shop_applications_updated',
+          shopApplications: next,
+        });
+        return next;
+      });
+      void notifyShopApplicationWebhook({
+        storeName: payload.storeName,
+        ownerFullName: payload.ownerFullName,
+        phone: payload.phone,
+        province: payload.province,
+        district: payload.district,
+        village: payload.village,
+        email: payload.email,
+        productCategoryText: payload.productCategoryText,
+      });
+      showToast('ສົ່ງຄຳຂໍສະໝັກເປີດຮ້ານຄ້າຮຽບຮ້ອຍແລ້ວ · ລໍຖ້າແອັດມິນກວດສອບ');
+      return created;
+    },
+    [broadcastLiveUpdate, showToast]
+  );
+
+  const handleAdminUpdateShopApplication = useCallback(
+    async (
+      applicationId: string,
+      updates: Partial<ShopApplicationRecord>
+    ): Promise<void> => {
+      const updated = await adminUpdateShopApplicationOnServer(
+        applicationId,
+        updates
+      );
+      setShopApplications((prev) => {
+        const next = prev.map((a) => (a.id === updated.id ? updated : a));
+        broadcastLiveUpdate({
+          type: 'shop_applications_updated',
+          shopApplications: next,
+        });
+        return next;
+      });
+      showToast('ບັນທຶກການແກ້ໄຂຂໍ້ມູນຮ້ານຄ້າສຳເລັດແລ້ວ');
+    },
+    [broadcastLiveUpdate, showToast]
+  );
+
+  const handleAdminRejectShopApplication = useCallback(
+    async (
+      applicationId: string,
+      rejectedFields: ShopApplicationFieldRejection[],
+      adminNote?: string
+    ): Promise<void> => {
+      const updated = await adminRejectShopApplicationOnServer(applicationId, {
+        rejectedFields,
+        adminNote,
+      });
+      setShopApplications((prev) => {
+        const next = prev.map((a) => (a.id === updated.id ? updated : a));
+        broadcastLiveUpdate({
+          type: 'shop_applications_updated',
+          shopApplications: next,
+        });
+        return next;
+      });
+      showToast('ປະຕິເສດຄຳຂໍ ແລະ ແຈ້ງເຕືອນລູກຄ້າແລ້ວ');
+    },
+    [broadcastLiveUpdate, showToast]
+  );
+
+  const handleAdminApproveShopApplication = useCallback(
+    async (
+      applicationId: string,
+      payload: { shopCode?: string; password: string; adminNote?: string }
+    ): Promise<{ shopCode: string }> => {
+      const res = await adminApproveShopApplicationOnServer(applicationId, {
+        shopCode: payload.shopCode,
+        password: payload.password,
+      });
+      const mergedStores =
+        Array.isArray(res.stores) && res.stores.length > 0
+          ? applyRemoteStores(res.stores)
+          : saveStoreProfile(res.store);
+      setStores(mergedStores);
+      setShopApplications((prev) => {
+        const next = prev.map((a) =>
+          a.id === res.application.id ? res.application : a
+        );
+        broadcastLiveUpdate({
+          type: 'shop_applications_updated',
+          shopApplications: next,
+          stores: mergedStores,
+        });
+        return next;
+      });
+      showToast(
+        `ອະນຸມັດຮ້ານ "${res.store.name}" ສຳເລັດແລ້ວ · ລະຫັດຮ້ານ: ${
+          res.application.approvedShopCode || res.account.shopCode || res.account.phone
+        }`
+      );
+      return {
+        shopCode:
+          res.application.approvedShopCode ||
+          res.account.shopCode ||
+          res.account.phone ||
+          payload.shopCode ||
+          '',
+      };
+    },
+    [broadcastLiveUpdate, showToast]
+  );
+
+  const handleAdminFullShopOwnerCreated = useCallback(
+    (payload: {
+      account: ManagedAdminAccount;
+      store: StoreProfile;
+      application: ShopApplicationRecord;
+    }) => {
+      const mergedStores = saveStoreProfile(payload.store);
+      setStores(mergedStores);
+      setShopApplications((prev) => {
+        const next = [
+          payload.application,
+          ...prev.filter((a) => a.id !== payload.application.id),
+        ];
+        broadcastLiveUpdate({
+          type: 'shop_applications_updated',
+          shopApplications: next,
+          stores: mergedStores,
+        });
+        return next;
+      });
+      showToast(
+        `ສ້າງບັນຊີເຈົ້າຂອງຮ້ານ "${payload.store.name}" ສຳເລັດແລ້ວ`
+      );
+    },
+    [broadcastLiveUpdate, showToast]
+  );
 
   // Customer submits transfer slip proof -> remains Pending Payment until separate Admin site verifies
   const handleSubmitPaymentProof = useCallback(
@@ -4839,6 +5417,11 @@ export default function App() {
         return;
       }
 
+      if (target.kind === 'shop_registration') {
+        setIsShopRegistrationOpen(true);
+        return;
+      }
+
       if (target.kind === 'product') {
         const foundProduct = products.find((p) => p.id === target.productId);
         if (foundProduct) {
@@ -5021,13 +5604,23 @@ export default function App() {
         const orderId = generateUniqueMiniShopOrderId(orders);
         const receiptVerifyCode = generateReceiptVerifyCode(orderId);
         const orderDate = new Date().toLocaleString('lo-LA');
+        const formatCustomOptText = (opts?: Record<string, string>) => {
+          if (!opts) return '';
+          const entries = Object.entries(opts).filter(([, val]) => Boolean(val));
+          return entries.length > 0
+            ? entries.map(([k, val]) => `${k}: ${val}`).join(' · ')
+            : '';
+        };
+
         const itemsSummary = checkoutItems
-          .map(
-            (i) =>
-              `${i.product.name} (${i.variant.label}${
-                i.selectedSize ? ` · ${i.selectedSize.label}` : ''
-              }${i.selectedBrand ? ` · ${i.selectedBrand}` : ''}) x${i.quantity}`
-          )
+          .map((i) => {
+            const customText = formatCustomOptText(i.selectedCustomOptions);
+            return `${i.product.name} (${i.variant.label}${
+              i.selectedSize ? ` · ${i.selectedSize.label}` : ''
+            }${i.selectedBrand ? ` · ${i.selectedBrand}` : ''}${
+              customText ? ` · ${customText}` : ''
+            }) x${i.quantity}`;
+          })
           .join(', ');
 
         const paymentAccountUsed =
@@ -5059,6 +5652,37 @@ export default function App() {
             ? draft.selectedKeys
             : checkoutItems.map((i) => getCartItemKey(i));
 
+        const orderItemsWithCost = checkoutItems.map((i) => {
+          const storeMeta = getProductStoreMeta(i.product, language, stores);
+          const customText = formatCustomOptText(i.selectedCustomOptions);
+          const unitCost = Math.max(0, Number(i.product.costPrice || 0));
+          return {
+            productId: i.product.id,
+            sku: i.product.sku,
+            name: i.product.name,
+            variant: `${i.variant.label}${
+              i.selectedSize ? ` · ${i.selectedSize.label}` : ''
+            }${i.selectedBrand ? ` · ${i.selectedBrand}` : ''}${
+              customText ? ` · ${customText}` : ''
+            }`,
+            selectedCustomOptions: i.selectedCustomOptions,
+            quantity: i.quantity,
+            unitPrice:
+              i.product.price +
+              (i.selectedSize?.priceDelta || 0) +
+              (i.customOptionsPriceDelta || 0),
+            unitCost,
+            image: i.variant.image || i.product.image,
+            storeId: storeMeta.store.id,
+            storeName: storeMeta.storeName,
+          };
+        });
+        const orderTotalCost = orderItemsWithCost.reduce(
+          (sum, it) => sum + (it.unitCost || 0) * it.quantity,
+          0
+        );
+        const orderNetProfit = finalTotal - orderTotalCost - totals.shippingFee;
+
         const newOrder: OrderRecord = {
           orderId,
           orderDate,
@@ -5075,24 +5699,10 @@ export default function App() {
           shippingBranch: draft.shippingBranch,
           note: noteWithCoupon,
           itemsSummary,
-          items: checkoutItems.map((i) => {
-            const storeMeta = getProductStoreMeta(i.product, language, stores);
-            return {
-              productId: i.product.id,
-              sku: i.product.sku,
-              name: i.product.name,
-              variant: `${i.variant.label}${
-                i.selectedSize ? ` · ${i.selectedSize.label}` : ''
-              }${i.selectedBrand ? ` · ${i.selectedBrand}` : ''}`,
-              selectedBrand: i.selectedBrand,
-              quantity: i.quantity,
-              unitPrice: i.product.price + (i.selectedSize?.priceDelta || 0),
-              image: i.variant.image || i.product.image,
-              storeId: storeMeta.store.id,
-              storeName: storeMeta.storeName,
-            };
-          }),
+          items: orderItemsWithCost,
           subtotal: totals.discountedSubtotal,
+          totalCost: orderTotalCost,
+          netProfit: orderNetProfit,
           systemFee: totals.systemFee,
           shippingFee: totals.shippingFee,
           storeCreditUsed: creditUsed > 0 ? creditUsed : undefined,
@@ -5209,16 +5819,38 @@ export default function App() {
           }
         }
 
-        // Atomically increment global voucher usage count in Firestore + local state
+        // Atomically increment global voucher usage count + record customer/order tracking
         if (redeemedVoucherCode && matchedVoucher) {
           const usedCodeLower = redeemedVoucherCode.toLowerCase();
-          setVouchers((prev) =>
-            prev.map((v) =>
-              v.code.toLowerCase() === usedCodeLower
-                ? { ...v, usedCount: v.usedCount + 1 }
-                : v
-            )
+          const usageRecord: VoucherUsageRecord = {
+            customerId: currentCustomer?.customerId || 'GUEST',
+            customerName: currentCustomer?.fullName || draft.customerName,
+            customerPhone: currentCustomer?.phone || draft.customerPhone,
+            customerAvatarUrl: currentCustomer?.avatarUrl,
+            orderId,
+            usedAt: orderDate,
+            usedTimestamp: Date.now(),
+            discountApplied: voucherDiscount,
+          };
+          const nextVouchers = vouchersRef.current.map((v) =>
+            v.code.toLowerCase() === usedCodeLower
+              ? {
+                  ...v,
+                  usedCount: v.usedCount + 1,
+                  usedBy: [usageRecord, ...(v.usedBy || [])],
+                }
+              : v
           );
+          setVouchers(nextVouchers);
+          broadcastLiveUpdate({ type: 'vouchers_updated', vouchers: nextVouchers });
+          if (hasServerCustomerSessionRef.current) {
+            void syncCustomerVoucherEventOnServer({
+              action: 'use',
+              code: redeemedVoucherCode,
+              orderId,
+              discountApplied: voucherDiscount,
+            });
+          }
           if (
             isEligibleFirebaseCustomer(firebaseUserRef.current) &&
             firebaseUserRef.current
@@ -5534,7 +6166,13 @@ export default function App() {
         open={isDrawerOpen}
         onClose={() => setIsDrawerOpen(false)}
         language={language}
-        onSelectSection={(section: DrawerSection) => navigateTo(section)}
+        onSelectSection={(section: DrawerSection) => {
+          if (section === 'shop_registration') {
+            setIsShopRegistrationOpen(true);
+            return;
+          }
+          navigateTo(section);
+        }}
         onSwitchAccount={handleSwitchAccount}
         onLogout={handleLogoutCustomer}
         customerName={currentCustomer.fullName}
@@ -5544,12 +6182,18 @@ export default function App() {
         storeCreditBalance={currentCustomer.storeCreditBalance || 0}
         savedVoucherCount={(currentCustomer.savedVoucherCodes || []).length}
         isKycVerified={currentCustomer.kyc?.status === 'verified'}
+        shopApplicationStatus={
+          shopApplications.find(
+            (a) => a.customerId === currentCustomer.customerId
+          )?.status
+        }
         notificationCount={notificationBadgeCount}
       />
 
       {(activeView === 'home' || activeView === 'categories') && (
         <TopSearchBar
           products={products}
+          stores={stores}
           language={language}
           searchQuery={catalogSearchQuery}
           onSearchChange={setCatalogSearchQuery}
@@ -5562,6 +6206,12 @@ export default function App() {
             navigateTo('categories');
           }}
           onSelectProduct={(p) => setSelectedProduct(p)}
+          onSelectStore={(store) => {
+            setCatalogSearchQuery(store.name);
+            setCatalogCategory('all');
+            setCatalogCollection('all');
+            navigateTo('categories');
+          }}
           onOpenImageScan={() => setIsScanModalOpen(true)}
         />
       )}
@@ -5865,12 +6515,19 @@ export default function App() {
               onRejectCustomerKyc={handleRejectCustomerKyc}
               onAdminCreateCustomer={handleAdminCreateCustomer}
               onAdminUpdateCustomer={handleAdminUpdateCustomer}
+              onToggleBlockCustomer={handleToggleBlockCustomer}
+              onDeleteCustomer={handleDeleteCustomer}
               orders={orders}
               onOpenReceipt={(order) => setReceiptOrderId(order.orderId)}
               onConfirmBankPaymentReceived={handleConfirmBankPaymentReceived}
               onRejectBankPayment={handleRejectBankPayment}
               onUpdateOrderTrackingStatus={handleUpdateOrderTrackingStatus}
               onAdminUpdateOrderStage={handleAdminUpdateOrderStage}
+              shopApplications={shopApplications}
+              onUpdateShopApplication={handleAdminUpdateShopApplication}
+              onRejectShopApplication={handleAdminRejectShopApplication}
+              onApproveShopApplication={handleAdminApproveShopApplication}
+              onAdminFullShopOwnerCreated={handleAdminFullShopOwnerCreated}
               onAdminSetOrderOutcome={handleAdminSetOrderOutcome}
               onMarkOrderOutOfStockRefund={handleMarkOrderOutOfStockRefund}
               onUploadShippingBill={handleUploadShippingBill}
@@ -5880,6 +6537,9 @@ export default function App() {
               onAddAdminExpense={handleAddAdminExpense}
               onUpdateAdminExpense={handleUpdateAdminExpense}
               onDeleteAdminExpense={handleDeleteAdminExpense}
+              onExportFinanceReportToGoogleSheets={
+                handleExportFinanceReportToGoogleSheets
+              }
               onRequestSyncProductsToSheet={() =>
                 setPendingConfirm({ kind: 'sync-products' })
               }
@@ -5920,11 +6580,11 @@ export default function App() {
         onOpenStoreChat={(store, product) =>
           setActiveStoreChat({ store, product })
         }
-        onAddToCart={(p, v, qty, size, rect, brand) =>
-          addToCart(p, v, qty, size, rect, false, brand)
+        onAddToCart={(p, v, qty, size, rect, brand, customOpts, customDelta) =>
+          addToCart(p, v, qty, size, rect, false, brand, customOpts, customDelta)
         }
-        onBuyNow={(p, v, qty, size, brand) =>
-          handleBuyNow(p, v, qty, size, brand)
+        onBuyNow={(p, v, qty, size, brand, customOpts, customDelta) =>
+          handleBuyNow(p, v, qty, size, brand, customOpts, customDelta)
         }
         onProductReviewPosted={handleProductReviewPosted}
       />
@@ -6091,6 +6751,24 @@ export default function App() {
           setCatalogCategory('all');
           navigateTo('categories');
         }}
+      />
+
+      {/* Customer Shop Registration Modal (Live Camera Only KYC + Location + Email Validation + Agreement) */}
+      <ShopRegistrationModal
+        isOpen={isShopRegistrationOpen}
+        onClose={() => setIsShopRegistrationOpen(false)}
+        currentCustomer={currentCustomer}
+        existingApplication={
+          shopApplications.find(
+            (a) => a.customerId === currentCustomer.customerId
+          ) || null
+        }
+        onRequireLogin={() => {
+          setIsShopRegistrationOpen(false);
+          setAuthGateMode('login');
+          setShowAuthGate(true);
+        }}
+        onSubmitApplication={handleSubmitShopApplication}
       />
 
       {/* Official Store Receipt Modal (Shown Immediately After Payment & Accessible in Order Tracking) */}

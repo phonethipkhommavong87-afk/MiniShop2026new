@@ -117,6 +117,8 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
   const avatarInputRef = useRef<HTMLInputElement>(null);
   const [kycLockedNotice, setKycLockedNotice] = useState(false);
   const isKycVerified = currentCustomer?.kyc?.status === 'verified';
+  const KYC_LOCKED_EXACT_MSG =
+    'ທ່ານບໍ່ສາມາດປ່ຽນຂໍ້ມູນໄດ້ດ້ວຍຕົນເອງ ກະລຸນາຕິດຕໍ່ຫາແອັດມິນເພື່ອທຳການປ່ຽນແປງຂໍ້ມູນໃໝ່';
   const isAdmin = Boolean(
     isAdminAccount || isAdminPhoneNumber(currentCustomer?.phone)
   );
@@ -124,18 +126,24 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
     ? PRIMARY_ADMIN_MEMBER_ID
     : currentCustomer?.customerId || '';
 
-  // Lightbox for large profile photo & frame picker modal
+  // Unified "ແກ້ໄຂໂປຣໄຟລ໌" modal state
+  const [showEditProfileModal, setShowEditProfileModal] = useState(false);
+  const [editProfileTab, setEditProfileTab] = useState<
+    'menu' | 'name' | 'phone' | 'avatar' | 'frame'
+  >('menu');
+  const [draftAvatarPreview, setDraftAvatarPreview] = useState<string | null>(
+    null
+  );
+
+  // Lightbox for large profile photo & frame picker state
   const [showLargeAvatar, setShowLargeAvatar] = useState(false);
-  const [showFramePicker, setShowFramePicker] = useState(false);
   const [draftFrameColor, setDraftFrameColor] = useState<string>('none');
 
   // Edit First + Last Name state
-  const [isEditingName, setIsEditingName] = useState(false);
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
 
-  // Change Phone Modal State (Password Confirmation -> New Phone)
-  const [showPhoneModal, setShowPhoneModal] = useState(false);
+  // Change Phone State (Password Confirmation -> New Phone)
   const [phoneStep, setPhoneStep] = useState<'password' | 'new-phone'>('password');
   const [passwordInput, setPasswordInput] = useState('');
   const [passwordVerified, setPasswordVerified] = useState(false);
@@ -152,47 +160,56 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
     try {
       const squareDataUrl = await cropImageToSquareDataUrl(file, 600);
       if (squareDataUrl) {
-        onUpdateAvatar(squareDataUrl);
+        if (showEditProfileModal && editProfileTab === 'avatar') {
+          setDraftAvatarPreview(squareDataUrl);
+        } else {
+          onUpdateAvatar(squareDataUrl);
+        }
       }
     } catch {
       // ignore invalid file
     }
   };
 
-  const handleOpenFramePicker = () => {
-    setDraftFrameColor(currentCustomer?.avatarFrameColor || 'none');
-    setShowLargeAvatar(false);
-    setShowFramePicker(true);
-  };
-
-  const handleConfirmFramePicker = () => {
-    onUpdateAvatarFrame(draftFrameColor);
-    setShowFramePicker(false);
-  };
-
-  const handleOpenNameEditor = () => {
+  const handleOpenUnifiedEditModal = (
+    initialTab: 'menu' | 'name' | 'phone' | 'avatar' | 'frame' = 'menu'
+  ) => {
     if (!currentCustomer) return;
     const { first, last } = splitFullName(currentCustomer.fullName);
     setFirstName(first);
     setLastName(last);
-    setIsEditingName(true);
-  };
-
-  const handleSaveName = (e: React.FormEvent) => {
-    e.preventDefault();
-    const combined = `${firstName.trim()} ${lastName.trim()}`.trim();
-    if (!combined) return;
-    onUpdateFullName(combined);
-    setIsEditingName(false);
-  };
-
-  const handleOpenPhoneModal = () => {
+    setDraftFrameColor(currentCustomer.avatarFrameColor || 'none');
+    setDraftAvatarPreview(currentCustomer.avatarUrl || null);
     setPhoneStep('password');
     setPasswordInput('');
     setPasswordVerified(false);
     setNewPhoneInput('');
     setPhoneError(null);
-    setShowPhoneModal(true);
+    setShowLargeAvatar(false);
+    setEditProfileTab(initialTab);
+    setShowEditProfileModal(true);
+  };
+
+  const handleConfirmAvatarChange = () => {
+    if (isKycVerified) return;
+    if (draftAvatarPreview) {
+      onUpdateAvatar(draftAvatarPreview);
+    }
+    setShowEditProfileModal(false);
+  };
+
+  const handleConfirmFramePicker = () => {
+    onUpdateAvatarFrame(draftFrameColor);
+    setShowEditProfileModal(false);
+  };
+
+  const handleSaveName = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isKycVerified) return;
+    const combined = `${firstName.trim()} ${lastName.trim()}`.trim();
+    if (!combined) return;
+    onUpdateFullName(combined);
+    setShowEditProfileModal(false);
   };
 
   const normalizePhone = (raw: string) => raw.replace(/[\s-]/g, '').trim();
@@ -203,7 +220,7 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
     setPhoneError(null);
 
     if (passwordInput !== currentCustomer.password) {
-      setPhoneError(t.wrongPasswordError);
+      setPhoneError('ລະຫັດຜ່ານບໍ່ຖືກຕ້ອງ ກະລຸນາລອງໃໝ່');
       return;
     }
 
@@ -217,17 +234,17 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
     setPhoneError(null);
     if (!passwordVerified) {
       setPhoneStep('password');
-      setPhoneError(t.wrongPasswordError);
+      setPhoneError('ກະລຸນາຢືນຢັນລະຫັດຜ່ານກ່ອນ');
       return;
     }
     const cleaned = normalizePhone(newPhoneInput);
     const digitsCount = cleaned.replace(/\D/g, '').length;
     if (digitsCount < 8) {
-      setPhoneError(t.invalidPhoneError);
+      setPhoneError('ກະລຸນາປ້ອນເບີໂທລະສັບໃຫ້ຖືກຕ້ອງ (ຢ່າງໜ້ອຍ 8 ຕົວເລກ)');
       return;
     }
     if (cleaned === normalizePhone(currentCustomer.phone)) {
-      setPhoneError(t.samePhoneError);
+      setPhoneError('ເບີໂທໃໝ່ຕ້ອງແຕກຕ່າງຈາກເບີໂທປັດຈຸບັນ');
       return;
     }
     const duplicate = registeredCustomers.some(
@@ -236,12 +253,12 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
         normalizePhone(c.phone) === cleaned
     );
     if (duplicate) {
-      setPhoneError(t.duplicatePhoneError);
+      setPhoneError('ເບີໂທລະສັບນີ້ຖືກໃຊ້ງານໃນລະບົບແລ້ວ');
       return;
     }
 
     onUpdatePhone(cleaned);
-    setShowPhoneModal(false);
+    setShowEditProfileModal(false);
   };
 
   return (
@@ -347,7 +364,12 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                   {isKycVerified ? (
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 border border-emerald-200 text-[10px] font-extrabold text-emerald-700">
                       <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                      <span>ຢືນຢັນສຳເລັດ</span>
+                      <span>ຢືນຢັນຕົວຕົນແລ້ວ</span>
+                    </span>
+                  ) : currentCustomer.kyc?.status === 'pending' ? (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-50 border border-amber-200 text-[10px] font-bold text-amber-800">
+                      <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
+                      <span>ລໍຖ້າອະນຸມັດ</span>
                     </span>
                   ) : (
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-rose-50 border border-rose-200 text-[10px] font-bold text-rose-700">
@@ -355,30 +377,9 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                       <span>ຍັງບໍ່ຢືນຢັນຕົວຕົນ</span>
                     </span>
                   )}
-
-                  <div className="flex flex-col gap-1.5 w-full">
-                    <button
-                      type="button"
-                      onClick={() => avatarInputRef.current?.click()}
-                      className="inline-flex items-center justify-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-lg transition-colors whitespace-nowrap"
-                    >
-                      <Camera className="w-3 h-3 shrink-0" />
-                      <span>
-                        {currentCustomer.avatarUrl ? t.changeAvatarBtn : t.uploadAvatarBtn}
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleOpenFramePicker}
-                      className="inline-flex items-center justify-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg transition-colors whitespace-nowrap"
-                    >
-                      <Frame className="w-3 h-3 shrink-0 text-sky-600" />
-                      <span>{t.changeFrameBtn}</span>
-                    </button>
-                  </div>
                 </div>
 
-                {/* Member Name + Role Status Badge + Persistent Member ID + Edit Triggers */}
+                {/* Member Name + Role Badge + Single Unified "ແກ້ໄຂໂປຣໄຟລ໌" Button next to Avatar */}
                 <div className="space-y-2.5 min-w-0">
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
@@ -388,38 +389,14 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                       {isAdmin ? (
                         <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-gradient-to-r from-[#0284C7] to-[#2563EB] text-white text-[11px] font-extrabold shadow-xs">
                           <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                          <span>
-                            {language === 'th'
-                              ? 'แอดมิน (Admin)'
-                              : language === 'en'
-                              ? 'Admin'
-                              : language === 'zh'
-                              ? '管理员 (Admin)'
-                              : 'ແອັດມິນ (Admin)'}
-                          </span>
+                          <span>ແອັດມິນ</span>
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-slate-100 border border-slate-200 text-slate-700 text-[11px] font-bold">
                           <User className="w-3 h-3 text-sky-600 shrink-0" />
-                          <span>
-                            {language === 'th'
-                              ? 'สมาชิกทั่วไป (Member)'
-                              : language === 'en'
-                              ? 'Member'
-                              : language === 'zh'
-                              ? '普通会员 (Member)'
-                              : 'ສະມາຊິກທົ່ວໄປ (Member)'}
-                          </span>
+                          <span>ສະມາຊິກທົ່ວໄປ</span>
                         </span>
                       )}
-                      <button
-                        type="button"
-                        onClick={handleOpenNameEditor}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-lg transition-colors"
-                      >
-                        <Edit3 className="w-3 h-3" />
-                        <span>{t.editNameBtn}</span>
-                      </button>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 mt-1.5">
@@ -435,19 +412,21 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                           {isAdmin ? `[${displayMemberId}]` : `ID: ${displayMemberId}`}
                         </span>
                       </span>
-                      <button
-                        type="button"
-                        onClick={handleOpenPhoneModal}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-lg transition-colors"
-                      >
-                        <Phone className="w-3 h-3" />
-                        <span>{t.changePhoneBtn}</span>
-                      </button>
                     </div>
 
-                    <p className="text-[11px] text-slate-400 mt-1.5">
-                      {t.viewLargeAvatarHint}
-                    </p>
+                    <div className="flex flex-wrap items-center gap-2 mt-2.5">
+                      <button
+                        type="button"
+                        onClick={() => handleOpenUnifiedEditModal('menu')}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-white bg-sky-600 hover:bg-sky-700 rounded-xl shadow-xs transition-colors cursor-pointer"
+                      >
+                        <Edit3 className="w-3.5 h-3.5 shrink-0" />
+                        <span>ແກ້ໄຂໂປຣໄຟລ໌</span>
+                      </button>
+                      <span className="text-[11px] text-slate-400">
+                        ແຕະຮູບເພື່ອຂະຫຍາຍໃຫຍ່
+                      </span>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -491,55 +470,7 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
               </div>
             )}
 
-            {/* Inline First Name & Last Name Editor */}
-            {isEditingName && (
-              <form
-                onSubmit={handleSaveName}
-                className="p-4 sm:p-5 rounded-2xl bg-[#F6FBFE] border border-sky-200 space-y-3.5"
-              >
-                <p className="text-sm font-bold text-sky-950">{t.editNameBtn}</p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">
-                      {t.firstNameLabel} *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={firstName}
-                      onChange={(e) => setFirstName(e.target.value)}
-                      className="w-full px-3.5 py-2 text-sm bg-white border border-sky-200 rounded-xl focus:outline-none focus:border-sky-500"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">
-                      {t.lastNameLabel}
-                    </label>
-                    <input
-                      type="text"
-                      value={lastName}
-                      onChange={(e) => setLastName(e.target.value)}
-                      className="w-full px-3.5 py-2 text-sm bg-white border border-sky-200 rounded-xl focus:outline-none focus:border-sky-500"
-                    />
-                  </div>
-                </div>
-                <div className="flex justify-end gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setIsEditingName(false)}
-                    className="px-4 py-2 text-xs font-medium text-slate-600 bg-white border border-slate-200 rounded-xl"
-                  >
-                    {t.cancelBtn}
-                  </button>
-                  <button
-                    type="submit"
-                    className="px-4 py-2 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-700 rounded-xl"
-                  >
-                    {t.saveNameBtn}
-                  </button>
-                </div>
-              </form>
-            )}
+            {/* Profile edits are unified inside the ແກ້ໄຂໂປຣໄຟລ໌ modal */}
 
             {/* Add Shipping Location Form (Red Theme: Carrier -> Province -> District -> Branch -> Confirm) */}
             {showAddForm && currentCustomer.addresses.length < MAX_SAVED_ADDRESSES && (
@@ -633,8 +564,8 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                 })}
               </div>
             )}
-            {/* Store Credit (ຍອດສະສົມ) + KYC Verification (ຢືນຢັນຕົວຕົນ) Cards inside Profile */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 pt-4 border-t border-sky-100">
+            {/* Store Credit (ຍອດສະສົມ) + My Vouchers Cards inside Profile (KYC moved inside ແກ້ໄຂໂປຣໄຟລ໌) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-4 border-t border-sky-100">
               {onOpenStoreCredit && (
                 <button
                   type="button"
@@ -676,153 +607,17 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                     </div>
                     <div className="min-w-0">
                       <p className="text-xs font-bold text-rose-950">
-                        {language === 'th'
-                          ? 'บัตรส่วนลดของฉัน'
-                          : language === 'en'
-                          ? 'My Vouchers'
-                          : language === 'zh'
-                          ? '我的优惠券'
-                          : 'ບັດສ່ວນຫຼຸດຂອງຂ້ອຍ'}
+                        ບັດສ່ວນຫຼຸດຂອງຂ້ອຍ
                       </p>
                       <p className="font-mono-tabular text-base font-extrabold text-rose-700 truncate">
-                        {(currentCustomer.savedVoucherCodes || []).length}{' '}
-                        {language === 'th'
-                          ? 'ใบ'
-                          : language === 'en'
-                          ? 'saved'
-                          : language === 'zh'
-                          ? '张'
-                          : 'ໃບ'}
+                        {(currentCustomer.savedVoucherCodes || []).length} ໃບ
                       </p>
                     </div>
                   </div>
                   <ChevronRight className="w-4 h-4 text-rose-600 shrink-0" />
                 </button>
               )}
-
-              {onOpenKyc && (() => {
-                const kycStatus = currentCustomer.kyc?.status;
-                const isKycPending = kycStatus === 'pending';
-                const isKycRejected = kycStatus === 'rejected';
-                const kycRejectionReason = currentCustomer.kyc?.rejectionReason;
-                return (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (isKycVerified && currentCustomer.kyc?.locked) {
-                        setKycLockedNotice((prev) => !prev);
-                        return;
-                      }
-                      onOpenKyc();
-                    }}
-                    className={`p-4 rounded-2xl border flex items-center justify-between gap-3 text-left transition-all ${
-                      isKycVerified
-                        ? 'bg-emerald-50/50 border-emerald-200'
-                        : isKycPending
-                        ? 'bg-amber-50/70 hover:bg-amber-50 border-amber-300'
-                        : isKycRejected
-                        ? 'bg-rose-50/70 hover:bg-rose-50 border-rose-300'
-                        : 'bg-gradient-to-r from-sky-50/90 to-indigo-50/50 hover:from-sky-100/70 border-sky-200'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="relative w-12 h-12 rounded-xl bg-white border border-sky-200 p-1 flex items-center justify-center shrink-0 shadow-xs">
-                        <img
-                          src={LOGO_KYC_URL}
-                          alt="ຢືນຢັນຕົວຕົນ KYC"
-                          className="w-full h-full object-contain"
-                        />
-                        <span
-                          className={`absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full border-2 border-white ${
-                            isKycVerified
-                              ? 'bg-emerald-500'
-                              : isKycPending
-                              ? 'bg-amber-500 animate-pulse'
-                              : 'bg-rose-500'
-                          }`}
-                        />
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-xs font-bold text-slate-900">
-                          {language === 'th'
-                            ? 'ยืนยันตัวตน (KYC)'
-                            : language === 'en'
-                            ? 'Identity Verification (KYC)'
-                            : language === 'zh'
-                            ? '实名认证 (KYC)'
-                            : 'ຢືນຢັນຕົວຕົນ (KYC)'}
-                        </p>
-                        {isKycVerified ? (
-                          <p className="text-xs font-extrabold text-emerald-700 flex items-center gap-1 mt-0.5">
-                            <Lock className="w-3 h-3 shrink-0" />
-                            <span className="truncate">
-                              {language === 'th'
-                                ? 'ยืนยันตัวตนสำเร็จ (อนุมัติแล้ว)'
-                                : language === 'en'
-                                ? 'Verified & Approved'
-                                : language === 'zh'
-                                ? '已审核通过'
-                                : 'ຢືນຢັນສຳເລັດ (ອະນຸມັດແລ້ວ)'}
-                            </span>
-                          </p>
-                        ) : isKycPending ? (
-                          <p className="text-xs font-bold text-amber-800 mt-0.5 truncate">
-                            {language === 'th'
-                              ? 'รอแอดมินตรวจสอบอนุมัติ'
-                              : language === 'en'
-                              ? 'Pending Admin Approval'
-                              : language === 'zh'
-                              ? '等待管理员审核'
-                              : 'ລໍຖ້າແອັດມິນກວດສອບອະນຸມັດ'}
-                          </p>
-                        ) : isKycRejected ? (
-                          <div className="mt-0.5 space-y-0.5">
-                            <p className="text-xs font-bold text-rose-700 truncate">
-                              {language === 'th'
-                                ? 'ถูกปฏิเสธ — กดเพื่อแก้ไขและส่งใหม่'
-                                : language === 'en'
-                                ? 'Rejected — Tap to revise & resubmit'
-                                : language === 'zh'
-                                ? '已驳回 — 点击修改重交'
-                                : 'ຖືກປະຕິເສດ — ກົດເພື່ອແກ້ໄຂ ແລະ ສົ່ງໃໝ່'}
-                            </p>
-                            {kycRejectionReason && (
-                              <p className="text-[11px] text-rose-600 line-clamp-1">
-                                {kycRejectionReason}
-                              </p>
-                            )}
-                          </div>
-                        ) : (
-                          <p className="text-xs font-semibold text-rose-600 mt-0.5">
-                            {language === 'th'
-                              ? 'กดเพื่อยืนยันตัวตน KYC'
-                              : language === 'en'
-                              ? 'Tap to verify KYC'
-                              : language === 'zh'
-                              ? '点击进行实名认证'
-                              : 'ກົດເພື່ອຢືນຢັນຕົວຕົນ KYC'}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                    {isKycVerified ? (
-                      <Lock className="w-4 h-4 text-emerald-600 shrink-0" />
-                    ) : (
-                      <ChevronRight className="w-4 h-4 text-sky-600 shrink-0" />
-                    )}
-                  </button>
-                );
-              })()}
             </div>
-
-            {kycLockedNotice && isKycVerified && (
-              <div className="px-4 py-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-900 flex items-center gap-2">
-                <Lock className="w-4 h-4 text-emerald-700 shrink-0" />
-                <span>
-                  ບັນຊີຂອງທ່ານຢືນຢັນຕົວຕົນສຳເລັດ ແລະ ຖືກລັອກແລ້ວ ບໍ່ສາມາດຍື່ນຢືນຢັນຊ້ຳ ຫຼື ແກ້ໄຂເອງໄດ້ ຫາກຕ້ອງການປ່ຽນແປງຂໍ້ມູນກະລຸນາຕິດຕໍ່ແອັດມິນ
-                </span>
-              </div>
-            )}
           </div>
         )}
 
@@ -935,25 +730,37 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                 </div>
               </div>
 
-              {/* 2 Choices: Change Profile Photo OR Change Profile Frame */}
+              {/* Quick trigger into Unified Edit Profile Modal */}
+              {isKycVerified && (
+                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-900 flex items-start gap-2">
+                  <Lock className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                  <span>{KYC_LOCKED_EXACT_MSG}</span>
+                </div>
+              )}
               <div className="grid grid-cols-2 gap-2.5">
                 <button
                   type="button"
-                  onClick={() => avatarInputRef.current?.click()}
-                  className="inline-flex items-center justify-center gap-2 px-3.5 py-3 text-xs sm:text-sm font-semibold text-white bg-sky-600 hover:bg-sky-700 rounded-xl transition-colors"
+                  disabled={isKycVerified}
+                  onClick={() => {
+                    if (isKycVerified) return;
+                    handleOpenUnifiedEditModal('avatar');
+                  }}
+                  className="inline-flex items-center justify-center gap-2 px-3.5 py-3 text-xs sm:text-sm font-semibold text-white bg-sky-600 hover:bg-sky-700 disabled:bg-slate-300 disabled:cursor-not-allowed rounded-xl transition-colors"
                 >
-                  <Camera className="w-4 h-4 shrink-0" />
-                  <span className="truncate">
-                    {currentCustomer.avatarUrl ? t.changeAvatarBtn : t.uploadAvatarBtn}
-                  </span>
+                  {isKycVerified ? (
+                    <Lock className="w-4 h-4 shrink-0" />
+                  ) : (
+                    <Camera className="w-4 h-4 shrink-0" />
+                  )}
+                  <span className="truncate">ປ່ຽນຮູບໂປຣໄຟລ໌</span>
                 </button>
                 <button
                   type="button"
-                  onClick={handleOpenFramePicker}
+                  onClick={() => handleOpenUnifiedEditModal('frame')}
                   className="inline-flex items-center justify-center gap-2 px-3.5 py-3 text-xs sm:text-sm font-semibold text-sky-900 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-xl transition-colors"
                 >
                   <Frame className="w-4 h-4 shrink-0 text-sky-700" />
-                  <span className="truncate">{t.changeFrameBtn}</span>
+                  <span className="truncate">ປ່ຽນກອບຮູບ</span>
                 </button>
               </div>
             </div>
@@ -961,182 +768,378 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
         </div>
       )}
 
-      {/* International Standard Color Avatar Frame Picker Modal */}
-      {showFramePicker && currentCustomer && (
+      {/* Unified "ແກ້ໄຂໂປຣໄຟລ໌" Modal (Name, Phone, Avatar, Frame) */}
+      {showEditProfileModal && currentCustomer && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-[#0C4A6E]/60 backdrop-blur-xs p-4"
           role="dialog"
           aria-modal="true"
-          aria-label={t.framePickerTitle}
-          onClick={() => setShowFramePicker(false)}
+          aria-label="ແກ້ໄຂໂປຣໄຟລ໌"
+          onClick={() => setShowEditProfileModal(false)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md bg-white border border-sky-200 rounded-3xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col"
+            className="w-full max-w-md bg-white border border-sky-200 rounded-3xl shadow-2xl overflow-hidden max-h-[92vh] flex flex-col"
           >
-            <div className="px-5 py-3.5 border-b border-sky-100 flex items-center justify-between gap-3 bg-[#F6FBFE] shrink-0">
+            <div className="px-5 py-4 border-b border-sky-100 flex items-center justify-between gap-3 bg-[#F6FBFE] shrink-0">
               <div className="min-w-0">
                 <h3 className="font-display text-base font-bold text-sky-950 truncate">
-                  {t.framePickerTitle}
+                  {editProfileTab === 'menu'
+                    ? 'ແກ້ໄຂໂປຣໄຟລ໌'
+                    : editProfileTab === 'name'
+                    ? 'ແກ້ໄຂຊື່-ນາມສະກຸນ'
+                    : editProfileTab === 'phone'
+                    ? 'ປ່ຽນເບີໂທລະສັບ'
+                    : editProfileTab === 'avatar'
+                    ? 'ປ່ຽນຮູບໂປຣໄຟລ໌'
+                    : 'ປ່ຽນກອບຮູບໂປຣໄຟລ໌'}
                 </h3>
                 <p className="text-[11px] text-slate-500 truncate">
-                  {t.framePickerSubtitle}
+                  {editProfileTab === 'menu'
+                    ? 'ເລືອກລາຍການທີ່ຕ້ອງການແກ້ໄຂ'
+                    : 'ກວດສອບຂໍ້ມູນແລ້ວກົດ ຢືນຢັນ'}
                 </p>
               </div>
               <BackReturnButton
                 compact
-                label={t.backBtn}
-                onClick={() => setShowFramePicker(false)}
-              />
-            </div>
-
-            <div className="p-5 space-y-4 overflow-y-auto">
-              {/* Live Clean Square Preview */}
-              <div className="flex flex-col items-center gap-2 py-2">
-                <div
-                  style={
-                    draftFrameColor !== 'none'
-                      ? { borderColor: draftFrameColor }
-                      : undefined
-                  }
-                  className={`w-28 h-28 aspect-square rounded-2xl transition-all ${
-                    draftFrameColor !== 'none'
-                      ? `border-[4px] p-[3px] bg-white shadow-sm ${
-                          draftFrameColor === '#FFFFFF' ? 'ring-1 ring-slate-200' : ''
-                        }`
-                      : 'border-2 border-sky-200 bg-sky-50'
-                  }`}
-                >
-                  <div className="w-full h-full rounded-[10px] overflow-hidden bg-sky-50 flex items-center justify-center">
-                    {currentCustomer.avatarUrl ? (
-                      <img
-                        src={currentCustomer.avatarUrl}
-                        alt={currentCustomer.fullName}
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      <User className="w-10 h-10 text-sky-500" />
-                    )}
-                  </div>
-                </div>
-                <span className="text-xs font-semibold text-slate-700">
-                  {AVATAR_FRAME_OPTIONS.find((opt) => opt.hex === draftFrameColor)
-                    ?.labels[language] || ''}
-                </span>
-              </div>
-
-              {/* International Standard Colors Grid */}
-              <div className="grid grid-cols-4 gap-2">
-                {AVATAR_FRAME_OPTIONS.map((opt) => {
-                  const isSelected = draftFrameColor === opt.hex;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => setDraftFrameColor(opt.hex)}
-                      className={`p-2 rounded-xl border text-center flex flex-col items-center gap-1.5 transition-all ${
-                        isSelected
-                          ? 'border-sky-600 bg-sky-50 ring-1 ring-sky-500'
-                          : 'border-slate-200 bg-white hover:border-sky-300 hover:bg-slate-50'
-                      }`}
-                    >
-                      <span
-                        style={
-                          opt.hex === 'none'
-                            ? undefined
-                            : { backgroundColor: opt.hex }
-                        }
-                        className={`w-7 h-7 rounded-lg flex items-center justify-center border ${
-                          opt.hex === 'none'
-                            ? 'bg-slate-100 border-dashed border-slate-400 text-slate-500'
-                            : opt.hex === '#FFFFFF'
-                            ? 'border-slate-300'
-                            : 'border-black/10'
-                        }`}
-                      >
-                        {isSelected && (
-                          <Check
-                            className={`w-4 h-4 stroke-[3] ${
-                              opt.hex === '#FFFFFF' ||
-                              opt.hex === '#EAB308' ||
-                              opt.hex === 'none'
-                                ? 'text-slate-900'
-                                : 'text-white'
-                            }`}
-                          />
-                        )}
-                      </span>
-                      <span className="text-[11px] font-medium text-slate-700 leading-tight line-clamp-1">
-                        {opt.labels[language]}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => setShowFramePicker(false)}
-                  className="px-4 py-2.5 text-xs sm:text-sm font-semibold text-slate-600 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl transition-colors"
-                >
-                  {t.cancelBtn}
-                </button>
-                <button
-                  type="button"
-                  onClick={handleConfirmFramePicker}
-                  className="px-4 py-2.5 text-xs sm:text-sm font-semibold text-white bg-sky-600 hover:bg-sky-700 rounded-xl transition-colors inline-flex items-center justify-center gap-1.5"
-                >
-                  <Check className="w-4 h-4" />
-                  <span>{t.confirmFrameBtn}</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Change Phone Number Modal (Confirm Password -> New Phone) */}
-      {showPhoneModal && currentCustomer && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0C4A6E]/55 backdrop-blur-xs p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label={t.changePhoneTitle}
-        >
-          <div className="w-full max-w-md bg-white border border-sky-200 rounded-3xl shadow-2xl overflow-hidden">
-            <div className="px-5 py-4 border-b border-sky-100 bg-[#F6FBFE] flex items-center justify-between gap-3">
-              <div>
-                <h3 className="font-display text-base font-bold text-sky-950">
-                  {t.changePhoneTitle}
-                </h3>
-                <p className="text-[11px] font-mono-tabular text-sky-700 mt-0.5">
-                  {phoneStep === 'password' ? '1/2' : '2/2'}
-                </p>
-              </div>
-              <BackReturnButton
-                compact
-                label={t.backBtn}
+                label="ກັບຄືນ"
                 onClick={() => {
-                  if (phoneStep === 'new-phone') setPhoneStep('password');
-                  else setShowPhoneModal(false);
+                  if (editProfileTab === 'phone' && phoneStep === 'new-phone') {
+                    setPhoneStep('password');
+                  } else if (editProfileTab !== 'menu') {
+                    setEditProfileTab('menu');
+                  } else {
+                    setShowEditProfileModal(false);
+                  }
                 }}
               />
             </div>
 
-            <div className="p-5 sm:p-6 space-y-4">
-              {phoneStep === 'password' && (
+            <div className="p-5 overflow-y-auto space-y-4">
+              {editProfileTab === 'menu' && (
+                <div className="space-y-2.5">
+                  {/* Locked warning banner when KYC is verified */}
+                  {isKycVerified && (
+                    <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-300 text-xs font-bold text-amber-950 flex items-start gap-2.5">
+                      <Lock className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                      <span className="leading-relaxed">{KYC_LOCKED_EXACT_MSG}</span>
+                    </div>
+                  )}
+
+                  {/* 1. Name (Locked if KYC Verified) */}
+                  <button
+                    type="button"
+                    disabled={isKycVerified}
+                    onClick={() => {
+                      if (isKycVerified) return;
+                      setEditProfileTab('name');
+                    }}
+                    className={`w-full p-3.5 rounded-2xl border flex items-center justify-between gap-3 text-left transition-colors ${
+                      isKycVerified
+                        ? 'border-slate-200 bg-slate-50/90 opacity-70 cursor-not-allowed'
+                        : 'border-sky-100 hover:border-sky-400 hover:bg-sky-50/70 cursor-pointer'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span
+                        className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                          isKycVerified
+                            ? 'bg-slate-200 text-slate-500'
+                            : 'bg-sky-100 text-sky-700'
+                        }`}
+                      >
+                        {isKycVerified ? (
+                          <Lock className="w-4 h-4" />
+                        ) : (
+                          <Edit3 className="w-4 h-4" />
+                        )}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-slate-900">
+                          ແກ້ໄຂຊື່-ນາມສະກຸນ
+                        </p>
+                        <p className="text-xs text-slate-500 truncate">
+                          {currentCustomer.fullName}
+                        </p>
+                      </div>
+                    </div>
+                    {isKycVerified ? (
+                      <span className="text-[10px] font-bold text-slate-500 shrink-0">
+                        ລັອກແລ້ວ
+                      </span>
+                    ) : (
+                      <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                    )}
+                  </button>
+
+                  {/* 2. Phone (Locked if KYC Verified) */}
+                  <button
+                    type="button"
+                    disabled={isKycVerified}
+                    onClick={() => {
+                      if (isKycVerified) return;
+                      setPhoneStep('password');
+                      setPasswordInput('');
+                      setPasswordVerified(false);
+                      setNewPhoneInput('');
+                      setPhoneError(null);
+                      setEditProfileTab('phone');
+                    }}
+                    className={`w-full p-3.5 rounded-2xl border flex items-center justify-between gap-3 text-left transition-colors ${
+                      isKycVerified
+                        ? 'border-slate-200 bg-slate-50/90 opacity-70 cursor-not-allowed'
+                        : 'border-sky-100 hover:border-sky-400 hover:bg-sky-50/70 cursor-pointer'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span
+                        className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                          isKycVerified
+                            ? 'bg-slate-200 text-slate-500'
+                            : 'bg-indigo-100 text-indigo-700'
+                        }`}
+                      >
+                        {isKycVerified ? (
+                          <Lock className="w-4 h-4" />
+                        ) : (
+                          <Phone className="w-4 h-4" />
+                        )}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-slate-900">
+                          ປ່ຽນເບີໂທລະສັບ
+                        </p>
+                        <p className="text-xs text-slate-500 font-mono-tabular truncate">
+                          {currentCustomer.phone}
+                        </p>
+                      </div>
+                    </div>
+                    {isKycVerified ? (
+                      <span className="text-[10px] font-bold text-slate-500 shrink-0">
+                        ລັອກແລ້ວ
+                      </span>
+                    ) : (
+                      <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                    )}
+                  </button>
+
+                  {/* 3. Avatar Photo (Locked if KYC Verified) */}
+                  <button
+                    type="button"
+                    disabled={isKycVerified}
+                    onClick={() => {
+                      if (isKycVerified) return;
+                      setDraftAvatarPreview(currentCustomer.avatarUrl || null);
+                      setEditProfileTab('avatar');
+                    }}
+                    className={`w-full p-3.5 rounded-2xl border flex items-center justify-between gap-3 text-left transition-colors ${
+                      isKycVerified
+                        ? 'border-slate-200 bg-slate-50/90 opacity-70 cursor-not-allowed'
+                        : 'border-sky-100 hover:border-sky-400 hover:bg-sky-50/70 cursor-pointer'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span
+                        className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                          isKycVerified
+                            ? 'bg-slate-200 text-slate-500'
+                            : 'bg-emerald-100 text-emerald-700'
+                        }`}
+                      >
+                        {isKycVerified ? (
+                          <Lock className="w-4 h-4" />
+                        ) : (
+                          <Camera className="w-4 h-4" />
+                        )}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-slate-900">
+                          ປ່ຽນຮູບໂປຣໄຟລ໌
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          {isKycVerified
+                            ? 'ບໍ່ສາມາດປ່ຽນໄດ້ຫຼັງຢືນຢັນຕົວຕົນ'
+                            : 'ອັບໂຫຼດຮູບໂປຣໄຟລ໌ໃໝ່'}
+                        </p>
+                      </div>
+                    </div>
+                    {isKycVerified ? (
+                      <span className="text-[10px] font-bold text-slate-500 shrink-0">
+                        ລັອກແລ້ວ
+                      </span>
+                    ) : (
+                      <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                    )}
+                  </button>
+
+                  {/* 4. Avatar Frame (ALWAYS editable even after KYC verification) */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDraftFrameColor(currentCustomer.avatarFrameColor || 'none');
+                      setEditProfileTab('frame');
+                    }}
+                    className="w-full p-3.5 rounded-2xl border border-sky-100 hover:border-sky-400 hover:bg-sky-50/70 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                        <Frame className="w-4 h-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-slate-900">
+                          ປ່ຽນກອບຮູບໂປຣໄຟລ໌
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          ເລືອກສີກອບຮູບຕາມຕ້ອງການ (ແກ້ໄຂໄດ້ຕະຫຼອດ)
+                        </p>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                  </button>
+
+                  {/* 5. Identity Verification (ຢືນຢັນຕົວຕົນ KYC) — consolidated inside ແກ້ໄຂໂປຣໄຟລ໌ */}
+                  {onOpenKyc && (() => {
+                    const kycStatus = currentCustomer.kyc?.status;
+                    const isKycPending = kycStatus === 'pending';
+                    const isKycRejected = kycStatus === 'rejected';
+                    const kycRejectionReason = currentCustomer.kyc?.rejectionReason;
+                    return (
+                      <div className="pt-2 border-t border-sky-100 space-y-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (isKycVerified) {
+                              setKycLockedNotice((prev) => !prev);
+                              return;
+                            }
+                            setShowEditProfileModal(false);
+                            onOpenKyc();
+                          }}
+                          className={`w-full p-3.5 rounded-2xl border flex items-center justify-between gap-3 text-left transition-all cursor-pointer ${
+                            isKycVerified
+                              ? 'bg-emerald-50/70 border-emerald-200'
+                              : isKycPending
+                              ? 'bg-amber-50/80 hover:bg-amber-50 border-amber-300'
+                              : isKycRejected
+                              ? 'bg-rose-50/80 hover:bg-rose-50 border-rose-300'
+                              : 'bg-sky-50/70 hover:bg-sky-100/70 border-sky-200'
+                          }`}
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div className="relative w-10 h-10 rounded-xl bg-white border border-sky-200 p-1 flex items-center justify-center shrink-0 shadow-2xs">
+                              <img
+                                src={LOGO_KYC_URL}
+                                alt="ຢືນຢັນຕົວຕົນ"
+                                className="w-full h-full object-contain"
+                              />
+                              <span
+                                className={`absolute -top-1 -right-1 w-3 h-3 rounded-full border-2 border-white ${
+                                  isKycVerified
+                                    ? 'bg-emerald-500'
+                                    : isKycPending
+                                    ? 'bg-amber-500 animate-pulse'
+                                    : 'bg-rose-500'
+                                }`}
+                              />
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-sm font-bold text-slate-900">
+                                ຢືນຢັນຕົວຕົນ (KYC)
+                              </p>
+                              {isKycVerified ? (
+                                <p className="text-xs font-extrabold text-emerald-700 flex items-center gap-1">
+                                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                                  <span>ຢືນຢັນຕົວຕົນແລ້ວ</span>
+                                </p>
+                              ) : isKycPending ? (
+                                <p className="text-xs font-bold text-amber-800 truncate">
+                                  ລໍຖ້າແອັດມິນກວດສອບອະນຸມັດ
+                                </p>
+                              ) : isKycRejected ? (
+                                <p className="text-xs font-bold text-rose-700 truncate">
+                                  ຖືກປະຕິເສດ {kycRejectionReason ? `· ${kycRejectionReason}` : '— ກົດເພື່ອແກ້ໄຂ'}
+                                </p>
+                              ) : (
+                                <p className="text-xs font-semibold text-rose-600">
+                                  ກົດເພື່ອຢືນຢັນຕົວຕົນ
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                          {isKycVerified ? (
+                            <Lock className="w-4 h-4 text-emerald-600 shrink-0" />
+                          ) : (
+                            <ChevronRight className="w-4 h-4 text-sky-600 shrink-0" />
+                          )}
+                        </button>
+                        {kycLockedNotice && isKycVerified && (
+                          <div className="px-3.5 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-900">
+                            {KYC_LOCKED_EXACT_MSG}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
+                </div>
+              )}
+
+              {editProfileTab === 'name' && (
+                <form onSubmit={handleSaveName} className="space-y-4">
+                  <div className="space-y-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        ຊື່ *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={firstName}
+                        onChange={(e) => setFirstName(e.target.value)}
+                        className="w-full px-3.5 py-2.5 text-sm bg-white border border-sky-200 rounded-xl focus:outline-none focus:border-sky-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        ນາມສະກຸນ
+                      </label>
+                      <input
+                        type="text"
+                        value={lastName}
+                        onChange={(e) => setLastName(e.target.value)}
+                        className="w-full px-3.5 py-2.5 text-sm bg-white border border-sky-200 rounded-xl focus:outline-none focus:border-sky-500"
+                      />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setEditProfileTab('menu')}
+                      className="px-4 py-2.5 text-xs sm:text-sm font-semibold text-slate-600 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl"
+                    >
+                      ຍົກເລີກ
+                    </button>
+                    <button
+                      type="submit"
+                      className="px-4 py-2.5 text-xs sm:text-sm font-bold text-white bg-sky-600 hover:bg-sky-700 rounded-xl inline-flex items-center justify-center gap-1.5"
+                    >
+                      <Check className="w-4 h-4" />
+                      <span>ຢືນຢັນ</span>
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {editProfileTab === 'phone' && phoneStep === 'password' && (
                 <form onSubmit={handleConfirmPassword} className="space-y-4">
                   <div className="p-3.5 rounded-xl bg-sky-50 border border-sky-100 text-xs space-y-1">
-                    <p className="text-slate-500">{t.currentPhoneLabel}</p>
+                    <p className="text-slate-500">ເບີໂທປັດຈຸບັນ</p>
                     <p className="font-mono-tabular text-sm font-bold text-sky-950">
                       {currentCustomer.phone}
                     </p>
                   </div>
-
                   <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1.5">
-                      {t.confirmPasswordLabel}
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      ຢືນຢັນລະຫັດຜ່ານເພື່ອປ່ຽນເບີໂທ
                     </label>
                     <div className="relative">
                       <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -1145,46 +1148,34 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                         required
                         value={passwordInput}
                         onChange={(e) => setPasswordInput(e.target.value)}
-                        placeholder={t.confirmPasswordPlaceholder}
+                        placeholder="ປ້ອນລະຫັດຜ່ານປັດຈຸບັນ"
                         className="w-full pl-10 pr-3.5 py-2.5 text-sm bg-white border border-sky-200 rounded-xl focus:outline-none focus:border-sky-500"
                       />
                     </div>
                   </div>
-
                   {phoneError && (
                     <p className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3.5 py-2.5">
                       {phoneError}
                     </p>
                   )}
-
                   <button
                     type="submit"
-                    className="w-full px-4 py-3 text-sm font-semibold text-white bg-sky-600 hover:bg-sky-700 rounded-xl transition-colors"
+                    className="w-full px-4 py-3 text-sm font-bold text-white bg-sky-600 hover:bg-sky-700 rounded-xl transition-colors"
                   >
-                    {t.sendOtpToOldPhoneBtn}
+                    ຢືນຢັນລະຫັດຜ່ານ
                   </button>
                 </form>
               )}
 
-              {phoneStep === 'new-phone' && (
+              {editProfileTab === 'phone' && phoneStep === 'new-phone' && (
                 <form onSubmit={handleSaveNewPhone} className="space-y-4">
                   <div className="flex items-center gap-2 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900">
                     <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <span>
-                      {currentCustomer.phone} ·{' '}
-                      {language === 'th'
-                        ? 'ยืนยันรหัสผ่านสำเร็จ'
-                        : language === 'en'
-                        ? 'Password Verified'
-                        : language === 'zh'
-                        ? '密码验证成功'
-                        : 'ຢືນຢັນລະຫັດຜ່ານສຳເລັດ'}
-                    </span>
+                    <span>{currentCustomer.phone} · ຢືນຢັນລະຫັດຜ່ານສຳເລັດ</span>
                   </div>
-
                   <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1.5">
-                      {t.newPhoneLabel}
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      ເບີໂທລະສັບໃໝ່
                     </label>
                     <div className="relative">
                       <Smartphone className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -1193,25 +1184,170 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                         required
                         value={newPhoneInput}
                         onChange={(e) => setNewPhoneInput(e.target.value)}
-                        placeholder={t.newPhonePlaceholder}
+                        placeholder="020xxxxxxxx"
                         className="w-full pl-10 pr-3.5 py-2.5 text-sm font-mono-tabular bg-white border border-sky-200 rounded-xl focus:outline-none focus:border-sky-500"
                       />
                     </div>
                   </div>
-
                   {phoneError && (
                     <p className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3.5 py-2.5">
                       {phoneError}
                     </p>
                   )}
-
                   <button
                     type="submit"
-                    className="w-full px-4 py-3 text-sm font-semibold text-white bg-sky-600 hover:bg-sky-700 rounded-xl transition-colors"
+                    className="w-full px-4 py-3 text-sm font-bold text-white bg-sky-600 hover:bg-sky-700 rounded-xl transition-colors"
                   >
-                    {t.saveNewPhoneBtn}
+                    ຢືນຢັນ
                   </button>
                 </form>
+              )}
+
+              {editProfileTab === 'avatar' && (
+                <div className="space-y-4">
+                  <div className="flex flex-col items-center gap-3 py-2">
+                    <div className="w-36 h-36 rounded-2xl border-2 border-sky-200 bg-sky-50 overflow-hidden flex items-center justify-center shadow-xs">
+                      {draftAvatarPreview ? (
+                        <img
+                          src={draftAvatarPreview}
+                          alt={currentCustomer.fullName}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <User className="w-12 h-12 text-sky-400" />
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => avatarInputRef.current?.click()}
+                      className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-xl cursor-pointer"
+                    >
+                      <Camera className="w-4 h-4" />
+                      <span>ເລືອກຮູບພາບໃໝ່ຈາກເຄື່ອງ</span>
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-slate-100">
+                    <button
+                      type="button"
+                      onClick={() => setEditProfileTab('menu')}
+                      className="px-4 py-2.5 text-xs sm:text-sm font-semibold text-slate-600 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl"
+                    >
+                      ຍົກເລີກ
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!draftAvatarPreview}
+                      onClick={handleConfirmAvatarChange}
+                      className="px-4 py-2.5 text-xs sm:text-sm font-bold text-white bg-sky-600 hover:bg-sky-700 disabled:bg-slate-300 rounded-xl inline-flex items-center justify-center gap-1.5"
+                    >
+                      <Check className="w-4 h-4" />
+                      <span>ຢືນຢັນ</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {editProfileTab === 'frame' && (
+                <div className="space-y-4">
+                  <div className="flex flex-col items-center gap-2 py-2">
+                    <div
+                      style={
+                        draftFrameColor !== 'none'
+                          ? { borderColor: draftFrameColor }
+                          : undefined
+                      }
+                      className={`w-28 h-28 aspect-square rounded-2xl transition-all ${
+                        draftFrameColor !== 'none'
+                          ? `border-[4px] p-[3px] bg-white shadow-sm ${
+                              draftFrameColor === '#FFFFFF' ? 'ring-1 ring-slate-200' : ''
+                            }`
+                          : 'border-2 border-sky-200 bg-sky-50'
+                      }`}
+                    >
+                      <div className="w-full h-full rounded-[10px] overflow-hidden bg-sky-50 flex items-center justify-center">
+                        {currentCustomer.avatarUrl ? (
+                          <img
+                            src={currentCustomer.avatarUrl}
+                            alt={currentCustomer.fullName}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <User className="w-10 h-10 text-sky-500" />
+                        )}
+                      </div>
+                    </div>
+                    <span className="text-xs font-semibold text-slate-700">
+                      {AVATAR_FRAME_OPTIONS.find((opt) => opt.hex === draftFrameColor)
+                        ?.labels.lo || ''}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-4 gap-2">
+                    {AVATAR_FRAME_OPTIONS.map((opt) => {
+                      const isSelected = draftFrameColor === opt.hex;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setDraftFrameColor(opt.hex)}
+                          className={`p-2 rounded-xl border text-center flex flex-col items-center gap-1.5 transition-all ${
+                            isSelected
+                              ? 'border-sky-600 bg-sky-50 ring-1 ring-sky-500'
+                              : 'border-slate-200 bg-white hover:border-sky-300 hover:bg-slate-50'
+                          }`}
+                        >
+                          <span
+                            style={
+                              opt.hex === 'none'
+                                ? undefined
+                                : { backgroundColor: opt.hex }
+                            }
+                            className={`w-7 h-7 rounded-lg flex items-center justify-center border ${
+                              opt.hex === 'none'
+                                ? 'bg-slate-100 border-dashed border-slate-400 text-slate-500'
+                                : opt.hex === '#FFFFFF'
+                                ? 'border-slate-300'
+                                : 'border-black/10'
+                            }`}
+                          >
+                            {isSelected && (
+                              <Check
+                                className={`w-4 h-4 stroke-[3] ${
+                                  opt.hex === '#FFFFFF' ||
+                                  opt.hex === '#EAB308' ||
+                                  opt.hex === 'none'
+                                    ? 'text-slate-900'
+                                    : 'text-white'
+                                }`}
+                              />
+                            )}
+                          </span>
+                          <span className="text-[11px] font-medium text-slate-700 leading-tight line-clamp-1">
+                            {opt.labels.lo}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-slate-100">
+                    <button
+                      type="button"
+                      onClick={() => setEditProfileTab('menu')}
+                      className="px-4 py-2.5 text-xs sm:text-sm font-semibold text-slate-600 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl"
+                    >
+                      ຍົກເລີກ
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleConfirmFramePicker}
+                      className="px-4 py-2.5 text-xs sm:text-sm font-bold text-white bg-sky-600 hover:bg-sky-700 rounded-xl inline-flex items-center justify-center gap-1.5"
+                    >
+                      <Check className="w-4 h-4" />
+                      <span>ຢືນຢັນ</span>
+                    </button>
+                  </div>
+                </div>
               )}
             </div>
           </div>

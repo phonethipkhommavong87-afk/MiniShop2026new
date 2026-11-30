@@ -45,6 +45,18 @@ export interface ProductReviewVideo {
   highlights: string[];
 }
 
+export interface ProductOptionChoice {
+  id: string;
+  label: string;
+  priceDelta?: number;
+}
+
+export interface ProductOptionGroup {
+  id: string;
+  name: string;
+  options: ProductOptionChoice[];
+}
+
 export interface Product {
   id: string;
   sku: string;
@@ -55,6 +67,7 @@ export interface Product {
   category: Exclude<ProductCategory, 'all'>;
   categoryLabel: string;
   price: number;
+  costPrice?: number;
   originalPrice?: number;
   discountPercent?: number;
   isBuyOneGetOne?: boolean;
@@ -68,6 +81,7 @@ export interface Product {
   description: string;
   specs: string;
   brandOptions?: string[];
+  customOptionGroups?: ProductOptionGroup[];
   reviewVideo?: ProductReviewVideo;
   variants: ProductVariant[];
   sizes?: ProductSize[];
@@ -142,6 +156,8 @@ export interface CartItem {
   variant: ProductVariant;
   selectedSize?: ProductSize;
   selectedBrand?: string;
+  selectedCustomOptions?: Record<string, string>;
+  customOptionsPriceDelta?: number;
   quantity: number;
 }
 
@@ -243,6 +259,26 @@ export interface StoreCreditTransaction {
   timestamp: number;
 }
 
+export interface VoucherClaimRecord {
+  customerId: string;
+  customerName: string;
+  customerPhone: string;
+  customerAvatarUrl?: string;
+  claimedAt: string;
+  claimedTimestamp: number;
+}
+
+export interface VoucherUsageRecord {
+  customerId: string;
+  customerName: string;
+  customerPhone: string;
+  customerAvatarUrl?: string;
+  orderId: string;
+  usedAt: string;
+  usedTimestamp: number;
+  discountApplied?: number;
+}
+
 export interface DiscountVoucher {
   id: string;
   code: string; // #minishopXXXXXXX
@@ -254,6 +290,8 @@ export interface DiscountVoucher {
   status: 'active' | 'inactive';
   createdAt: string;
   updatedAt?: string;
+  claimedBy?: VoucherClaimRecord[];
+  usedBy?: VoucherUsageRecord[];
 }
 
 export interface CustomerProfile {
@@ -275,6 +313,8 @@ export interface CustomerProfile {
   savedVoucherCodes?: string[];
   usedVoucherCodes?: string[];
   kyc?: CustomerKycData;
+  blocked?: boolean;
+  blockedAt?: string;
 }
 
 export interface OrderRecord {
@@ -298,13 +338,17 @@ export interface OrderRecord {
     sku: string;
     name: string;
     variant: string;
+    selectedCustomOptions?: Record<string, string>;
     quantity: number;
     unitPrice: number;
+    unitCost?: number;
     image?: string;
     storeId?: string;
     storeName?: string;
   }>;
   subtotal: number;
+  totalCost?: number;
+  netProfit?: number;
   systemFee?: number;
   shippingFee: number;
   storeCreditUsed?: number;
@@ -329,6 +373,10 @@ export interface OrderRecord {
   paymentSlipNote?: string;
   shippingBillImageUrl?: string;
   shippingBillUploadedAt?: string;
+  packingProofImageUrl?: string;
+  packingProofAt?: string;
+  deliveryProofImageUrl?: string;
+  deliveryProofAt?: string;
   outOfStockRefunded?: boolean;
   outOfStockRefundAmount?: number;
   review?: OrderReview;
@@ -344,7 +392,8 @@ export type AppNotificationType =
   | 'review_comment'
   | 'store_chat'
   | 'daily_promo'
-  | 'kyc_status';
+  | 'kyc_status'
+  | 'shop_application';
 
 export type AppNotificationTarget =
   | {
@@ -365,6 +414,10 @@ export type AppNotificationTarget =
     }
   | {
       kind: 'kyc';
+    }
+  | {
+      kind: 'shop_registration';
+      applicationId?: string;
     };
 
 export interface AppNotificationHistoryEntry {
@@ -435,12 +488,73 @@ export interface ManagedAdminAccount {
   role: AdminRole;
   storeId?: string;
   storeName?: string;
+  shopCode?: string;
+  shopApplicationId?: string;
+  productCategoryText?: string;
+  logoUrl?: string;
+  province?: string;
+  district?: string;
+  village?: string;
+  email?: string;
+  docType?: KycDocumentType;
+  docNumber?: string;
+  docFrontImageUrl?: string;
+  docBackImageUrl?: string;
+  docSelfieImageUrl?: string;
+  ownerFaceImageUrl?: string;
+  bankId?: CustomerBankId;
+  bankName?: string;
+  bankAccountName?: string;
+  bankAccountNumber?: string;
   status: ManagedAdminStatus;
   isSuperAdmin?: boolean;
   approvedBy?: string;
   approvedAt?: number;
   createdAt: number;
   updatedAt: number;
+}
+
+export type ShopApplicationStatus = 'pending' | 'rejected' | 'approved';
+
+export interface ShopApplicationFieldRejection {
+  fieldKey: string;
+  fieldLabel: string;
+  reason: string;
+  updatedAt: string;
+}
+
+export interface ShopApplicationRecord {
+  id: string;
+  customerId: string;
+  customerPhone: string;
+  storeName: string;
+  ownerFullName: string;
+  productCategoryText: string;
+  phone: string;
+  logoUrl?: string;
+  province: string;
+  district: string;
+  village: string;
+  docType: KycDocumentType;
+  docNumber: string;
+  docFrontImageUrl: string;
+  docBackImageUrl?: string;
+  docSelfieImageUrl: string;
+  ownerFaceImageUrl: string;
+  bankId: CustomerBankId;
+  bankName: string;
+  bankAccountName: string;
+  bankAccountNumber: string;
+  email: string;
+  status: ShopApplicationStatus;
+  rejectedFields?: ShopApplicationFieldRejection[];
+  adminNote?: string;
+  approvedShopCode?: string;
+  approvedStoreId?: string;
+  approvedAdminAccountId?: string;
+  createdAt: string;
+  updatedAt: string;
+  createdTimestamp: number;
 }
 
 export interface WorkspaceConfig {

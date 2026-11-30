@@ -2,6 +2,7 @@ import React, { useMemo, useState, useEffect } from 'react';
 import { Search, ShoppingCart, CreditCard, Package, Store, Star } from 'lucide-react';
 import { CATEGORIES, FEATURED_COLLECTIONS } from '../data/products';
 import { getProductStoreMeta } from '../data/storeReviews';
+import { computeFuzzyMatchScore } from './TopSearchBar';
 import {
   AppLanguage,
   CollectionFilter,
@@ -120,7 +121,10 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
         storeMeta.storeName.toLowerCase().includes(q) ||
         product.categoryLabel.toLowerCase().includes(q) ||
         product.promotion.toLowerCase().includes(q) ||
-        product.description.toLowerCase().includes(q);
+        product.description.toLowerCase().includes(q) ||
+        computeFuzzyMatchScore(q, product.name) >= 35 ||
+        computeFuzzyMatchScore(q, product.nameEn) >= 35 ||
+        computeFuzzyMatchScore(q, storeMeta.storeName) >= 35;
 
       return matchesCategory && matchesCollection && matchesSearch;
     });

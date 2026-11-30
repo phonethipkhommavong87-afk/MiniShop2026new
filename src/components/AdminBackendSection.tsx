@@ -31,6 +31,8 @@ import {
   OrderTrackingStatus,
   Product,
   SavedBankAccount,
+  ShopApplicationFieldRejection,
+  ShopApplicationRecord,
   StoreProfile,
   WorkspaceConfig,
 } from '../types/shop';
@@ -44,9 +46,11 @@ import {
   AdminUpdateCustomerPayload,
 } from './admin/AdminCustomersTab';
 import { AdminPaymentsTab } from './admin/AdminPaymentsTab';
+import { GoogleSheetsExportPayload } from './admin/FinanceReportFullscreenModal';
 import { AdminVouchersTab } from './admin/AdminVouchersTab';
 import { AdminChatCenterTab } from './admin/AdminChatCenterTab';
 import { AdminRolesManagerTab } from './admin/AdminRolesManagerTab';
+import { AdminShopApplicationsTab } from './admin/AdminShopApplicationsTab';
 import { getStoreIdForProduct } from '../data/storeReviews';
 import {
   readSupportSessions,
@@ -60,6 +64,7 @@ import { LOGO_VOUCHER_URL } from '../data/brandLogos';
 type AdminTabId =
   | 'orders'
   | 'stores'
+  | 'shop_apps'
   | 'customers'
   | 'payments'
   | 'vouchers'
@@ -100,6 +105,11 @@ interface AdminBackendSectionProps {
     customerId: string,
     payload: AdminUpdateCustomerPayload
   ) => Promise<void>;
+  onToggleBlockCustomer?: (
+    customerId: string,
+    blocked: boolean
+  ) => Promise<void>;
+  onDeleteCustomer?: (customerId: string) => Promise<void>;
   // Orders & Bills
   orders: OrderRecord[];
   onOpenReceipt: (order: OrderRecord) => void;
@@ -109,8 +119,29 @@ interface AdminBackendSectionProps {
   onAdminUpdateOrderStage?: (
     orderId: string,
     stage: 'paid' | 'packing' | 'shipping' | 'delivered' | 'cancelled',
-    note?: string
+    note?: string,
+    proofImageUrl?: string
   ) => void;
+  // Shop Applications & Full Shop Owner Creation
+  shopApplications?: ShopApplicationRecord[];
+  onUpdateShopApplication?: (
+    applicationId: string,
+    updates: Partial<ShopApplicationRecord>
+  ) => Promise<void>;
+  onRejectShopApplication?: (
+    applicationId: string,
+    rejectedFields: ShopApplicationFieldRejection[],
+    adminNote?: string
+  ) => Promise<void>;
+  onApproveShopApplication?: (
+    applicationId: string,
+    payload: { shopCode?: string; password: string; adminNote?: string }
+  ) => Promise<{ shopCode: string }>;
+  onAdminFullShopOwnerCreated?: (payload: {
+    account: ManagedAdminAccount;
+    store: StoreProfile;
+    application: ShopApplicationRecord;
+  }) => void;
   onAdminSetOrderOutcome: (
     orderId: string,
     outcome: 'completed' | 'cancelled',
@@ -125,6 +156,9 @@ interface AdminBackendSectionProps {
   onAddAdminExpense: (expense: AdminExpenseRecord) => void;
   onUpdateAdminExpense?: (expense: AdminExpenseRecord) => void;
   onDeleteAdminExpense: (expenseId: string) => void;
+  onExportFinanceReportToGoogleSheets?: (
+    payload: GoogleSheetsExportPayload
+  ) => Promise<{ spreadsheetUrl: string }>;
   // Google Workspace
   onRequestSyncProductsToSheet: () => void;
   onPullProductsFromSheet: () => Promise<void>;
@@ -172,12 +206,19 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
   onRejectCustomerKyc,
   onAdminCreateCustomer,
   onAdminUpdateCustomer,
+  onToggleBlockCustomer,
+  onDeleteCustomer,
   orders,
   onOpenReceipt,
   onConfirmBankPaymentReceived,
   onRejectBankPayment,
   onUpdateOrderTrackingStatus,
   onAdminUpdateOrderStage,
+  shopApplications = [],
+  onUpdateShopApplication,
+  onRejectShopApplication,
+  onApproveShopApplication,
+  onAdminFullShopOwnerCreated,
   onAdminSetOrderOutcome,
   onMarkOrderOutOfStockRefund,
   onUploadShippingBill,
@@ -187,6 +228,7 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
   onAddAdminExpense,
   onUpdateAdminExpense,
   onDeleteAdminExpense,
+  onExportFinanceReportToGoogleSheets,
   onRequestSyncProductsToSheet,
   onPullProductsFromSheet,
   googleUser,
@@ -271,6 +313,9 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
   const pendingKycCustomers = isEffectiveShopOwner
     ? []
     : registeredCustomers.filter((c) => c.kyc?.status === 'pending');
+  const pendingShopApps = isEffectiveShopOwner
+    ? []
+    : shopApplications.filter((a) => a.status === 'pending');
 
   const [activeTab, setActiveTab] = useState<AdminTabId>(() =>
     awaitingApprovalOrders.length > 0 ? 'payments' : 'orders'
@@ -370,6 +415,17 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
       count: isEffectiveShopOwner ? visibleProducts.length : visibleStores.length,
       icon: <Store className="w-3.5 h-3.5 shrink-0" />,
       shopOwnerAllowed: true,
+    },
+    {
+      id: 'shop_apps',
+      label: 'ຄຳຂໍເປີດຮ້ານຄ້າ',
+      count:
+        pendingShopApps.length > 0
+          ? pendingShopApps.length
+          : shopApplications.length,
+      urgent: pendingShopApps.length > 0,
+      icon: <Store className="w-3.5 h-3.5 shrink-0" />,
+      shopOwnerAllowed: false,
     },
     {
       id: 'customers',
@@ -767,6 +823,38 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
           </div>
         )}
 
+        {/* LIVE REAL-TIME PENDING SHOP APPLICATION BANNER */}
+        {pendingShopApps.length > 0 && activeTab !== 'shop_apps' && (
+          <div
+            role="alert"
+            className="rounded-2xl border-2 border-emerald-400 bg-gradient-to-r from-emerald-50 via-[#F4FDF9] to-sky-50 p-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 animate-pulse">
+                <Store className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <p className="font-display text-sm font-extrabold text-emerald-950 flex items-center gap-2">
+                  <span>ມີຄຳຂໍສະໝັກເປີດຮ້ານຄ້າໃໝ່ ລໍຖ້າອະນຸມັດ</span>
+                  <span className="font-mono-tabular text-xs font-extrabold px-2 py-0.5 rounded-lg bg-rose-500 text-white">
+                    {pendingShopApps.length}
+                  </span>
+                </p>
+                <p className="text-xs text-emerald-900/80 truncate">
+                  {pendingShopApps.map((a) => `${a.storeName} (${a.ownerFullName})`).join(', ')}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveTab('shop_apps')}
+              className="px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              ເປີດກວດສອບຄຳຂໍຮ້ານຄ້າ →
+            </button>
+          </div>
+        )}
+
         {workspaceFeedback && (
           <div
             className={`text-xs px-4 py-3 rounded-xl border ${
@@ -813,6 +901,21 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
           />
         )}
 
+        {/* TAB 2B: Shop Registration Applications Review & History (Admin ONLY) */}
+        {activeTab === 'shop_apps' &&
+          !isEffectiveShopOwner &&
+          onUpdateShopApplication &&
+          onRejectShopApplication &&
+          onApproveShopApplication && (
+            <AdminShopApplicationsTab
+              language={language}
+              applications={shopApplications}
+              onUpdateApplication={onUpdateShopApplication}
+              onRejectApplication={onRejectShopApplication}
+              onApproveApplication={onApproveShopApplication}
+            />
+          )}
+
         {/* TAB 3: Registered Customers Directory + Register/Edit Customer + KYC (Admin ONLY) */}
         {activeTab === 'customers' && !isEffectiveShopOwner && (
           <AdminCustomersTab
@@ -827,6 +930,8 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
             onRejectCustomerKyc={onRejectCustomerKyc}
             onAdminCreateCustomer={onAdminCreateCustomer}
             onAdminUpdateCustomer={onAdminUpdateCustomer}
+            onToggleBlockCustomer={onToggleBlockCustomer}
+            onDeleteCustomer={onDeleteCustomer}
           />
         )}
 
@@ -838,6 +943,7 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
             onSaveBankSettings={onSaveBankSettings}
             orders={visibleOrders}
             adminExpenses={visibleExpenses}
+            products={visibleProducts}
             onAddAdminExpense={onAddAdminExpense}
             onUpdateAdminExpense={onUpdateAdminExpense}
             onDeleteAdminExpense={onDeleteAdminExpense}
@@ -846,6 +952,9 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
             onUpdateOrderTrackingStatus={onUpdateOrderTrackingStatus}
             onAdminUpdateOrderStage={onAdminUpdateOrderStage}
             onOpenReceipt={onOpenReceipt}
+            onExportFinanceReportToGoogleSheets={
+              onExportFinanceReportToGoogleSheets
+            }
             isShopOwnerView={isEffectiveShopOwner}
             scopedStoreId={effectiveStoreId}
             scopedStoreName={effectiveStoreName}
@@ -857,6 +966,8 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
           <AdminVouchersTab
             language={language}
             vouchers={vouchers}
+            customers={registeredCustomers}
+            orders={orders}
             onSaveVoucher={onSaveVoucher}
             onDeleteVoucher={onDeleteVoucher}
           />
@@ -883,6 +994,7 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
             language={language}
             currentRole={adminRole}
             stores={stores}
+            onFullShopOwnerCreated={onAdminFullShopOwnerCreated}
             onImpersonateShopOwner={(owner, targetTab) => {
               setImpersonatingOwner(owner);
               setActiveTab(targetTab || 'orders');

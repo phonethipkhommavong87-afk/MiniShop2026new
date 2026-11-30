@@ -7,6 +7,8 @@ import {
   CustomerProfile,
   OrderRecord,
   Product,
+  ShopApplicationFieldRejection,
+  ShopApplicationRecord,
   StoreChatMessage,
   StoreProfile,
 } from '../types/shop';
@@ -42,14 +44,18 @@ export interface SharedStorefrontSnapshot {
   products?: Product[];
   bankSettings?: BankAccountSettings;
   chats?: Record<string, StoreChatMessage[]>;
+  vouchers?: import('../types/shop').DiscountVoucher[];
 }
 
 export interface CustomerSessionSnapshot {
   authenticated: boolean;
+  blocked?: boolean;
+  error?: string;
   token?: string;
   profile?: CustomerProfile;
   accountState?: SyncedAccountState;
   orders?: OrderRecord[];
+  shopApplications?: ShopApplicationRecord[];
   shared?: SharedStorefrontSnapshot;
 }
 
@@ -58,6 +64,7 @@ export interface AdminFullSyncSnapshot {
   orders: OrderRecord[];
   shared: SharedStorefrontSnapshot;
   adminExpenses?: AdminExpenseRecord[];
+  shopApplications?: ShopApplicationRecord[];
 }
 
 async function parseResponse<T>(res: Response): Promise<T> {
@@ -267,6 +274,7 @@ export async function adminUpdateCustomerOnServer(
     kyc?: CustomerProfile['kyc'];
     storeCreditBalance?: number;
     newPassword?: string;
+    notification?: AppNotification;
   }
 ): Promise<CustomerProfile> {
   const res = await fetch(
@@ -280,4 +288,191 @@ export async function adminUpdateCustomerOnServer(
   );
   const data = await parseResponse<{ ok: boolean; profile: CustomerProfile }>(res);
   return data.profile;
+}
+
+export async function adminToggleCustomerBlockOnServer(
+  customerId: string,
+  blocked: boolean
+): Promise<CustomerProfile> {
+  const res = await fetch(
+    `/api/admin/customers/${encodeURIComponent(customerId)}/block`,
+    {
+      method: 'POST',
+      credentials: 'include',
+      headers: getAdminAuthHeaders(true),
+      body: JSON.stringify({ blocked }),
+    }
+  );
+  const data = await parseResponse<{ ok: boolean; profile: CustomerProfile }>(res);
+  return data.profile;
+}
+
+export async function adminDeleteCustomerOnServer(
+  customerId: string
+): Promise<void> {
+  const res = await fetch(
+    `/api/admin/customers/${encodeURIComponent(customerId)}`,
+    {
+      method: 'DELETE',
+      credentials: 'include',
+      headers: getAdminAuthHeaders(false),
+    }
+  );
+  await parseResponse<{ ok: boolean }>(res);
+}
+
+export async function syncCustomerVoucherEventOnServer(payload: {
+  action: 'claim' | 'use';
+  code: string;
+  orderId?: string;
+  discountApplied?: number;
+}): Promise<import('../types/shop').DiscountVoucher[] | null> {
+  const res = await fetch('/api/customer/vouchers/track', {
+    method: 'POST',
+    credentials: 'include',
+    headers: getCustomerAuthHeaders(true),
+    body: JSON.stringify(payload),
+  }).catch(() => null);
+  if (!res || !res.ok) return null;
+  const data = (await res.json().catch(() => ({}))) as {
+    vouchers?: import('../types/shop').DiscountVoucher[];
+  };
+  return Array.isArray(data.vouchers) ? data.vouchers : null;
+}
+
+// =========================================================================
+// SHOP REGISTRATION APPLICATIONS & FULL SHOP OWNER CREATION API
+// =========================================================================
+
+export type SubmitShopApplicationPayload = Omit<
+  ShopApplicationRecord,
+  | 'id'
+  | 'customerId'
+  | 'customerPhone'
+  | 'status'
+  | 'rejectedFields'
+  | 'adminNote'
+  | 'approvedShopCode'
+  | 'approvedStoreId'
+  | 'approvedAdminAccountId'
+  | 'createdAt'
+  | 'updatedAt'
+  | 'createdTimestamp'
+> & {
+  applicationId?: string;
+};
+
+export async function submitShopApplicationOnServer(
+  payload: SubmitShopApplicationPayload
+): Promise<ShopApplicationRecord> {
+  const res = await fetch('/api/customer/shop-applications', {
+    method: 'POST',
+    credentials: 'include',
+    headers: getCustomerAuthHeaders(true),
+    body: JSON.stringify(payload),
+  });
+  const data = await parseResponse<{
+    ok: boolean;
+    application: ShopApplicationRecord;
+  }>(res);
+  return data.application;
+}
+
+export async function adminUpdateShopApplicationOnServer(
+  applicationId: string,
+  payload: Partial<ShopApplicationRecord>
+): Promise<ShopApplicationRecord> {
+  const res = await fetch(
+    `/api/admin/shop-applications/${encodeURIComponent(applicationId)}`,
+    {
+      method: 'PUT',
+      credentials: 'include',
+      headers: getAdminAuthHeaders(true),
+      body: JSON.stringify(payload),
+    }
+  );
+  const data = await parseResponse<{
+    ok: boolean;
+    application: ShopApplicationRecord;
+  }>(res);
+  return data.application;
+}
+
+export async function adminRejectShopApplicationOnServer(
+  applicationId: string,
+  payload: {
+    rejectedFields: ShopApplicationFieldRejection[];
+    adminNote?: string;
+  }
+): Promise<ShopApplicationRecord> {
+  const res = await fetch(
+    `/api/admin/shop-applications/${encodeURIComponent(applicationId)}/reject`,
+    {
+      method: 'POST',
+      credentials: 'include',
+      headers: getAdminAuthHeaders(true),
+      body: JSON.stringify(payload),
+    }
+  );
+  const data = await parseResponse<{
+    ok: boolean;
+    application: ShopApplicationRecord;
+  }>(res);
+  return data.application;
+}
+
+export async function adminApproveShopApplicationOnServer(
+  applicationId: string,
+  payload: {
+    shopCode?: string;
+    password: string;
+  }
+): Promise<{
+  application: ShopApplicationRecord;
+  store: StoreProfile;
+  account: import('../types/shop').ManagedAdminAccount;
+  stores: StoreProfile[];
+}> {
+  const res = await fetch(
+    `/api/admin/shop-applications/${encodeURIComponent(applicationId)}/approve`,
+    {
+      method: 'POST',
+      credentials: 'include',
+      headers: getAdminAuthHeaders(true),
+      body: JSON.stringify(payload),
+    }
+  );
+  return parseResponse<{
+    ok: boolean;
+    application: ShopApplicationRecord;
+    store: StoreProfile;
+    account: import('../types/shop').ManagedAdminAccount;
+    stores: StoreProfile[];
+  }>(res);
+}
+
+export async function adminCreateFullShopOwnerOnServer(
+  payload: SubmitShopApplicationPayload & {
+    shopCode: string;
+    password: string;
+  }
+): Promise<{
+  application: ShopApplicationRecord;
+  store: StoreProfile;
+  account: import('../types/shop').ManagedAdminAccount;
+  stores: StoreProfile[];
+}> {
+  const res = await fetch('/api/admin/shop-owners/full', {
+    method: 'POST',
+    credentials: 'include',
+    headers: getAdminAuthHeaders(true),
+    body: JSON.stringify(payload),
+  });
+  return parseResponse<{
+    ok: boolean;
+    application: ShopApplicationRecord;
+    store: StoreProfile;
+    account: import('../types/shop').ManagedAdminAccount;
+    stores: StoreProfile[];
+  }>(res);
 }

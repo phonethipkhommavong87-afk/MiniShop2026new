@@ -97,18 +97,21 @@ export function isPhoneAdminUser(user: User | null | undefined): boolean {
 }
 
 /**
- * Generates a 6-8 digit numeric Member ID (strictly once on first-time customer registration).
+ * Generates a unique Customer ID formatted as CUS- + 7 random digits (e.g. CUS-9816329).
  */
 export function generateRandomNumericMemberId(): string {
-  const min = 1000000; // 7 digits (strictly within 6-8 digits)
+  const min = 1000000;
   const max = 9999999;
   const range = max - min + 1;
+  let num: number;
   if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
     const buf = new Uint32Array(1);
     crypto.getRandomValues(buf);
-    return String(min + (buf[0] % range));
+    num = min + (buf[0] % range);
+  } else {
+    num = min + Math.floor(Math.random() * range);
   }
-  return String(min + Math.floor(Math.random() * range));
+  return `CUS-${num}`;
 }
 
 /**

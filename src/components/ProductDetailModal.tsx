@@ -63,14 +63,18 @@ interface ProductDetailModalProps {
     quantity: number,
     selectedSize?: ProductSize,
     sourceRect?: DOMRect,
-    selectedBrand?: string
+    selectedBrand?: string,
+    selectedCustomOptions?: Record<string, string>,
+    customOptionsPriceDelta?: number
   ) => void;
   onBuyNow: (
     product: Product,
     variant: ProductVariant,
     quantity: number,
     selectedSize?: ProductSize,
-    selectedBrand?: string
+    selectedBrand?: string,
+    selectedCustomOptions?: Record<string, string>,
+    customOptionsPriceDelta?: number
   ) => void;
   onProductReviewPosted?: (
     product: Product,
@@ -107,6 +111,9 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   const [selectedVariantId, setSelectedVariantId] = useState<string>('');
   const [selectedSizeId, setSelectedSizeId] = useState<string>('');
   const [selectedBrand, setSelectedBrand] = useState<string>('');
+  const [selectedCustomOptions, setSelectedCustomOptions] = useState<
+    Record<string, string>
+  >({});
   const [activeSlideIndex, setActiveSlideIndex] = useState<number>(0);
   const [isLightboxOpen, setIsLightboxOpen] = useState<boolean>(false);
   const [quantity, setQuantity] = useState<number>(1);
@@ -133,6 +140,13 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
         : getDefaultSizesForCategory(product.category);
       setSelectedSizeId(sizes[1]?.id || sizes[0]?.id || '');
       setSelectedBrand(product.brandOptions?.[0] || '');
+      const initialCustom: Record<string, string> = {};
+      (product.customOptionGroups || []).forEach((grp) => {
+        if (grp.name && grp.options.length > 0) {
+          initialCustom[grp.name] = grp.options[0].label;
+        }
+      });
+      setSelectedCustomOptions(initialCustom);
       setActiveSlideIndex(0);
       setIsLightboxOpen(false);
       setQuantity(1);
@@ -277,13 +291,29 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
     product.variants[0];
   const activeSize = sizes.find((s) => s.id === selectedSizeId) || sizes[0];
   const brands = product.brandOptions || [];
+  const customGroups = product.customOptionGroups || [];
+
+  const resolvedCustomOptions: Record<string, string> = {};
+  let customOptionsPriceDelta = 0;
+  customGroups.forEach((grp) => {
+    if (!grp.name || grp.options.length === 0) return;
+    const chosenLabel = selectedCustomOptions[grp.name] || grp.options[0].label;
+    resolvedCustomOptions[grp.name] = chosenLabel;
+    const matched = grp.options.find((c) => c.label === chosenLabel);
+    if (matched?.priceDelta) {
+      customOptionsPriceDelta += matched.priceDelta;
+    }
+  });
 
   const isOutOfStock = product.stock <= 0;
   const maxQty = Math.max(1, product.stock);
-  const unitPrice = product.price + (activeSize?.priceDelta || 0);
+  const unitPrice =
+    product.price + (activeSize?.priceDelta || 0) + customOptionsPriceDelta;
   const unitOriginalPrice =
     product.originalPrice && product.originalPrice > product.price
-      ? product.originalPrice + (activeSize?.priceDelta || 0)
+      ? product.originalPrice +
+        (activeSize?.priceDelta || 0) +
+        customOptionsPriceDelta
       : undefined;
 
   const itemSubtotal = unitPrice * quantity;
@@ -833,6 +863,60 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                   </div>
                 </div>
 
+                {/* Custom Option Groups (Unlimited custom attributes per product) */}
+                {customGroups.length > 0 && (
+                  <div className="space-y-3 pt-1">
+                    {customGroups.map((grp) => {
+                      if (!grp.name || grp.options.length === 0) return null;
+                      const activeChoice =
+                        resolvedCustomOptions[grp.name] || grp.options[0].label;
+                      return (
+                        <div key={grp.id}>
+                          <p className="text-xs font-semibold text-slate-800 mb-2 flex items-center gap-1.5">
+                            <Sparkles className="w-3.5 h-3.5 text-violet-600" />
+                            <span>{grp.name}:</span>
+                            <span className="font-bold text-violet-700">
+                              {activeChoice}
+                            </span>
+                          </p>
+                          <div className="flex flex-wrap gap-2">
+                            {grp.options.map((choice) => {
+                              const isSelected = activeChoice === choice.label;
+                              return (
+                                <button
+                                  key={choice.id}
+                                  type="button"
+                                  onClick={() =>
+                                    setSelectedCustomOptions((prev) => ({
+                                      ...prev,
+                                      [grp.name]: choice.label,
+                                    }))
+                                  }
+                                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+                                    isSelected
+                                      ? 'border-violet-600 bg-violet-50 text-violet-950 ring-2 ring-violet-200'
+                                      : 'border-slate-200 bg-white text-slate-700 hover:border-violet-300'
+                                  }`}
+                                >
+                                  <span>{choice.label}</span>
+                                  {choice.priceDelta && choice.priceDelta > 0 ? (
+                                    <span className="text-[10px] font-mono-tabular text-violet-700">
+                                      +{formatPrice(choice.priceDelta)}
+                                    </span>
+                                  ) : null}
+                                  {isSelected && (
+                                    <Check className="w-3.5 h-3.5 text-violet-600" />
+                                  )}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
                 {/* Quantity Stepper */}
                 <div className="pt-1">
                   <p className="text-xs font-semibold text-slate-800 mb-2">
@@ -906,7 +990,13 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                       quantity,
                       activeSize,
                       e.currentTarget.getBoundingClientRect(),
-                      selectedBrand || brands[0]
+                      selectedBrand || brands[0],
+                      Object.keys(resolvedCustomOptions).length > 0
+                        ? resolvedCustomOptions
+                        : undefined,
+                      customOptionsPriceDelta > 0
+                        ? customOptionsPriceDelta
+                        : undefined
                     );
                     onClose();
                   }}
@@ -924,7 +1014,13 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                       activeVariant,
                       quantity,
                       activeSize,
-                      selectedBrand || brands[0]
+                      selectedBrand || brands[0],
+                      Object.keys(resolvedCustomOptions).length > 0
+                        ? resolvedCustomOptions
+                        : undefined,
+                      customOptionsPriceDelta > 0
+                        ? customOptionsPriceDelta
+                        : undefined
                     );
                     onClose();
                   }}
