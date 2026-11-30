@@ -1,12 +1,11 @@
 import React from 'react';
-import { Lock, LogIn, ShieldCheck, UserPlus } from 'lucide-react';
+import { Lock, LogIn, UserPlus } from 'lucide-react';
 import { STORE_LOGO_URL } from '../data/products';
 import { ContactChannelsPanel } from './ContactChannelsPanel';
 
 interface UnauthGateViewProps {
   onOpenLogin: () => void;
   onOpenRegister: () => void;
-  onOpenAdminLogin: () => void;
   onGoogleCustomerSignIn?: () => Promise<void>;
   onCopyContact: (label: string, value: string) => void;
   supportEmail?: string;
@@ -15,13 +14,12 @@ interface UnauthGateViewProps {
 export const UnauthGateView: React.FC<UnauthGateViewProps> = ({
   onOpenLogin,
   onOpenRegister,
-  onOpenAdminLogin,
   onCopyContact,
   supportEmail,
 }) => {
   return (
     <div className="w-full min-h-screen flex flex-col bg-[#F6FBFE] text-slate-900">
-      {/* Restricted Top Bar: Brand + Auth Actions Only */}
+      {/* Restricted Top Bar: Customer Brand + Member Auth Actions Only */}
       <header className="sticky top-0 z-30 w-full bg-white/95 backdrop-blur-md border-b border-sky-100">
         <div className="w-full max-w-none px-4 sm:px-6 lg:px-8 xl:px-10 h-16 flex items-center justify-between gap-2 sm:gap-4">
           <div className="flex items-center gap-2.5 whitespace-nowrap shrink-0">
@@ -53,24 +51,15 @@ export const UnauthGateView: React.FC<UnauthGateViewProps> = ({
               <UserPlus className="w-4 h-4 text-sky-600 shrink-0" />
               <span className="hidden xs:inline sm:inline">ລົງທະບຽນ</span>
             </button>
-            <button
-              type="button"
-              onClick={onOpenAdminLogin}
-              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-2 text-xs sm:text-sm font-semibold text-white bg-sky-950 hover:bg-sky-900 rounded-xl transition-colors whitespace-nowrap"
-              title="ເຂົ້າສູ່ລະບົບແອັດມິນ"
-            >
-              <ShieldCheck className="w-4 h-4 text-sky-300 shrink-0" />
-              <span className="hidden sm:inline">ແອັດມິນ</span>
-            </button>
           </div>
         </div>
       </header>
 
-      {/* Main Content: Strictly Login/Register/Admin Gate + Additional Contact Channels */}
+      {/* Main Content: Strictly Member Login/Register Gate + Additional Contact Channels */}
       <main className="flex-1 py-8 sm:py-10 lg:py-12 flex items-center">
         <div className="w-full max-w-none px-4 sm:px-6 lg:px-8 xl:px-12">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 xl:gap-8 items-stretch">
-            {/* Left: Member & Admin Access Gate */}
+            {/* Left: Member Access Gate */}
             <section className="lg:col-span-5 bg-white border border-sky-100 rounded-3xl p-6 sm:p-8 shadow-xs space-y-6">
               <div className="flex items-center gap-3.5">
                 <img
@@ -117,17 +106,6 @@ export const UnauthGateView: React.FC<UnauthGateViewProps> = ({
                   <UserPlus className="w-4 h-4 text-sky-600 shrink-0" />
                   <span>ລົງທະບຽນສະມາຊິກໃໝ່</span>
                 </button>
-
-                <div className="pt-2 border-t border-sky-100">
-                  <button
-                    type="button"
-                    onClick={onOpenAdminLogin}
-                    className="w-full min-h-[48px] inline-flex items-center justify-center gap-2.5 px-5 py-3 text-sm font-semibold text-white bg-sky-950 hover:bg-sky-900 rounded-2xl shadow-xs transition-colors"
-                  >
-                    <ShieldCheck className="w-4 h-4 text-sky-300 shrink-0" />
-                    <span>ເຂົ້າສູ່ລະບົບແອັດມິນ (Admin Login)</span>
-                  </button>
-                </div>
               </div>
             </section>
 

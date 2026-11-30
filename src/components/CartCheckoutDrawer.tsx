@@ -180,9 +180,7 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
 }) => {
   const t = TRANSLATIONS[language];
   const { formatPrice } = useCurrency();
-  const [step, setStep] = useState<'cart' | 'address' | 'bank' | 'payment-qr'>(
-    initialStep === 'checkout' ? 'address' : 'cart'
-  );
+  const [step, setStep] = useState<'checkout' | 'payment-qr'>('checkout');
   const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
   const [editingCartKey, setEditingCartKey] = useState<string | null>(null);
   const [useStoreCredit, setUseStoreCredit] = useState<boolean>(false);
@@ -236,10 +234,10 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
     });
   }, [cart]);
 
-  // Reset step & handle Buy Now focused item when opening drawer
+  // Reset to single-page checkout & handle Buy Now focused item when opening
   useEffect(() => {
     if (open && !pendingOrder) {
-      setStep(initialStep === 'checkout' ? 'address' : 'cart');
+      setStep('checkout');
       setFormError(null);
       if (focusItemKey) {
         setSelectedKeys([focusItemKey]);
@@ -329,7 +327,7 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
       setQrSecondsLeft(remaining);
       if (remaining <= 0) {
         onCancelExpiredOrder(pendingOrderId, true);
-        setStep('cart');
+        setStep('checkout');
       }
     };
 
@@ -510,8 +508,7 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
     setFormError(null);
   };
 
-  const handleConfirmAddressStep = (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleConfirmSinglePageCheckout = () => {
     setFormError(null);
 
     if (selectedItems.length === 0) {
@@ -542,20 +539,6 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
           ? '请填写收件人姓名和手机号码。'
           : 'ກະລຸນາປ້ອນຊື່ຜູ້ຮັບ ແລະ ເບີໂທລະສັບໃຫ້ຄົບຖ້ວນ'
       );
-      return;
-    }
-
-    setStep('bank');
-  };
-
-  const handleConfirmBankAndCreateQr = () => {
-    setFormError(null);
-    if (selectedItems.length === 0) {
-      setFormError(t.selectItemToPayHint);
-      return;
-    }
-    if (!hasConfirmedShipping) {
-      setStep('address');
       return;
     }
 
@@ -597,30 +580,18 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
     if (activeTab === 'packing') return t.tabPacking;
     if (activeTab === 'shipping') return t.tabShipping;
     if (activeTab === 'history') return t.tabHistory;
-    if (step === 'cart') return t.myCartTitle;
-    if (step === 'address') return t.confirmAddressStepTitle;
-    if (step === 'bank') return t.selectBankStepTitle;
-    return t.scanQrTitle;
+    if (step === 'payment-qr') return t.scanQrTitle;
+    return t.myCartTitle;
   };
 
   const handleTabChange = (nextTab: CartHubTab) => {
     onChangeTab(nextTab);
     if (nextTab === 'cart' && step === 'payment-qr') {
-      setStep('cart');
+      setStep('checkout');
     }
   };
 
   const handleBackNavigation = () => {
-    if (activeTab === 'cart') {
-      if (step === 'bank') {
-        setStep('address');
-        return;
-      }
-      if (step === 'address') {
-        setStep('cart');
-        return;
-      }
-    }
     onClose();
   };
 
@@ -696,66 +667,58 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-40 flex justify-end bg-[#0C4A6E]/35 backdrop-blur-xs touch-none"
-      onClick={onClose}
+      className="fixed inset-0 z-40 w-full h-full overflow-y-auto overscroll-contain bg-[#F6FBFE]"
+      role="dialog"
+      aria-modal="true"
+      aria-label={t.myCartTitle}
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-xl lg:max-w-2xl bg-white h-full shadow-2xl border-l border-sky-100 flex flex-col touch-auto"
-        role="dialog"
-        aria-modal="true"
-        aria-label={t.myCartTitle}
-      >
-        {/* Header */}
-        <div className="px-4 sm:px-6 py-3.5 border-b border-sky-100 flex items-center justify-between gap-4 shrink-0">
-          <div className="min-w-0">
-            <h2 className="font-display text-lg font-bold text-slate-900 truncate">
-              {getHeaderTitle()}
-            </h2>
-            {activeTab === 'cart' && (step === 'address' || step === 'bank') && (
-              <div className="flex items-center gap-2 mt-1 text-[11px] font-semibold">
-                <span
-                  className={
-                    step === 'address' ? 'text-sky-700' : 'text-emerald-600'
-                  }
-                >
-                  1. {t.addressLabel}
-                </span>
-                <span className="text-slate-300">→</span>
-                <span
-                  className={
-                    step === 'bank' ? 'text-sky-700' : 'text-slate-400'
-                  }
-                >
-                  2. Bank
-                </span>
-                <span className="text-slate-300">→</span>
-                <span className="text-slate-400">3. QR Code</span>
-              </div>
-            )}
-          </div>
+      <div className="w-full min-h-full flex flex-col">
+        {/* Top Header — Unfixed normal flow so the entire page scrolls freely */}
+        <header className="w-full bg-white border-b border-sky-100">
+          <div className="w-full max-w-none px-4 sm:px-6 lg:px-8 xl:px-12 py-4 flex items-center justify-between gap-4">
+            <div className="min-w-0">
+              <h2 className="font-display text-lg sm:text-xl font-bold text-slate-900 truncate">
+                {getHeaderTitle()}
+              </h2>
+              {activeTab === 'cart' && step !== 'payment-qr' && cart.length > 0 && (
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {language === 'th'
+                    ? 'ตรวจสอบรายการสินค้า เลือกที่ตั้งจัดส่ง ใช้โค้ดส่วนลด/พอยต์ และสรุปยอดชำระในหน้าเดียว'
+                    : language === 'en'
+                    ? 'Review items, select delivery address, apply vouchers/credits & pay all in one scrollable page'
+                    : language === 'zh'
+                    ? '单页顺畅结算：核对商品、选择收货地址、使用优惠券/积分并完成支付'
+                    : 'ກວດສອບລາຍການສິນຄ້າ ເລືອກທີ່ຕັ້ງຈັດສົ່ງ ໃຊ້ສ່ວນຫຼຸດ/ຍອດສະສົມ ແລະ ສະຫຼຸບຍອດຊຳລະໃນໜ້າດຽວ'}
+                </p>
+              )}
+            </div>
 
-          <PageNavBar
-            compact
-            language={language}
-            onBack={handleBackNavigation}
-            onGoHome={() => {
-              onClose();
-              onGoHome?.();
-            }}
-          />
+            <PageNavBar
+              compact
+              language={language}
+              onBack={handleBackNavigation}
+              onGoHome={() => {
+                onClose();
+                onGoHome?.();
+              }}
+            />
+          </div>
+        </header>
+
+        {/* 5-Menu Order Tracking Hub Bar — Unfixed normal flow (scrolls cleanly with page) */}
+        <div className="w-full bg-white border-b border-sky-100">
+          <div className="w-full max-w-none px-1 sm:px-4 lg:px-6 xl:px-10">
+            <CartHubTabsBar
+              activeTab={activeTab}
+              onChangeTab={handleTabChange}
+              language={language}
+              counts={tabCounts}
+            />
+          </div>
         </div>
 
-        {/* 5-Menu Professional Order Tracking Hub Bar with Live Notification Badges */}
-        <CartHubTabsBar
-          activeTab={activeTab}
-          onChangeTab={handleTabChange}
-          language={language}
-          counts={tabCounts}
-        />
-
-        {/* Body */}
-        <div className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-5">
+        {/* Full-Screen Scrollable Main Content */}
+        <div className="w-full max-w-none px-4 sm:px-6 lg:px-8 xl:px-12 py-6 sm:py-8 pb-20">
           {activeTab !== 'cart' && !(activeTab === 'payment' && step === 'payment-qr' && pendingOrder) ? (
             <CartOrderStatusPanels
               activeTab={activeTab}
@@ -770,7 +733,7 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
               onOpenReceipt={onOpenReceipt}
               onGoToCart={() => {
                 onChangeTab('cart');
-                setStep('cart');
+                setStep('checkout');
               }}
             />
           ) : step === 'payment-qr' && pendingOrder ? (
@@ -815,7 +778,7 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
                   slipUrl: slipImageUrl,
                   slipNote: slipNote.trim(),
                 });
-                setStep('cart');
+                setStep('checkout');
               };
 
               const paidHeadline =
@@ -846,7 +809,7 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
                   : 'ເປີດເບິ່ງບິນໃບເສັດທັນທີ';
 
               return (
-                <div className="space-y-4">
+                <div className="max-w-2xl mx-auto space-y-4">
                   {/* Paid Success Banner — Appears Immediately When Admin Approves */}
                   {isPaid ? (
                     <div className="rounded-3xl p-6 border-2 border-emerald-300 bg-emerald-50/80 text-center space-y-4">
@@ -891,7 +854,7 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
                         type="button"
                         onClick={() => {
                           onCancelExpiredOrder(pendingOrder.orderId);
-                          setStep('bank');
+                          setStep('checkout');
                         }}
                         className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-xl transition-colors"
                       >
@@ -1285,7 +1248,7 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
                         onClick={() => {
                           onCancelExpiredOrder(pendingOrder.orderId);
                           onChangeTab('cart');
-                          setStep('cart');
+                          setStep('checkout');
                         }}
                         className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs sm:text-sm font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-xl transition-colors"
                       >
@@ -1316,10 +1279,32 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
                 {t.browseProductsBtn}
               </button>
             </div>
-          ) : step === 'cart' ? (
-            <div className="space-y-3">
-              {/* Compact Select All Row */}
-              <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-sky-50/80 border border-sky-100">
+          ) : (
+            <div className="space-y-6">
+              {/* SECTION 1: Ordered Items List */}
+              <section className="bg-white border border-sky-100 rounded-2xl p-4 sm:p-6 shadow-xs space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-sky-100">
+                  <div className="flex items-center gap-2.5">
+                    <span className="w-7 h-7 rounded-xl bg-sky-600 text-white text-xs font-extrabold flex items-center justify-center shrink-0">
+                      1
+                    </span>
+                    <h3 className="font-display text-sm sm:text-base font-bold text-slate-900">
+                      {language === 'th'
+                        ? 'รายการสินค้าที่สั่งซื้อ'
+                        : language === 'en'
+                        ? 'Ordered Items'
+                        : language === 'zh'
+                        ? '订购商品清单'
+                        : 'ລາຍການສິນຄ້າທີ່ສັ່ງຊື້'}
+                    </h3>
+                  </div>
+                  <span className="text-xs font-semibold text-sky-800 font-mono-tabular">
+                    {t.selectedItemsLabel}: {selectedItems.length}/{cart.length} ({totals.totalUnits} {t.itemsUnit})
+                  </span>
+                </div>
+
+                {/* Compact Select All Row */}
+                <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-sky-50/80 border border-sky-100">
                 <button
                   type="button"
                   onClick={toggleSelectAll}
@@ -1637,37 +1622,19 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
                   {t.selectItemToPayHint}
                 </p>
               )}
-            </div>
-          ) : step === 'address' ? (
-            <form
-              id="checkout-address-form"
-              onSubmit={handleConfirmAddressStep}
-              className="space-y-5"
-            >
-              {!currentCustomer && (
-                <div className="p-3.5 rounded-xl bg-sky-50 border border-sky-200 flex items-center justify-between gap-3 text-xs">
-                  <span className="text-sky-900">
-                    ເຂົ້າສູ່ລະບົບເພື່ອໃຊ້ທີ່ຢູ່ທີ່ບັນທຶກໄວ້ (ສູງສຸດ 10 ທີ່ຢູ່)
-                  </span>
-                  <button
-                    type="button"
-                    onClick={onRequireLogin}
-                    className="px-3 py-1.5 font-semibold text-white bg-sky-600 hover:bg-sky-700 rounded-lg whitespace-nowrap shrink-0"
-                  >
-                    ເຂົ້າສູ່ລະບົບ
-                  </button>
-                </div>
-              )}
+              </section>
 
-              {/* Strictly Select Only From Saved Profile Shipping Addresses (No Adding Here) */}
-              <div className="space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <label className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
-                    <MapPin className="w-4 h-4 text-red-600 shrink-0" />
-                    <span>
-                      {t.confirmAddressStepTitle} ({savedAddresses.length}/3)
+              {/* SECTION 2: Shipping Location Selector & Recipient Contact */}
+              <section className="bg-white border border-sky-100 rounded-2xl p-4 sm:p-6 shadow-xs space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-sky-100">
+                  <div className="flex items-center gap-2.5">
+                    <span className="w-7 h-7 rounded-xl bg-red-600 text-white text-xs font-extrabold flex items-center justify-center shrink-0">
+                      2
                     </span>
-                  </label>
+                    <h3 className="font-display text-sm sm:text-base font-bold text-slate-900">
+                      {t.confirmAddressStepTitle} ({savedAddresses.length}/3)
+                    </h3>
+                  </div>
                   <span className="text-[11px] font-semibold text-slate-500">
                     {language === 'th'
                       ? 'เลือกจากโปรไฟล์เท่านั้น'
@@ -1679,9 +1646,26 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
                   </span>
                 </div>
 
-                {currentCustomer && savedAddresses.length > 0 ? (
-                  <>
-                    <div className="flex flex-col space-y-2.5">
+                {!currentCustomer && (
+                  <div className="p-3.5 rounded-xl bg-sky-50 border border-sky-200 flex items-center justify-between gap-3 text-xs">
+                    <span className="text-sky-900">
+                      ເຂົ້າສູ່ລະບົບເພື່ອໃຊ້ທີ່ຢູ່ທີ່ບັນທຶກໄວ້
+                    </span>
+                    <button
+                      type="button"
+                      onClick={onRequireLogin}
+                      className="px-3 py-1.5 font-semibold text-white bg-sky-600 hover:bg-sky-700 rounded-lg whitespace-nowrap shrink-0"
+                    >
+                      ເຂົ້າສູ່ລະບົບ
+                    </button>
+                  </div>
+                )}
+
+                {/* Strictly Select Only From Saved Profile Shipping Addresses */}
+                <div className="space-y-3">
+                  {currentCustomer && savedAddresses.length > 0 ? (
+                    <>
+                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
                       {savedAddresses.map((addr) => {
                         const isSelected = selectedAddressId === addr.id;
                         const cInfo = getCarrierInfoByNameOrId(
@@ -1861,133 +1845,26 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
                 />
               </div>
 
-              {formError && (
-                <p className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3.5 py-2.5">
-                  {formError}
-                </p>
-              )}
-            </form>
-          ) : (
-            /* Step 3: Select 1 of the 4 Profile Banks */
-            <div className="space-y-5">
-              {/* Confirmed Shipping Summary */}
-              <div className="p-3.5 rounded-2xl bg-red-50/70 border border-red-200 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  {activeCarrierInfo ? (
-                    <img
-                      src={activeCarrierInfo.logoUrl}
-                      alt={activeCarrierInfo.labels[language]}
-                      className="w-10 h-10 rounded-xl bg-white p-1 border border-red-100 object-contain shrink-0"
-                    />
-                  ) : (
-                    <MapPin className="w-5 h-5 text-red-600 shrink-0" />
-                  )}
-                  <div className="text-xs min-w-0">
-                    <p className="font-bold text-red-950 truncate">
-                      {customerName} · {customerPhone}
-                    </p>
-                    <p className="text-slate-700 truncate mt-0.5">
-                      {activeCarrierInfo
-                        ? activeCarrierInfo.labels[language]
-                        : shippingBranch}{' '}
-                      · {province}
-                      {district ? ` · ${district}` : ''}
-                      {branchName ? ` (${branchName})` : ''}
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setStep('address')}
-                  className="px-2.5 py-1.5 text-xs font-semibold text-red-700 bg-white hover:bg-red-50 border border-red-200 rounded-lg whitespace-nowrap shrink-0"
-                >
-                  {t.editAddressBtn}
-                </button>
-              </div>
+              </section>
 
-              {/* 4 Banks List Stacked Vertically with Official Logos */}
-              <div className="space-y-3">
-                <div>
-                  <h3 className="text-sm font-bold text-slate-900">
-                    {t.selectBankStepTitle}
+              {/* SECTION 3: Points / Accumulated Balance & Discount Voucher Code */}
+              <section className="bg-white border border-sky-100 rounded-2xl p-4 sm:p-6 shadow-xs space-y-4">
+                <div className="flex items-center gap-2.5 pb-3 border-b border-sky-100">
+                  <span className="w-7 h-7 rounded-xl bg-emerald-600 text-white text-xs font-extrabold flex items-center justify-center shrink-0">
+                    3
+                  </span>
+                  <h3 className="font-display text-sm sm:text-base font-bold text-slate-900">
+                    {language === 'th'
+                      ? 'โค้ดส่วนลดและพอยต์ / ยอดเงินสะสม'
+                      : language === 'en'
+                      ? 'Discount Voucher & Points / Accumulated Balance'
+                      : language === 'zh'
+                      ? '优惠券与积分 / 累计余额抵扣'
+                      : 'ບັດສ່ວນຫຼຸດ ແລະ ພອຍ / ຍອດເງິນສະສົມ'}
                   </h3>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    {t.selectBankStepSubtitle}
-                  </p>
                 </div>
 
-                <div className="flex flex-col space-y-2.5">
-                  {CUSTOMER_BANK_OPTIONS.map((bank) => {
-                    const isSelected = paymentMethod === bank.id;
-                    const linkedAcc = currentCustomer?.bankAccounts?.find(
-                      (b) => b.bankId === bank.id
-                    );
-
-                    return (
-                      <button
-                        key={bank.id}
-                        type="button"
-                        onClick={() => setPaymentMethod(bank.id)}
-                        className={`w-full p-4 rounded-2xl border-2 text-left transition-colors flex items-center justify-between gap-3 ${
-                          isSelected
-                            ? `${bank.accentBorder} ${bank.accentBg}`
-                            : 'border-slate-200 bg-white hover:border-sky-300'
-                        }`}
-                      >
-                        <div className="flex items-center gap-3.5 min-w-0">
-                          <BankLogo bankId={bank.id} className="w-12 h-12" />
-                          <div className="min-w-0">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <p className="text-sm font-bold text-slate-900">
-                                {bank.shortName}
-                              </p>
-                              {linkedAcc && (
-                                <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
-                                  {t.linkedAccountBadge}
-                                </span>
-                              )}
-                            </div>
-                            <p className="text-xs text-slate-600 truncate mt-0.5">
-                              {bank.fullName[language]}
-                            </p>
-                            {linkedAcc && (
-                              <p className="text-[11px] text-slate-500 font-mono-tabular truncate mt-0.5">
-                                {linkedAcc.accountName} · {linkedAcc.accountNumber}
-                              </p>
-                            )}
-                          </div>
-                        </div>
-
-                        <span
-                          className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
-                            isSelected
-                              ? 'border-sky-600 bg-sky-600 text-white'
-                              : 'border-slate-300 bg-white'
-                          }`}
-                        >
-                          {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Official Store Receiving Bank Account (Displayed Every Time on Checkout) */}
-              <div className="p-4 rounded-2xl bg-gradient-to-r from-sky-50 to-cyan-50 border border-sky-200 space-y-1 text-xs">
-                <p className="font-bold text-sky-950">ບັນຊີທະນາຄານຫຼັກສຳລັບຮັບໂອນເງິນ</p>
-                <p className="text-slate-700">
-                  ຊື່ບັນຊີ:{' '}
-                  <strong className="text-slate-950">{adminReceivingBank.accountName}</strong>
-                </p>
-                <p className="text-slate-700 font-mono-tabular">
-                  ເລກບັນຊີ:{' '}
-                  <strong className="text-sky-800 text-sm">
-                    {adminReceivingBank.accountNumber}
-                  </strong>
-                </p>
-              </div>
-
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
               {/* 1. Points / Accumulated Store Credit Deduction Section */}
               <div className="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-3">
                 <div className="flex items-center justify-between gap-2.5">
@@ -2501,79 +2378,162 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
                 )}
               </div>
 
-              {formError && (
-                <p className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3.5 py-2.5">
-                  {formError}
-                </p>
-              )}
+                </div>
+              </section>
+
+              {/* SECTION 4: Payment Bank Selection & Grand Total Summary (Bottom of Scrollable Page — Unfixed) */}
+              <section className="bg-white border border-sky-200 rounded-2xl p-4 sm:p-6 shadow-xs space-y-5">
+                <div className="flex items-center gap-2.5 pb-3 border-b border-sky-100">
+                  <span className="w-7 h-7 rounded-xl bg-sky-700 text-white text-xs font-extrabold flex items-center justify-center shrink-0">
+                    4
+                  </span>
+                  <div>
+                    <h3 className="font-display text-sm sm:text-base font-bold text-slate-900">
+                      {t.selectBankStepTitle}
+                    </h3>
+                    <p className="text-xs text-slate-500">
+                      {t.selectBankStepSubtitle}
+                    </p>
+                  </div>
+                </div>
+
+                {/* 4 Customer Banks Grid */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+                  {CUSTOMER_BANK_OPTIONS.map((bank) => {
+                    const isSelected = paymentMethod === bank.id;
+                    const linkedAcc = currentCustomer?.bankAccounts?.find(
+                      (b) => b.bankId === bank.id
+                    );
+
+                    return (
+                      <button
+                        key={bank.id}
+                        type="button"
+                        onClick={() => setPaymentMethod(bank.id)}
+                        className={`w-full p-3.5 rounded-2xl border-2 text-left transition-colors flex items-center justify-between gap-3 ${
+                          isSelected
+                            ? `${bank.accentBorder} ${bank.accentBg}`
+                            : 'border-slate-200 bg-white hover:border-sky-300'
+                        }`}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <BankLogo bankId={bank.id} className="w-11 h-11 shrink-0" />
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <p className="text-sm font-bold text-slate-900">
+                                {bank.shortName}
+                              </p>
+                              {linkedAcc && (
+                                <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-md">
+                                  {t.linkedAccountBadge}
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[11px] text-slate-600 truncate mt-0.5">
+                              {bank.fullName[language]}
+                            </p>
+                            {linkedAcc && (
+                              <p className="text-[10px] text-slate-500 font-mono-tabular truncate mt-0.5">
+                                {linkedAcc.accountName} · {linkedAcc.accountNumber}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+
+                        <span
+                          className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                            isSelected
+                              ? 'border-sky-600 bg-sky-600 text-white'
+                              : 'border-slate-300 bg-white'
+                          }`}
+                        >
+                          {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Official Store Receiving Bank Account + Selected Shipping Recap */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+                  <div className="p-4 rounded-2xl bg-gradient-to-r from-sky-50 to-cyan-50 border border-sky-200 space-y-1 text-xs">
+                    <p className="font-bold text-sky-950">ບັນຊີທະນາຄານຫຼັກສຳລັບຮັບໂອນເງິນ</p>
+                    <p className="text-slate-700">
+                      ຊື່ບັນຊີ:{' '}
+                      <strong className="text-slate-950">{adminReceivingBank.accountName}</strong>
+                    </p>
+                    <p className="text-slate-700 font-mono-tabular">
+                      ເລກບັນຊີ:{' '}
+                      <strong className="text-sky-800 text-sm">
+                        {adminReceivingBank.accountNumber}
+                      </strong>
+                    </p>
+                  </div>
+
+                  {hasConfirmedShipping && (
+                    <div className="p-4 rounded-2xl bg-red-50/70 border border-red-200 flex items-center gap-3">
+                      {activeCarrierInfo ? (
+                        <img
+                          src={activeCarrierInfo.logoUrl}
+                          alt={activeCarrierInfo.labels[language]}
+                          className="w-10 h-10 rounded-xl bg-white p-1 border border-red-100 object-contain shrink-0"
+                        />
+                      ) : (
+                        <MapPin className="w-5 h-5 text-red-600 shrink-0" />
+                      )}
+                      <div className="text-xs min-w-0">
+                        <p className="font-bold text-red-950 truncate">
+                          {customerName} · {customerPhone}
+                        </p>
+                        <p className="text-slate-700 truncate mt-0.5">
+                          {activeCarrierInfo
+                            ? activeCarrierInfo.labels[language]
+                            : shippingBranch}{' '}
+                          · {province}
+                          {district ? ` · ${district}` : ''}
+                          {branchName ? ` (${branchName})` : ''}
+                        </p>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Grand Total Summary Box (Naturally at the very bottom of the scrollable page) */}
+                <div className="p-5 sm:p-6 rounded-2xl bg-[#F8FCFF] border border-sky-200 space-y-4">
+                  {renderFeeSummary()}
+
+                  {formError && (
+                    <p
+                      role="alert"
+                      className="text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3.5 py-2.5"
+                    >
+                      {formError}
+                    </p>
+                  )}
+
+                  <button
+                    type="button"
+                    disabled={selectedItems.length === 0}
+                    onClick={handleConfirmSinglePageCheckout}
+                    className="w-full inline-flex items-center justify-center gap-2.5 px-6 py-4 text-sm sm:text-base font-bold text-white bg-gradient-to-r from-sky-600 to-cyan-500 hover:from-sky-700 hover:to-cyan-600 disabled:bg-slate-300 disabled:from-slate-300 disabled:to-slate-300 disabled:cursor-not-allowed rounded-2xl transition-all shadow-sm"
+                  >
+                    {finalPayableTotal <= 0 ? (
+                      <CreditCard className="w-5 h-5 shrink-0" />
+                    ) : (
+                      <QrCode className="w-5 h-5 shrink-0" />
+                    )}
+                    <span>
+                      {finalPayableTotal <= 0
+                        ? 'ຢືນຢັນຄຳສັ່ງຊື້ດ້ວຍຍອດສະສົມ (0 ກີບ)'
+                        : `${t.confirmBankShowQrBtn} · ${formatPrice(finalPayableTotal)}`}
+                    </span>
+                    <ArrowRight className="w-4 h-4 shrink-0" />
+                  </button>
+                </div>
+              </section>
             </div>
           )}
         </div>
-
-        {/* Bottom Summary & Action Footer */}
-        {activeTab === 'cart' && step !== 'payment-qr' && cart.length > 0 && (
-          <div className="p-5 sm:p-6 border-t border-sky-100 bg-[#F8FCFF] space-y-4">
-            {renderFeeSummary()}
-
-            {step === 'cart' ? (
-              <button
-                type="button"
-                disabled={selectedItems.length === 0}
-                onClick={() => setStep('address')}
-                className="w-full inline-flex items-center justify-center gap-2 px-5 py-3.5 text-sm font-bold text-white bg-gradient-to-r from-sky-600 to-cyan-500 hover:from-sky-700 hover:to-cyan-600 disabled:bg-slate-300 disabled:from-slate-300 disabled:to-slate-300 disabled:cursor-not-allowed rounded-xl transition-all shadow-xs"
-              >
-                <CreditCard className="w-4 h-4 shrink-0" />
-                <span>
-                  {t.paySelectedBtn} ({totals.totalUnits} {t.itemsUnit}) ·{' '}
-                  {formatPrice(finalPayableTotal)}
-                </span>
-                <ArrowRight className="w-4 h-4 shrink-0" />
-              </button>
-            ) : step === 'address' ? (
-              <div className="flex gap-3">
-                <button
-                  type="button"
-                  onClick={() => setStep('cart')}
-                  className="px-4 py-3 text-sm font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl transition-colors"
-                >
-                  {t.backBtn}
-                </button>
-                <button
-                  type="submit"
-                  form="checkout-address-form"
-                  disabled={selectedItems.length === 0 || !hasConfirmedShipping}
-                  className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-bold text-white bg-red-600 hover:bg-red-700 disabled:bg-slate-300 disabled:cursor-not-allowed rounded-xl transition-colors"
-                >
-                  <span>{t.confirmAddressNextBtn}</span>
-                  <ArrowRight className="w-4 h-4 shrink-0" />
-                </button>
-              </div>
-            ) : (
-              <div className="flex gap-3">
-                <button
-                  type="button"
-                  onClick={() => setStep('address')}
-                  className="px-4 py-3 text-sm font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl transition-colors"
-                >
-                  {t.backBtn}
-                </button>
-                <button
-                  type="button"
-                  disabled={selectedItems.length === 0}
-                  onClick={handleConfirmBankAndCreateQr}
-                  className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-bold text-white bg-gradient-to-r from-sky-600 to-cyan-500 hover:from-sky-700 hover:to-cyan-600 disabled:bg-slate-300 rounded-xl transition-all"
-                >
-                  <QrCode className="w-4 h-4 shrink-0" />
-                  <span>
-                    {finalPayableTotal <= 0
-                      ? 'ຢືນຢັນຄຳສັ່ງຊື້ດ້ວຍຍອດສະສົມ (0 ກີບ)'
-                      : t.confirmBankShowQrBtn}
-                  </span>
-                </button>
-              </div>
-            )}
-          </div>
-        )}
       </div>
     </div>
   );

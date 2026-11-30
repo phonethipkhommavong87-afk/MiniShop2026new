@@ -116,6 +116,7 @@ import {
 import {
   AdminSessionState,
   fetchAdminSession,
+  isValidWhitelistedAdminSession,
   logoutAdminAccount,
 } from './services/adminAuthService';
 import { ADMIN_I18N } from './i18n/adminTranslations';
@@ -3074,17 +3075,21 @@ export default function App() {
     return () => unsubscribe();
   }, [refreshSheetData, workspaceConfig.spreadsheetId]);
 
-  // Restore 7-day server-verified Admin Mode session on load
+  // Restore 7-day server-verified Admin Mode session on load (strict single-admin whitelist)
   useEffect(() => {
-    fetchAdminSession().then(setAdminSession);
+    fetchAdminSession().then((session) => {
+      setAdminSession(
+        isValidWhitelistedAdminSession(session) ? session : { authenticated: false }
+      );
+    });
   }, []);
 
-  // Enforce 7-day (1 week) Admin Mode session expiration
+  // Enforce 7-day (1 week) Admin Mode session expiration & Auto Logout
   useEffect(() => {
     if (!adminSession.authenticated || !adminSession.expiresAt) return;
 
     const handleAdminExpired = () => {
-      logoutAdminAccount();
+      void logoutAdminAccount();
       setAdminSession({ authenticated: false });
       if (activeViewRef.current === 'admin') {
         setActiveView('profile');
@@ -3092,102 +3097,84 @@ export default function App() {
       }
       setToastMessage(
         language === 'th'
-          ? 'ครบกำหนดโหมดแอดมิน 1 สัปดาห์แล้ว กรุณาเข้าสู่ระบบแอดมินใหม่อีกครั้ง'
+          ? 'ครบกำหนดโหมดแอดมิน 7 วันแล้ว ระบบออกจากระบบอัตโนมัติ กรุณายืนยันตัวตนแอดมินใหม่'
           : language === 'en'
-          ? 'Your 1-week Admin Mode session has expired. Please sign in again.'
+          ? 'Your 7-day Admin Mode session has expired. Please sign in again.'
           : language === 'zh'
-          ? '管理员模式已满 1 周，请重新登录验证'
-          : 'ຄົບກຳນົດໂໝດແອັດມິນ 1 ອາທິດແລ້ວ ກະລຸນາເຂົ້າສູ່ລະບົບແອັດມິນໃໝ່ອີກຄັ້ງ'
+          ? '管理员模式已满 7 天，系统已自动退出，请重新登录验证'
+          : 'ຄົບກຳນົດໂໝດແອັດມິນ 7 ວັນແລ້ວ ລະບົບອອກອັດຕະໂນມັດ ກະລຸນາເຂົ້າສູ່ລະບົບແອັດມິນໃໝ່'
       );
     };
 
     const checkExpiry = () => {
-      if (adminSession.expiresAt && Date.now() >= adminSession.expiresAt) {
+      if (!isValidWhitelistedAdminSession(adminSession)) {
         handleAdminExpired();
       }
     };
 
     const revalidateWithServer = async () => {
-      if (adminSession.expiresAt && Date.now() >= adminSession.expiresAt) {
+      if (!isValidWhitelistedAdminSession(adminSession)) {
         handleAdminExpired();
         return;
       }
-      // Phone Admin (02097315462) & verified bootstrapped Admin authenticate directly via Firebase Auth
-      if (isAppAdminUser(firebaseUserRef.current)) {
-        return;
-      }
       const fresh = await fetchAdminSession();
-      if (!fresh.authenticated) {
-        setAdminSession({ authenticated: false });
-        if (activeViewRef.current === 'admin') {
-          setActiveView('profile');
-          setShowAdminLoginModal(true);
-        }
+      if (!isValidWhitelistedAdminSession(fresh)) {
+        handleAdminExpired();
       } else {
         setAdminSession(fresh);
       }
     };
 
     checkExpiry();
+    const msRemaining = Math.max(0, adminSession.expiresAt - Date.now());
+    const exactTimeoutId =
+      msRemaining <= 2_147_483_647
+        ? window.setTimeout(checkExpiry, msRemaining + 500)
+        : null;
     const intervalId = window.setInterval(checkExpiry, 30 * 1000);
     const onVisibility = () => {
       if (document.visibilityState === 'visible') {
-        revalidateWithServer();
+        void revalidateWithServer();
       }
     };
     window.addEventListener('focus', revalidateWithServer);
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
+      if (exactTimeoutId !== null) window.clearTimeout(exactTimeoutId);
       window.clearInterval(intervalId);
       window.removeEventListener('focus', revalidateWithServer);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [adminSession.authenticated, adminSession.expiresAt, language]);
+  }, [adminSession, language]);
 
-  // Strict guard: never allow rendering Admin view without valid verified session
+  // Strict guard: never allow rendering Admin view without valid verified 7-day whitelisted session
   useEffect(() => {
-    if (activeView === 'admin' && !adminSession.authenticated) {
+    if (activeView === 'admin' && !isValidWhitelistedAdminSession(adminSession)) {
+      setAdminSession({ authenticated: false });
       setActiveView('profile');
       setShowAdminLoginModal(true);
     }
-  }, [activeView, adminSession.authenticated]);
+  }, [activeView, adminSession]);
 
   const handleRequestSwitchToAdminMode = useCallback(async () => {
-    if (isAppAdminUser(firebaseUserRef.current)) {
-      const activeProfile = registeredCustomersRef.current.find(
-        (c) => c.customerId === currentCustomerIdRef.current
-      );
-      setAdminSession({
-        authenticated: true,
-        adminId: PRIMARY_ADMIN_MEMBER_ID,
-        displayName:
-          activeProfile?.fullName ||
-          firebaseUserRef.current?.displayName ||
-          'Admin',
-        expiresAt: Date.now() + AUTH_SESSION_DURATION_MS,
-      });
+    const fresh = await fetchAdminSession();
+    if (isValidWhitelistedAdminSession(fresh)) {
+      setAdminSession(fresh);
       setViewHistory((prev) => [...prev, activeViewRef.current]);
       setActiveView('admin');
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
-
-    const fresh = await fetchAdminSession();
-    setAdminSession(fresh);
-    if (
-      fresh.authenticated &&
-      fresh.expiresAt &&
-      Date.now() < fresh.expiresAt
-    ) {
-      setActiveView('admin');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      return;
-    }
+    setAdminSession({ authenticated: false });
     setShowAdminLoginModal(true);
   }, []);
 
   const handleAdminLoginSuccess = useCallback(
     (session: AdminSessionState) => {
+      if (!isValidWhitelistedAdminSession(session)) {
+        setAdminSession({ authenticated: false });
+        return;
+      }
       setAdminSession(session);
       setShowAdminLoginModal(false);
       setViewHistory((prev) => [...prev, activeViewRef.current]);
@@ -5362,166 +5349,8 @@ export default function App() {
   })();
 
   // STRICT AUTH GATE: Unauthenticated visitors see Contact Channels + Login/Register + Direct Admin Login
-  // If authenticated directly as Admin from the login screen, open Admin Mode immediately without requiring a customer login.
+  // Unauthenticated users strictly see the Customer Login / Register Gate ONLY (Admin entry lives exclusively inside Profile)
   if (!currentCustomer) {
-    if (adminSession.authenticated && activeView === 'admin') {
-      return (
-        <div className="w-full min-h-screen flex flex-col bg-[#F6FBFE] text-slate-900">
-          <div className="w-full bg-sky-950 text-white border-b border-sky-800 sticky top-0 z-30">
-            <div className="w-full max-w-none px-4 sm:px-6 lg:px-8 xl:px-10 py-3.5 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-white border border-sky-300/60 overflow-hidden flex items-center justify-center p-0.5 shrink-0">
-                  <img
-                    src="/assets/aistudio/images__2__27efdbd2.jpg"
-                    alt="Admin Mode Logo"
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-contain"
-                  />
-                </div>
-                <div>
-                  <p className="text-xs font-bold tracking-tight">
-                    {language === 'th'
-                      ? 'โหมดแอดมิน (Admin Mode)'
-                      : language === 'en'
-                        ? 'Admin Mode'
-                        : language === 'zh'
-                          ? '管理员模式 (Admin Mode)'
-                          : 'ໂໝດແອັດມິນ (Admin Mode)'}
-                  </p>
-                  <p className="text-[11px] text-sky-300 font-mono-tabular">
-                    ID: {adminSession.adminId || OWNER_ADMIN_ID}
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setActiveView('home')}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-sky-950 bg-white hover:bg-sky-50 rounded-xl transition-colors"
-                >
-                  <ArrowLeft className="w-3.5 h-3.5" />
-                  <span>ກັບໜ້າເຂົ້າສູ່ລະບົບ</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleLogoutAdminMode}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-rose-100 bg-rose-600/80 hover:bg-rose-600 rounded-xl transition-colors"
-                >
-                  <LogOut className="w-3.5 h-3.5" />
-                  <span>ອອກຈາກແອັດມິນ</span>
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <main className="flex-1 pb-12">
-            <AdminBackendSection
-              language={language}
-              adminDisplayName={
-                adminSession.displayName || adminSession.adminId || OWNER_ADMIN_ID
-              }
-              stores={stores}
-              onSaveStore={handleSaveStore}
-              onDeleteStore={handleDeleteStore}
-              products={products}
-              onSaveProductEdit={handleSaveProductEdit}
-              onAddProductToStore={handleAddProductToStore}
-              vouchers={vouchers}
-              onSaveVoucher={handleSaveVoucher}
-              onDeleteVoucher={handleDeleteVoucher}
-              registeredCustomers={registeredCustomers}
-              onResetCustomerPassword={handleResetCustomerPassword}
-              onAdminUpdateCustomerKyc={handleAdminUpdateCustomerKyc}
-              onApproveCustomerKyc={handleApproveCustomerKyc}
-              onRejectCustomerKyc={handleRejectCustomerKyc}
-              orders={orders}
-              onOpenReceipt={(order) => setReceiptOrderId(order.orderId)}
-              onConfirmBankPaymentReceived={handleConfirmBankPaymentReceived}
-              onRejectBankPayment={handleRejectBankPayment}
-              onUpdateOrderTrackingStatus={handleUpdateOrderTrackingStatus}
-              onAdminUpdateOrderStage={handleAdminUpdateOrderStage}
-              onAdminSetOrderOutcome={handleAdminSetOrderOutcome}
-              onMarkOrderOutOfStockRefund={handleMarkOrderOutOfStockRefund}
-              onUploadShippingBill={handleUploadShippingBill}
-              bankSettings={bankSettings}
-              onSaveBankSettings={handleSaveBankSettings}
-              adminExpenses={adminExpenses}
-              onAddAdminExpense={handleAddAdminExpense}
-              onDeleteAdminExpense={handleDeleteAdminExpense}
-              onRequestSyncProductsToSheet={() =>
-                setPendingConfirm({ kind: 'sync-products' })
-              }
-              onPullProductsFromSheet={handlePullProductsFromSheet}
-              googleUser={googleUser}
-              needsGoogleAuth={!googleUser || !getAccessToken()}
-              isLoggingInGoogle={isLoggingInGoogle}
-              onGoogleLogin={handleGoogleLogin}
-              onGoogleLogout={handleGoogleLogout}
-              workspaceConfig={workspaceConfig}
-              onUpdateNotifyEmail={(email) =>
-                setWorkspaceConfig((prev) => ({ ...prev, notifyEmail: email }))
-              }
-              onCreateNewSheet={handleCreateNewSheet}
-              onConnectExistingSheet={handleConnectExistingSheet}
-              isSheetBusy={isSheetBusy}
-              sheetCustomers={sheetCustomers}
-              onRefreshSheetData={handleRefreshSheetData}
-              workspaceFeedback={workspaceFeedback}
-            />
-          </main>
-
-          <ConfirmDialog
-            open={Boolean(confirmDialogConfig)}
-            title={confirmDialogConfig?.title || ''}
-            description={confirmDialogConfig?.description || ''}
-            details={confirmDialogConfig?.details || []}
-            confirmLabel={confirmDialogConfig?.confirmLabel || 'ຢືນຢັນ'}
-            isProcessing={isConfirmProcessing}
-            onConfirm={handleConfirmExecution}
-            onCancel={() => {
-              if (!isConfirmProcessing) setPendingConfirm(null);
-            }}
-          />
-
-          <StoreReceiptModal
-            order={activeReceiptOrder}
-            language={language}
-            onClose={() => setReceiptOrderId(null)}
-            onGoHome={() => setReceiptOrderId(null)}
-            onViewTracking={() => setReceiptOrderId(null)}
-          />
-
-          <AdminEmailApprovalModal
-            approvalToken={pendingAdminApproval?.token || null}
-            approvalRequestId={pendingAdminApproval?.requestId || null}
-            language={language}
-            workspaceConfig={workspaceConfig}
-            onUpdateWorkspaceSheet={(meta) =>
-              setWorkspaceConfig((prev) => ({
-                ...prev,
-                spreadsheetId: meta.spreadsheetId,
-                spreadsheetTitle: meta.title,
-                spreadsheetUrl: meta.spreadsheetUrl,
-              }))
-            }
-            onApprovedSession={handleAdminEmailApprovalSuccess}
-            onClose={() => setPendingAdminApproval(null)}
-          />
-
-          {toastMessage && (
-            <div
-              role="status"
-              aria-live="polite"
-              className="fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl bg-sky-950 text-white text-sm font-medium shadow-lg border border-sky-800"
-            >
-              {toastMessage}
-            </div>
-          )}
-        </div>
-      );
-    }
-
     return (
       <>
         <UnauthGateView
@@ -5532,9 +5361,6 @@ export default function App() {
           onOpenRegister={() => {
             setAuthGateMode('register');
             setShowAuthGate(true);
-          }}
-          onOpenAdminLogin={() => {
-            void handleRequestSwitchToAdminMode();
           }}
           onGoogleCustomerSignIn={handleGoogleCustomerSignIn}
           onCopyContact={handleCopyContact}
@@ -5550,33 +5376,7 @@ export default function App() {
           onLoginWithCredentials={handleLoginWithCredentials}
           onCompleteRegistration={handleCompleteRegistration}
           onGoogleCustomerSignIn={handleGoogleCustomerSignIn}
-          onOpenAdminLogin={() => {
-            void handleRequestSwitchToAdminMode();
-          }}
           onClose={() => setShowAuthGate(false)}
-        />
-
-        <AdminLoginModal
-          isOpen={showAdminLoginModal}
-          onSuccess={handleAdminLoginSuccess}
-          onClose={() => setShowAdminLoginModal(false)}
-        />
-
-        <AdminEmailApprovalModal
-          approvalToken={pendingAdminApproval?.token || null}
-          approvalRequestId={pendingAdminApproval?.requestId || null}
-          language={language}
-          workspaceConfig={workspaceConfig}
-          onUpdateWorkspaceSheet={(meta) =>
-            setWorkspaceConfig((prev) => ({
-              ...prev,
-              spreadsheetId: meta.spreadsheetId,
-              spreadsheetTitle: meta.title,
-              spreadsheetUrl: meta.spreadsheetUrl,
-            }))
-          }
-          onApprovedSession={handleAdminEmailApprovalSuccess}
-          onClose={() => setPendingAdminApproval(null)}
         />
 
         {toastMessage && (
@@ -5843,7 +5643,7 @@ export default function App() {
 
         {activeView === 'profile' && (() => {
           const isCurrentUserAdmin = Boolean(
-            isAppAdminUser(firebaseUser) ||
+            isValidWhitelistedAdminSession(adminSession) ||
               isAdminPhoneNumber(currentCustomer.phone)
           );
           return (
@@ -5870,9 +5670,7 @@ export default function App() {
                   addAddressToCustomer(currentCustomer.customerId, addr);
                 }}
                 onDeleteAddress={deleteCustomerAddress}
-                onSwitchToAdminMode={
-                  isCurrentUserAdmin ? handleRequestSwitchToAdminMode : undefined
-                }
+                onSwitchToAdminMode={handleRequestSwitchToAdminMode}
               />
 
               <PaymentWalletSection
@@ -5885,7 +5683,7 @@ export default function App() {
           );
         })()}
 
-        {activeView === 'admin' && adminSession.authenticated && (
+        {activeView === 'admin' && isValidWhitelistedAdminSession(adminSession) && (
           <div className="w-full pb-12">
             <div className="w-full bg-gradient-to-r from-[#0C4A6E] via-[#0369A1] to-[#0284C7] text-white border-b border-sky-700/60 shadow-sm">
               <div className="w-full max-w-none px-4 sm:px-6 lg:px-8 xl:px-10 py-3.5 flex flex-wrap items-center justify-between gap-3">
@@ -6143,7 +5941,7 @@ export default function App() {
         }}
       />
 
-      {/* Auth Gate Modal for Switch Account (Phone + Password / Register / Admin Login) */}
+      {/* Auth Gate Modal for Switch Account (Phone + Password / Register Only) */}
       <AuthGateModal
         open={showAuthGate}
         initialMode={authGateMode}
@@ -6153,14 +5951,6 @@ export default function App() {
         onLoginWithCredentials={handleLoginWithCredentials}
         onCompleteRegistration={handleCompleteRegistration}
         onGoogleCustomerSignIn={handleGoogleCustomerSignIn}
-        onOpenAdminLogin={
-          isAppAdminUser(firebaseUser) ||
-          isAdminPhoneNumber(currentCustomer.phone)
-            ? () => {
-                void handleRequestSwitchToAdminMode();
-              }
-            : undefined
-        }
         onClose={() => setShowAuthGate(false)}
       />
 

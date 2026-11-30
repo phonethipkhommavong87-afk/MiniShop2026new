@@ -38,9 +38,12 @@ function getCleanEnv(name: string): string {
   return value;
 }
 
-const ADMIN_SESSION_SECRET =
-  getCleanEnv('ADMIN_SESSION_SECRET') || crypto.randomBytes(32).toString('hex');
-
+const DEFAULT_SINGLE_ADMIN_PHONE = '02097315462';
+const DEFAULT_SINGLE_ADMIN_ID = 'Admin-2005';
+// Stored as salted SHA-256 digest of the single authorized admin passcode (overridable via process.env.ADMIN_PASSWORD)
+const DEFAULT_SINGLE_ADMIN_PASS_SALT = 'minishop-single-admin-v1';
+const DEFAULT_SINGLE_ADMIN_PASS_DIGEST =
+  '1852beed68718365b59e9b205da4424d4f4db65072e0be0afcf21e0faab44f9f';
 const OWNER_ADMIN_EMAIL = 'phonethipkhommavong@gmail.com';
 const FIREBASE_CERTS_URL =
   'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
@@ -228,6 +231,7 @@ interface StoredAdminExpense {
 }
 
 interface PersistentMiniShopDb {
+  adminSessionSecret?: string;
   claimedAdmin: ClaimedAdminRecord | null;
   approvedAdmins: ClaimedAdminRecord[];
   pendingAdminApprovals: Record<string, PendingAdminApprovalRecord>;
@@ -240,6 +244,7 @@ interface PersistentMiniShopDb {
 
 function createEmptyDb(): PersistentMiniShopDb {
   return {
+    adminSessionSecret: crypto.randomBytes(32).toString('hex'),
     claimedAdmin: null,
     approvedAdmins: [],
     pendingAdminApprovals: {},
@@ -259,15 +264,15 @@ function loadPersistentDb(): PersistentMiniShopDb {
     const raw = fs.readFileSync(DB_FILE, 'utf8');
     const parsed = JSON.parse(raw) as Partial<PersistentMiniShopDb>;
     return {
-      claimedAdmin: parsed.claimedAdmin ?? null,
-      approvedAdmins: Array.isArray(parsed.approvedAdmins)
-        ? parsed.approvedAdmins.slice(0, 50)
-        : [],
-      pendingAdminApprovals:
-        parsed.pendingAdminApprovals &&
-        typeof parsed.pendingAdminApprovals === 'object'
-          ? parsed.pendingAdminApprovals
-          : {},
+      adminSessionSecret:
+        typeof parsed.adminSessionSecret === 'string' &&
+        parsed.adminSessionSecret.length >= 32
+          ? parsed.adminSessionSecret
+          : crypto.randomBytes(32).toString('hex'),
+      // Purge all legacy / third-party admin records on load (strict single-admin whitelist)
+      claimedAdmin: null,
+      approvedAdmins: [],
+      pendingAdminApprovals: {},
       customers:
         parsed.customers && typeof parsed.customers === 'object'
           ? parsed.customers
@@ -305,7 +310,16 @@ function savePersistentDb(): void {
   }
 }
 
-let claimedAdminRecord: ClaimedAdminRecord | null = persistentDb.claimedAdmin;
+if (!persistentDb.adminSessionSecret) {
+  persistentDb.adminSessionSecret = crypto.randomBytes(32).toString('hex');
+}
+// Persist cleanup of any legacy non-whitelisted admins & ensure stable signing secret across restarts
+savePersistentDb();
+
+const ADMIN_SESSION_SECRET =
+  getCleanEnv('ADMIN_SESSION_SECRET') || persistentDb.adminSessionSecret;
+
+let claimedAdminRecord: ClaimedAdminRecord | null = null;
 const adminFailedAttempts = new Map<string, { count: number; resetAt: number }>();
 const customerFailedAttempts = new Map<string, { count: number; resetAt: number }>();
 
@@ -379,13 +393,68 @@ function timingSafeHexEqual(a: string, b: string): boolean {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
+function cleanAdminIdStrict(raw: string): string {
+  return raw
+    .normalize('NFC')
+    .replace(/[\u200B-\u200D\uFEFF]/g, '')
+    .replace(/[\u2010-\u2015\u2212\uFE58\uFE63\uFF0D]/g, '-')
+    .trim();
+}
+
+function getSingleAuthorizedAdmin(): {
+  phoneNormalized: string;
+  adminId: string;
+  envPassword: string | null;
+} {
+  const envPhone = normalizePhoneDigits(getCleanEnv('ADMIN_PHONE'));
+  const envAdminId = cleanAdminIdStrict(getCleanEnv('ADMIN_ID'));
+  const envPassword = normalizePasswordInput(getCleanEnv('ADMIN_PASSWORD'));
+  return {
+    phoneNormalized: envPhone || DEFAULT_SINGLE_ADMIN_PHONE,
+    adminId: envAdminId || DEFAULT_SINGLE_ADMIN_ID,
+    envPassword: envPassword || null,
+  };
+}
+
+function verifySingleAdminPassword(candidateRaw: string): boolean {
+  const cleanPass = normalizePasswordInput(candidateRaw);
+  if (!cleanPass) return false;
+  const authCfg = getSingleAuthorizedAdmin();
+  if (authCfg.envPassword) {
+    return timingSafeStringEqual(cleanPass, authCfg.envPassword);
+  }
+  const digest = crypto
+    .createHash('sha256')
+    .update(`${DEFAULT_SINGLE_ADMIN_PASS_SALT}:${cleanPass}`)
+    .digest('hex');
+  return timingSafeHexEqual(digest, DEFAULT_SINGLE_ADMIN_PASS_DIGEST);
+}
+
+function verifySingleAdminAllThreeFields(params: {
+  phone: string;
+  adminId: string;
+  password: string;
+}): { ok: boolean; adminId: string; phoneNormalized: string } {
+  const authCfg = getSingleAuthorizedAdmin();
+  const cleanPhone = normalizePhoneDigits(params.phone);
+  const cleanId = cleanAdminIdStrict(params.adminId);
+  const phoneOk = Boolean(cleanPhone) && phonesMatch(cleanPhone, authCfg.phoneNormalized);
+  const idOk = Boolean(cleanId) && timingSafeStringEqual(cleanId, authCfg.adminId);
+  const passOk = verifySingleAdminPassword(params.password);
+  return {
+    ok: phoneOk && idOk && passOk,
+    adminId: authCfg.adminId,
+    phoneNormalized: authCfg.phoneNormalized,
+  };
+}
+
 function getEnvAdminCredentials(): {
   phoneNormalized: string;
   adminId: string;
   password: string;
 } | null {
   const phone = normalizePhoneDigits(getCleanEnv('ADMIN_PHONE'));
-  const adminId = getCleanEnv('ADMIN_ID');
+  const adminId = cleanAdminIdStrict(getCleanEnv('ADMIN_ID'));
   const password = getCleanEnv('ADMIN_PASSWORD');
   if (!phone || !adminId || !password) return null;
   return { phoneNormalized: phone, adminId, password };
@@ -542,43 +611,32 @@ function verifyAdminToken(token: string | undefined): AdminSessionPayload | null
       typeof parsed.adminId !== 'string' ||
       typeof parsed.phoneNormalized !== 'string' ||
       typeof parsed.exp !== 'number' ||
-      Date.now() >= parsed.exp
+      typeof parsed.iat !== 'number' ||
+      Date.now() >= parsed.exp ||
+      parsed.exp - parsed.iat > ADMIN_SESSION_TTL_MS + 60_000
     ) {
       return null;
     }
 
-    if (parsed.authMethod !== 'google_owner') {
-      const envCreds = getEnvAdminCredentials();
-      const activeClaimedList = getAllActiveClaimedAdmins();
-      const matchedClaimed = activeClaimedList.some(
-        (rec) =>
-          timingSafeStringEqual(
-            normalizeAdminId(parsed.adminId!),
-            normalizeAdminId(rec.adminId)
-          ) && phonesMatch(parsed.phoneNormalized!, rec.phoneNormalized)
-      );
-      const matchedEnv = Boolean(
-        envCreds &&
-          timingSafeStringEqual(
-            normalizeAdminId(parsed.adminId),
-            normalizeAdminId(envCreds.adminId)
-          ) &&
-          phonesMatch(parsed.phoneNormalized, envCreds.phoneNormalized)
-      );
-      if (!matchedClaimed && !matchedEnv) {
-        return null;
-      }
+    // Strict Single-Admin Whitelist check: reject any non-whitelisted or legacy admin token immediately
+    const authorized = getSingleAuthorizedAdmin();
+    if (
+      parsed.authMethod !== 'password' ||
+      !timingSafeStringEqual(cleanAdminIdStrict(parsed.adminId), authorized.adminId) ||
+      !phonesMatch(parsed.phoneNormalized, authorized.phoneNormalized)
+    ) {
+      return null;
     }
 
     return {
-      adminId: parsed.adminId,
-      phoneNormalized: parsed.phoneNormalized,
+      adminId: authorized.adminId,
+      phoneNormalized: authorized.phoneNormalized,
       displayName:
         typeof parsed.displayName === 'string' && parsed.displayName.trim()
           ? parsed.displayName.trim()
-          : undefined,
-      authMethod: parsed.authMethod === 'google_owner' ? 'google_owner' : 'password',
-      iat: typeof parsed.iat === 'number' ? parsed.iat : 0,
+          : 'Admin',
+      authMethod: 'password',
+      iat: parsed.iat,
       exp: parsed.exp,
     };
   } catch {
@@ -963,20 +1021,22 @@ async function startServer() {
   });
 
   app.get('/api/admin/status', (_req, res) => {
-    const envCreds = getEnvAdminCredentials();
-    const approvedCount = persistentDb.approvedAdmins.length;
     res.json({
-      configuredByEnv: Boolean(envCreds),
-      claimed: Boolean(claimedAdminRecord) || approvedCount > 0,
-      approvedCount,
+      configuredByEnv: true,
+      claimed: true,
+      approvedCount: 1,
       ownerEmail: OWNER_ADMIN_EMAIL,
-      requiresSetup: !envCreds && !claimedAdminRecord && approvedCount === 0,
+      requiresSetup: false,
     });
   });
 
   app.get('/api/admin/session', (req, res) => {
     const session = verifyAdminToken(extractAdminTokenFromReq(req));
     if (!session) {
+      res.setHeader(
+        'Set-Cookie',
+        buildAdminCookieHeader('', 0, isSecureRequest(req))
+      );
       res.json({ authenticated: false });
       return;
     }
@@ -984,574 +1044,23 @@ async function startServer() {
       authenticated: true,
       adminId: session.adminId,
       phone: session.phoneNormalized,
-      displayName: session.displayName || 'ແອັດມິນ',
+      displayName: session.displayName || 'Admin',
       expiresAt: session.exp,
     });
   });
 
-  // Simple Phone + Password Admin Register (Category 6.1)
-  app.post('/api/admin/register', (req, res) => {
-    if (!verifyMutationOrigin(req)) {
-      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
-      return;
-    }
-    const { phone, password, displayName } = req.body as {
-      phone?: unknown;
-      password?: unknown;
-      displayName?: unknown;
-    };
-    const cleanPhone =
-      typeof phone === 'string' ? normalizePhoneDigits(phone) : '';
-    const cleanPassword =
-      typeof password === 'string' ? normalizePasswordInput(password) : '';
-    const cleanName = sanitizeShortString(displayName, 80) || 'ແອັດມິນ Mini Shop';
-
-    if (cleanPhone.length < 8) {
-      res.status(400).json({ error: 'ກະລຸນາປ້ອນເບີໂທລະສັບຢ່າງໜ້ອຍ 8 ຫຼັກ' });
-      return;
-    }
-    if (cleanPassword.length < 4 || cleanPassword.length > 128) {
-      res.status(400).json({ error: 'ກະລຸນາຕັ້ງລະຫັດຜ່ານຢ່າງໜ້ອຍ 4 ຕົວອັກສອນ' });
-      return;
-    }
-
-    const existing = getAllActiveClaimedAdmins().find((rec) =>
-      phonesMatch(rec.phoneNormalized, cleanPhone)
-    );
-    if (existing) {
-      res.status(409).json({
-        error: 'ເບີໂທລະສັບນີ້ລົງທະບຽນບັນຊີແອັດມິນແລ້ວ ກະລຸນາເຂົ້າສູ່ລະບົບ',
-      });
-      return;
-    }
-
-    const now = Date.now();
-    const adminId = `ADM-${String(now).slice(-4)}${crypto.randomInt(100, 999)}`;
-    const salt = crypto.randomBytes(16).toString('hex');
-    const passwordHashHex = hashPasswordScrypt(cleanPassword, salt);
-
-    const newAdmin: ClaimedAdminRecord = {
-      phoneNormalized: cleanPhone,
-      adminId,
-      displayName: cleanName,
-      passwordSalt: salt,
-      passwordHashHex,
-      approvedAt: now,
-    };
-    upsertApprovedAdminRecord(newAdmin);
-    savePersistentDb();
-
-    const exp = now + ADMIN_SESSION_TTL_MS;
-    const token = signAdminToken({
-      adminId,
-      phoneNormalized: cleanPhone,
-      displayName: cleanName,
-      authMethod: 'password',
-      iat: now,
-      exp,
-    });
-    res.setHeader(
-      'Set-Cookie',
-      buildAdminCookieHeader(token, ADMIN_SESSION_TTL_SECONDS, isSecureRequest(req))
-    );
-    res.json({
-      authenticated: true,
-      adminId,
-      phone: cleanPhone,
-      displayName: cleanName,
-      expiresAt: exp,
-      token,
+  // Admin Registration strictly disabled — single authorized admin whitelist only
+  app.post('/api/admin/register', (_req, res) => {
+    res.status(403).json({
+      error: 'ປິດການສະໝັກສະມາຊິກແອັດມິນແລ້ວ — ອະນຸຍາດສະເພາະບັນຊີແອັດມິນຫຼັກເທົ່ານັ້ນ',
     });
   });
 
-  // Simple Phone + Password Admin Login (Category 6.1)
-  app.post('/api/admin/login-phone', (req, res) => {
-    if (!verifyMutationOrigin(req)) {
-      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
-      return;
-    }
-
-    const ip = getClientIp(req);
-    const lockedSeconds = isIpLockedOut(ip);
-    if (lockedSeconds > 0) {
-      res.status(429).json({
-        error: `ປ້ອນລະຫັດຜ່ານຜິດເກີນກຳນົດ ກະລຸນາລໍຖ້າອີກ ${Math.ceil(
-          lockedSeconds / 60
-        )} ນາທີແລ້ວລອງໃໝ່`,
-      });
-      return;
-    }
-
-    const { phone, password } = req.body as {
-      phone?: unknown;
-      password?: unknown;
-    };
-    const cleanPhone =
-      typeof phone === 'string' ? normalizePhoneDigits(phone) : '';
-    const cleanPassword =
-      typeof password === 'string' ? normalizePasswordInput(password) : '';
-
-    if (cleanPhone.length < 8 || !cleanPassword) {
-      res.status(400).json({ error: 'ກະລຸນາປ້ອນເບີໂທລະສັບ ແລະ ລະຫັດຜ່ານໃຫ້ຄົບຖ້ວນ' });
-      return;
-    }
-
-    let matchedAdmin: {
-      adminId: string;
-      phoneNormalized: string;
-      displayName: string;
-    } | null = null;
-
-    for (const candidate of getAllActiveClaimedAdmins()) {
-      if (!phonesMatch(candidate.phoneNormalized, cleanPhone)) continue;
-      const hash = hashPasswordScrypt(cleanPassword, candidate.passwordSalt);
-      if (timingSafeHexEqual(hash, candidate.passwordHashHex)) {
-        matchedAdmin = {
-          adminId: candidate.adminId,
-          phoneNormalized: candidate.phoneNormalized,
-          displayName: candidate.displayName || 'ແອັດມິນ',
-        };
-        break;
-      }
-    }
-
-    if (!matchedAdmin) {
-      const envCreds = getEnvAdminCredentials();
-      if (
-        envCreds &&
-        phonesMatch(envCreds.phoneNormalized, cleanPhone) &&
-        timingSafeStringEqual(
-          cleanPassword,
-          normalizePasswordInput(envCreds.password)
-        )
-      ) {
-        matchedAdmin = {
-          adminId: envCreds.adminId,
-          phoneNormalized: envCreds.phoneNormalized,
-          displayName: 'ແອັດມິນຫຼັກ',
-        };
-      }
-    }
-
-    if (!matchedAdmin) {
-      recordFailedAdminAttempt(ip);
-      res.status(401).json({
-        error: 'ເບີໂທລະສັບ ຫຼື ລະຫັດຜ່ານແອັດມິນບໍ່ຖືກຕ້ອງ ກະລຸນາກວດສອບ ຫຼື ສະໝັກບັນຊີໃໝ່',
-      });
-      return;
-    }
-
-    adminFailedAttempts.delete(ip);
-    const now = Date.now();
-    const exp = now + ADMIN_SESSION_TTL_MS;
-    const token = signAdminToken({
-      adminId: matchedAdmin.adminId,
-      phoneNormalized: matchedAdmin.phoneNormalized,
-      displayName: matchedAdmin.displayName,
-      authMethod: 'password',
-      iat: now,
-      exp,
-    });
-    res.setHeader(
-      'Set-Cookie',
-      buildAdminCookieHeader(token, ADMIN_SESSION_TTL_SECONDS, isSecureRequest(req))
-    );
-    res.json({
-      authenticated: true,
-      adminId: matchedAdmin.adminId,
-      phone: matchedAdmin.phoneNormalized,
-      displayName: matchedAdmin.displayName,
-      expiresAt: exp,
-      token,
-    });
-  });
-
-  app.post('/api/admin/approval-requests', (req, res) => {
-    if (!verifyMutationOrigin(req)) {
-      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
-      return;
-    }
-
-    const ip = getClientIp(req);
-    const waitSec = checkApprovalRequestRateLimit(ip);
-    if (waitSec > 0) {
-      res.status(429).json({
-        error: `ສົ່ງຄຳຂໍອະນຸມັດຖີ່ເກີນໄປ ກະລຸນາລໍຖ້າອີກ ${Math.ceil(waitSec / 60)} ນາທີແລ້ວລອງໃໝ່`,
-      });
-      return;
-    }
-
-    const { phone, password, adminId } = req.body as {
-      phone?: unknown;
-      password?: unknown;
-      adminId?: unknown;
-    };
-    const cleanPhone =
-      typeof phone === 'string' ? normalizePhoneDigits(phone) : '';
-    const cleanPassword =
-      typeof password === 'string' ? normalizePasswordInput(password) : '';
-    const cleanAdminId =
-      typeof adminId === 'string'
-        ? adminId
-            .normalize('NFC')
-            .replace(/[\u200B-\u200D\uFEFF]/g, '')
-            .replace(/[\u2010-\u2015\u2212\uFE58\uFE63\uFF0D]/g, '-')
-            .trim()
-        : '';
-
-    if (cleanPhone.length < 8 || cleanPassword.length < 6 || cleanAdminId.length < 3) {
-      res.status(400).json({
-        error:
-          'ກະລຸນາປ້ອນເບີໂທລະສັບ (ຢ່າງໜ້ອຍ 8 ຫຼັກ), ລະຫັດຜ່ານ (ຢ່າງໜ້ອຍ 6 ຕົວອັກສອນ) ແລະ ເລກໄອດີແອັດມິນໃຫ້ຄົບຖ້ວນ',
-      });
-      return;
-    }
-
-    pruneExpiredAdminApprovals();
-
-    const requestId = crypto.randomUUID();
-    const approvalToken = crypto.randomBytes(32).toString('base64url');
-    const tokenHash = hashApprovalToken(approvalToken);
-    const salt = crypto.randomBytes(16).toString('hex');
-    const passwordHashHex = hashPasswordScrypt(cleanPassword, salt);
-    const now = Date.now();
-    const expiresAt = now + ADMIN_APPROVAL_TTL_MS;
-
-    persistentDb.pendingAdminApprovals[requestId] = {
-      requestId,
-      tokenHash,
-      phoneNormalized: cleanPhone,
-      adminId: cleanAdminId,
-      passwordSalt: salt,
-      passwordHashHex,
-      createdAt: now,
-      expiresAt,
-      status: 'pending',
-    };
-    savePersistentDb();
-
-    const origin = buildPublicAppOrigin(req);
-    const approvalUrl = `${origin}/?admin_approve=${encodeURIComponent(approvalToken)}`;
-
-    res.json({
-      requestId,
-      approvalToken,
-      approvalUrl,
-      adminId: cleanAdminId,
-      phone: cleanPhone,
-      ownerEmail: OWNER_ADMIN_EMAIL,
-      createdAt: now,
-      expiresAt,
-    });
-  });
-
-  app.get('/api/admin/approval-requests/preview', (req, res) => {
-    const rawToken = typeof req.query.token === 'string' ? req.query.token.trim() : '';
-    if (!rawToken) {
-      res.status(400).json({ valid: false, error: 'ບໍ່ພົບລະຫັດຢືນຢັນຄຳຂໍອະນຸມັດ' });
-      return;
-    }
-    pruneExpiredAdminApprovals();
-    const candidateHash = hashApprovalToken(rawToken);
-    const record = Object.values(persistentDb.pendingAdminApprovals).find((item) =>
-      timingSafeStringEqual(item.tokenHash, candidateHash)
-    );
-    if (!record) {
-      res.status(404).json({
-        valid: false,
-        error: 'ລິ້ງຄຳຂໍອະນຸມັດນີ້ບໍ່ຖືກຕ້ອງ ຫຼື ໝົດອາຍຸແລ້ວ',
-      });
-      return;
-    }
-    const isExpired = record.status === 'pending' && Date.now() > record.expiresAt;
-    res.json({
-      valid: record.status === 'pending' && !isExpired,
-      requestId: record.requestId,
-      status: isExpired ? 'expired' : record.status,
-      adminId: record.adminId,
-      phone: record.phoneNormalized,
-      createdAt: record.createdAt,
-      expiresAt: record.expiresAt,
-      resolvedAt: record.resolvedAt,
-      ownerEmail: OWNER_ADMIN_EMAIL,
-    });
-  });
-
-  app.get('/api/admin/approval-requests/status/:requestId', (req, res) => {
-    const requestId = sanitizeShortString(req.params.requestId, 80);
-    if (!requestId) {
-      res.status(400).json({ status: 'not_found' });
-      return;
-    }
-    const record = persistentDb.pendingAdminApprovals[requestId];
-    if (!record) {
-      res.json({ status: 'not_found' });
-      return;
-    }
-    const isExpired = record.status === 'pending' && Date.now() > record.expiresAt;
-    res.json({
-      status: isExpired ? 'expired' : record.status,
-      adminId: record.adminId,
-      phone: record.phoneNormalized,
-      approvedAt: record.resolvedAt,
-    });
-  });
-
-  app.post('/api/admin/approval-requests/approve', async (req, res) => {
-    if (!verifyMutationOrigin(req)) {
-      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
-      return;
-    }
-    const { token, idToken, spreadsheetId, spreadsheetUrl } = req.body as {
-      token?: unknown;
-      idToken?: unknown;
-      spreadsheetId?: unknown;
-      spreadsheetUrl?: unknown;
-    };
-    if (typeof token !== 'string' || !token.trim()) {
-      res.status(400).json({ error: 'ບໍ່ພົບລະຫັດຢືນຢັນຄຳຂໍອະນຸມັດ' });
-      return;
-    }
-    if (typeof idToken !== 'string' || !idToken.trim()) {
-      res.status(400).json({
-        error: 'ກະລຸນາຢືນຢັນຕົວຕົນດ້ວຍບັນຊີ Google ເຈົ້າຂອງເວັບໄຊກ່ອນອະນຸມັດ',
-      });
-      return;
-    }
-
-    const verifiedOwner = await verifyOwnerFirebaseIdToken(idToken);
-    if (!verifiedOwner) {
-      res.status(403).json({
-        error: `ສະເພາະອີເມວເຈົ້າຂອງເວັບໄຊ (${OWNER_ADMIN_EMAIL}) ເທົ່ານັ້ນທີ່ສາມາດອະນຸມັດສິດແອັດມິນໄດ້`,
-      });
-      return;
-    }
-
-    pruneExpiredAdminApprovals();
-    const candidateHash = hashApprovalToken(token);
-    const record = Object.values(persistentDb.pendingAdminApprovals).find((item) =>
-      timingSafeStringEqual(item.tokenHash, candidateHash)
-    );
-    if (!record) {
-      res.status(404).json({ error: 'ບໍ່ພົບຄຳຂໍອະນຸມັດ ຫຼື ລິ້ງໝົດອາຍຸແລ້ວ' });
-      return;
-    }
-    if (record.status !== 'pending') {
-      res.status(409).json({
-        error:
-          record.status === 'approved'
-            ? 'ຄຳຂໍອະນຸມັດນີ້ໄດ້ຮັບການຢືນຢັນໄປແລ້ວ'
-            : 'ຄຳຂໍອະນຸມັດນີ້ຖືກປະຕິເສດໄປແລ້ວ',
-      });
-      return;
-    }
-    if (Date.now() > record.expiresAt) {
-      res.status(410).json({ error: 'ລິ້ງຄຳຂໍອະນຸມັດໝົດອາຍຸແລ້ວ ກະລຸນາສົ່ງຄຳຂໍໃໝ່' });
-      return;
-    }
-
-    const now = Date.now();
-    record.status = 'approved';
-    record.resolvedAt = now;
-    record.resolvedByEmail = verifiedOwner.email;
-
-    const approvedAdmin: ClaimedAdminRecord = {
-      phoneNormalized: record.phoneNormalized,
-      adminId: record.adminId,
-      passwordSalt: record.passwordSalt,
-      passwordHashHex: record.passwordHashHex,
-      updatedByOwnerAt: now,
-      approvedViaEmail: true,
-      approvedByEmail: verifiedOwner.email,
-      approvedAt: now,
-      spreadsheetId:
-        typeof spreadsheetId === 'string' ? spreadsheetId.trim().slice(0, 128) : undefined,
-      spreadsheetUrl:
-        typeof spreadsheetUrl === 'string' &&
-        spreadsheetUrl.trim().startsWith('https://docs.google.com/spreadsheets/')
-          ? spreadsheetUrl.trim().slice(0, 400)
-          : undefined,
-    };
-    upsertApprovedAdminRecord(approvedAdmin);
-    savePersistentDb();
-
-    const ip = getClientIp(req);
-    adminFailedAttempts.delete(ip);
-
-    const exp = now + ADMIN_SESSION_TTL_MS;
-    const sessionToken = signAdminToken({
-      adminId: approvedAdmin.adminId,
-      phoneNormalized: approvedAdmin.phoneNormalized,
-      authMethod: 'password',
-      iat: now,
-      exp,
-    });
-    res.setHeader(
-      'Set-Cookie',
-      buildAdminCookieHeader(sessionToken, ADMIN_SESSION_TTL_SECONDS, isSecureRequest(req))
-    );
-    res.json({
-      authenticated: true,
-      approved: true,
-      adminId: approvedAdmin.adminId,
-      phone: approvedAdmin.phoneNormalized,
-      approvedByEmail: verifiedOwner.email,
-      approvedAt: now,
-      expiresAt: exp,
-      token: sessionToken,
-    });
-  });
-
-  app.post('/api/admin/approval-requests/reject', async (req, res) => {
-    if (!verifyMutationOrigin(req)) {
-      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
-      return;
-    }
-    const { token, idToken } = req.body as {
-      token?: unknown;
-      idToken?: unknown;
-    };
-    if (typeof token !== 'string' || !token.trim()) {
-      res.status(400).json({ error: 'ບໍ່ພົບລະຫັດຄຳຂໍອະນຸມັດ' });
-      return;
-    }
-    if (typeof idToken !== 'string' || !idToken.trim()) {
-      res.status(400).json({
-        error: 'ກະລຸນາຢືນຢັນຕົວຕົນດ້ວຍບັນຊີ Google ເຈົ້າຂອງເວັບໄຊກ່ອນປະຕິເສດຄຳຂໍ',
-      });
-      return;
-    }
-    const verifiedOwner = await verifyOwnerFirebaseIdToken(idToken);
-    if (!verifiedOwner) {
-      res.status(403).json({
-        error: `ສະເພາະອີເມວເຈົ້າຂອງເວັບໄຊ (${OWNER_ADMIN_EMAIL}) ເທົ່ານັ້ນທີ່ສາມາດປະຕິເສດຄຳຂໍໄດ້`,
-      });
-      return;
-    }
-    const candidateHash = hashApprovalToken(token);
-    const record = Object.values(persistentDb.pendingAdminApprovals).find((item) =>
-      timingSafeStringEqual(item.tokenHash, candidateHash)
-    );
-    if (!record) {
-      res.status(404).json({ error: 'ບໍ່ພົບຄຳຂໍອະນຸມັດ' });
-      return;
-    }
-    record.status = 'rejected';
-    record.resolvedAt = Date.now();
-    record.resolvedByEmail = verifiedOwner.email;
-    savePersistentDb();
-    res.json({ rejected: true });
-  });
-
-  app.post('/api/admin/approval-requests/record-sheet', (req, res) => {
-    if (!verifyMutationOrigin(req)) {
-      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
-      return;
-    }
-    const session = verifyAdminToken(extractAdminTokenFromReq(req));
-    if (!session) {
-      res.status(401).json({ error: 'ກະລຸນາເຂົ້າສູ່ລະບົບແອັດມິນກ່ອນ' });
-      return;
-    }
-    const { spreadsheetId, spreadsheetUrl } = req.body as {
-      spreadsheetId?: unknown;
-      spreadsheetUrl?: unknown;
-    };
-    const cleanSheetId =
-      typeof spreadsheetId === 'string' ? spreadsheetId.trim().slice(0, 128) : '';
-    const cleanSheetUrl =
-      typeof spreadsheetUrl === 'string' &&
-      spreadsheetUrl.trim().startsWith('https://docs.google.com/spreadsheets/')
-        ? spreadsheetUrl.trim().slice(0, 400)
-        : '';
-    if (cleanSheetId) {
-      for (const rec of persistentDb.approvedAdmins) {
-        if (normalizeAdminId(rec.adminId) === normalizeAdminId(session.adminId)) {
-          rec.spreadsheetId = cleanSheetId;
-          if (cleanSheetUrl) rec.spreadsheetUrl = cleanSheetUrl;
-        }
-      }
-      if (claimedAdminRecord) {
-        claimedAdminRecord.spreadsheetId = cleanSheetId;
-        if (cleanSheetUrl) claimedAdminRecord.spreadsheetUrl = cleanSheetUrl;
-      }
-      savePersistentDb();
-    }
-    res.json({ saved: true });
-  });
-
-  app.post('/api/admin/claim', (req, res) => {
-    if (!verifyMutationOrigin(req)) {
-      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
-      return;
-    }
-    const envCreds = getEnvAdminCredentials();
-    if (envCreds || claimedAdminRecord || persistentDb.approvedAdmins.length > 0) {
-      res.status(409).json({
-        error: 'ບັນຊີແອັດມິນຫຼັກຖືກຕັ້ງຄ່າໄວ້ຮຽບຮ້ອຍແລ້ວ ບໍ່ສາມາດຕັ້ງຄ່າຊ້ຳໄດ້',
-      });
-      return;
-    }
-
-    const { phone, password, adminId } = req.body as {
-      phone?: unknown;
-      password?: unknown;
-      adminId?: unknown;
-    };
-    const cleanPhone =
-      typeof phone === 'string' ? normalizePhoneDigits(phone) : '';
-    const cleanPassword =
-      typeof password === 'string' ? normalizePasswordInput(password) : '';
-    const cleanAdminId =
-      typeof adminId === 'string'
-        ? adminId
-            .normalize('NFC')
-            .replace(/[\u200B-\u200D\uFEFF]/g, '')
-            .replace(/[\u2010-\u2015\u2212\uFE58\uFE63\uFF0D]/g, '-')
-            .trim()
-        : '';
-
-    if (cleanPhone.length < 8 || cleanPassword.length < 6 || cleanAdminId.length < 3) {
-      res.status(400).json({
-        error:
-          'ກະລຸນາປ້ອນເບີໂທລະສັບ (ຢ່າງໜ້ອຍ 8 ຫຼັກ), ລະຫັດຜ່ານ (ຢ່າງໜ້ອຍ 6 ຕົວອັກສອນ) ແລະ ເລກໄອດີໃຫ້ຄົບຖ້ວນ',
-      });
-      return;
-    }
-
-    const salt = crypto.randomBytes(16).toString('hex');
-    const passwordHashHex = hashPasswordScrypt(cleanPassword, salt);
-    const createdRecord: ClaimedAdminRecord = {
-      phoneNormalized: cleanPhone,
-      adminId: cleanAdminId,
-      passwordSalt: salt,
-      passwordHashHex,
-    };
-    upsertApprovedAdminRecord(createdRecord);
-    savePersistentDb();
-
-    const now = Date.now();
-    const exp = now + ADMIN_SESSION_TTL_MS;
-    const token = signAdminToken({
-      adminId: cleanAdminId,
-      phoneNormalized: cleanPhone,
-      iat: now,
-      exp,
-    });
-    res.setHeader(
-      'Set-Cookie',
-      buildAdminCookieHeader(token, ADMIN_SESSION_TTL_SECONDS, isSecureRequest(req))
-    );
-    res.json({
-      authenticated: true,
-      adminId: cleanAdminId,
-      phone: cleanPhone,
-      expiresAt: exp,
-      token,
-    });
-  });
-
-  app.post('/api/admin/login', (req, res) => {
+  // Strict Single-Admin Login requiring ALL 3 fields (Phone + Admin ID + Password)
+  const handleSingleAdminThreeFieldLogin = (
+    req: express.Request,
+    res: express.Response
+  ) => {
     if (!verifyMutationOrigin(req)) {
       res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
       return;
@@ -1568,75 +1077,34 @@ async function startServer() {
       return;
     }
 
-    const envCreds = getEnvAdminCredentials();
-    const activeClaimedList = getAllActiveClaimedAdmins();
-    if (!envCreds && activeClaimedList.length === 0) {
-      res.status(503).json({
-        code: 'ADMIN_UNCLAIMED',
-        error: 'ຍັງບໍ່ໄດ້ຕັ້ງຄ່າບັນຊີແອັດມິນຫຼັກ ກະລຸນາສົ່ງຄຳຂໍອະນຸມັດຜ່ານອີເມວເຈົ້າຂອງເວັບກ່ອນ',
-      });
-      return;
-    }
-
-    const { phone, password, adminId } = req.body as {
+    const { phone, adminId, password } = req.body as {
       phone?: unknown;
-      password?: unknown;
       adminId?: unknown;
+      password?: unknown;
     };
-    const cleanPhone =
-      typeof phone === 'string' ? normalizePhoneDigits(phone) : '';
-    const cleanPassword =
-      typeof password === 'string' ? normalizePasswordInput(password) : '';
-    const cleanAdminIdNorm =
-      typeof adminId === 'string' ? normalizeAdminId(adminId) : '';
+    const rawPhone = typeof phone === 'string' ? phone.trim() : '';
+    const rawAdminId = typeof adminId === 'string' ? adminId.trim() : '';
+    const rawPassword = typeof password === 'string' ? password.trim() : '';
 
-    if (!cleanPassword || (!cleanPhone && !cleanAdminIdNorm)) {
+    if (!rawPhone || !rawAdminId || !rawPassword) {
       res.status(400).json({
-        error: 'ກະລຸນາປ້ອນລະຫັດຜ່ານ ແລະ ປ້ອນເບີໂທລະສັບ ຫຼື ເລກໄອດີແອັດມິນຢ່າງໜ້ອຍ 1 ຊ່ອງ',
+        error:
+          'ກະລຸນາປ້ອນຂໍ້ມູນໃຫ້ຄົບທັງ 3 ຊ່ອງ: ເບີໂທລະສັບ, Admin ID ແລະ ລະຫັດຜ່ານ',
       });
       return;
     }
 
-    let valid = false;
-    let verifiedAdminId = '';
-    let verifiedPhone = '';
+    const check = verifySingleAdminAllThreeFields({
+      phone: rawPhone,
+      adminId: rawAdminId,
+      password: rawPassword,
+    });
 
-    for (const candidate of activeClaimedList) {
-      const phoneOk = !cleanPhone || phonesMatch(cleanPhone, candidate.phoneNormalized);
-      const idOk =
-        !cleanAdminIdNorm ||
-        timingSafeStringEqual(cleanAdminIdNorm, normalizeAdminId(candidate.adminId));
-      if (!phoneOk || !idOk) continue;
-      const candidateHash = hashPasswordScrypt(cleanPassword, candidate.passwordSalt);
-      if (timingSafeHexEqual(candidateHash, candidate.passwordHashHex)) {
-        valid = true;
-        verifiedAdminId = candidate.adminId;
-        verifiedPhone = candidate.phoneNormalized;
-        break;
-      }
-    }
-
-    if (!valid && envCreds) {
-      const phoneOk = !cleanPhone || phonesMatch(cleanPhone, envCreds.phoneNormalized);
-      const idOk =
-        !cleanAdminIdNorm ||
-        timingSafeStringEqual(cleanAdminIdNorm, normalizeAdminId(envCreds.adminId));
-      const passOk = timingSafeStringEqual(
-        cleanPassword,
-        normalizePasswordInput(envCreds.password)
-      );
-      if (phoneOk && idOk && passOk) {
-        valid = true;
-        verifiedAdminId = envCreds.adminId;
-        verifiedPhone = envCreds.phoneNormalized;
-      }
-    }
-
-    if (!valid) {
+    if (!check.ok) {
       recordFailedAdminAttempt(ip);
       res.status(401).json({
         error:
-          'ຂໍ້ມູນບໍ່ຖືກຕ້ອງ — ກະລຸນາກວດສອບເບີໂທ/ເລກໄອດີແອັດມິນ ແລະ ລະຫັດຜ່ານ ຫຼື ກົດສົ່ງຄຳຂໍອະນຸມັດຜ່ານອີເມວເຈົ້າຂອງເວັບກ່ອນ',
+          'ຂໍ້ມູນບໍ່ຖືກຕ້ອງ — ຕ້ອງປ້ອນເບີໂທລະສັບ, Admin ID ແລະ ລະຫັດຜ່ານຂອງບັນຊີແອັດມິນຫຼັກໃຫ້ຕົງກັນທັງ 3 ຢ່າງ',
       });
       return;
     }
@@ -1645,147 +1113,9 @@ async function startServer() {
     const now = Date.now();
     const exp = now + ADMIN_SESSION_TTL_MS;
     const token = signAdminToken({
-      adminId: verifiedAdminId,
-      phoneNormalized: verifiedPhone,
-      iat: now,
-      exp,
-    });
-    res.setHeader(
-      'Set-Cookie',
-      buildAdminCookieHeader(token, ADMIN_SESSION_TTL_SECONDS, isSecureRequest(req))
-    );
-    res.json({
-      authenticated: true,
-      adminId: verifiedAdminId,
-      phone: verifiedPhone,
-      expiresAt: exp,
-      token,
-    });
-  });
-
-  app.post('/api/admin/login-google', async (req, res) => {
-    if (!verifyMutationOrigin(req)) {
-      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
-      return;
-    }
-
-    const { idToken } = req.body as { idToken?: unknown };
-    if (typeof idToken !== 'string' || !idToken.trim()) {
-      res.status(400).json({ error: 'ກະລຸນາຢືນຢັນຕົວຕົນດ້ວຍບັນຊີ Google ເຈົ້າຂອງຮ້ານ' });
-      return;
-    }
-
-    const verifiedOwner = await verifyOwnerFirebaseIdToken(idToken);
-    if (!verifiedOwner) {
-      res.status(403).json({
-        error:
-          'ບັນຊີ Google ນີ້ບໍ່ມີສິດແອັດມິນເຈົ້າຂອງຮ້ານ ກະລຸນາເລືອກບັນຊີເຈົ້າຂອງຮ້ານທີ່ລົງທະບຽນໄວ້',
-      });
-      return;
-    }
-
-    const ip = getClientIp(req);
-    adminFailedAttempts.delete(ip);
-
-    const envCreds = getEnvAdminCredentials();
-    const resolvedAdminId =
-      envCreds?.adminId || claimedAdminRecord?.adminId || 'OWNER-ADMIN';
-    const resolvedPhone =
-      envCreds?.phoneNormalized ||
-      claimedAdminRecord?.phoneNormalized ||
-      verifiedOwner.email;
-
-    const now = Date.now();
-    const exp = now + ADMIN_SESSION_TTL_MS;
-    const token = signAdminToken({
-      adminId: resolvedAdminId,
-      phoneNormalized: resolvedPhone,
-      authMethod: 'google_owner',
-      iat: now,
-      exp,
-    });
-    res.setHeader(
-      'Set-Cookie',
-      buildAdminCookieHeader(token, ADMIN_SESSION_TTL_SECONDS, isSecureRequest(req))
-    );
-    res.json({
-      authenticated: true,
-      adminId: resolvedAdminId,
-      phone: resolvedPhone,
-      expiresAt: exp,
-      token,
-    });
-  });
-
-  app.post('/api/admin/reset-credentials', async (req, res) => {
-    if (!verifyMutationOrigin(req)) {
-      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
-      return;
-    }
-
-    const { idToken, phone, password, adminId } = req.body as {
-      idToken?: unknown;
-      phone?: unknown;
-      password?: unknown;
-      adminId?: unknown;
-    };
-
-    if (typeof idToken !== 'string' || !idToken.trim()) {
-      res.status(400).json({ error: 'ກະລຸນາຢືນຢັນຕົວຕົນດ້ວຍບັນຊີ Google ເຈົ້າຂອງຮ້ານກ່ອນ' });
-      return;
-    }
-
-    const verifiedOwner = await verifyOwnerFirebaseIdToken(idToken);
-    if (!verifiedOwner) {
-      res.status(403).json({
-        error:
-          'ສະເພາະບັນຊີ Google ເຈົ້າຂອງຮ້ານເທົ່ານັ້ນທີ່ສາມາດຕັ້ງຄ່າລະຫັດແອັດມິນໃໝ່ໄດ້',
-      });
-      return;
-    }
-
-    const cleanPhone =
-      typeof phone === 'string' ? normalizePhoneDigits(phone) : '';
-    const cleanPassword =
-      typeof password === 'string' ? normalizePasswordInput(password) : '';
-    const cleanAdminId =
-      typeof adminId === 'string'
-        ? adminId
-            .normalize('NFC')
-            .replace(/[\u200B-\u200D\uFEFF]/g, '')
-            .replace(/[\u2010-\u2015\u2212\uFE58\uFE63\uFF0D]/g, '-')
-            .trim()
-        : '';
-
-    if (cleanPhone.length < 8 || cleanPassword.length < 6 || cleanAdminId.length < 3) {
-      res.status(400).json({
-        error:
-          'ກະລຸນາປ້ອນເບີໂທລະສັບ (ຢ່າງໜ້ອຍ 8 ຫຼັກ), ລະຫັດຜ່ານ (ຢ່າງໜ້ອຍ 6 ຕົວອັກສອນ) ແລະ ເລກໄອດີໃຫ້ຄົບຖ້ວນ',
-      });
-      return;
-    }
-
-    const salt = crypto.randomBytes(16).toString('hex');
-    const passwordHashHex = hashPasswordScrypt(cleanPassword, salt);
-    upsertApprovedAdminRecord({
-      phoneNormalized: cleanPhone,
-      adminId: cleanAdminId,
-      passwordSalt: salt,
-      passwordHashHex,
-      updatedByOwnerAt: Date.now(),
-      approvedByEmail: verifiedOwner.email,
-      approvedAt: Date.now(),
-    });
-    savePersistentDb();
-
-    const ip = getClientIp(req);
-    adminFailedAttempts.delete(ip);
-
-    const now = Date.now();
-    const exp = now + ADMIN_SESSION_TTL_MS;
-    const token = signAdminToken({
-      adminId: cleanAdminId,
-      phoneNormalized: cleanPhone,
+      adminId: check.adminId,
+      phoneNormalized: check.phoneNormalized,
+      displayName: 'Admin',
       authMethod: 'password',
       iat: now,
       exp,
@@ -1796,10 +1126,67 @@ async function startServer() {
     );
     res.json({
       authenticated: true,
-      adminId: cleanAdminId,
-      phone: cleanPhone,
+      adminId: check.adminId,
+      phone: check.phoneNormalized,
+      displayName: 'Admin',
       expiresAt: exp,
       token,
+    });
+  };
+
+  app.post('/api/admin/login-phone', handleSingleAdminThreeFieldLogin);
+
+  app.post('/api/admin/approval-requests', (_req, res) => {
+    res.status(403).json({
+      error: 'ປິດການສະໝັກ ແລະ ຂໍສິດແອັດມິນເພີ່ມເຕີມແລ້ວ — ອະນຸຍາດສະເພາະບັນຊີແອັດມິນຫຼັກເທົ່ານັ້ນ',
+    });
+  });
+
+  app.get('/api/admin/approval-requests/preview', (_req, res) => {
+    res.status(403).json({
+      valid: false,
+      error: 'ປິດການສະໝັກ ແລະ ຂໍສິດແອັດມິນເພີ່ມເຕີມແລ້ວ',
+    });
+  });
+
+  app.get('/api/admin/approval-requests/status/:requestId', (_req, res) => {
+    res.json({ status: 'not_found' });
+  });
+
+  app.post('/api/admin/approval-requests/approve', (_req, res) => {
+    res.status(403).json({
+      error: 'ປິດການສະໝັກ ແລະ ອະນຸມັດບັນຊີແອັດມິນເພີ່ມເຕີມແລ້ວ',
+    });
+  });
+
+  app.post('/api/admin/approval-requests/reject', (_req, res) => {
+    res.status(403).json({
+      error: 'ປິດລະບົບຄຳຂໍສິດແອັດມິນແລ້ວ',
+    });
+  });
+
+  app.post('/api/admin/approval-requests/record-sheet', (_req, res) => {
+    res.json({ saved: false });
+  });
+
+  app.post('/api/admin/claim', (_req, res) => {
+    res.status(403).json({
+      error: 'ປິດການສະໝັກ ແລະ ຕັ້ງຄ່າບັນຊີແອັດມິນເພີ່ມເຕີມແລ້ວ',
+    });
+  });
+
+  app.post('/api/admin/login', handleSingleAdminThreeFieldLogin);
+
+  app.post('/api/admin/login-google', (_req, res) => {
+    res.status(403).json({
+      error:
+        'ກະລຸນາເຂົ້າສູ່ລະບົບແອັດມິນດ້ວຍເບີໂທລະສັບ, Admin ID ແລະ ລະຫັດຜ່ານໃຫ້ຄົບທັງ 3 ຊ່ອງ',
+    });
+  });
+
+  app.post('/api/admin/reset-credentials', (_req, res) => {
+    res.status(403).json({
+      error: 'ປິດການປ່ຽນແປງບັນຊີແອັດມິນຫຼັກແລ້ວ',
     });
   });
 
@@ -1836,26 +1223,7 @@ async function startServer() {
       return;
     }
 
-    const envCreds = getEnvAdminCredentials();
-    const activeClaimedList = getAllActiveClaimedAdmins();
-    let valid = false;
-
-    for (const candidate of activeClaimedList) {
-      const candidateHash = hashPasswordScrypt(cleanPassword, candidate.passwordSalt);
-      if (timingSafeHexEqual(candidateHash, candidate.passwordHashHex)) {
-        valid = true;
-        break;
-      }
-    }
-
-    if (!valid && envCreds) {
-      valid = timingSafeStringEqual(
-        cleanPassword,
-        normalizePasswordInput(envCreds.password)
-      );
-    }
-
-    if (!valid) {
+    if (!verifySingleAdminPassword(cleanPassword)) {
       recordFailedAdminAttempt(ip);
       res.status(401).json({
         error: 'ລະຫັດຜ່ານແອັດມິນບໍ່ຖືກຕ້ອງ ກະລຸນາລອງໃໝ່ອີກຄັ້ງ',

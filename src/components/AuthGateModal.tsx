@@ -11,7 +11,6 @@ import {
   Loader2,
   Eye,
   EyeOff,
-  ShieldCheck,
 } from 'lucide-react';
 import { AppLanguage, CustomerProfile } from '../types/shop';
 import { STORE_LOGO_URL } from '../data/products';
@@ -31,7 +30,6 @@ interface AuthGateModalProps {
     avatarUrl?: string;
   }) => void | Promise<void>;
   onGoogleCustomerSignIn?: () => Promise<void>;
-  onOpenAdminLogin?: () => void;
   onClose: () => void;
 }
 
@@ -241,7 +239,6 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
   onLoginWithCredentials,
   onCompleteRegistration,
   onGoogleCustomerSignIn,
-  onOpenAdminLogin,
   onClose,
 }) => {
   const c = AUTH_COPY[language] || AUTH_COPY.lo;
@@ -462,28 +459,6 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
                   <UserPlus className="w-4 h-4 text-sky-600" />
                   <span>{c.registerNew}</span>
                 </button>
-
-                {onOpenAdminLogin && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onClose();
-                      onOpenAdminLogin();
-                    }}
-                    className="w-full inline-flex items-center justify-center gap-2.5 px-5 py-3.5 text-sm font-semibold text-white bg-sky-950 hover:bg-sky-900 rounded-xl transition-colors shadow-xs"
-                  >
-                    <ShieldCheck className="w-4 h-4 text-sky-300" />
-                    <span>
-                      {language === 'th'
-                        ? 'เข้าสู่ระบบแอดมิน (Admin Login)'
-                        : language === 'en'
-                          ? 'Admin Login'
-                          : language === 'zh'
-                            ? '管理员登录 (Admin Login)'
-                            : 'ເຂົ້າສູ່ລະບົບແອັດມິນ (Admin Login)'}
-                    </span>
-                  </button>
-                )}
               </div>
             </div>
           )}
@@ -586,30 +561,6 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
                   {c.registerLink}
                 </button>
               </p>
-
-              {onOpenAdminLogin && (
-                <div className="pt-3 border-t border-slate-100">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onClose();
-                      onOpenAdminLogin();
-                    }}
-                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-sky-950 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-xl transition-colors"
-                  >
-                    <ShieldCheck className="w-4 h-4 text-sky-700" />
-                    <span>
-                      {language === 'th'
-                        ? 'เข้าสู่ระบบแอดมิน (Admin Login)'
-                        : language === 'en'
-                          ? 'Switch to Admin Login'
-                          : language === 'zh'
-                            ? '切换到管理员登录'
-                            : 'ເຂົ້າສູ່ລະບົບແອັດມິນ (Admin Login)'}
-                    </span>
-                  </button>
-                </div>
-              )}
             </form>
           )}
 

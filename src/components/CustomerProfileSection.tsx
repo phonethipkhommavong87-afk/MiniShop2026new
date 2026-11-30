@@ -826,11 +826,11 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
           </div>
         )}
 
-        {isAdmin && onSwitchToAdminMode && (
+        {onSwitchToAdminMode && (
           <button
             type="button"
             onClick={onSwitchToAdminMode}
-            className="w-full bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#2563EB] hover:from-[#0369A1] hover:to-[#1D4ED8] text-white rounded-2xl p-4 sm:p-5 shadow-md shadow-sky-900/15 transition-all flex items-center justify-between gap-4 text-left group cursor-pointer"
+            className="w-full bg-gradient-to-r from-[#0C4A6E] via-[#0369A1] to-[#0284C7] hover:from-[#075985] hover:to-[#0369A1] text-white rounded-2xl p-4 sm:p-5 shadow-md shadow-sky-900/15 transition-all flex items-center justify-between gap-4 text-left group cursor-pointer"
           >
             <div className="flex items-center gap-3.5 min-w-0">
               <div className="w-12 h-12 rounded-2xl bg-white border border-sky-200 overflow-hidden flex items-center justify-center shrink-0 p-1 shadow-xs">
@@ -845,25 +845,27 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                 <div className="flex items-center gap-2">
                   <p className="font-display text-sm sm:text-base font-extrabold text-white truncate">
                     {language === 'th'
-                      ? 'โหมดจัดการร้านค้า (Admin Panel)'
+                      ? 'เข้าสู่ระบบแอดมิน (Admin Panel)'
                       : language === 'en'
-                      ? 'Store Management (Admin Panel)'
+                      ? 'Admin Login (Store Management)'
                       : language === 'zh'
-                      ? '店铺管理后台 (Admin Panel)'
-                      : 'ໂໝດຈັດການຮ້ານຄ້າ (Admin Panel)'}
+                      ? '管理员登录 (Admin Panel)'
+                      : 'ເຂົ້າສູ່ລະບົບແອັດມິນ (Admin Panel)'}
                   </p>
-                  <span className="px-2 py-0.5 rounded-md bg-white/20 text-[10px] font-bold font-mono-tabular shrink-0">
-                    [{PRIMARY_ADMIN_MEMBER_ID}]
-                  </span>
+                  {isAdmin && (
+                    <span className="px-2 py-0.5 rounded-md bg-white/20 text-[10px] font-bold font-mono-tabular shrink-0">
+                      [{PRIMARY_ADMIN_MEMBER_ID}]
+                    </span>
+                  )}
                 </div>
                 <p className="text-xs text-sky-100 mt-0.5 line-clamp-1">
                   {language === 'th'
-                    ? 'เข้าดูแชตลูกค้าทั้งหมด อนุมัติยอดชำระเงิน และจัดการออเดอร์แบบ Real-time'
+                    ? 'สำหรับแอดมินหลักเท่านั้น — ยืนยันตัวตนด้วยเบอร์โทร, Admin ID และรหัสผ่าน (จำสถานะ 7 วัน)'
                     : language === 'en'
-                    ? 'Manage live customer chats, approve payments & track all orders in real time'
+                    ? 'Authorized Admin only — verify with Phone, Admin ID & Password (7-day session)'
                     : language === 'zh'
-                    ? '实时回复客户聊天、审核付款并管理所有订单'
-                    : 'ເຂົ້າເບິ່ງແຊັດລູກຄ້າທັງໝົດ ອະນຸມັດຍອດຊຳລະເງິນ ແລະ ຈັດການອໍເດີ້ແບບ Real-time'}
+                    ? '仅限主管理员 — 使用手机号、Admin ID 与密码登录（7 天免重复登录）'
+                    : 'ສຳລັບແອັດມິນຫຼັກເທົ່ານັ້ນ — ຢືນຢັນດ້ວຍເບີໂທ, Admin ID ແລະ ລະຫັດຜ່ານ (ຈື່ສະຖານະ 7 ວັນ)'}
                 </p>
               </div>
             </div>
