@@ -701,7 +701,7 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-xl bg-white h-full shadow-2xl border-l border-sky-100 flex flex-col touch-auto"
+        className="w-full max-w-xl lg:max-w-2xl bg-white h-full shadow-2xl border-l border-sky-100 flex flex-col touch-auto"
         role="dialog"
         aria-modal="true"
         aria-label={t.myCartTitle}

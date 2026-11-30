@@ -107,8 +107,8 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({
   })();
 
   return (
-    <section id="tracking" className="py-10 sm:py-14 border-t border-sky-100 bg-white">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+    <section id="tracking" className="w-full py-10 sm:py-14 border-t border-sky-100 bg-white">
+      <div className="w-full max-w-none px-4 sm:px-6 lg:px-8 xl:px-10 space-y-8">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
             <p className="text-xs font-medium text-sky-700 mb-1.5">

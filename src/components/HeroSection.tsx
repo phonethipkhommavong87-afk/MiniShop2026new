@@ -20,8 +20,8 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
   const { formatPrice } = useCurrency();
 
   return (
-    <section id="hero" className="pt-8 pb-12 sm:pt-12 sm:pb-16">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <section id="hero" className="w-full pt-8 pb-12 sm:pt-12 sm:pb-16">
+      <div className="w-full max-w-none px-4 sm:px-6 lg:px-8 xl:px-10">
         <div className="rounded-3xl bg-gradient-to-br from-[#EAF6FD] via-[#F4FAFE] to-white border border-sky-100 overflow-hidden shadow-xs">
           <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch">
             {/* Left Copy Column */}

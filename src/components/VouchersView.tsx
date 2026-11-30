@@ -85,7 +85,7 @@ export const VouchersView: React.FC<VouchersViewProps> = ({
   };
 
   return (
-    <section className="max-w-3xl mx-auto px-4 sm:px-6 pt-5 pb-16 min-h-[65vh] space-y-5">
+    <section className="w-full max-w-none px-4 sm:px-6 lg:px-8 xl:px-10 pt-5 pb-16 min-h-[75vh] space-y-6">
       {/* Header + PageNavBar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
@@ -109,10 +109,12 @@ export const VouchersView: React.FC<VouchersViewProps> = ({
         <PageNavBar language={language} onBack={onBack} onGoHome={onGoHome} />
       </div>
 
+      {/* Desktop 2-Column Horizontal Grid: Claim Form (Left) + Saved Vouchers (Right) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
       {/* Claim Voucher Code Form */}
       <form
         onSubmit={handleSubmit}
-        className="bg-white border border-sky-200 rounded-3xl p-5 sm:p-6 shadow-xs space-y-4"
+        className="lg:col-span-4 xl:col-span-4 lg:sticky lg:top-20 bg-white border border-sky-200 rounded-3xl p-5 sm:p-6 shadow-xs space-y-4"
       >
         <div className="space-y-1">
           <label
@@ -168,7 +170,7 @@ export const VouchersView: React.FC<VouchersViewProps> = ({
       </form>
 
       {/* Saved Vouchers List */}
-      <div className="space-y-3">
+      <div className="lg:col-span-8 xl:col-span-8 space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-bold text-sky-950">
             ບັດສ່ວນຫຼຸດທີ່ເກັບໄວ້ ({savedVoucherCards.length})
@@ -200,7 +202,7 @@ export const VouchersView: React.FC<VouchersViewProps> = ({
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
             {savedVoucherCards.map((v) => {
               const valid = isVoucherValidNow(v);
               const remaining = Math.max(0, v.maxUses - v.usedCount);
@@ -258,6 +260,7 @@ export const VouchersView: React.FC<VouchersViewProps> = ({
             })}
           </div>
         )}
+      </div>
       </div>
     </section>
   );

@@ -473,7 +473,7 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
   }, [products, stores, homeCategory, mixSeed]);
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-4 pb-12 space-y-6">
+    <div className="w-full max-w-none px-4 sm:px-6 lg:px-8 xl:px-10 pt-4 pb-12 space-y-6">
       {/* Scroll-Up Floating Quick Choices & Categories Bar */}
       <div
         aria-hidden={!showScrollUpMenu}
@@ -483,7 +483,7 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
             : '-translate-y-full opacity-0 pointer-events-none'
         }`}
       >
-        <div className="max-w-6xl mx-auto px-3 sm:px-6 py-2 space-y-1.5">
+        <div className="w-full max-w-none px-3 sm:px-6 lg:px-8 xl:px-10 py-2 space-y-1.5">
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
             {shortcuts.map(({ id, label, Logo }) => (
               <button
@@ -839,7 +839,7 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
           })}
         </div>
 
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-5">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-3.5 sm:gap-5">
           {displayedFeed.map((product) => {
             const isOutOfStock = product.stock <= 0;
             const localizedName = getLocalizedProductName(product, language);

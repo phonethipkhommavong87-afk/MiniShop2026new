@@ -205,10 +205,10 @@ export const TopSearchBar: React.FC<TopSearchBarProps> = ({
     isFocused && (searchQuery.trim().length > 0 || history.length > 0);
 
   return (
-    <div className="bg-white/95 border-b border-sky-100 relative z-20">
+    <div className="w-full bg-white/95 border-b border-sky-100 relative z-20">
       <div
         ref={containerRef}
-        className="max-w-6xl mx-auto px-4 sm:px-6 py-2.5 relative"
+        className="w-full max-w-none px-4 sm:px-6 lg:px-8 xl:px-10 py-2.5 relative"
       >
         <form
           onSubmit={(e) => {

@@ -145,28 +145,27 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
   };
 
   return (
-    <section id="catalog" className="py-8 sm:py-12">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        {/* Top Header with PageNavBar (Back + Go Home) */}
-        <div className="space-y-3 mb-6">
-          <PageNavBar
-            language={language}
-            onBack={onBack}
-            onGoHome={onGoHome || onBack}
-          />
-          <div>
-            <p className="text-xs font-medium text-sky-700 mb-1">
-              {t.catalogKicker} · {products.length} {t.itemsUnit}
-            </p>
-            <h2 className="font-display text-2xl sm:text-3xl font-bold text-sky-950 tracking-tight">
-              {t.catalogHeading}
-            </h2>
+    <section id="catalog" className="w-full py-6 sm:py-10">
+      <div className="w-full max-w-none px-4 sm:px-6 lg:px-8 xl:px-10">
+        {/* Top Header + Horizontal Search Bar on Desktop */}
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 mb-6">
+          <div className="space-y-3">
+            <PageNavBar
+              language={language}
+              onBack={onBack}
+              onGoHome={onGoHome || onBack}
+            />
+            <div>
+              <p className="text-xs font-medium text-sky-700 mb-1">
+                {t.catalogKicker} · {products.length} {t.itemsUnit}
+              </p>
+              <h2 className="font-display text-2xl sm:text-3xl font-bold text-sky-950 tracking-tight">
+                {t.catalogHeading}
+              </h2>
+            </div>
           </div>
-        </div>
 
-        {/* Search bar */}
-        <div className="mb-5">
-          <div className="w-full md:w-96 relative">
+          <div className="w-full lg:w-[420px] xl:w-[480px] relative shrink-0">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="search"
@@ -264,7 +263,7 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
           </div>
         ) : (
           <div className="space-y-8">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-7">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-5">
               {displayedProducts.map((product) => {
                 const isOutOfStock = product.stock <= 0;
                 const defaultSize = product.sizes?.[1] || product.sizes?.[0];

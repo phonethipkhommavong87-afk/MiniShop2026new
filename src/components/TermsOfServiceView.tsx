@@ -20,7 +20,7 @@ export const TermsOfServiceView: React.FC<TermsOfServiceViewProps> = ({
   const content = STORE_POLICY_CONTENT[language];
 
   return (
-    <section className="max-w-4xl mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-6">
+    <section className="w-full max-w-none px-4 sm:px-6 lg:px-8 xl:px-10 py-6 sm:py-8 space-y-6">
       <div className="space-y-4">
         {/* Single Back Button Only (Read-Only Mode) */}
         <div className="flex items-center">
@@ -55,6 +55,7 @@ export const TermsOfServiceView: React.FC<TermsOfServiceViewProps> = ({
           </p>
         </div>
 
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {content.clauses.map((clause) => {
           const style = getClauseVisualStyle(clause.tone);
           const ClauseIcon = style.icon;
@@ -95,6 +96,7 @@ export const TermsOfServiceView: React.FC<TermsOfServiceViewProps> = ({
             </div>
           );
         })}
+        </div>
 
         <div className="p-4 rounded-2xl bg-sky-50 border border-sky-200 flex items-start gap-3">
           <div className="w-10 h-10 rounded-xl bg-sky-600 text-white flex items-center justify-center shrink-0">

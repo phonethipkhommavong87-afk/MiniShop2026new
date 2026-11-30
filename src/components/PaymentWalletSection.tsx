@@ -124,7 +124,7 @@ export const PaymentWalletSection: React.FC<PaymentWalletSectionProps> = ({
   return (
     <section
       aria-label={t.walletTitle}
-      className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6"
+      className="w-full max-w-none px-4 sm:px-6 lg:px-8 xl:px-10 pt-6 space-y-6"
     >
       <div className="bg-white border border-sky-100 rounded-2xl p-6 sm:p-8 space-y-6">
         {/* Section Header with Wallet Logo */}

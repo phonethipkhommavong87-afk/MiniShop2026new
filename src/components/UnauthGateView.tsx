@@ -20,10 +20,10 @@ export const UnauthGateView: React.FC<UnauthGateViewProps> = ({
   supportEmail,
 }) => {
   return (
-    <div className="min-h-screen flex flex-col bg-[#F6FBFE] text-slate-900">
+    <div className="w-full min-h-screen flex flex-col bg-[#F6FBFE] text-slate-900">
       {/* Restricted Top Bar: Brand + Auth Actions Only */}
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-sky-100">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-4">
+      <header className="sticky top-0 z-30 w-full bg-white/95 backdrop-blur-md border-b border-sky-100">
+        <div className="w-full max-w-none px-4 sm:px-6 lg:px-8 xl:px-10 h-16 flex items-center justify-between gap-2 sm:gap-4">
           <div className="flex items-center gap-2.5 whitespace-nowrap shrink-0">
             <img
               src={STORE_LOGO_URL}
@@ -67,9 +67,9 @@ export const UnauthGateView: React.FC<UnauthGateViewProps> = ({
       </header>
 
       {/* Main Content: Strictly Login/Register/Admin Gate + Additional Contact Channels */}
-      <main className="flex-1 py-8 sm:py-12">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <main className="flex-1 py-8 sm:py-10 lg:py-12 flex items-center">
+        <div className="w-full max-w-none px-4 sm:px-6 lg:px-8 xl:px-12">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 xl:gap-8 items-stretch">
             {/* Left: Member & Admin Access Gate */}
             <section className="lg:col-span-5 bg-white border border-sky-100 rounded-3xl p-6 sm:p-8 shadow-xs space-y-6">
               <div className="flex items-center gap-3.5">
@@ -142,8 +142,8 @@ export const UnauthGateView: React.FC<UnauthGateViewProps> = ({
         </div>
       </main>
 
-      <footer className="bg-white border-t border-sky-100 py-5">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+      <footer className="w-full bg-white border-t border-sky-100 py-5">
+        <div className="w-full max-w-none px-4 sm:px-6 lg:px-8 xl:px-10 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
           <span>Mini Shop · ກະລຸນາເຂົ້າສູ່ລະບົບເພື່ອເຂົ້າເຖິງບໍລິການທັງໝົດ</span>
           <span>ຕິດຕໍ່ສອບຖາມຜ່ານ WhatsApp: 020 9731 5462</span>
         </div>

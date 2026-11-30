@@ -31,7 +31,7 @@ export const StoreCreditView: React.FC<StoreCreditViewProps> = ({
   const history = currentCustomer?.storeCreditHistory || [];
 
   return (
-    <section className="max-w-3xl mx-auto px-4 sm:px-6 pt-5 pb-16 min-h-[65vh] space-y-5">
+    <section className="w-full max-w-none px-4 sm:px-6 lg:px-8 xl:px-10 pt-5 pb-16 min-h-[75vh] space-y-6">
       {/* Header + PageNavBar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
@@ -55,6 +55,9 @@ export const StoreCreditView: React.FC<StoreCreditViewProps> = ({
         <PageNavBar language={language} onBack={onBack} onGoHome={onGoHome} />
       </div>
 
+      {/* Desktop 2-Column Horizontal Split */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div className="lg:col-span-5 space-y-5">
       {/* Balance Card */}
       <div className="rounded-3xl bg-gradient-to-br from-sky-600 via-cyan-600 to-teal-500 p-6 sm:p-7 text-white shadow-lg relative overflow-hidden">
         <div
@@ -117,9 +120,10 @@ export const StoreCreditView: React.FC<StoreCreditViewProps> = ({
           </p>
         </div>
       </div>
+        </div>
 
       {/* History List */}
-      <div className="bg-white border border-sky-100 rounded-2xl overflow-hidden shadow-xs">
+      <div className="lg:col-span-7 bg-white border border-sky-100 rounded-2xl overflow-hidden shadow-xs">
         <div className="px-4 sm:px-5 py-3.5 border-b border-sky-100 bg-sky-50/50 flex items-center justify-between">
           <h2 className="text-sm font-bold text-sky-950">ປະຫວັດຍອດສະສົມ</h2>
           <span className="text-xs font-mono-tabular text-slate-500">
@@ -179,6 +183,7 @@ export const StoreCreditView: React.FC<StoreCreditViewProps> = ({
             })}
           </div>
         )}
+      </div>
       </div>
     </section>
   );

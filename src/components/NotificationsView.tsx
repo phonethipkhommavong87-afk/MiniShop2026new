@@ -290,7 +290,7 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
   };
 
   return (
-    <section className="max-w-3xl mx-auto px-3 sm:px-6 pt-4 pb-16 min-h-[65vh] space-y-3">
+    <section className="w-full max-w-none px-4 sm:px-6 lg:px-8 xl:px-10 pt-5 pb-16 min-h-[75vh] space-y-4">
       {/* Header Bar with Back 1 Step + Product Home */}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -320,6 +320,9 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
         />
       </div>
 
+      {/* Desktop 2-Column Split: Controls/Filters (Left) + Feed (Right) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      <div className="lg:col-span-4 xl:col-span-3 lg:sticky lg:top-20 space-y-3">
       {/* Sound Controls: ONLY เปิดเสียง / ปิดเสียง (Removed iPhone sound & Test sound) */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 rounded-2xl bg-white border border-sky-100 shadow-xs">
         <div className="inline-flex items-center rounded-xl bg-sky-50/70 p-1 border border-sky-100 gap-1">
@@ -366,8 +369,8 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
         )}
       </div>
 
-      {/* Horizontal Filter Tabs */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+      {/* Filter Tabs (Horizontal on Mobile, Vertical Stack on Desktop) */}
+      <div className="flex lg:flex-col items-stretch gap-1.5 overflow-x-auto lg:overflow-visible pb-0.5 lg:p-2 lg:bg-white lg:rounded-2xl lg:border lg:border-sky-100 lg:shadow-xs">
         {(['all', 'orders', 'chat', 'reviews', 'promos'] as FilterTab[]).map(
           (tab) => {
             const isActive = activeFilter === tab;
@@ -377,7 +380,7 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
                 key={tab}
                 type="button"
                 onClick={() => setActiveFilter(tab)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border whitespace-nowrap shrink-0 transition-colors ${
+                className={`inline-flex items-center lg:justify-between gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                   isActive
                     ? 'bg-sky-600 text-white border-sky-600 shadow-xs'
                     : 'bg-white text-slate-700 border-sky-100 hover:bg-sky-50'
@@ -400,7 +403,10 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
           }
         )}
       </div>
+      </div>
 
+      {/* Notification Feed Column */}
+      <div className="lg:col-span-8 xl:col-span-9 min-w-0">
       {/* Slim Stacked Notification Rows */}
       {filtered.length === 0 ? (
         <div className="py-12 px-5 rounded-2xl bg-white border border-sky-100 text-center space-y-2 shadow-xs">
@@ -541,6 +547,8 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
           })}
         </div>
       )}
+      </div>
+      </div>
     </section>
   );
 };

@@ -5366,9 +5366,9 @@ export default function App() {
   if (!currentCustomer) {
     if (adminSession.authenticated && activeView === 'admin') {
       return (
-        <div className="min-h-screen flex flex-col bg-[#F6FBFE] text-slate-900">
-          <div className="bg-sky-950 text-white border-b border-sky-800 sticky top-0 z-30">
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div className="w-full min-h-screen flex flex-col bg-[#F6FBFE] text-slate-900">
+          <div className="w-full bg-sky-950 text-white border-b border-sky-800 sticky top-0 z-30">
+            <div className="w-full max-w-none px-4 sm:px-6 lg:px-8 xl:px-10 py-3.5 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-white border border-sky-300/60 overflow-hidden flex items-center justify-center p-0.5 shrink-0">
                   <img
@@ -5599,7 +5599,7 @@ export default function App() {
   );
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F6FBFE] text-slate-900 relative">
+    <div className="w-full min-h-screen flex flex-col bg-[#F6FBFE] text-slate-900 relative">
       {/* Global SVG Filters to Recolor Product Objects Only (Keep Studio White Crisp) */}
       <ProductColorFiltersSvg />
 
@@ -5642,6 +5642,8 @@ export default function App() {
         unreadNotificationCount={notificationBadgeCount}
         cartPulseKey={cartPulseKey}
         language={language}
+        activeView={activeView}
+        onNavigateView={(view) => navigateTo(view)}
         onOpenDrawer={() => setIsDrawerOpen(true)}
         onGoHome={() => navigateTo('home')}
         onGoBack={handleGoBack}
@@ -5884,9 +5886,9 @@ export default function App() {
         })()}
 
         {activeView === 'admin' && adminSession.authenticated && (
-          <div className="pb-12">
-            <div className="bg-gradient-to-r from-[#0C4A6E] via-[#0369A1] to-[#0284C7] text-white border-b border-sky-700/60 shadow-sm">
-              <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="w-full pb-12">
+            <div className="w-full bg-gradient-to-r from-[#0C4A6E] via-[#0369A1] to-[#0284C7] text-white border-b border-sky-700/60 shadow-sm">
+              <div className="w-full max-w-none px-4 sm:px-6 lg:px-8 xl:px-10 py-3.5 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5">
                   <div className="w-9 h-9 rounded-xl bg-white border border-sky-200 overflow-hidden flex items-center justify-center p-0.5 shrink-0 shadow-xs">
                     <img

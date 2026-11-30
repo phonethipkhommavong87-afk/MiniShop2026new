@@ -292,7 +292,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-5xl bg-white border border-sky-100 rounded-3xl shadow-2xl overflow-hidden max-h-[94vh] flex flex-col touch-auto"
+        className="w-full max-w-5xl xl:max-w-6xl bg-white border border-sky-100 rounded-3xl shadow-2xl overflow-hidden max-h-[94vh] flex flex-col touch-auto"
       >
         {/* Top Navigation Bar with BOTH Back 1 Step & Go Home */}
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-6 py-3 border-b border-sky-100 bg-gradient-to-r from-sky-50/70 via-white to-cyan-50/40 shrink-0">

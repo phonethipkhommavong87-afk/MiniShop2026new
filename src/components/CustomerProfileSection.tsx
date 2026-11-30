@@ -245,8 +245,8 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
   };
 
   return (
-    <section id="account" className="py-8 sm:py-12 border-t border-sky-100 bg-[#F0F8FD]">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+    <section id="account" className="w-full py-8 sm:py-10 border-t border-sky-100 bg-[#F0F8FD]">
+      <div className="w-full max-w-none px-4 sm:px-6 lg:px-8 xl:px-10 space-y-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <p className="text-xs font-medium text-sky-700 mb-1.5">

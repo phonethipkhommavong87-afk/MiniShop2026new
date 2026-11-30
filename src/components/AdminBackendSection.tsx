@@ -300,77 +300,156 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
   return (
     <section
       id="admin"
-      className="py-8 sm:py-10 bg-gradient-to-b from-[#EAF5FF] via-[#F5FAFF] to-white min-h-screen"
+      className="w-full min-h-screen bg-gradient-to-b from-[#EAF5FF] via-[#F5FAFF] to-white"
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
-        {/* Modern Blue + White Admin Header Banner */}
-        <div className="space-y-4">
-          <div className="rounded-3xl bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#2563EB] p-5 sm:p-6 text-white shadow-lg shadow-sky-900/10 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="w-full max-w-none min-h-screen flex flex-col lg:flex-row">
+        {/* Desktop Sticky Left Sidebar Navigation (w-64 / xl:w-72) */}
+        <aside className="hidden lg:flex lg:flex-col lg:w-64 xl:w-72 shrink-0 bg-white border-r border-sky-200/80 lg:sticky lg:top-16 lg:h-[calc(100vh-4rem)] overflow-y-auto">
+          <div className="p-5 border-b border-sky-100 bg-gradient-to-br from-[#0284C7] via-[#0EA5E9] to-[#2563EB] text-white space-y-2.5">
             <div>
-              <p className="text-xs font-bold text-sky-100 uppercase tracking-wider mb-1">
-                {t.controlCenterLabel} {adminDisplayName ? `· ${adminDisplayName}` : ''}
+              <p className="text-[11px] font-bold text-sky-100 uppercase tracking-wider">
+                {t.controlCenterLabel}
               </p>
-              <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight">
+              <h2 className="font-display text-lg font-bold tracking-tight leading-snug mt-0.5">
                 {t.controlCenterTitle}
               </h2>
+              {adminDisplayName && (
+                <p className="text-xs text-sky-100/90 mt-1 truncate">
+                  {adminDisplayName}
+                </p>
+              )}
             </div>
-
-            <div className="flex flex-wrap items-center gap-2 text-xs font-mono-tabular">
-              <span className="px-3 py-1.5 rounded-xl bg-white/15 backdrop-blur-xs border border-white/25 font-bold">
-                {t.statOrders}: {orders.length}
-              </span>
-              <span className="px-3 py-1.5 rounded-xl bg-white/15 backdrop-blur-xs border border-white/25 font-bold">
-                {t.statStores}: {stores.length}
-              </span>
-              <span className="px-3 py-1.5 rounded-xl bg-white/15 backdrop-blur-xs border border-white/25 font-bold">
-                {t.statProducts}: {products.length}
-              </span>
-              <span className="px-3 py-1.5 rounded-xl bg-white/15 backdrop-blur-xs border border-white/25 font-bold">
-                {t.statMembers}: {registeredCustomers.length}
-              </span>
+            <div className="grid grid-cols-2 gap-2 pt-1 text-[11px] font-mono-tabular">
+              <div className="px-2.5 py-1.5 rounded-xl bg-white/15 border border-white/20">
+                <span className="text-sky-100 block text-[10px]">{t.statOrders}</span>
+                <strong className="text-sm font-extrabold">{orders.length}</strong>
+              </div>
+              <div className="px-2.5 py-1.5 rounded-xl bg-white/15 border border-white/20">
+                <span className="text-sky-100 block text-[10px]">{t.statStores}</span>
+                <strong className="text-sm font-extrabold">{stores.length}</strong>
+              </div>
+              <div className="px-2.5 py-1.5 rounded-xl bg-white/15 border border-white/20">
+                <span className="text-sky-100 block text-[10px]">{t.statProducts}</span>
+                <strong className="text-sm font-extrabold">{products.length}</strong>
+              </div>
+              <div className="px-2.5 py-1.5 rounded-xl bg-white/15 border border-white/20">
+                <span className="text-sky-100 block text-[10px]">{t.statMembers}</span>
+                <strong className="text-sm font-extrabold">{registeredCustomers.length}</strong>
+              </div>
             </div>
           </div>
 
-          {/* Segmented Admin Choice Bar */}
-          <div className="flex items-center gap-1.5 p-1.5 bg-white border border-sky-200/90 rounded-2xl shadow-xs overflow-x-auto">
+          <nav className="p-3 space-y-1 flex-1" aria-label="Admin sections">
             {adminTabs.map((tab) => {
               const isActive = activeTab === tab.id;
               const isUrgent = Boolean(tab.urgent);
               return (
                 <button
-                  key={tab.id}
+                  key={`sidebar-${tab.id}`}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-bold rounded-xl transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`w-full flex items-center justify-between gap-2 px-3.5 py-2.5 text-xs font-bold rounded-xl transition-all cursor-pointer text-left ${
                     isActive
                       ? 'bg-gradient-to-r from-[#0284C7] to-[#2563EB] text-white shadow-sm'
                       : isUrgent
                       ? 'bg-amber-50 text-amber-950 border border-amber-300 hover:bg-amber-100'
-                      : 'text-slate-600 hover:text-sky-900 hover:bg-sky-50'
+                      : 'text-slate-700 hover:text-sky-900 hover:bg-sky-50'
                   }`}
                 >
-                  {tab.icon}
-                  <span>{tab.label}</span>
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    {tab.icon}
+                    <span className="truncate">{tab.label}</span>
+                  </span>
                   {isUrgent && typeof tab.count === 'number' && tab.count > 0 ? (
-                    <span className="font-mono-tabular text-[11px] font-extrabold px-1.5 py-0.5 rounded-md bg-rose-500 text-white animate-pulse">
+                    <span className="font-mono-tabular text-[11px] font-extrabold px-1.5 py-0.5 rounded-md bg-rose-500 text-white animate-pulse shrink-0">
                       {tab.count}
                     </span>
                   ) : (
                     typeof tab.count === 'number' && (
                       <span
-                        className={`font-mono-tabular text-[11px] ${
+                        className={`font-mono-tabular text-[11px] shrink-0 ${
                           isActive ? 'text-sky-100' : 'text-slate-400'
                         }`}
                       >
-                        ({tab.count})
+                        {tab.count}
                       </span>
                     )
                   )}
                 </button>
               );
             })}
+          </nav>
+        </aside>
+
+        {/* Full-Width Main Dashboard Content Area */}
+        <div className="flex-1 min-w-0 px-4 sm:px-6 lg:px-8 xl:px-10 py-6 space-y-6">
+          {/* Mobile / Tablet Admin Header Banner & Horizontal Tabs */}
+          <div className="lg:hidden space-y-4">
+            <div className="rounded-3xl bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#2563EB] p-5 text-white shadow-lg shadow-sky-900/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <p className="text-xs font-bold text-sky-100 uppercase tracking-wider mb-1">
+                  {t.controlCenterLabel} {adminDisplayName ? `· ${adminDisplayName}` : ''}
+                </p>
+                <h2 className="font-display text-2xl font-bold tracking-tight">
+                  {t.controlCenterTitle}
+                </h2>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 text-xs font-mono-tabular">
+                <span className="px-3 py-1.5 rounded-xl bg-white/15 backdrop-blur-xs border border-white/25 font-bold">
+                  {t.statOrders}: {orders.length}
+                </span>
+                <span className="px-3 py-1.5 rounded-xl bg-white/15 backdrop-blur-xs border border-white/25 font-bold">
+                  {t.statStores}: {stores.length}
+                </span>
+                <span className="px-3 py-1.5 rounded-xl bg-white/15 backdrop-blur-xs border border-white/25 font-bold">
+                  {t.statProducts}: {products.length}
+                </span>
+                <span className="px-3 py-1.5 rounded-xl bg-white/15 backdrop-blur-xs border border-white/25 font-bold">
+                  {t.statMembers}: {registeredCustomers.length}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5 p-1.5 bg-white border border-sky-200/90 rounded-2xl shadow-xs overflow-x-auto">
+              {adminTabs.map((tab) => {
+                const isActive = activeTab === tab.id;
+                const isUrgent = Boolean(tab.urgent);
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setActiveTab(tab.id)}
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-bold rounded-xl transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                      isActive
+                        ? 'bg-gradient-to-r from-[#0284C7] to-[#2563EB] text-white shadow-sm'
+                        : isUrgent
+                        ? 'bg-amber-50 text-amber-950 border border-amber-300 hover:bg-amber-100'
+                        : 'text-slate-600 hover:text-sky-900 hover:bg-sky-50'
+                    }`}
+                  >
+                    {tab.icon}
+                    <span>{tab.label}</span>
+                    {isUrgent && typeof tab.count === 'number' && tab.count > 0 ? (
+                      <span className="font-mono-tabular text-[11px] font-extrabold px-1.5 py-0.5 rounded-md bg-rose-500 text-white animate-pulse">
+                        {tab.count}
+                      </span>
+                    ) : (
+                      typeof tab.count === 'number' && (
+                        <span
+                          className={`font-mono-tabular text-[11px] ${
+                            isActive ? 'text-sky-100' : 'text-slate-400'
+                          }`}
+                        >
+                          ({tab.count})
+                        </span>
+                      )
+                    )}
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        </div>
 
         {/* LIVE REAL-TIME ADMIN APPROVAL ALERT BANNER (Visible across ALL Admin tabs whenever a customer opens QR to pay) */}
         {awaitingApprovalOrders.length > 0 && activeTab !== 'payments' && (
@@ -806,6 +885,7 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
             </div>
           </div>
         )}
+        </div>
       </div>
     </section>
   );

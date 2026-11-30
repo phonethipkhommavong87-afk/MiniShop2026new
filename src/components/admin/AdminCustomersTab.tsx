@@ -310,7 +310,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4">
             {pendingKycCustomers.map((customer) => {
               const kyc = customer.kyc!;
               return (

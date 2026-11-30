@@ -572,7 +572,7 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
         };
 
   return (
-    <section className="max-w-4xl mx-auto px-4 sm:px-6 py-5 sm:py-8 space-y-4">
+    <section className="w-full max-w-none px-4 sm:px-6 lg:px-8 xl:px-10 py-5 sm:py-6 space-y-4">
       <PageNavBar
         language={language}
         onBack={onBack}
@@ -657,7 +657,7 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
         )}
 
         {/* Messages Area */}
-        <div className="p-4 sm:p-5 h-[400px] sm:h-[440px] overflow-y-auto bg-gradient-to-b from-[#F8FCFF] to-white space-y-3">
+        <div className="p-4 sm:p-6 h-[420px] sm:h-[480px] lg:h-[calc(100vh-320px)] lg:min-h-[460px] overflow-y-auto bg-gradient-to-b from-[#F8FCFF] to-white space-y-3">
           {session.messages.map((msg) => {
             if (msg.senderRole === 'system') {
               return (
