@@ -12,20 +12,10 @@ import {
   Eye,
   EyeOff,
   ShieldCheck,
-  MessageSquare,
-  CheckCircle2,
-  Send,
 } from 'lucide-react';
 import { AppLanguage, CustomerProfile } from '../types/shop';
 import { STORE_LOGO_URL } from '../data/products';
-import {
-  checkPhoneExistsInFirebaseAuth,
-  formatLaoPhoneE164,
-  normalizePhoneForAuth,
-  resetSmsRecaptcha,
-  sendFirebaseSmsOtp,
-  verifyFirebaseSmsOtp,
-} from '../services/firebaseAuth';
+import { normalizePhoneForAuth } from '../services/firebaseAuth';
 
 interface AuthGateModalProps {
   open: boolean;
@@ -264,9 +254,8 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
   const [showLoginPassword, setShowLoginPassword] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
 
-  // Registration State (Name + Laos +856 Phone + Mandatory OTP + Password + Confirm Password)
+  // Registration State (Name + Phone + Password + Confirm Password)
   const avatarInputRef = useRef<HTMLInputElement>(null);
-  const recaptchaContainerId = 'minishop-sms-otp-recaptcha';
   const [regName, setRegName] = useState('');
   const [regPhone, setRegPhone] = useState('');
   const [regAvatarUrl, setRegAvatarUrl] = useState<string>('');
@@ -275,111 +264,6 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
   const [showRegPassword, setShowRegPassword] = useState(false);
   const [showRegConfirmPassword, setShowRegConfirmPassword] = useState(false);
   const [regError, setRegError] = useState<string | null>(null);
-
-  // New-Member SMS OTP Verification State (Register ONLY via Firebase Phone Auth — Login never asks for OTP)
-  const [otpCodeInput, setOtpCodeInput] = useState('');
-  const [otpSentToE164, setOtpSentToE164] = useState<string | null>(null);
-  const [otpVerifiedE164, setOtpVerifiedE164] = useState<string | null>(null);
-  const [otpSending, setOtpSending] = useState(false);
-  const [otpVerifying, setOtpVerifying] = useState(false);
-  const [otpCountdown, setOtpCountdown] = useState(0);
-  const [otpInfoMsg, setOtpInfoMsg] = useState<string | null>(null);
-  const [otpErrorMsg, setOtpErrorMsg] = useState<string | null>(null);
-
-  const laoPhone = formatLaoPhoneE164(regPhone);
-  const isOtpVerifiedForCurrentPhone = Boolean(
-    laoPhone.isValid && otpVerifiedE164 && otpVerifiedE164 === laoPhone.e164
-  );
-
-  const otpCopy =
-    language === 'th'
-      ? {
-          countryLabel: 'สปป.ลาว (+856)',
-          phoneHint: 'กรอกเบอร์ลาว เช่น 020xxxxxxxx หรือ 20xxxxxxxx (ระบบตัดเลข 0 ตัวหน้าอัตโนมัติ)',
-          formattedPreview: 'เบอร์ที่จะส่ง SMS:',
-          invalidLaoPhone: 'กรุณากรอกเบอร์โทรศัพท์ สปป.ลาว ให้ถูกต้อง (เช่น 020xxxxxxxx หรือ 20xxxxxxxx)',
-          smsSectionTitle: 'ยืนยันเบอร์โทรศัพท์ทาง SMS (เฉพาะสมาชิกใหม่) *',
-          sendOtpBtn: 'ส่งรหัส OTP ทาง SMS',
-          resendIn: (s: number) => `ส่งรหัส OTP ใหม่ได้ใน ${s} วินาที`,
-          sendingOtp: 'กำลังส่ง SMS OTP...',
-          otpInputLabel: 'กรอกรหัส OTP 6 หลักที่ได้รับทาง SMS *',
-          otpInputPlaceholder: 'กรอกตัวเลข 6 หลัก',
-          verifyOtpBtn: 'ยืนยันรหัส OTP',
-          verifyingOtp: 'กำลังตรวจสอบ...',
-          otpSentSmsMsg: (e164: string) =>
-            `ส่งรหัส OTP 6 หลักทาง SMS ไปยัง ${e164} แล้ว กรุณากรอกรหัสเพื่อยืนยัน`,
-          otpVerifiedTitle: 'ยืนยันเบอร์โทรศัพท์ทาง SMS สำเร็จแล้ว',
-          otpRequiredErr: 'กรุณายืนยันรหัส OTP 6 หลักทาง SMS ให้สำเร็จก่อนกดยืนยันการสมัครสมาชิก',
-          duplicatePhoneErr: 'เบอร์โทรศัพท์นี้ถูกใช้งานแล้ว กรุณาเข้าสู่ระบบแทนการสมัครใหม่',
-        }
-      : language === 'en'
-      ? {
-          countryLabel: 'Laos (+856)',
-          phoneHint: 'Enter Lao number e.g. 020xxxxxxxx or 20xxxxxxxx (leading 0 auto-removed)',
-          formattedPreview: 'SMS Number:',
-          invalidLaoPhone: 'Please enter a valid Laos (+856) phone number (e.g. 020xxxxxxxx or 20xxxxxxxx).',
-          smsSectionTitle: 'SMS Phone Verification (New Members Only) *',
-          sendOtpBtn: 'Send OTP via SMS',
-          resendIn: (s: number) => `Resend SMS OTP in ${s}s`,
-          sendingOtp: 'Sending SMS OTP...',
-          otpInputLabel: 'Enter 6-Digit SMS OTP Code *',
-          otpInputPlaceholder: '6 digits',
-          verifyOtpBtn: 'Verify OTP',
-          verifyingOtp: 'Verifying...',
-          otpSentSmsMsg: (e164: string) =>
-            `6-digit SMS OTP sent to ${e164}. Please enter the code below.`,
-          otpVerifiedTitle: 'SMS phone verification complete',
-          otpRequiredErr: 'Please complete 6-digit SMS OTP verification before registering.',
-          duplicatePhoneErr: 'This phone number is already in use. Please sign in instead.',
-        }
-      : language === 'zh'
-      ? {
-          countryLabel: '老挝 (+856)',
-          phoneHint: '输入老挝号码如 020xxxxxxxx 或 20xxxxxxxx（自动去除首位 0）',
-          formattedPreview: '接收短信号码：',
-          invalidLaoPhone: '请输入有效的老挝 (+856) 手机号（如 020xxxxxxxx）',
-          smsSectionTitle: 'SMS 短信验证（仅新会员注册需要）*',
-          sendOtpBtn: '通过 SMS 发送 OTP 验证码',
-          resendIn: (s: number) => `${s} 秒后可重新发送`,
-          sendingOtp: '正在发送短信...',
-          otpInputLabel: '输入短信收到的 6 位 OTP 验证码 *',
-          otpInputPlaceholder: '输入 6 位数字',
-          verifyOtpBtn: '验证 OTP',
-          verifyingOtp: '验证中...',
-          otpSentSmsMsg: (e164: string) =>
-            `已向 ${e164} 发送 6 位短信验证码，请输入验证。`,
-          otpVerifiedTitle: '短信手机号验证成功',
-          otpRequiredErr: '请先完成 6 位短信 OTP 验证后再提交注册。',
-          duplicatePhoneErr: '该手机号已被注册使用，请直接登录。',
-        }
-      : {
-          countryLabel: 'ສປປ.ລາວ (+856)',
-          phoneHint: 'ປ້ອນເບີລາວ ເຊັ່ນ 020xxxxxxxx ຫຼື 20xxxxxxxx (ລະບົບຕັດເລກ 0 ທາງໜ້າອັດຕະໂນມັດ)',
-          formattedPreview: 'ເບີທີ່ຈະສົ່ງ SMS:',
-          invalidLaoPhone: 'ກະລຸນາປ້ອນເບີໂທລະສັບ ສປປ.ລາວ ໃຫ້ຖືກຕ້ອງ (ເຊັ່ນ 020xxxxxxxx ຫຼື 20xxxxxxxx)',
-          smsSectionTitle: 'ຢືນຢັນເບີໂທລະສັບທາງ SMS (ສະເພາະສະມາຊິກໃໝ່) *',
-          sendOtpBtn: 'ສົ່ງລະຫັດ OTP ທາງ SMS',
-          resendIn: (s: number) => `ສົ່ງໃໝ່ໄດ້ໃນ ${s} ວິນາທີ`,
-          sendingOtp: 'ກຳລັງສົ່ງ SMS OTP...',
-          otpInputLabel: 'ປ້ອນລະຫັດ OTP 6 ຫຼັກທີ່ໄດ້ຮັບທາງ SMS *',
-          otpInputPlaceholder: 'ປ້ອນຕົວເລກ 6 ຫຼັກ',
-          verifyOtpBtn: 'ຢືນຢັນລະຫັດ OTP',
-          verifyingOtp: 'ກຳລັງກວດສອບ...',
-          otpSentSmsMsg: (e164: string) =>
-            `ສົ່ງລະຫັດ OTP 6 ຫຼັກທາງ SMS ໄປຍັງ ${e164} ແລ້ວ ກະລຸນາປ້ອນລະຫັດເພື່ອຢືນຢັນ`,
-          otpVerifiedTitle: 'ຢືນຢັນເບີໂທລະສັບທາງ SMS ສຳເລັດແລ້ວ',
-          otpRequiredErr: 'ກະລຸນາຢືນຢັນລະຫັດ OTP 6 ຫຼັກທາງ SMS ໃຫ້ສຳເລັດກ່ອນກົດຢືນຢັນການລົງທະບຽນ',
-          duplicatePhoneErr: 'ເບີໂທລະສັບນີ້ຖືກໃຊ້ງານແລ້ວ ກະລຸນາເຂົ້າສູ່ລະບົບແທນການລົງທະບຽນໃໝ່',
-        };
-
-  // 60-second OTP resend countdown timer
-  useEffect(() => {
-    if (otpCountdown <= 0) return;
-    const timer = window.setInterval(() => {
-      setOtpCountdown((prev) => (prev <= 1 ? 0 : prev - 1));
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [otpCountdown]);
 
   useEffect(() => {
     if (open) {
@@ -392,24 +276,8 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
       setLoginError(null);
       setRegError(null);
       setIsSubmitting(false);
-      setOtpCodeInput('');
-      setOtpSentToE164(null);
-      setOtpVerifiedE164(null);
-      setOtpInfoMsg(null);
-      setOtpErrorMsg(null);
-      setOtpSending(false);
-      setOtpVerifying(false);
-      setOtpCountdown(0);
-    } else {
-      resetSmsRecaptcha();
     }
   }, [open, initialMode]);
-
-  useEffect(() => {
-    return () => {
-      resetSmsRecaptcha();
-    };
-  }, []);
 
   if (!open) return null;
 
@@ -429,92 +297,23 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
     }
   };
 
-  const handleSendRegistrationOtp = async () => {
-    if (otpSending || otpCountdown > 0) return;
-    setOtpErrorMsg(null);
-    setOtpInfoMsg(null);
-    setRegError(null);
-
-    if (!laoPhone.isValid) {
-      setOtpErrorMsg(otpCopy.invalidLaoPhone);
-      return;
-    }
-
-    setOtpSending(true);
-    try {
-      // 1. Check duplicate phone against existing accounts BEFORE sending SMS OTP
-      const targetCanonical = normalizePhoneForAuth(laoPhone.canonicalLocal);
-      const duplicateInLoaded = registeredCustomers.some(
-        (cust) => normalizePhoneForAuth(cust.phone) === targetCanonical
-      );
-      if (duplicateInLoaded) {
-        setOtpErrorMsg(otpCopy.duplicatePhoneErr);
-        return;
-      }
-
-      const existsInFirebase = await checkPhoneExistsInFirebaseAuth(
-        laoPhone.canonicalLocal
-      );
-      if (existsInFirebase) {
-        setOtpErrorMsg(otpCopy.duplicatePhoneErr);
-        return;
-      }
-
-      // 2. Dispatch 6-digit SMS OTP exclusively via Firebase Authentication (Phone Auth)
-      const res = await sendFirebaseSmsOtp(
-        laoPhone.e164,
-        recaptchaContainerId,
-        language
-      );
-      setOtpSentToE164(res.e164Phone);
-      setOtpVerifiedE164(null);
-      setOtpCodeInput('');
-      setOtpCountdown(60);
-      setOtpInfoMsg(otpCopy.otpSentSmsMsg(res.e164Phone));
-    } catch (err) {
-      setOtpErrorMsg(
-        err instanceof Error ? err.message : otpCopy.invalidLaoPhone
-      );
-    } finally {
-      setOtpSending(false);
-    }
-  };
-
-  const handleVerifyRegistrationOtp = async () => {
-    if (otpVerifying || !otpSentToE164) return;
-    const cleanCode = otpCodeInput.replace(/\D/g, '');
-    if (cleanCode.length !== 6) {
-      setOtpErrorMsg(otpCopy.otpInputPlaceholder);
-      return;
-    }
-
-    setOtpErrorMsg(null);
-    setOtpVerifying(true);
-    try {
-      const res = await verifyFirebaseSmsOtp(cleanCode, otpSentToE164, language);
-      setOtpVerifiedE164(res.e164Phone);
-      setOtpInfoMsg(null);
-      setOtpErrorMsg(null);
-    } catch (err) {
-      setOtpErrorMsg(err instanceof Error ? err.message : otpCopy.otpRequiredErr);
-    } finally {
-      setOtpVerifying(false);
-    }
-  };
-
   const handleFinishRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isSubmitting) return;
     setRegError(null);
 
-    if (!regName.trim() || !laoPhone.isValid) {
-      setRegError(!regName.trim() ? c.errNameOrPhone : otpCopy.invalidLaoPhone);
+    const cleanPhone = normalizePhoneForAuth(regPhone);
+    const digits = cleanPhone.replace(/\D/g, '');
+    if (!regName.trim() || digits.length < 8) {
+      setRegError(c.errNameOrPhone);
       return;
     }
 
-    // Mandatory OTP verification guard for new registrations ONLY
-    if (!isOtpVerifiedForCurrentPhone) {
-      setRegError(otpCopy.otpRequiredErr);
+    const duplicateInLoaded = registeredCustomers.some(
+      (cust) => normalizePhoneForAuth(cust.phone) === cleanPhone
+    );
+    if (duplicateInLoaded) {
+      setRegError(c.errDuplicatePhone);
       return;
     }
 
@@ -533,7 +332,7 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
     try {
       await onCompleteRegistration({
         fullName: regName.trim(),
-        phone: laoPhone.canonicalLocal,
+        phone: cleanPhone,
         password: cleanPass,
         avatarUrl: regAvatarUrl || undefined,
       });
@@ -543,11 +342,6 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
       setRegAvatarUrl('');
       setRegPassword('');
       setRegConfirmPassword('');
-      setOtpCodeInput('');
-      setOtpSentToE164(null);
-      setOtpVerifiedE164(null);
-      setOtpCountdown(0);
-      resetSmsRecaptcha();
     } catch (err) {
       setRegError(err instanceof Error ? err.message : c.errDuplicatePhone);
     } finally {
@@ -886,17 +680,12 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
                 />
               </div>
 
-              {/* Laos (+856) Phone Number Input + Auto Leading-Zero Strip */}
-              <div className="space-y-2">
-                <label className="block text-xs font-medium text-slate-700">
-                  {c.regPhoneLabel} ·{' '}
-                  <span className="text-sky-700 font-semibold">{otpCopy.countryLabel}</span>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                  {c.regPhoneLabel}
                 </label>
-                <div className="flex items-stretch rounded-xl border border-sky-200 bg-white overflow-hidden focus-within:border-sky-500">
-                  <div className="px-3 py-2.5 bg-sky-50 border-r border-sky-200 flex items-center gap-1.5 text-xs font-bold text-sky-900 shrink-0 select-none">
-                    <span aria-hidden="true">🇱🇦</span>
-                    <span className="font-mono-tabular">+856</span>
-                  </div>
+                <div className="relative">
+                  <Smartphone className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
                     type="tel"
                     inputMode="tel"
@@ -906,127 +695,11 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
                     spellCheck={false}
                     required
                     value={regPhone}
-                    onChange={(e) => {
-                      const nextVal = e.target.value;
-                      setRegPhone(nextVal);
-                      const nextParsed = formatLaoPhoneE164(nextVal);
-                      if (otpVerifiedE164 && nextParsed.e164 !== otpVerifiedE164) {
-                        setOtpVerifiedE164(null);
-                      }
-                      if (otpSentToE164 && nextParsed.e164 !== otpSentToE164) {
-                        setOtpSentToE164(null);
-                        setOtpCodeInput('');
-                        setOtpInfoMsg(null);
-                      }
-                      setOtpErrorMsg(null);
-                    }}
-                    placeholder="020xxxxxxxx / 20xxxxxxxx"
-                    className="flex-1 min-w-0 px-3 py-2.5 text-sm font-mono-tabular bg-white focus:outline-none"
+                    onChange={(e) => setRegPhone(e.target.value)}
+                    placeholder="020xxxxxxxx"
+                    className="w-full pl-10 pr-3.5 py-2.5 text-sm font-mono-tabular bg-white border border-sky-200 rounded-xl focus:outline-none focus:border-sky-500"
                   />
                 </div>
-                <div className="flex flex-wrap items-center justify-between gap-1 text-[11px]">
-                  <span className="text-slate-500">{otpCopy.phoneHint}</span>
-                  {laoPhone.subscriber && (
-                    <span
-                      className={`font-mono-tabular font-bold px-2 py-0.5 rounded-md ${
-                        laoPhone.isValid
-                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                          : 'bg-amber-50 text-amber-800 border border-amber-200'
-                      }`}
-                    >
-                      {otpCopy.formattedPreview} {laoPhone.e164}
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              {/* Mandatory New-Member SMS OTP Verification Box (Firebase Phone Auth ONLY) */}
-              <div className="p-3.5 rounded-2xl bg-[#F4FAFE] border border-sky-200 space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs font-bold text-sky-950 flex items-center gap-1.5">
-                    <MessageSquare className="w-3.5 h-3.5 text-sky-600 shrink-0" />
-                    <span>{otpCopy.smsSectionTitle}</span>
-                  </p>
-                </div>
-
-                {/* Verified State vs Single Send SMS OTP Button + 6-Digit Input */}
-                {isOtpVerifiedForCurrentPhone ? (
-                  <div className="flex items-center gap-2 p-2.5 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-800 text-xs font-bold">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <span>
-                      {otpCopy.otpVerifiedTitle} ({otpVerifiedE164})
-                    </span>
-                  </div>
-                ) : (
-                  <div className="space-y-2.5">
-                    <button
-                      type="button"
-                      disabled={otpSending || otpCountdown > 0 || !laoPhone.isValid}
-                      onClick={handleSendRegistrationOtp}
-                      className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold text-white bg-sky-600 hover:bg-sky-700 transition-colors cursor-pointer disabled:opacity-55"
-                    >
-                      {otpSending ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <Send className="w-3.5 h-3.5" />
-                      )}
-                      <span>
-                        {otpSending
-                          ? otpCopy.sendingOtp
-                          : otpCountdown > 0
-                          ? otpCopy.resendIn(otpCountdown)
-                          : otpCopy.sendOtpBtn}
-                      </span>
-                    </button>
-
-                    {otpInfoMsg && (
-                      <p className="text-[11px] font-medium text-sky-800 bg-sky-50 border border-sky-200 rounded-xl px-3 py-2">
-                        {otpInfoMsg}
-                      </p>
-                    )}
-
-                    {/* 6-Digit SMS OTP Input & Verify Button */}
-                    {otpSentToE164 && otpSentToE164 === laoPhone.e164 && (
-                      <div className="space-y-1.5 pt-1">
-                        <label className="block text-[11px] font-bold text-slate-700">
-                          {otpCopy.otpInputLabel}
-                        </label>
-                        <div className="flex items-center gap-2">
-                          <input
-                            type="text"
-                            inputMode="numeric"
-                            autoComplete="one-time-code"
-                            maxLength={6}
-                            value={otpCodeInput}
-                            onChange={(e) => {
-                              setOtpCodeInput(e.target.value.replace(/\D/g, '').slice(0, 6));
-                              setOtpErrorMsg(null);
-                            }}
-                            placeholder={otpCopy.otpInputPlaceholder}
-                            className="flex-1 min-w-0 px-3 py-2 text-center text-base font-mono-tabular font-extrabold tracking-[0.35em] bg-white border border-sky-300 rounded-xl focus:outline-none focus:border-sky-600"
-                          />
-                          <button
-                            type="button"
-                            disabled={otpVerifying || otpCodeInput.length !== 6}
-                            onClick={handleVerifyRegistrationOtp}
-                            className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold whitespace-nowrap cursor-pointer transition-colors"
-                          >
-                            {otpVerifying ? otpCopy.verifyingOtp : otpCopy.verifyOtpBtn}
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {otpErrorMsg && (
-                  <p className="text-[11px] font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
-                    {otpErrorMsg}
-                  </p>
-                )}
-
-                {/* Invisible reCAPTCHA mount for Firebase Phone Auth */}
-                <div id={recaptchaContainerId} className="hidden" />
               </div>
 
               <div>
@@ -1105,8 +778,8 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
 
               <button
                 type="submit"
-                disabled={isSubmitting || !isOtpVerifiedForCurrentPhone}
-                className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold text-white bg-sky-600 hover:bg-sky-700 rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                disabled={isSubmitting}
+                className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold text-white bg-sky-600 hover:bg-sky-700 rounded-xl transition-colors disabled:opacity-60 cursor-pointer"
               >
                 {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
                 <span>{isSubmitting ? c.loadingText : c.finishRegisterBtn}</span>
