@@ -33,6 +33,7 @@ import {
   SavedBankAccount,
   ShopApplicationFieldRejection,
   ShopApplicationRecord,
+  ShopType,
   StoreProfile,
   WorkspaceConfig,
 } from '../types/shop';
@@ -82,6 +83,7 @@ interface AdminBackendSectionProps {
   language: AppLanguage;
   adminDisplayName?: string;
   adminRole?: AdminRole;
+  adminShopType?: ShopType;
   assignedStoreId?: string;
   assignedStoreName?: string;
   // Stores & Products
@@ -197,6 +199,7 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
   language,
   adminDisplayName,
   adminRole = 'super_admin',
+  adminShopType,
   assignedStoreId,
   assignedStoreName,
   stores,
@@ -289,6 +292,30 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
     return undefined;
   }, [impersonatingOwner, adminRole, assignedStoreId, assignedStoreName, stores]);
 
+  const effectiveStoreProfile = useMemo(
+    () =>
+      effectiveStoreId
+        ? stores.find((s) => s.id === effectiveStoreId)
+        : undefined,
+    [effectiveStoreId, stores]
+  );
+
+  const isGameTopUpShopOwner =
+    isEffectiveShopOwner &&
+    (impersonatingOwner?.shopType === 'game_topup' ||
+      effectiveStoreProfile?.shopType === 'game_topup' ||
+      (!impersonatingOwner && adminShopType === 'game_topup'));
+
+  const generalStores = useMemo(
+    () => stores.filter((s) => s.shopType !== 'game_topup'),
+    [stores]
+  );
+
+  const visibleGameTopUps = useMemo(() => {
+    if (!isEffectiveShopOwner || !effectiveStoreId) return gameTopUps;
+    return gameTopUps.filter((g) => g.storeId === effectiveStoreId);
+  }, [isEffectiveShopOwner, effectiveStoreId, gameTopUps]);
+
   // Scoped datasets for Shop Owner (or Super Admin impersonating a Shop Owner)
   const visibleOrders = useMemo(() => {
     if (!isEffectiveShopOwner || !effectiveStoreId) return orders;
@@ -335,18 +362,16 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
   );
   const [orderLookupInitialQuery, setOrderLookupInitialQuery] = useState('');
 
-  // Ensure Shop Owner never lands on a forbidden tab
+  // Ensure Shop Owner never lands on a forbidden tab (and separate general vs game_topup owners)
   useEffect(() => {
-    if (
-      isEffectiveShopOwner &&
-      activeTab !== 'orders' &&
-      activeTab !== 'stores' &&
-      activeTab !== 'payments' &&
-      activeTab !== 'chats'
-    ) {
-      setActiveTab('orders');
+    if (!isEffectiveShopOwner) return;
+    const allowed: AdminTabId[] = isGameTopUpShopOwner
+      ? ['orders', 'game_topup', 'payments', 'chats']
+      : ['orders', 'stores', 'payments', 'chats'];
+    if (!allowed.includes(activeTab)) {
+      setActiveTab(isGameTopUpShopOwner ? 'game_topup' : 'orders');
     }
-  }, [isEffectiveShopOwner, activeTab]);
+  }, [isEffectiveShopOwner, isGameTopUpShopOwner, activeTab]);
 
   // Google Sheet Form
   const [sheetInput, setSheetInput] = useState('');
@@ -425,9 +450,9 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
     {
       id: 'stores',
       label: isEffectiveShopOwner ? 'ຈັດການຮ້ານຄ້າ & ສິນຄ້າຂອງຂ້ອຍ' : t.tabStores,
-      count: isEffectiveShopOwner ? visibleProducts.length : visibleStores.length,
+      count: isEffectiveShopOwner ? visibleProducts.length : generalStores.length,
       icon: <Store className="w-3.5 h-3.5 shrink-0" />,
-      shopOwnerAllowed: true,
+      shopOwnerAllowed: !isGameTopUpShopOwner,
     },
     {
       id: 'shop_apps',
@@ -474,8 +499,8 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
     },
     {
       id: 'game_topup',
-      label: 'ຈັດການເຕີມເກມ',
-      count: gameTopUps.length,
+      label: isGameTopUpShopOwner ? 'ຈັດການຮ້ານເຕີມເກມຂອງຂ້ອຍ' : 'ຮ້ານເຕີມເກມ & ແພັກເກັດ',
+      count: visibleGameTopUps.length,
       icon: (
         <img
           src={LOGO_GAMING_CATEGORY_URL}
@@ -483,7 +508,7 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
           className="w-4 h-4 rounded-sm bg-white p-0.5 object-contain shrink-0"
         />
       ),
-      shopOwnerAllowed: false,
+      shopOwnerAllowed: isGameTopUpShopOwner,
     },
     {
       id: 'chats',
@@ -911,11 +936,11 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
           />
         )}
 
-        {/* TAB 2: Store Create/Delete/Search + Products (Scoped for Shop Owner — No Delete Store) */}
-        {activeTab === 'stores' && (
+        {/* TAB 2: Store Create/Delete/Search + Products (General Shops ONLY; Game Top-Up shops isolated to game_topup tab) */}
+        {activeTab === 'stores' && !isGameTopUpShopOwner && (
           <AdminStoreManagerTab
             language={language}
-            stores={stores}
+            stores={isEffectiveShopOwner ? stores : generalStores}
             products={products}
             onSaveStore={onSaveStore}
             onDeleteStore={isEffectiveShopOwner ? undefined : onDeleteStore}
@@ -999,16 +1024,21 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
           />
         )}
 
-        {/* TAB 5B: Game Top-Up Packages & Banner Management (Admin ONLY) */}
+        {/* TAB 5B: Dedicated Game Top-Up Shop & Packages Management (Admin + Game Top-Up Shop Owner ONLY) */}
         {activeTab === 'game_topup' &&
-          !isEffectiveShopOwner &&
+          (!isEffectiveShopOwner || isGameTopUpShopOwner) &&
           onSaveGameTopUp &&
           onDeleteGameTopUp && (
             <AdminGameTopUpTab
               language={language}
               gameTopUps={gameTopUps}
+              stores={stores}
+              onSaveStore={onSaveStore}
+              onDeleteStore={isEffectiveShopOwner ? undefined : onDeleteStore}
               onSaveGameTopUp={onSaveGameTopUp}
               onDeleteGameTopUp={onDeleteGameTopUp}
+              isShopOwnerView={isEffectiveShopOwner}
+              scopedStoreId={effectiveStoreId}
             />
           )}
 

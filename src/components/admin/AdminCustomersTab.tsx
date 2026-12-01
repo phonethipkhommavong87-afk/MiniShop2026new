@@ -152,7 +152,8 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
   const [editCustomerBusy, setEditCustomerBusy] = useState(false);
   const [editCustomerError, setEditCustomerError] = useState('');
   const [customerActionBanner, setCustomerActionBanner] = useState<string | null>(null);
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deleteModalCustomer, setDeleteModalCustomer] = useState<CustomerProfile | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [busyCustomerActionId, setBusyCustomerActionId] = useState<string | null>(null);
 
   const handleToggleBlock = async (customer: CustomerProfile) => {
@@ -167,6 +168,11 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
           : `ປົດບລັອກບັນຊີ "${customer.fullName}" (${customer.phone}) ແລ້ວ`
       );
       window.setTimeout(() => setCustomerActionBanner(null), 4000);
+    } catch (err) {
+      setCustomerActionBanner(
+        err instanceof Error ? err.message : 'ບໍ່ສາມາດອັບເດດສະຖານະບລັອກໄດ້'
+      );
+      window.setTimeout(() => setCustomerActionBanner(null), 4000);
     } finally {
       setBusyCustomerActionId(null);
     }
@@ -175,13 +181,26 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
   const handleConfirmDelete = async (customer: CustomerProfile) => {
     if (!onDeleteCustomer) return;
     setBusyCustomerActionId(customer.customerId);
+    setDeleteError(null);
     try {
       await onDeleteCustomer(customer.customerId);
-      setConfirmDeleteId(null);
+      setDeleteModalCustomer(null);
+      if (inspectedCustomerId === customer.customerId) {
+        setInspectedCustomerId(null);
+      }
+      if (editingCustomer?.customerId === customer.customerId) {
+        setEditingCustomer(null);
+      }
       setCustomerActionBanner(
         `ລຶບບັນຊີ "${customer.fullName}" ອອກຈາກລະບົບແລ້ວ — ເບີ ${customer.phone} ສາມາດສະໝັກສະມາຊິກໃໝ່ໄດ້ປົກກະຕິ`
       );
       window.setTimeout(() => setCustomerActionBanner(null), 4500);
+    } catch (err) {
+      setDeleteError(
+        err instanceof Error
+          ? err.message
+          : 'ບໍ່ສາມາດລຶບບັນຊີລູກຄ້າໄດ້ ກະລຸນາລອງໃໝ່'
+      );
     } finally {
       setBusyCustomerActionId(null);
     }
@@ -308,30 +327,25 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
     if (!editingCustomer || !onAdminUpdateCustomer) return;
     setEditCustomerError('');
 
-    const cleanName = editFullName.trim();
-    const cleanPhone = editPhone.trim();
+    // Bypass required fields for Admin edits: fall back cleanly to existing values if left untouched/blank
+    const cleanName = editFullName.trim() || editingCustomer.fullName || 'ລູກຄ້າ';
+    const cleanPhone = editPhone.trim() || editingCustomer.phone || '';
     const cleanPass = editNewPassword.trim();
-    if (!cleanName) {
-      setEditCustomerError('ກະລຸນາປ້ອນຊື່-ນາມສະກຸນລູກຄ້າ');
-      return;
-    }
-    if (cleanPhone.replace(/\D/g, '').length < 6) {
-      setEditCustomerError('ກະລຸນາປ້ອນເບີໂທລະສັບທີ່ຖືກຕ້ອງຢ່າງໜ້ອຍ 6 ຫຼັກ');
-      return;
-    }
-    if (cleanPass && cleanPass.length < 4) {
-      setEditCustomerError('ລະຫັດຜ່ານໃໝ່ຕ້ອງມີຢ່າງໜ້ອຍ 4 ຕົວອັກສອນ');
-      return;
-    }
 
     const sanitizedAddresses: SavedAddress[] = editAddresses
-      .filter((a) => a.province.trim() || a.shippingBranch.trim() || (a.village || '').trim())
+      .filter(
+        (a) =>
+          (a.province || '').trim() ||
+          (a.district || '').trim() ||
+          (a.village || '').trim() ||
+          (a.shippingBranch || '').trim()
+      )
       .slice(0, 3)
       .map((a, idx) => ({
         ...a,
         id: a.id || `addr-${Date.now()}-${idx}`,
         label: a.label?.trim() || `ທີ່ຢູ່ ${idx + 1}`,
-        province: a.province?.trim() || 'Vientiane',
+        province: a.province?.trim() || '',
         shippingBranch: a.shippingBranch?.trim() || a.province?.trim() || '-',
       }));
 
@@ -339,26 +353,26 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
     if (editHasBank) {
       const cleanAccName = editBankAccName.trim();
       const cleanAccNum = editBankAccNumber.replace(/\D/g, '');
-      if (!cleanAccName || cleanAccNum.length < 6) {
-        setEditCustomerError('ກະລຸນາປ້ອນຊື່ບັນຊີ ແລະ ເລກບັນຊີທະນາຄານ (ຢ່າງໜ້ອຍ 6 ຫຼັກ) ຫຼື ຍົກເລີກການຜູກບັນຊີ');
-        return;
+      if (cleanAccName || cleanAccNum) {
+        const bankOpt =
+          CUSTOMER_BANK_OPTIONS.find((b) => b.id === editBankId) ||
+          CUSTOMER_BANK_OPTIONS[0];
+        nextBanks = [
+          {
+            id:
+              editingCustomer.bankAccounts?.[0]?.id ||
+              `bank-${editingCustomer.customerId}`,
+            bankId: bankOpt.id,
+            bankName: bankOpt.shortName,
+            accountName: cleanAccName || cleanName,
+            accountNumber: cleanAccNum || '-',
+            createdAt:
+              editingCustomer.bankAccounts?.[0]?.createdAt ||
+              new Date().toLocaleString('lo-LA'),
+            lockedByKyc: editingCustomer.bankAccounts?.[0]?.lockedByKyc,
+          },
+        ];
       }
-      const bankOpt =
-        CUSTOMER_BANK_OPTIONS.find((b) => b.id === editBankId) ||
-        CUSTOMER_BANK_OPTIONS[0];
-      nextBanks = [
-        {
-          id: editingCustomer.bankAccounts?.[0]?.id || `bank-${editingCustomer.customerId}`,
-          bankId: bankOpt.id,
-          bankName: bankOpt.shortName,
-          accountName: cleanAccName,
-          accountNumber: cleanAccNum,
-          createdAt:
-            editingCustomer.bankAccounts?.[0]?.createdAt ||
-            new Date().toLocaleString('lo-LA'),
-          lockedByKyc: editingCustomer.bankAccounts?.[0]?.lockedByKyc,
-        },
-      ];
     }
 
     setEditCustomerBusy(true);
@@ -907,6 +921,16 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                             <Eye className="w-3 h-3" />
                             <span>ລາຍລະອຽດ</span>
                           </button>
+                          {onAdminUpdateCustomer && (
+                            <button
+                              type="button"
+                              onClick={() => openEditCustomerModal(customer)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-[11px] font-bold cursor-pointer"
+                            >
+                              <Edit3 className="w-3 h-3" />
+                              <span>ແກ້ໄຂ</span>
+                            </button>
+                          )}
                           {customer.kyc && onAdminUpdateCustomerKyc && (
                             <button
                               type="button"
@@ -914,10 +938,24 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                                 setKycModalCustomer(customer);
                                 setKycDraft({ ...customer.kyc! });
                               }}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-[11px] font-bold cursor-pointer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-bold cursor-pointer"
                             >
                               <ShieldCheck className="w-3 h-3" />
                               <span>KYC</span>
+                            </button>
+                          )}
+                          {onDeleteCustomer && (
+                            <button
+                              type="button"
+                              disabled={busyCustomerActionId === customer.customerId}
+                              onClick={() => {
+                                setDeleteError(null);
+                                setDeleteModalCustomer(customer);
+                              }}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                              <span>ລຶບ</span>
                             </button>
                           )}
                         </div>
@@ -1051,38 +1089,20 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                         )}
                       </button>
                     )}
-                    {onDeleteCustomer &&
-                      (confirmDeleteId === customer.customerId ? (
-                        <div className="inline-flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            disabled={busyCustomerActionId === customer.customerId}
-                            onClick={async () => {
-                              await handleConfirmDelete(customer);
-                              setInspectedCustomerId(null);
-                            }}
-                            className="px-3 py-2 rounded-xl bg-rose-600 text-white font-bold cursor-pointer"
-                          >
-                            ຢືນຢັນລຶບ
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDeleteId(null)}
-                            className="px-3 py-2 rounded-xl bg-slate-100 text-slate-600 font-bold cursor-pointer"
-                          >
-                            ຍົກເລີກ
-                          </button>
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeleteId(customer.customerId)}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                          <span>ລຶບບັນຊີ</span>
-                        </button>
-                      ))}
+                    {onDeleteCustomer && (
+                      <button
+                        type="button"
+                        disabled={busyCustomerActionId === customer.customerId}
+                        onClick={() => {
+                          setDeleteError(null);
+                          setDeleteModalCustomer(customer);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold cursor-pointer disabled:opacity-50"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>ລຶບບັນຊີ</span>
+                      </button>
+                    )}
                   </div>
 
                   {/* Summary Metrics */}
@@ -1918,7 +1938,14 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
               </button>
             </div>
 
-            <form onSubmit={handleSubmitEditCustomer} className="space-y-4 text-xs">
+            <form
+              noValidate
+              onSubmit={handleSubmitEditCustomer}
+              className="space-y-4 text-xs"
+            >
+              <div className="p-2.5 rounded-xl bg-sky-50 border border-sky-200 text-[11px] font-semibold text-sky-900">
+                ແອັດມິນສາມາດແກ້ໄຂສະເພາະຊ່ອງທີ່ຕ້ອງການແລ້ວກົດບັນທຶກໄດ້ທັນທີ (ບໍ່ບັງຄັບຕື່ມຄົບທຸກຊ່ອງ)
+              </div>
               {/* Avatar Upload / Remove */}
               <div className="flex items-center gap-4 p-3 rounded-2xl bg-indigo-50/50 border border-indigo-100">
                 <div className="w-16 h-16 rounded-2xl border border-indigo-200 bg-white overflow-hidden flex items-center justify-center shrink-0">
@@ -1974,23 +2001,21 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                 </div>
               </div>
 
-              {/* Name, Phone, Optional New Password */}
+              {/* Name, Phone, Optional New Password (No required blocking for Admin edits) */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label className="font-bold text-slate-700">ຊື່-ນາມສະກຸນ *</label>
+                  <label className="font-bold text-slate-700">ຊື່-ນາມສະກຸນ</label>
                   <input
                     type="text"
-                    required
                     value={editFullName}
                     onChange={(e) => setEditFullName(e.target.value)}
                     className="w-full px-3 py-2 border border-sky-200 rounded-xl focus:outline-none focus:border-indigo-500"
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="font-bold text-slate-700">ເບີໂທລະສັບ *</label>
+                  <label className="font-bold text-slate-700">ເບີໂທລະສັບ</label>
                   <input
                     type="tel"
-                    required
                     value={editPhone}
                     onChange={(e) => setEditPhone(e.target.value)}
                     className="w-full px-3 py-2 border border-sky-200 rounded-xl font-mono-tabular focus:outline-none focus:border-indigo-500"
@@ -2004,7 +2029,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                     type="password"
                     value={editNewPassword}
                     onChange={(e) => setEditNewPassword(e.target.value)}
-                    placeholder="ປ້ອນລະຫັດຜ່ານໃໝ່ຢ່າງໜ້ອຍ 4 ຕົວອັກສອນ..."
+                    placeholder="ປ້ອນລະຫັດຜ່ານໃໝ່..."
                     className="w-full px-3 py-2 border border-sky-200 rounded-xl focus:outline-none focus:border-indigo-500"
                   />
                 </div>
@@ -2208,6 +2233,76 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Dedicated Independent Non-Freezing Delete Customer Confirmation Modal */}
+      {deleteModalCustomer && (
+        <div
+          className="fixed inset-0 z-[70] bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => {
+            if (busyCustomerActionId !== deleteModalCustomer.customerId) {
+              setDeleteModalCustomer(null);
+              setDeleteError(null);
+            }
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-3xl border border-rose-200 max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4"
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-11 h-11 rounded-2xl bg-rose-100 text-rose-700 flex items-center justify-center shrink-0">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div className="min-w-0 flex-1 space-y-1">
+                <h4 className="font-display text-base font-extrabold text-slate-900">
+                  ຢືນຢັນການລຶບບັນຊີລູກຄ້າ?
+                </h4>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  ທ່ານກຳລັງຈະລຶບບັນຊີ{' '}
+                  <strong className="text-slate-900">
+                    {deleteModalCustomer.fullName}
+                  </strong>{' '}
+                  ({deleteModalCustomer.customerId} · {deleteModalCustomer.phone})
+                  ອອກຈາກລະບົບ. ຫຼັງລຶບແລ້ວ ເບີໂທນີ້ສາມາດສະໝັກສະມາຊິກໃໝ່ໄດ້ປົກກະຕິ.
+                </p>
+              </div>
+            </div>
+
+            {deleteError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-700">
+                {deleteError}
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={busyCustomerActionId === deleteModalCustomer.customerId}
+                onClick={() => {
+                  setDeleteModalCustomer(null);
+                  setDeleteError(null);
+                }}
+                className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer disabled:opacity-50"
+              >
+                ຍົກເລີກ
+              </button>
+              <button
+                type="button"
+                disabled={busyCustomerActionId === deleteModalCustomer.customerId}
+                onClick={() => void handleConfirmDelete(deleteModalCustomer)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold cursor-pointer disabled:opacity-50"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>
+                  {busyCustomerActionId === deleteModalCustomer.customerId
+                    ? 'ກຳລັງລຶບ...'
+                    : 'ຢືນຢັນລຶບບັນຊີ'}
+                </span>
+              </button>
+            </div>
           </div>
         </div>
       )}

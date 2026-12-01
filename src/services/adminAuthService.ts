@@ -56,6 +56,7 @@ export interface AdminSessionState {
   role?: AdminRole;
   storeId?: string;
   storeName?: string;
+  shopType?: import('../types/shop').ShopType;
   expiresAt?: number;
 }
 
@@ -235,6 +236,7 @@ if (initialStored) {
     role: getEffectiveSessionRole(initialStored),
     storeId: initialStored.storeId,
     storeName: initialStored.storeName,
+    shopType: initialStored.shopType,
     expiresAt: initialStored.expiresAt,
   };
   if (typeof initialStored.token === 'string' && initialStored.token) {
@@ -296,6 +298,7 @@ export async function fetchAdminSession(): Promise<AdminSessionState> {
           role: getEffectiveSessionRole(serverSession),
           storeId: serverSession.storeId,
           storeName: serverSession.storeName,
+          shopType: serverSession.shopType,
           expiresAt: serverSession.expiresAt,
         };
         inMemoryAdminSession = normalized;
@@ -327,6 +330,7 @@ export async function fetchAdminSession(): Promise<AdminSessionState> {
       role: getEffectiveSessionRole(persisted),
       storeId: persisted.storeId,
       storeName: persisted.storeName,
+      shopType: persisted.shopType,
       expiresAt: persisted.expiresAt,
     };
     inMemoryAdminSession = restored;
@@ -387,6 +391,7 @@ export async function loginAdminWithCredentials(params: {
           role: getEffectiveSessionRole(data),
           storeId: data.storeId,
           storeName: data.storeName,
+          shopType: data.shopType,
           expiresAt: data.expiresAt || Date.now() + ADMIN_SESSION_TTL_MS,
         };
         inMemoryAdminSession = session;
@@ -621,6 +626,33 @@ export async function deleteManagedAdminAccount(id: string): Promise<void> {
   if (!res.ok) {
     throw new Error(data.error || 'ບໍ່ສາມາດລົບບັນຊີໄດ້');
   }
+}
+
+export async function fetchGeneratedShopCode(
+  shopType: import('../types/shop').ShopType = 'general'
+): Promise<string> {
+  try {
+    const res = await fetch(
+      `/api/admin/generate-shop-code?shopType=${encodeURIComponent(shopType)}`,
+      {
+        method: 'GET',
+        credentials: 'include',
+        cache: 'no-store',
+        headers: getAdminAuthHeaders(false),
+      }
+    );
+    if (res.ok) {
+      const data = (await res.json().catch(() => ({}))) as { shopCode?: string };
+      if (typeof data.shopCode === 'string' && data.shopCode.trim()) {
+        return data.shopCode.trim();
+      }
+    }
+  } catch {
+    // fallback below
+  }
+  const prefix = shopType === 'game_topup' ? 'GAMESHOP' : 'SHOP';
+  const rand = String(Math.floor(1000 + Math.random() * 9000));
+  return `${prefix}-${rand}`;
 }
 
 // Disabled legacy self-registration endpoints kept for backwards-compatible imports

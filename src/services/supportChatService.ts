@@ -13,6 +13,11 @@ import {
   subscribeCustomerChatsFromCloud,
   upsertChatSessionToCloud,
 } from './firebaseDb';
+import {
+  fetchSupportChatSessionsFromServer,
+  syncSupportChatSessionToServer,
+} from './accountSyncService';
+import { readPersistedStrictAdminSession } from './adminAuthService';
 
 export const SUPPORT_CHAT_UPDATED_EVENT = 'minishop-support-chat-updated';
 export const MAX_CHAT_FILE_BYTES = 100 * 1024 * 1024; // 100 MB
@@ -114,6 +119,29 @@ export function subscribeChatSessionRealtime(
   });
 }
 
+export async function hydrateSupportSessionsFromServer(
+  mode: 'admin' | 'customer'
+): Promise<SupportChatSession[]> {
+  const remote = await fetchSupportChatSessionsFromServer(mode);
+  if (!remote || remote.length === 0) return inMemorySessions;
+  const byId = new Map<string, SupportChatSession>();
+  for (const s of inMemorySessions) {
+    byId.set(s.sessionId, s);
+  }
+  for (const r of remote) {
+    const existing = byId.get(r.sessionId);
+    if (!existing || (r.updatedAt || 0) >= (existing.updatedAt || 0)) {
+      byId.set(r.sessionId, r);
+    }
+  }
+  const merged = Array.from(byId.values())
+    .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
+    .slice(0, 120);
+  inMemorySessions = merged;
+  emitChatUpdate();
+  return merged;
+}
+
 export function upsertSupportSession(
   session: SupportChatSession
 ): SupportChatSession[] {
@@ -125,6 +153,11 @@ export function upsertSupportSession(
   void upsertChatSessionToCloud(enriched, ownerUid).catch(() => {
     // Firestore errors are logged by handleFirestoreError
   });
+  const lastMsg = enriched.messages[enriched.messages.length - 1];
+  const isFromAdmin =
+    Boolean(readPersistedStrictAdminSession()?.authenticated) &&
+    lastMsg?.sender === 'store';
+  void syncSupportChatSessionToServer(enriched, isFromAdmin);
   return next;
 }
 

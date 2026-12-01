@@ -331,9 +331,11 @@ interface ManagedAdminRecord {
   storeId?: string;
   storeName?: string;
   shopCode?: string;
+  shopType?: 'general' | 'game_topup';
   shopApplicationId?: string;
   productCategoryText?: string;
   logoUrl?: string;
+  bannerUrl?: string;
   province?: string;
   district?: string;
   village?: string;
@@ -369,10 +371,12 @@ interface StoredShopApplicationRecord {
   customerId: string;
   customerPhone: string;
   storeName: string;
+  shopType?: 'general' | 'game_topup';
   ownerFullName: string;
   productCategoryText: string;
   phone: string;
   logoUrl?: string;
+  bannerUrl?: string;
   province: string;
   district: string;
   village: string;
@@ -679,6 +683,7 @@ interface AdminSessionPayload {
   role: AdminAccountRole;
   storeId?: string;
   storeName?: string;
+  shopType?: 'general' | 'game_topup';
   authMethod?: 'password' | 'google_owner';
   iat: number;
   exp: number;
@@ -694,9 +699,11 @@ function toPublicManagedAdmin(rec: ManagedAdminRecord) {
     storeId: rec.storeId,
     storeName: rec.storeName,
     shopCode: rec.role === 'shop_owner' ? rec.shopCode || rec.adminId : undefined,
+    shopType: rec.role === 'shop_owner' ? rec.shopType || resolveStoreTypeFromShared(rec.storeId) : undefined,
     shopApplicationId: rec.role === 'shop_owner' ? rec.shopApplicationId : undefined,
     productCategoryText: rec.role === 'shop_owner' ? rec.productCategoryText : undefined,
     logoUrl: rec.role === 'shop_owner' ? rec.logoUrl : undefined,
+    bannerUrl: rec.role === 'shop_owner' ? rec.bannerUrl : undefined,
     province: rec.role === 'shop_owner' ? rec.province : undefined,
     district: rec.role === 'shop_owner' ? rec.district : undefined,
     village: rec.role === 'shop_owner' ? rec.village : undefined,
@@ -727,6 +734,15 @@ function resolveStoreNameFromShared(storeId?: string): string | undefined {
     : [];
   const found = stores.find((s) => s && s.id === storeId);
   return typeof found?.name === 'string' && found.name.trim() ? found.name.trim() : undefined;
+}
+
+function resolveStoreTypeFromShared(storeId?: string): 'general' | 'game_topup' {
+  if (!storeId) return 'general';
+  const stores = Array.isArray(persistentDb.shared.stores)
+    ? (persistentDb.shared.stores as Array<{ id?: unknown; shopType?: unknown }>)
+    : [];
+  const found = stores.find((s) => s && s.id === storeId);
+  return found?.shopType === 'game_topup' ? 'game_topup' : 'general';
 }
 
 function orderMatchesStore(order: Record<string, unknown>, storeId: string): boolean {
@@ -1332,6 +1348,168 @@ async function startServer() {
     next();
   });
 
+  // =========================================================================
+  // REAL-TIME SSE HUB (ZERO-PII BROADCAST SIGNALS FOR INSTANT UI SYNC)
+  // =========================================================================
+  const realtimeSseClients = new Set<express.Response>();
+
+  function broadcastRealtimeEvent(
+    type:
+      | 'storefront_updated'
+      | 'game_topups_updated'
+      | 'shop_application_created'
+      | 'shop_applications_updated'
+      | 'customers_updated'
+      | 'customer_deleted'
+      | 'orders_updated'
+      | 'managed_admins_updated'
+      | 'chat_updated',
+    meta?: Record<string, string | number | boolean | undefined>
+  ): void {
+    if (realtimeSseClients.size === 0) return;
+    const payload = JSON.stringify({
+      type,
+      ts: Date.now(),
+      ...(meta || {}),
+    });
+    const frame = `data: ${payload}\n\n`;
+    realtimeSseClients.forEach((clientRes) => {
+      try {
+        clientRes.write(frame);
+      } catch {
+        realtimeSseClients.delete(clientRes);
+      }
+    });
+  }
+
+  app.get('/api/realtime/events', (req, res) => {
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    if (typeof res.flushHeaders === 'function') {
+      res.flushHeaders();
+    }
+
+    realtimeSseClients.add(res);
+    try {
+      res.write(`data: ${JSON.stringify({ type: 'connected', ts: Date.now() })}\n\n`);
+    } catch {
+      realtimeSseClients.delete(res);
+      return;
+    }
+
+    const heartbeat = setInterval(() => {
+      try {
+        res.write(': ping\n\n');
+      } catch {
+        clearInterval(heartbeat);
+        realtimeSseClients.delete(res);
+      }
+    }, 25_000);
+
+    req.on('close', () => {
+      clearInterval(heartbeat);
+      realtimeSseClients.delete(res);
+    });
+  });
+
+  app.get('/api/storefront/public', (_req, res) => {
+    res.json({
+      shared: {
+        stores: persistentDb.shared.stores || [],
+        products: persistentDb.shared.products || [],
+        bankSettings: persistentDb.shared.bankSettings,
+        vouchers: persistentDb.shared.vouchers || [],
+        gameTopUps: persistentDb.shared.gameTopUps || [],
+      },
+    });
+  });
+
+  app.get('/api/chat/sessions', (req, res) => {
+    const mode = req.query.mode === 'admin' ? 'admin' : 'customer';
+    if (!persistentDb.supportChatSessions) {
+      persistentDb.supportChatSessions = {};
+    }
+    if (mode === 'admin') {
+      const adminSession = verifyAdminToken(extractAdminTokenFromReq(req));
+      if (!adminSession) {
+        res.status(401).json({ error: 'ກະລຸນາເຂົ້າສູ່ລະບົບແອັດມິນກ່ອນ' });
+        return;
+      }
+      const all = Object.values(persistentDb.supportChatSessions) as Array<Record<string, unknown>>;
+      const scoped =
+        adminSession.role === 'shop_owner' && adminSession.storeId
+          ? all.filter((s) => s.channel === 'store' && s.storeId === adminSession.storeId)
+          : all;
+      scoped.sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0));
+      res.json({ sessions: scoped.slice(0, 120) });
+      return;
+    }
+
+    const custSession = verifyCustomerToken(extractCustomerTokenFromReq(req));
+    if (!custSession) {
+      res.status(401).json({ error: 'ກະລຸນາເຂົ້າສູ່ລະບົບກ່ອນ' });
+      return;
+    }
+    const own = (Object.values(persistentDb.supportChatSessions) as Array<Record<string, unknown>>)
+      .filter((s) => s.customerId === custSession.customerId)
+      .sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0))
+      .slice(0, 60);
+    res.json({ sessions: own });
+  });
+
+  app.post('/api/chat/sessions', (req, res) => {
+    if (!verifyMutationOrigin(req)) {
+      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
+      return;
+    }
+    const adminSession = verifyAdminToken(extractAdminTokenFromReq(req));
+    const custSession = verifyCustomerToken(extractCustomerTokenFromReq(req));
+    if (!adminSession && !custSession) {
+      res.status(401).json({ error: 'ກະລຸນາເຂົ້າສູ່ລະບົບກ່ອນ' });
+      return;
+    }
+    const rawSession = (req.body as { session?: Record<string, unknown> })?.session;
+    if (!rawSession || typeof rawSession !== 'object' || typeof rawSession.sessionId !== 'string') {
+      res.status(400).json({ error: 'ຂໍ້ມູນແຊັດບໍ່ຖືກຕ້ອງ' });
+      return;
+    }
+    const sessionId = sanitizeShortString(rawSession.sessionId, 120);
+    if (!sessionId) {
+      res.status(400).json({ error: 'ລະຫັດຫ້ອງແຊັດບໍ່ຖືກຕ້ອງ' });
+      return;
+    }
+    if (!adminSession && custSession && rawSession.customerId !== custSession.customerId) {
+      res.status(403).json({ error: 'ບໍ່ມີສິດແກ້ໄຂຫ້ອງແຊັດຂອງຜູ້ອື່ນ' });
+      return;
+    }
+    if (
+      adminSession &&
+      adminSession.role === 'shop_owner' &&
+      adminSession.storeId &&
+      rawSession.storeId !== adminSession.storeId
+    ) {
+      res.status(403).json({ error: 'ບໍ່ມີສິດຕອບແຊັດຮ້ານອື່ນ' });
+      return;
+    }
+
+    if (!persistentDb.supportChatSessions) {
+      persistentDb.supportChatSessions = {};
+    }
+    persistentDb.supportChatSessions[sessionId] = {
+      ...rawSession,
+      sessionId,
+      updatedAt: Number(rawSession.updatedAt) || Date.now(),
+    };
+    savePersistentDb();
+    broadcastRealtimeEvent('chat_updated', {
+      sessionId,
+      storeId: typeof rawSession.storeId === 'string' ? rawSession.storeId : undefined,
+    });
+    res.json({ ok: true });
+  });
+
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, timestamp: Date.now() });
   });
@@ -1360,6 +1538,10 @@ async function startServer() {
       res.json({ authenticated: false });
       return;
     }
+    const resolvedShopType =
+      session.role === 'shop_owner'
+        ? session.shopType || resolveStoreTypeFromShared(session.storeId)
+        : undefined;
     res.json({
       authenticated: true,
       accountId: session.accountId,
@@ -1369,6 +1551,7 @@ async function startServer() {
       role: session.role,
       storeId: session.storeId,
       storeName: session.storeName,
+      shopType: resolvedShopType,
       expiresAt: session.exp,
     });
   });
@@ -1513,6 +1696,10 @@ async function startServer() {
           matched.role === 'shop_owner'
             ? resolveStoreNameFromShared(matched.storeId) || matched.storeName
             : undefined;
+        const resolvedShopType =
+          matched.role === 'shop_owner'
+            ? matched.shopType || resolveStoreTypeFromShared(matched.storeId)
+            : undefined;
         const token = signAdminToken({
           accountId: matched.id,
           adminId: matched.adminId,
@@ -1521,6 +1708,7 @@ async function startServer() {
           role: matched.role,
           storeId: matched.role === 'shop_owner' ? matched.storeId : undefined,
           storeName: resolvedStoreName,
+          shopType: resolvedShopType,
           authMethod: 'password',
           iat: now,
           exp,
@@ -1538,6 +1726,7 @@ async function startServer() {
           role: matched.role,
           storeId: matched.role === 'shop_owner' ? matched.storeId : undefined,
           storeName: resolvedStoreName,
+          shopType: resolvedShopType,
           expiresAt: exp,
           token,
         });
@@ -2830,6 +3019,7 @@ async function startServer() {
     }
 
     savePersistentDb();
+    broadcastRealtimeEvent('orders_updated');
     res.json({ ok: true, order: persistentDb.orders[orderId] });
   });
 
@@ -2861,6 +3051,7 @@ async function startServer() {
 
     delete persistentDb.orders[orderId];
     savePersistentDb();
+    broadcastRealtimeEvent('orders_updated');
     res.json({ ok: true });
   });
 
@@ -2943,8 +3134,102 @@ async function startServer() {
       orderId,
     };
     savePersistentDb();
+    broadcastRealtimeEvent('orders_updated');
     res.json({ ok: true, order: persistentDb.orders[orderId] });
   });
+
+  function sanitizeGameTopUpItemsList(rawList: unknown[]) {
+    return rawList
+      .slice(0, 80)
+      .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+      .map((raw, idx) => {
+        const id =
+          sanitizeShortString(raw.id, 80).replace(/[^a-zA-Z0-9_-]/g, '') ||
+          `game-${Date.now()}-${idx}`;
+        const name = sanitizeShortString(raw.name, 120);
+        if (!name) return null;
+        const regularPriceNum = Number(raw.regularPrice);
+        const promoPriceNum = Number(raw.promoPrice);
+        const stockNum = Number(raw.stock);
+        const image = sanitizeSafeMediaUrl(raw.image, 900000);
+        const logoUrl = sanitizeSafeMediaUrl(raw.logoUrl, 500000);
+        const storeId = sanitizeShortString(raw.storeId, 80) || undefined;
+        const storeName = sanitizeShortString(raw.storeName, 120) || undefined;
+        const storeLogoUrl = sanitizeSafeMediaUrl(raw.storeLogoUrl, 500000) || undefined;
+
+        const rawPackages = Array.isArray(raw.packages) ? raw.packages : [];
+        const packages = rawPackages
+          .slice(0, 40)
+          .filter((p): p is Record<string, unknown> => Boolean(p && typeof p === 'object'))
+          .map((pkg, pIdx) => {
+            const pkgName = sanitizeShortString(pkg.name, 120);
+            const amountLabel = sanitizeShortString(pkg.amountLabel, 120);
+            if (!pkgName && !amountLabel) return null;
+            const pPrice = Number(pkg.price);
+            const pPromo = Number(pkg.promoPrice);
+            const pStock = Number(pkg.stock);
+            const pkgImageUrl = sanitizeSafeMediaUrl(pkg.imageUrl, 600000) || undefined;
+            return {
+              id:
+                sanitizeShortString(pkg.id, 80).replace(/[^a-zA-Z0-9_-]/g, '') ||
+                `pkg-${Date.now()}-${pIdx}`,
+              name: pkgName || amountLabel,
+              amountLabel: amountLabel || pkgName,
+              price:
+                Number.isFinite(pPrice) && pPrice >= 0
+                  ? Math.min(Math.round(pPrice), 1_000_000_000)
+                  : 0,
+              ...(Number.isFinite(pPromo) && pPromo > 0
+                ? { promoPrice: Math.min(Math.round(pPromo), 1_000_000_000) }
+                : {}),
+              ...(sanitizeShortString(pkg.promoDetails, 300)
+                ? { promoDetails: sanitizeShortString(pkg.promoDetails, 300) }
+                : {}),
+              ...(pkgImageUrl ? { imageUrl: pkgImageUrl } : {}),
+              ...(Number.isFinite(pStock) && pStock >= 0
+                ? { stock: Math.min(Math.round(pStock), 1_000_000) }
+                : {}),
+            };
+          })
+          .filter((p): p is NonNullable<typeof p> => p !== null);
+
+        return {
+          id,
+          name,
+          currencyName: sanitizeShortString(raw.currencyName, 80) || 'ເພັດ / ຄູປອງ',
+          discountBadge: sanitizeShortString(raw.discountBadge, 60) || 'ໂປຣໂມຊັນ',
+          headline: sanitizeShortString(raw.headline, 160) || `ເຕີມເກມ ${name}`,
+          subtitle: sanitizeShortString(raw.subtitle, 220),
+          description: sanitizeShortString(raw.description, 600),
+          regularPrice:
+            Number.isFinite(regularPriceNum) && regularPriceNum >= 0
+              ? Math.min(Math.round(regularPriceNum), 1_000_000_000)
+              : 0,
+          promoPrice:
+            Number.isFinite(promoPriceNum) && promoPriceNum >= 0
+              ? Math.min(Math.round(promoPriceNum), 1_000_000_000)
+              : 0,
+          stock:
+            Number.isFinite(stockNum) && stockNum >= 0
+              ? Math.min(Math.round(stockNum), 1_000_000)
+              : 0,
+          image: image || '/assets/aistudio/images_2c6022ae.jpg',
+          ...(logoUrl ? { logoUrl } : {}),
+          logoBgClass: sanitizeShortString(raw.logoBgClass, 60) || 'bg-slate-900',
+          logoImgClass: sanitizeShortString(raw.logoImgClass, 60) || 'object-cover',
+          gradient:
+            sanitizeShortString(raw.gradient, 100) ||
+            'from-[#0F172A] via-[#1E3A8A] to-[#0284C7]',
+          accentColor: sanitizeShortString(raw.accentColor, 60) || 'text-cyan-200',
+          isCustom: Boolean(raw.isCustom),
+          ...(storeId ? { storeId } : {}),
+          ...(storeName ? { storeName } : {}),
+          ...(storeLogoUrl ? { storeLogoUrl } : {}),
+          ...(packages.length > 0 ? { packages } : {}),
+        };
+      })
+      .filter((item): item is NonNullable<typeof item> => item !== null);
+  }
 
   app.put('/api/admin/storefront', (req, res) => {
     if (!verifyMutationOrigin(req)) {
@@ -2965,7 +3250,9 @@ async function startServer() {
         res.status(403).json({ error: 'ບໍ່ພົບຮ້ານຄ້າທີ່ຜູກກັບບັນຊີເຈົ້າຂອງຮ້ານນີ້' });
         return;
       }
-      // Shop owner can update ONLY their own store profile (cannot delete store or edit other stores)
+      const ownShopType = session.shopType || resolveStoreTypeFromShared(ownStoreId);
+
+      // Shop owner can update ONLY their own store profile (cannot delete store, edit other stores, or change shopType)
       if (Array.isArray(body.stores)) {
         const incomingOwnStore = (body.stores as Array<Record<string, unknown>>).find(
           (s) => s && s.id === ownStoreId
@@ -2974,29 +3261,53 @@ async function startServer() {
           const existingStores = Array.isArray(persistentDb.shared.stores)
             ? (persistentDb.shared.stores as Array<Record<string, unknown>>)
             : [];
-          const hasExisting = existingStores.some((s) => s && s.id === ownStoreId);
+          const prevOwn = existingStores.find((s) => s && s.id === ownStoreId);
+          const lockedOwnStore: Record<string, unknown> = {
+            ...incomingOwnStore,
+            id: ownStoreId,
+            shopType: ownShopType,
+            shopCode: prevOwn?.shopCode || incomingOwnStore.shopCode,
+          };
+          const hasExisting = Boolean(prevOwn);
           persistentDb.shared.stores = hasExisting
-            ? existingStores.map((s) => (s && s.id === ownStoreId ? incomingOwnStore : s))
-            : [...existingStores, incomingOwnStore];
+            ? existingStores.map((s) => (s && s.id === ownStoreId ? lockedOwnStore : s))
+            : [...existingStores, lockedOwnStore];
         }
       }
-      // Shop owner can add/edit/delete ONLY products belonging to their own store
-      if (Array.isArray(body.products)) {
-        const existingProducts = Array.isArray(persistentDb.shared.products)
-          ? (persistentDb.shared.products as Array<Record<string, unknown>>)
-          : [];
-        const otherStoreProducts = existingProducts.filter(
-          (p) => p && p.storeId !== ownStoreId
-        );
-        const incomingOwnProducts = (body.products as Array<Record<string, unknown>>)
-          .filter((p) => p && p.storeId === ownStoreId)
-          .slice(0, 300);
-        persistentDb.shared.products = [...incomingOwnProducts, ...otherStoreProducts].slice(
-          0,
-          500
-        );
+
+      if (ownShopType === 'game_topup') {
+        // Game Top-Up shop owner manages ONLY their own gameTopUps (never general products)
+        if (Array.isArray(body.gameTopUps)) {
+          const existingGames = Array.isArray(persistentDb.shared.gameTopUps)
+            ? (persistentDb.shared.gameTopUps as Array<Record<string, unknown>>)
+            : [];
+          const otherGames = existingGames.filter((g) => g && g.storeId !== ownStoreId);
+          const ownIncomingRaw = (body.gameTopUps as Array<Record<string, unknown>>)
+            .filter((g) => g && g.storeId === ownStoreId)
+            .map((g) => ({ ...g, storeId: ownStoreId }));
+          const sanitizedOwn = sanitizeGameTopUpItemsList(ownIncomingRaw);
+          persistentDb.shared.gameTopUps = [...sanitizedOwn, ...otherGames].slice(0, 80);
+        }
+      } else {
+        // General shop owner manages ONLY general products belonging to their own store
+        if (Array.isArray(body.products)) {
+          const existingProducts = Array.isArray(persistentDb.shared.products)
+            ? (persistentDb.shared.products as Array<Record<string, unknown>>)
+            : [];
+          const otherStoreProducts = existingProducts.filter(
+            (p) => p && p.storeId !== ownStoreId
+          );
+          const incomingOwnProducts = (body.products as Array<Record<string, unknown>>)
+            .filter((p) => p && p.storeId === ownStoreId)
+            .slice(0, 300);
+          persistentDb.shared.products = [...incomingOwnProducts, ...otherStoreProducts].slice(
+            0,
+            500
+          );
+        }
       }
       savePersistentDb();
+      broadcastRealtimeEvent(ownShopType === 'game_topup' ? 'game_topups_updated' : 'storefront_updated');
       res.json({ ok: true, shared: persistentDb.shared });
       return;
     }
@@ -3040,55 +3351,10 @@ async function startServer() {
       persistentDb.shared.vouchers = body.vouchers.slice(0, 300);
     }
     if (Array.isArray(body.gameTopUps)) {
-      const sanitizedGames = body.gameTopUps
-        .slice(0, 60)
-        .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
-        .map((raw, idx) => {
-          const id =
-            sanitizeShortString(raw.id, 80).replace(/[^a-zA-Z0-9_-]/g, '') ||
-            `game-${Date.now()}-${idx}`;
-          const name = sanitizeShortString(raw.name, 120);
-          if (!name) return null;
-          const regularPriceNum = Number(raw.regularPrice);
-          const promoPriceNum = Number(raw.promoPrice);
-          const stockNum = Number(raw.stock);
-          const image = sanitizeSafeMediaUrl(raw.image, 900000);
-          const logoUrl = sanitizeSafeMediaUrl(raw.logoUrl, 500000);
-          return {
-            id,
-            name,
-            currencyName: sanitizeShortString(raw.currencyName, 80) || 'ເພັດ / ຄູປອງ',
-            discountBadge: sanitizeShortString(raw.discountBadge, 60) || 'ໂປຣໂມຊັນ',
-            headline: sanitizeShortString(raw.headline, 160) || `ເຕີມເກມ ${name}`,
-            subtitle: sanitizeShortString(raw.subtitle, 220),
-            description: sanitizeShortString(raw.description, 600),
-            regularPrice:
-              Number.isFinite(regularPriceNum) && regularPriceNum >= 0
-                ? Math.min(Math.round(regularPriceNum), 1_000_000_000)
-                : 0,
-            promoPrice:
-              Number.isFinite(promoPriceNum) && promoPriceNum >= 0
-                ? Math.min(Math.round(promoPriceNum), 1_000_000_000)
-                : 0,
-            stock:
-              Number.isFinite(stockNum) && stockNum >= 0
-                ? Math.min(Math.round(stockNum), 1_000_000)
-                : 0,
-            image: image || '/assets/aistudio/images_2c6022ae.jpg',
-            ...(logoUrl ? { logoUrl } : {}),
-            logoBgClass: sanitizeShortString(raw.logoBgClass, 60) || 'bg-slate-900',
-            logoImgClass: sanitizeShortString(raw.logoImgClass, 60) || 'object-cover',
-            gradient:
-              sanitizeShortString(raw.gradient, 100) ||
-              'from-[#0F172A] via-[#1E3A8A] to-[#0284C7]',
-            accentColor: sanitizeShortString(raw.accentColor, 60) || 'text-cyan-200',
-            isCustom: Boolean(raw.isCustom),
-          };
-        })
-        .filter((item): item is NonNullable<typeof item> => item !== null);
-      persistentDb.shared.gameTopUps = sanitizedGames;
+      persistentDb.shared.gameTopUps = sanitizeGameTopUpItemsList(body.gameTopUps);
     }
     savePersistentDb();
+    broadcastRealtimeEvent(Array.isArray(body.gameTopUps) ? 'game_topups_updated' : 'storefront_updated');
     res.json({ ok: true, shared: persistentDb.shared });
   });
 
@@ -3361,6 +3627,7 @@ async function startServer() {
 
     persistentDb.customers[customerId] = record;
     savePersistentDb();
+    broadcastRealtimeEvent('customers_updated', { customerId });
     res.status(201).json({ ok: true, profile: toPublicCustomerProfile(record) });
   });
 
@@ -3395,12 +3662,11 @@ async function startServer() {
 
     let record = persistentDb.customers[customerId];
     if (!record) {
-      // Allow upserting local-only legacy customer into persistentDb when edited by Admin
-      const fullName = sanitizeShortString(body.fullName, 120);
-      const phoneNormalized = normalizePhoneDigits(
-        typeof body.phone === 'string' ? body.phone : ''
-      );
-      if (!customerId || !fullName || phoneNormalized.replace(/\D/g, '').length < 8) {
+      // Allow upserting local-only legacy customer into persistentDb when edited by Admin (no strict field blocking)
+      const fullName = sanitizeShortString(body.fullName, 120) || 'ລູກຄ້າ Mini Shop';
+      const rawPhoneStr = typeof body.phone === 'string' ? body.phone.trim() : '';
+      const phoneNormalized = rawPhoneStr ? normalizePhoneDigits(rawPhoneStr) : '';
+      if (!customerId) {
         res.status(404).json({ error: 'ບໍ່ພົບບັນຊີລູກຄ້າ' });
         return;
       }
@@ -3412,8 +3678,8 @@ async function startServer() {
       record = {
         customerId,
         fullName,
-        phone: phoneNormalized,
-        phoneNormalized,
+        phone: phoneNormalized || rawPhoneStr,
+        phoneNormalized: phoneNormalized || rawPhoneStr,
         passwordSalt: salt,
         passwordHashHex: hashPasswordScrypt(fallbackPass, salt),
         otpVerified: true,
@@ -3436,12 +3702,14 @@ async function startServer() {
       persistentDb.customers[customerId] = record;
     }
 
-    const nextFullName = sanitizeShortString(body.fullName, 120);
-    if (nextFullName) record.fullName = nextFullName;
+    if (typeof body.fullName === 'string') {
+      const nextFullName = sanitizeShortString(body.fullName, 120);
+      if (nextFullName) record.fullName = nextFullName;
+    }
 
     if (typeof body.phone === 'string' && body.phone.trim()) {
-      const nextPhone = normalizePhoneDigits(body.phone);
-      if (nextPhone.replace(/\D/g, '').length >= 8) {
+      const nextPhone = normalizePhoneDigits(body.phone) || sanitizeShortString(body.phone, 32);
+      if (nextPhone) {
         const conflict = findCustomerByNormalizedPhone(nextPhone);
         if (conflict && conflict.customerId !== record.customerId) {
           res.status(409).json({ error: 'ເບີໂທລະສັບນີ້ຊ້ຳກັບລູກຄ້າລາຍອື່ນໃນລະບົບ' });
@@ -3502,6 +3770,7 @@ async function startServer() {
 
     record.updatedAt = Date.now();
     savePersistentDb();
+    broadcastRealtimeEvent('customers_updated', { customerId });
     res.json({ ok: true, profile: toPublicCustomerProfile(record) });
   });
 
@@ -3552,6 +3821,7 @@ async function startServer() {
     }
 
     savePersistentDb();
+    broadcastRealtimeEvent('customers_updated', { customerId });
     res.json({ ok: true, profile: toPublicCustomerProfile(record) });
   });
 
@@ -3585,6 +3855,7 @@ async function startServer() {
       delete persistentDb.customers[customerId];
       savePersistentDb();
     }
+    broadcastRealtimeEvent('customer_deleted', { customerId });
     res.json({ ok: true });
   });
 
@@ -3637,21 +3908,41 @@ async function startServer() {
   ]);
   const VALID_SHOP_BANK_IDS = new Set(['bcel_one', 'ldb', 'jdb', 'indochina']);
 
-  function generateUniqueShopCode(): string {
-    for (let i = 0; i < 80; i += 1) {
-      const code = `SHOP-${crypto.randomInt(100000, 999999)}`;
+  function generateUniqueShopCode(
+    shopType: 'general' | 'game_topup' = 'general'
+  ): string {
+    const prefix = shopType === 'game_topup' ? 'GAMESHOP' : 'SHOP';
+    const existingStores = Array.isArray(persistentDb.shared.stores)
+      ? (persistentDb.shared.stores as Array<{ shopCode?: unknown }>)
+      : [];
+    for (let i = 0; i < 120; i += 1) {
+      const code = `${prefix}-${String(crypto.randomInt(1000, 9999))}`;
+      const norm = normalizeAdminId(code);
       const existsInManaged = Object.values(persistentDb.managedAdmins).some(
-        (m) => normalizeAdminId(m.adminId) === normalizeAdminId(code)
+        (m) =>
+          normalizeAdminId(m.adminId) === norm ||
+          (m.shopCode && normalizeAdminId(m.shopCode) === norm)
       );
       const existsInApps = Object.values(persistentDb.shopApplications || {}).some(
-        (a) =>
-          a.approvedShopCode &&
-          normalizeAdminId(a.approvedShopCode) === normalizeAdminId(code)
+        (a) => a.approvedShopCode && normalizeAdminId(a.approvedShopCode) === norm
       );
-      if (!existsInManaged && !existsInApps) return code;
+      const existsInStores = existingStores.some(
+        (s) => typeof s?.shopCode === 'string' && normalizeAdminId(s.shopCode) === norm
+      );
+      if (!existsInManaged && !existsInApps && !existsInStores) return code;
     }
-    return `SHOP-${String(Date.now()).slice(-6)}`;
+    return `${prefix}-${String(Date.now()).slice(-4)}`;
   }
+
+  app.get('/api/admin/generate-shop-code', (req, res) => {
+    const session = verifyAdminToken(extractAdminTokenFromReq(req));
+    if (!session || session.role === 'shop_owner') {
+      res.status(403).json({ error: 'ສະເພາະແອັດມິນເທົ່ານັ້ນ' });
+      return;
+    }
+    const shopType = req.query.shopType === 'game_topup' ? 'game_topup' : 'general';
+    res.json({ shopCode: generateUniqueShopCode(shopType), shopType });
+  });
 
   function pushNotificationToCustomer(
     customerId: string,
@@ -3695,9 +3986,13 @@ async function startServer() {
     }
 
     const body = req.body as Record<string, unknown>;
+    const shopType: 'general' | 'game_topup' =
+      body.shopType === 'game_topup' ? 'game_topup' : 'general';
     const storeName = sanitizeShortString(body.storeName, 120);
     const ownerFullName = sanitizeShortString(body.ownerFullName, 120);
-    const productCategoryText = sanitizeShortString(body.productCategoryText, 200);
+    const productCategoryText =
+      sanitizeShortString(body.productCategoryText, 200) ||
+      (shopType === 'game_topup' ? 'ເຕີມເກມ & ແພັກເກັດເກມ' : 'ສິນຄ້າທົ່ວໄປ');
     const phone = normalizePhoneDigits(typeof body.phone === 'string' ? body.phone : '');
     const province = sanitizeShortString(body.province, 100);
     const district = sanitizeShortString(body.district, 100);
@@ -3712,6 +4007,7 @@ async function startServer() {
     const docSelfieImageUrl = sanitizeSafeMediaUrl(body.docSelfieImageUrl, 1_500_000) || '';
     const ownerFaceImageUrl = sanitizeSafeMediaUrl(body.ownerFaceImageUrl, 1_500_000) || '';
     const logoUrl = sanitizeSafeMediaUrl(body.logoUrl, 900_000);
+    const bannerUrl = sanitizeSafeMediaUrl(body.bannerUrl, 1_200_000);
     const bankId =
       typeof body.bankId === 'string' && VALID_SHOP_BANK_IDS.has(body.bankId)
         ? (body.bankId as StoredShopApplicationRecord['bankId'])
@@ -3724,25 +4020,10 @@ async function startServer() {
     );
     const email = sanitizeShortString(body.email, 160).toLowerCase();
 
-    if (
-      !storeName ||
-      !ownerFullName ||
-      !productCategoryText ||
-      phone.replace(/\D/g, '').length < 8 ||
-      !province ||
-      !district ||
-      !village ||
-      !docNumber ||
-      !docFrontImageUrl ||
-      (docType === 'id_card' && !docBackImageUrl) ||
-      !docSelfieImageUrl ||
-      !ownerFaceImageUrl ||
-      !bankAccountName ||
-      bankAccountNumber.length < 6 ||
-      !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)
-    ) {
+    // Unlocked flexible validation: only require storeName, ownerFullName, and phone (no bank-name matching or strict document restriction)
+    if (!storeName || !ownerFullName || phone.replace(/\D/g, '').length < 6) {
       res.status(400).json({
-        error: 'ກະລຸນາປ້ອນຂໍ້ມູນ ແລະ ຖ່າຍຮູບເອກະສານປະກອບການສະໝັກຮ້ານຄ້າໃຫ້ຄົບຖ້ວນ',
+        error: 'ກະລຸນາປ້ອນຊື່ຮ້ານຄ້າ, ຊື່ເຈົ້າຂອງຮ້ານ ແລະ ເບີໂທລະສັບ',
       });
       return;
     }
@@ -3773,17 +4054,19 @@ async function startServer() {
       customerId: customer.customerId,
       customerPhone: customer.phone,
       storeName,
+      shopType,
       ownerFullName,
       productCategoryText,
       phone,
       logoUrl,
+      bannerUrl,
       province,
       district,
       village,
       docType,
       docNumber,
       docFrontImageUrl,
-      docBackImageUrl: docType === 'id_card' ? docBackImageUrl : undefined,
+      docBackImageUrl,
       docSelfieImageUrl,
       ownerFaceImageUrl,
       bankId,
@@ -3801,6 +4084,11 @@ async function startServer() {
 
     persistentDb.shopApplications[id] = record;
     savePersistentDb();
+    broadcastRealtimeEvent('shop_application_created', {
+      applicationId: id,
+      storeName,
+      shopType,
+    });
     res.status(201).json({ ok: true, application: record });
   });
 
@@ -3823,6 +4111,9 @@ async function startServer() {
     }
 
     const body = req.body as Record<string, unknown>;
+    if (body.shopType === 'general' || body.shopType === 'game_topup') {
+      existing.shopType = body.shopType;
+    }
     if (typeof body.storeName === 'string' && body.storeName.trim()) {
       existing.storeName = sanitizeShortString(body.storeName, 120);
     }
@@ -3834,21 +4125,21 @@ async function startServer() {
     }
     if (typeof body.phone === 'string' && body.phone.trim()) {
       const nextPhone = normalizePhoneDigits(body.phone);
-      if (nextPhone.replace(/\D/g, '').length >= 8) existing.phone = nextPhone;
+      if (nextPhone.replace(/\D/g, '').length >= 6) existing.phone = nextPhone;
     }
-    if (typeof body.province === 'string' && body.province.trim()) {
+    if (typeof body.province === 'string') {
       existing.province = sanitizeShortString(body.province, 100);
     }
-    if (typeof body.district === 'string' && body.district.trim()) {
+    if (typeof body.district === 'string') {
       existing.district = sanitizeShortString(body.district, 100);
     }
-    if (typeof body.village === 'string' && body.village.trim()) {
+    if (typeof body.village === 'string') {
       existing.village = sanitizeShortString(body.village, 120);
     }
     if (typeof body.docType === 'string' && VALID_SHOP_DOC_TYPES.has(body.docType)) {
       existing.docType = body.docType as StoredShopApplicationRecord['docType'];
     }
-    if (typeof body.docNumber === 'string' && body.docNumber.trim()) {
+    if (typeof body.docNumber === 'string') {
       existing.docNumber = sanitizeShortString(body.docNumber, 80);
     }
     if (body.logoUrl !== undefined) {
@@ -3856,6 +4147,12 @@ async function startServer() {
         body.logoUrl === '' || body.logoUrl === null
           ? undefined
           : sanitizeSafeMediaUrl(body.logoUrl, 900_000);
+    }
+    if (body.bannerUrl !== undefined) {
+      existing.bannerUrl =
+        body.bannerUrl === '' || body.bannerUrl === null
+          ? undefined
+          : sanitizeSafeMediaUrl(body.bannerUrl, 1_200_000);
     }
     if (body.docFrontImageUrl !== undefined) {
       const safe = sanitizeSafeMediaUrl(body.docFrontImageUrl, 1_500_000);
@@ -3881,16 +4178,16 @@ async function startServer() {
     if (typeof body.bankName === 'string' && body.bankName.trim()) {
       existing.bankName = sanitizeShortString(body.bankName, 80);
     }
-    if (typeof body.bankAccountName === 'string' && body.bankAccountName.trim()) {
+    if (typeof body.bankAccountName === 'string') {
       existing.bankAccountName = sanitizeShortString(body.bankAccountName, 120);
     }
-    if (typeof body.bankAccountNumber === 'string' && body.bankAccountNumber.trim()) {
+    if (typeof body.bankAccountNumber === 'string') {
       existing.bankAccountNumber = sanitizeShortString(body.bankAccountNumber, 64).replace(
         /[^0-9]/g,
         ''
       );
     }
-    if (typeof body.email === 'string' && body.email.trim()) {
+    if (typeof body.email === 'string') {
       existing.email = sanitizeShortString(body.email, 160).toLowerCase();
     }
     if (typeof body.adminNote === 'string') {
@@ -3904,8 +4201,10 @@ async function startServer() {
       if (linkedAcc) {
         linkedAcc.displayName = existing.ownerFullName;
         linkedAcc.storeName = existing.storeName;
+        linkedAcc.shopType = existing.shopType || 'general';
         linkedAcc.productCategoryText = existing.productCategoryText;
         linkedAcc.logoUrl = existing.logoUrl;
+        linkedAcc.bannerUrl = existing.bannerUrl;
         linkedAcc.province = existing.province;
         linkedAcc.district = existing.district;
         linkedAcc.village = existing.village;
@@ -3924,6 +4223,7 @@ async function startServer() {
       }
     }
     if (existing.approvedStoreId && Array.isArray(persistentDb.shared.stores)) {
+      const cityLabel = [existing.province, existing.district].filter(Boolean).join(' · ') || 'ນະຄອນຫຼວງວຽງຈັນ';
       persistentDb.shared.stores = (
         persistentDb.shared.stores as Array<Record<string, unknown>>
       ).map((st) =>
@@ -3931,12 +4231,14 @@ async function startServer() {
           ? {
               ...st,
               name: existing.storeName,
+              shopType: existing.shopType || st.shopType || 'general',
               logoUrl: existing.logoUrl || st.logoUrl,
+              bannerUrl: existing.bannerUrl || st.bannerUrl,
               city: {
-                lo: `${existing.province} · ${existing.district}`,
-                th: `${existing.province} · ${existing.district}`,
-                en: `${existing.province} · ${existing.district}`,
-                zh: `${existing.province} · ${existing.district}`,
+                lo: cityLabel,
+                th: cityLabel,
+                en: cityLabel,
+                zh: cityLabel,
               },
             }
           : st
@@ -3944,6 +4246,8 @@ async function startServer() {
     }
 
     savePersistentDb();
+    broadcastRealtimeEvent('shop_applications_updated', { applicationId: id });
+    broadcastRealtimeEvent('storefront_updated');
     res.json({ ok: true, application: existing });
   });
 
@@ -4019,6 +4323,7 @@ async function startServer() {
     });
 
     savePersistentDb();
+    broadcastRealtimeEvent('shop_applications_updated', { applicationId: id });
     res.json({ ok: true, application: existing });
   });
 
@@ -4040,7 +4345,7 @@ async function startServer() {
       return;
     }
 
-    const body = req.body as { shopCode?: unknown; password?: unknown };
+    const body = req.body as { shopCode?: unknown; password?: unknown; shopType?: unknown };
     const cleanPass =
       typeof body.password === 'string' ? normalizePasswordInput(body.password) : '';
     if (cleanPass.length < 4 || cleanPass.length > 128) {
@@ -4048,10 +4353,25 @@ async function startServer() {
       return;
     }
 
-    const requestedShopCode =
-      typeof body.shopCode === 'string' && body.shopCode.trim()
-        ? cleanAdminIdStrict(body.shopCode)
-        : generateUniqueShopCode();
+    const shopType: 'general' | 'game_topup' =
+      body.shopType === 'game_topup'
+        ? 'game_topup'
+        : body.shopType === 'general'
+        ? 'general'
+        : existing.shopType === 'game_topup'
+        ? 'game_topup'
+        : 'general';
+    existing.shopType = shopType;
+
+    const expectedPrefix = shopType === 'game_topup' ? 'GAMESHOP-' : 'SHOP-';
+    const rawRequestedCode =
+      typeof body.shopCode === 'string' ? cleanAdminIdStrict(body.shopCode).toUpperCase() : '';
+    const isValidAutoCode =
+      rawRequestedCode.startsWith(expectedPrefix) &&
+      /^(SHOP|GAMESHOP)-\d{4}$/.test(rawRequestedCode);
+    const requestedShopCode = isValidAutoCode
+      ? rawRequestedCode
+      : generateUniqueShopCode(shopType);
 
     const superCfg = getSingleAuthorizedAdmin();
     if (
@@ -4070,7 +4390,7 @@ async function startServer() {
     );
     if (duplicateManaged) {
       res.status(409).json({
-        error: 'ລະຫັດຮ້ານ (Shop ID) ຫຼື ເບີໂທນີ້ມີຢູ່ໃນບັນຊີຫຼັງບ້ານແລ້ວ ກະລຸນາປ່ຽນລະຫັດຮ້ານໃໝ່',
+        error: 'ລະຫັດຮ້ານ (Shop ID) ຫຼື ເບີໂທນີ້ມີຢູ່ໃນບັນຊີຫຼັງບ້ານແລ້ວ',
       });
       return;
     }
@@ -4078,16 +4398,20 @@ async function startServer() {
     const nowTs = Date.now();
     const nowStr = new Date(nowTs).toLocaleString('lo-LA');
     const storeId = existing.approvedStoreId || `store-${nowTs}-${crypto.randomInt(100, 999)}`;
+    const cityLabel = [existing.province, existing.district].filter(Boolean).join(' · ') || 'ນະຄອນຫຼວງວຽງຈັນ';
     const newStore = {
       id: storeId,
       name: existing.storeName,
+      shopType,
+      shopCode: requestedShopCode,
       city: {
-        lo: `${existing.province} · ${existing.district}`,
-        th: `${existing.province} · ${existing.district}`,
-        en: `${existing.province} · ${existing.district}`,
-        zh: `${existing.province} · ${existing.district}`,
+        lo: cityLabel,
+        th: cityLabel,
+        en: cityLabel,
+        zh: cityLabel,
       },
       logoUrl: existing.logoUrl || undefined,
+      bannerUrl: existing.bannerUrl || undefined,
       isCustom: true,
     };
 
@@ -4115,9 +4439,11 @@ async function startServer() {
       storeId,
       storeName: existing.storeName,
       shopCode: requestedShopCode,
+      shopType,
       shopApplicationId: existing.id,
       productCategoryText: existing.productCategoryText,
       logoUrl: existing.logoUrl,
+      bannerUrl: existing.bannerUrl,
       province: existing.province,
       district: existing.district,
       village: existing.village,
@@ -4149,7 +4475,8 @@ async function startServer() {
     existing.approvedAdminAccountId = accountId;
     existing.updatedAt = nowStr;
 
-    const approvedBody = `ຍິນດີດ້ວຍ! ຮ້ານ "${existing.storeName}" ໄດ້ຮັບການອະນຸມັດແລ້ວ · ລະຫັດຮ້ານ (Shop ID): ${requestedShopCode} · ເບີໂທເຂົ້າລະບົບ: ${phoneNormalized} (ກະລຸນາເຂົ້າສູ່ລະບົບຫຼັງບ້ານໃນໂໝດເຈົ້າຂອງຮ້ານ)`;
+    const shopTypeLabel = shopType === 'game_topup' ? 'ຮ້ານເຕີມເກມ' : 'ຮ້ານຄ້າທົ່ວໄປ';
+    const approvedBody = `ຍິນດີດ້ວຍ! ${shopTypeLabel} "${existing.storeName}" ໄດ້ຮັບການອະນຸມັດແລ້ວ · ລະຫັດຮ້ານ (Shop ID): ${requestedShopCode} · ເບີໂທເຂົ້າລະບົບ: ${phoneNormalized}`;
     pushNotificationToCustomer(existing.customerId, {
       id: `SHOPAPP-APP-${nowTs}`,
       groupKey: `shop_application:${existing.id}`,
@@ -4176,6 +4503,9 @@ async function startServer() {
     });
 
     savePersistentDb();
+    broadcastRealtimeEvent('shop_applications_updated', { applicationId: id });
+    broadcastRealtimeEvent('storefront_updated');
+    broadcastRealtimeEvent('managed_admins_updated');
     res.json({
       ok: true,
       application: existing,
@@ -4198,9 +4528,13 @@ async function startServer() {
     }
 
     const body = req.body as Record<string, unknown>;
+    const shopType: 'general' | 'game_topup' =
+      body.shopType === 'game_topup' ? 'game_topup' : 'general';
     const storeName = sanitizeShortString(body.storeName, 120);
     const ownerFullName = sanitizeShortString(body.ownerFullName, 120);
-    const productCategoryText = sanitizeShortString(body.productCategoryText, 200);
+    const productCategoryText =
+      sanitizeShortString(body.productCategoryText, 200) ||
+      (shopType === 'game_topup' ? 'ເຕີມເກມ & ແພັກເກັດເກມ' : 'ສິນຄ້າທົ່ວໄປ');
     const phoneNormalized = normalizePhoneDigits(
       typeof body.phone === 'string' ? body.phone : ''
     );
@@ -4217,6 +4551,7 @@ async function startServer() {
     const docSelfieImageUrl = sanitizeSafeMediaUrl(body.docSelfieImageUrl, 1_500_000) || '';
     const ownerFaceImageUrl = sanitizeSafeMediaUrl(body.ownerFaceImageUrl, 1_500_000) || '';
     const logoUrl = sanitizeSafeMediaUrl(body.logoUrl, 900_000);
+    const bannerUrl = sanitizeSafeMediaUrl(body.bannerUrl, 1_200_000);
     const bankId =
       typeof body.bankId === 'string' && VALID_SHOP_BANK_IDS.has(body.bankId)
         ? (body.bankId as StoredShopApplicationRecord['bankId'])
@@ -4228,24 +4563,24 @@ async function startServer() {
       ''
     );
     const email = sanitizeShortString(body.email, 160).toLowerCase();
+    const expectedPrefix = shopType === 'game_topup' ? 'GAMESHOP-' : 'SHOP-';
+    const rawCode =
+      typeof body.shopCode === 'string' ? cleanAdminIdStrict(body.shopCode).toUpperCase() : '';
     const shopCode =
-      typeof body.shopCode === 'string' && body.shopCode.trim()
-        ? cleanAdminIdStrict(body.shopCode)
-        : generateUniqueShopCode();
+      rawCode.startsWith(expectedPrefix) && /^(SHOP|GAMESHOP)-\d{4}$/.test(rawCode)
+        ? rawCode
+        : generateUniqueShopCode(shopType);
     const cleanPass =
       typeof body.password === 'string' ? normalizePasswordInput(body.password) : '';
 
     if (
       !storeName ||
       !ownerFullName ||
-      phoneNormalized.replace(/\D/g, '').length < 8 ||
-      !province ||
-      !district ||
-      !village ||
+      phoneNormalized.replace(/\D/g, '').length < 6 ||
       cleanPass.length < 4
     ) {
       res.status(400).json({
-        error: 'ກະລຸນາປ້ອນຊື່ຮ້ານ, ຊື່ເຈົ້າຂອງຮ້ານ, ເບີໂທ, ທີ່ຕັ້ງ (ແຂວງ/ເມືອງ/ບ້ານ) ແລະ ລະຫັດຜ່ານໃຫ້ຄົບຖ້ວນ',
+        error: 'ກະລຸນາປ້ອນຊື່ຮ້ານ, ຊື່ເຈົ້າຂອງຮ້ານ, ເບີໂທ ແລະ ລະຫັດຜ່ານ (ຢ່າງໜ້ອຍ 4 ຕົວອັກສອນ)',
       });
       return;
     }
@@ -4274,17 +4609,21 @@ async function startServer() {
     const storeId = `store-${nowTs}-${crypto.randomInt(100, 999)}`;
     const appId = `SHOPAPP-${nowTs}-${crypto.randomInt(100, 999)}`;
     const accountId = `SHOPOWN-${nowTs}-${crypto.randomInt(100, 999)}`;
+    const cityLabel = [province, district].filter(Boolean).join(' · ') || 'ນະຄອນຫຼວງວຽງຈັນ';
 
     const newStore = {
       id: storeId,
       name: storeName,
+      shopType,
+      shopCode,
       city: {
-        lo: `${province} · ${district}`,
-        th: `${province} · ${district}`,
-        en: `${province} · ${district}`,
-        zh: `${province} · ${district}`,
+        lo: cityLabel,
+        th: cityLabel,
+        en: cityLabel,
+        zh: cityLabel,
       },
       logoUrl: logoUrl || undefined,
+      bannerUrl: bannerUrl || undefined,
       isCustom: true,
     };
 
@@ -4298,22 +4637,24 @@ async function startServer() {
       customerId: 'ADMIN-CREATED',
       customerPhone: phoneNormalized,
       storeName,
+      shopType,
       ownerFullName,
-      productCategoryText: productCategoryText || 'ສິນຄ້າທົ່ວໄປ',
+      productCategoryText,
       phone: phoneNormalized,
       logoUrl,
+      bannerUrl,
       province,
       district,
       village,
       docType,
       docNumber: docNumber || '-',
       docFrontImageUrl,
-      docBackImageUrl: docType === 'id_card' ? docBackImageUrl : undefined,
+      docBackImageUrl,
       docSelfieImageUrl,
       ownerFaceImageUrl,
       bankId,
       bankName,
-      bankAccountName: bankAccountName || ownerFullName,
+      bankAccountName,
       bankAccountNumber,
       email,
       status: 'approved',
@@ -4342,9 +4683,11 @@ async function startServer() {
       storeId,
       storeName,
       shopCode,
+      shopType,
       shopApplicationId: appId,
       productCategoryText: appRecord.productCategoryText,
       logoUrl,
+      bannerUrl,
       province,
       district,
       village,
@@ -4370,6 +4713,9 @@ async function startServer() {
 
     persistentDb.managedAdmins[accountId] = ownerAccount;
     savePersistentDb();
+    broadcastRealtimeEvent('shop_applications_updated', { applicationId: appId });
+    broadcastRealtimeEvent('storefront_updated');
+    broadcastRealtimeEvent('managed_admins_updated');
 
     res.status(201).json({
       ok: true,

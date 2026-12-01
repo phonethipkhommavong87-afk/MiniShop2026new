@@ -97,11 +97,27 @@ export interface StorePromotion {
   endDate: string; // YYYY-MM-DD
 }
 
+export type ShopType = 'general' | 'game_topup';
+
+export interface GameTopUpPackage {
+  id: string;
+  name: string;
+  amountLabel: string;
+  price: number;
+  promoPrice?: number;
+  promoDetails?: string;
+  imageUrl?: string;
+  stock?: number;
+}
+
 export interface StoreProfile {
   id: string;
   name: string;
   city: Record<AppLanguage, string>;
   logoUrl?: string;
+  bannerUrl?: string;
+  shopType?: ShopType;
+  shopCode?: string;
   promotion?: StorePromotion;
   isCustom?: boolean;
 }
@@ -491,9 +507,11 @@ export interface ManagedAdminAccount {
   storeId?: string;
   storeName?: string;
   shopCode?: string;
+  shopType?: ShopType;
   shopApplicationId?: string;
   productCategoryText?: string;
   logoUrl?: string;
+  bannerUrl?: string;
   province?: string;
   district?: string;
   village?: string;
@@ -530,10 +548,12 @@ export interface ShopApplicationRecord {
   customerId: string;
   customerPhone: string;
   storeName: string;
+  shopType?: ShopType;
   ownerFullName: string;
   productCategoryText: string;
   phone: string;
   logoUrl?: string;
+  bannerUrl?: string;
   province: string;
   district: string;
   village: string;

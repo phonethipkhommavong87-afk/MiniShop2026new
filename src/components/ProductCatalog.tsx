@@ -136,7 +136,20 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
 
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
+    const gameTopUpStoreIds = new Set(
+      (stores || [])
+        .filter((s) => s.shopType === 'game_topup')
+        .map((s) => s.id)
+    );
     return products.filter((product) => {
+      const storeMeta = getProductStoreMeta(product, language, stores);
+      if (
+        storeMeta.store.shopType === 'game_topup' ||
+        gameTopUpStoreIds.has(storeMeta.store.id)
+      ) {
+        return false;
+      }
+
       const localizedCat = getLocalizedCategoryLabel(
         product.category,
         language,
@@ -155,7 +168,6 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
         (selectedCollection === 'promotion' &&
           ((product.discountPercent || 0) > 0 || product.isBuyOneGetOne));
 
-      const storeMeta = getProductStoreMeta(product, language, stores);
       const matchesStore =
         !selectedStore || storeMeta.store.id === selectedStore.id;
       const matchesSearch =

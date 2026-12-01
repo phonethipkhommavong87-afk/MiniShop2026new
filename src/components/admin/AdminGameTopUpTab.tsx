@@ -1,27 +1,42 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   Edit3,
   Gamepad2,
+  Gem,
   ImagePlus,
+  Lock,
   Package,
   Plus,
+  RefreshCw,
   Save,
   Sparkles,
+  Store,
   Trash2,
   Upload,
   X,
 } from 'lucide-react';
-import { AppLanguage } from '../../types/shop';
+import {
+  AppLanguage,
+  GameTopUpPackage,
+  StoreProfile,
+} from '../../types/shop';
 import { GameTopUpItem } from '../GameTopUpBanner';
 import { LOGO_GAMING_CATEGORY_URL } from '../../data/brandLogos';
 import { useCurrency } from '../../context/CurrencyContext';
+import { fetchGeneratedShopCode } from '../../services/adminAuthService';
+import { StoreLogoAvatar } from '../StoreLogoAvatar';
 
 interface AdminGameTopUpTabProps {
   language: AppLanguage;
   gameTopUps: GameTopUpItem[];
+  stores?: StoreProfile[];
+  onSaveStore?: (store: StoreProfile) => void;
+  onDeleteStore?: (storeId: string) => void;
   onSaveGameTopUp: (game: GameTopUpItem) => void;
   onDeleteGameTopUp: (gameId: string) => void;
+  isShopOwnerView?: boolean;
+  scopedStoreId?: string;
 }
 
 const GRADIENT_PRESETS = [
@@ -85,13 +100,206 @@ function compressImageFile(
   });
 }
 
+function generateLocalGameShopCode(): string {
+  const num = Math.floor(1000 + Math.random() * 9000);
+  return `GAMESHOP-${num}`;
+}
+
 export const AdminGameTopUpTab: React.FC<AdminGameTopUpTabProps> = ({
   gameTopUps,
+  stores = [],
+  onSaveStore,
+  onDeleteStore,
   onSaveGameTopUp,
   onDeleteGameTopUp,
+  isShopOwnerView = false,
+  scopedStoreId,
 }) => {
   const { formatPrice } = useCurrency();
+
+  // Dedicated Game Top-Up Stores (strictly separated from general stores)
+  const gameTopUpStores = useMemo(() => {
+    const filtered = stores.filter((s) => s.shopType === 'game_topup');
+    if (isShopOwnerView && scopedStoreId) {
+      return filtered.filter((s) => s.id === scopedStoreId);
+    }
+    return filtered;
+  }, [stores, isShopOwnerView, scopedStoreId]);
+
+  const visibleGameTopUps = useMemo(() => {
+    if (isShopOwnerView && scopedStoreId) {
+      return gameTopUps.filter((g) => g.storeId === scopedStoreId);
+    }
+    return gameTopUps;
+  }, [gameTopUps, isShopOwnerView, scopedStoreId]);
+
+  // =========================================================================
+  // SECTION 1: Dedicated Game Top-Up Shop Creation & Management
+  // =========================================================================
+  const [editingShopId, setEditingShopId] = useState<string | null>(null);
+  const [shopCode, setShopCode] = useState<string>('');
+  const [isGeneratingCode, setIsGeneratingCode] = useState(false);
+  const [shopName, setShopName] = useState('');
+  const [shopCity, setShopCity] = useState('ນະຄອນຫຼວງວຽງຈັນ');
+  const [shopLogoUrl, setShopLogoUrl] = useState('');
+  const [shopBannerUrl, setShopBannerUrl] = useState('');
+  const [shopFeedback, setShopFeedback] = useState<{
+    type: 'success' | 'error';
+    message: string;
+  } | null>(null);
+  const [pendingDeleteShopId, setPendingDeleteShopId] = useState<string | null>(
+    null
+  );
+
+  const shopLogoInputRef = useRef<HTMLInputElement | null>(null);
+  const shopBannerInputRef = useRef<HTMLInputElement | null>(null);
+
+  const loadAutoShopCode = async () => {
+    setIsGeneratingCode(true);
+    try {
+      const code = await fetchGeneratedShopCode('game_topup');
+      setShopCode(code);
+    } catch {
+      setShopCode(generateLocalGameShopCode());
+    } finally {
+      setIsGeneratingCode(false);
+    }
+  };
+
+  // Auto-generate GAMESHOP-XXXX on mount (Admin) or load owner's shop profile
+  useEffect(() => {
+    if (isShopOwnerView && scopedStoreId) {
+      const ownShop = stores.find((s) => s.id === scopedStoreId);
+      if (ownShop) {
+        setEditingShopId(ownShop.id);
+        setShopCode(ownShop.shopCode || generateLocalGameShopCode());
+        setShopName(ownShop.name);
+        setShopCity(ownShop.city?.lo || 'ນະຄອນຫຼວງວຽງຈັນ');
+        setShopLogoUrl(ownShop.logoUrl || '');
+        setShopBannerUrl(ownShop.bannerUrl || '');
+      }
+      return;
+    }
+    if (!editingShopId && !shopCode) {
+      void loadAutoShopCode();
+    }
+  }, [isShopOwnerView, scopedStoreId, stores]);
+
+  const resetShopForm = () => {
+    if (isShopOwnerView) return;
+    setEditingShopId(null);
+    setShopName('');
+    setShopCity('ນະຄອນຫຼວງວຽງຈັນ');
+    setShopLogoUrl('');
+    setShopBannerUrl('');
+    setShopFeedback(null);
+    void loadAutoShopCode();
+  };
+
+  const handleLoadShopForEdit = (shop: StoreProfile) => {
+    setEditingShopId(shop.id);
+    setShopCode(shop.shopCode || generateLocalGameShopCode());
+    setShopName(shop.name);
+    setShopCity(shop.city?.lo || 'ນະຄອນຫຼວງວຽງຈັນ');
+    setShopLogoUrl(shop.logoUrl || '');
+    setShopBannerUrl(shop.bannerUrl || '');
+    setShopFeedback(null);
+  };
+
+  const handleUploadShopMedia = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+    target: 'logo' | 'banner'
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setShopFeedback({
+        type: 'error',
+        message: 'ກະລຸນາເລືອກໄຟລ໌ຮູບພາບເທົ່ານັ້ນ',
+      });
+      return;
+    }
+    setIsProcessingImg(true);
+    setShopFeedback(null);
+    try {
+      const compressed =
+        target === 'logo'
+          ? await compressImageFile(file, 360, 360, 0.85)
+          : await compressImageFile(file, 1280, 720, 0.82);
+      if (target === 'logo') setShopLogoUrl(compressed);
+      else setShopBannerUrl(compressed);
+    } catch {
+      setShopFeedback({
+        type: 'error',
+        message: 'ອັບໂຫຼດຮູບພາບບໍ່ສຳເລັດ ກະລຸນາລອງໃໝ່',
+      });
+    } finally {
+      setIsProcessingImg(false);
+      if (target === 'logo' && shopLogoInputRef.current)
+        shopLogoInputRef.current.value = '';
+      if (target === 'banner' && shopBannerInputRef.current)
+        shopBannerInputRef.current.value = '';
+    }
+  };
+
+  const handleSaveGameShop = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onSaveStore) return;
+    setShopFeedback(null);
+
+    const trimmedName = shopName.trim();
+    if (!trimmedName) {
+      setShopFeedback({
+        type: 'error',
+        message: 'ກະລຸນາປ້ອນຊື່ຮ້ານເຕີມເກມ',
+      });
+      return;
+    }
+
+    const existing = editingShopId
+      ? stores.find((s) => s.id === editingShopId)
+      : undefined;
+    const finalShopCode =
+      existing?.shopCode || shopCode || generateLocalGameShopCode();
+    const cityLabel = shopCity.trim() || 'ນະຄອນຫຼວງວຽງຈັນ';
+
+    const record: StoreProfile = {
+      id: existing?.id || `store_game_${Date.now().toString(36)}`,
+      name: trimmedName,
+      shopType: 'game_topup',
+      shopCode: finalShopCode,
+      logoUrl: shopLogoUrl.trim() || undefined,
+      bannerUrl: shopBannerUrl.trim() || undefined,
+      city: {
+        lo: cityLabel,
+        th: cityLabel,
+        en: cityLabel,
+        zh: cityLabel,
+      },
+      promotion: existing?.promotion,
+      isCustom: true,
+    };
+
+    onSaveStore(record);
+    setSelectedStoreId(record.id);
+    setShopFeedback({
+      type: 'success',
+      message: existing
+        ? `ອັບເດດຮ້ານເຕີມເກມ "${trimmedName}" (${finalShopCode}) ຮຽບຮ້ອຍແລ້ວ`
+        : `ສ້າງຮ້ານເຕີມເກມ "${trimmedName}" (${finalShopCode}) ສຳເລັດແລ້ວ`,
+    });
+    if (!isShopOwnerView) {
+      resetShopForm();
+    }
+  };
+
+  // =========================================================================
+  // SECTION 2: Game Top-Up Products & Multi-Package Builder (Isolated)
+  // =========================================================================
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [selectedStoreId, setSelectedStoreId] = useState<string>(
+    scopedStoreId || ''
+  );
   const [name, setName] = useState('');
   const [currencyName, setCurrencyName] = useState('ເພັດ (Diamonds)');
   const [logoUrl, setLogoUrl] = useState('');
@@ -101,16 +309,39 @@ export const AdminGameTopUpTab: React.FC<AdminGameTopUpTabProps> = ({
   const [promoPrice, setPromoPrice] = useState('');
   const [stock, setStock] = useState('100');
   const [gradientIndex, setGradientIndex] = useState(0);
+  const [packages, setPackages] = useState<GameTopUpPackage[]>([]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [isProcessingImg, setIsProcessingImg] = useState(false);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
 
+  // New Package inline inputs
+  const [pkgName, setPkgName] = useState('');
+  const [pkgAmount, setPkgAmount] = useState('');
+  const [pkgPrice, setPkgPrice] = useState('');
+  const [pkgPromoPrice, setPkgPromoPrice] = useState('');
+  const [pkgPromoDetails, setPkgPromoDetails] = useState('');
+  const [pkgImageUrl, setPkgImageUrl] = useState('');
+
   const logoInputRef = useRef<HTMLInputElement | null>(null);
   const bannerInputRef = useRef<HTMLInputElement | null>(null);
+  const pkgImageInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (isShopOwnerView && scopedStoreId) {
+      setSelectedStoreId(scopedStoreId);
+    } else if (!selectedStoreId && gameTopUpStores.length > 0) {
+      setSelectedStoreId(gameTopUpStores[0].id);
+    }
+  }, [isShopOwnerView, scopedStoreId, gameTopUpStores, selectedStoreId]);
 
   const resetForm = () => {
     setEditingId(null);
+    setSelectedStoreId(
+      isShopOwnerView && scopedStoreId
+        ? scopedStoreId
+        : gameTopUpStores[0]?.id || ''
+    );
     setName('');
     setCurrencyName('ເພັດ (Diamonds)');
     setLogoUrl('');
@@ -120,11 +351,21 @@ export const AdminGameTopUpTab: React.FC<AdminGameTopUpTabProps> = ({
     setPromoPrice('');
     setStock('100');
     setGradientIndex(0);
+    setPackages([]);
+    setPkgName('');
+    setPkgAmount('');
+    setPkgPrice('');
+    setPkgPromoPrice('');
+    setPkgPromoDetails('');
+    setPkgImageUrl('');
     setErrorMsg(null);
   };
 
   const handleLoadForEdit = (game: GameTopUpItem) => {
     setEditingId(game.id);
+    setSelectedStoreId(
+      isShopOwnerView && scopedStoreId ? scopedStoreId : game.storeId || ''
+    );
     setName(game.name);
     setCurrencyName(game.currencyName || 'ເພັດ / ຄູປອງ');
     setLogoUrl(game.logoUrl || '');
@@ -140,11 +381,12 @@ export const AdminGameTopUpTab: React.FC<AdminGameTopUpTabProps> = ({
         ? String(game.promoPrice)
         : ''
     );
-    setStock(
-      typeof game.stock === 'number' ? String(game.stock) : '100'
+    setStock(typeof game.stock === 'number' ? String(game.stock) : '100');
+    const matchedIdx = GRADIENT_PRESETS.findIndex(
+      (p) => p.value === game.gradient
     );
-    const matchedIdx = GRADIENT_PRESETS.findIndex((p) => p.value === game.gradient);
     setGradientIndex(matchedIdx >= 0 ? matchedIdx : 0);
+    setPackages(Array.isArray(game.packages) ? game.packages : []);
     setErrorMsg(null);
     setSuccessMsg(null);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -174,7 +416,7 @@ export const AdminGameTopUpTab: React.FC<AdminGameTopUpTabProps> = ({
     const file = e.target.files?.[0];
     if (!file) return;
     if (!file.type.startsWith('image/')) {
-      setErrorMsg('ກະລຸນາເລືອກໄຟລ໌ຮູບພາບສຳລັບພາບພື້ນຫຼັງແບນເນີ');
+      setErrorMsg('ກະລຸນາເລືອກໄຟລ໌ຮູບພາບສຳລັບຮູບສິນຄ້າ/ແບນເນີ');
       return;
     }
     setIsProcessingImg(true);
@@ -183,11 +425,75 @@ export const AdminGameTopUpTab: React.FC<AdminGameTopUpTabProps> = ({
       const compressed = await compressImageFile(file, 1280, 720, 0.82);
       setBannerUrl(compressed);
     } catch {
-      setErrorMsg('ອັບໂຫຼດພາບພື້ນຫຼັງແບນເນີບໍ່ສຳເລັດ ກະລຸນາລອງໃໝ່');
+      setErrorMsg('ອັບໂຫຼດຮູບພາບບໍ່ສຳເລັດ ກະລຸນາລອງໃໝ່');
     } finally {
       setIsProcessingImg(false);
       if (bannerInputRef.current) bannerInputRef.current.value = '';
     }
+  };
+
+  const handleUploadPackageImage = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setErrorMsg('ກະລຸນາເລືອກໄຟລ໌ຮູບພາບສຳລັບແພັກເກັດ');
+      return;
+    }
+    setIsProcessingImg(true);
+    setErrorMsg(null);
+    try {
+      const compressed = await compressImageFile(file, 480, 480, 0.85);
+      setPkgImageUrl(compressed);
+    } catch {
+      setErrorMsg('ອັບໂຫຼດຮູບແພັກເກັດບໍ່ສຳເລັດ ກະລຸນາລອງໃໝ່');
+    } finally {
+      setIsProcessingImg(false);
+      if (pkgImageInputRef.current) pkgImageInputRef.current.value = '';
+    }
+  };
+
+  const handleAddPackage = () => {
+    setErrorMsg(null);
+    const trimmedPkgName = pkgName.trim();
+    const trimmedAmount = pkgAmount.trim();
+    const priceNum = Math.max(0, Math.round(Number(pkgPrice) || 0));
+    const promoNum = Math.max(0, Math.round(Number(pkgPromoPrice) || 0));
+
+    if (!trimmedPkgName && !trimmedAmount) {
+      setErrorMsg('ກະລຸນາປ້ອນຊື່ແພັກເກັດ ຫຼື ຈຳນວນເພັດ/ຄູປອງ');
+      return;
+    }
+    if (priceNum <= 0 && promoNum <= 0) {
+      setErrorMsg('ກະລຸນາປ້ອນລາຄາແພັກເກັດ (ກີບ)');
+      return;
+    }
+
+    const newPkg: GameTopUpPackage = {
+      id: `pkg_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+      name: trimmedPkgName || trimmedAmount,
+      amountLabel: trimmedAmount || trimmedPkgName,
+      price: priceNum > 0 ? priceNum : promoNum,
+      promoPrice:
+        promoNum > 0 && promoNum < (priceNum > 0 ? priceNum : promoNum)
+          ? promoNum
+          : undefined,
+      promoDetails: pkgPromoDetails.trim() || undefined,
+      imageUrl: pkgImageUrl.trim() || logoUrl.trim() || undefined,
+    };
+
+    setPackages((prev) => [...prev, newPkg]);
+    setPkgName('');
+    setPkgAmount('');
+    setPkgPrice('');
+    setPkgPromoPrice('');
+    setPkgPromoDetails('');
+    setPkgImageUrl('');
+  };
+
+  const handleRemovePackage = (pkgId: string) => {
+    setPackages((prev) => prev.filter((p) => p.id !== pkgId));
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -197,20 +503,41 @@ export const AdminGameTopUpTab: React.FC<AdminGameTopUpTabProps> = ({
 
     const trimmedName = name.trim();
     const trimmedDesc = description.trim();
-    const regPriceNum = Math.max(0, Math.round(Number(regularPrice) || 0));
+    const linkedStoreId =
+      isShopOwnerView && scopedStoreId ? scopedStoreId : selectedStoreId || undefined;
+    const linkedStore = linkedStoreId
+      ? stores.find((s) => s.id === linkedStoreId)
+      : undefined;
+
+    // Derive price automatically from cheapest package if main price fields are left empty
+    const lowestPkgPrice =
+      packages.length > 0
+        ? Math.min(
+            ...packages.map((p) =>
+              p.promoPrice && p.promoPrice > 0 ? p.promoPrice : p.price
+            )
+          )
+        : 0;
+    const regPriceNum = Math.max(
+      0,
+      Math.round(Number(regularPrice) || lowestPkgPrice || 0)
+    );
     const promoPriceNum = Math.max(0, Math.round(Number(promoPrice) || 0));
     const stockNum = Math.max(0, Math.round(Number(stock) || 0));
 
     if (!trimmedName) {
-      setErrorMsg('ກະລຸນາປ້ອນຊື່ເກມ');
+      setErrorMsg('ກະລຸນາປ້ອນຊື່ເກມ ຫຼື ຊື່ສິນຄ້າເຕີມເກມ');
       return;
     }
-    if (!bannerUrl.trim()) {
-      setErrorMsg('ກະລຸນາອັບໂຫຼດ ຫຼື ໃສ່ລິ້ງພາບພື້ນຫຼັງແບນເນີ');
+
+    const effectiveBanner =
+      bannerUrl.trim() || linkedStore?.bannerUrl || logoUrl.trim();
+    if (!effectiveBanner) {
+      setErrorMsg('ກະລຸນາອັບໂຫຼດຮູບພາບສິນຄ້າ ຫຼື ພາບພື້ນຫຼັງແບນເນີ');
       return;
     }
     if (regPriceNum <= 0 && promoPriceNum <= 0) {
-      setErrorMsg('ກະລຸນາປ້ອນລາຄາປົກກະຕິ ຫຼື ລາຄາໂປຣໂມຊັນ');
+      setErrorMsg('ກະລຸນາປ້ອນລາຄາ ຫຼື ເພີ່ມຢ່າງໜ້ອຍ 1 ແພັກເກັດ');
       return;
     }
 
@@ -256,20 +583,24 @@ export const AdminGameTopUpTab: React.FC<AdminGameTopUpTabProps> = ({
       regularPrice: effectiveReg,
       promoPrice: effectivePromo,
       stock: stockNum,
-      image: bannerUrl.trim(),
-      logoUrl: logoUrl.trim() || bannerUrl.trim(),
+      image: effectiveBanner,
+      logoUrl: logoUrl.trim() || linkedStore?.logoUrl || effectiveBanner,
       logoBgClass: existing?.logoBgClass || 'bg-slate-900',
       logoImgClass: existing?.logoImgClass || 'object-cover',
       gradient: preset.value,
       accentColor: preset.accent,
       isCustom: existing ? existing.isCustom : true,
+      storeId: linkedStore?.id,
+      storeName: linkedStore?.name,
+      storeLogoUrl: linkedStore?.logoUrl,
+      packages: packages.length > 0 ? packages : undefined,
     };
 
     onSaveGameTopUp(gameRecord);
     setSuccessMsg(
       editingId
-        ? `ອັບເດດລາຍການເຕີມເກມ "${trimmedName}" ຮຽບຮ້ອຍແລ້ວ`
-        : `ເພີ່ມເກມ "${trimmedName}" ເຂົ້າລະບົບຮຽບຮ້ອຍແລ້ວ`
+        ? `ອັບເດດລາຍການເຕີມເກມ "${trimmedName}" ຮຽບຮ້ອຍແລ້ວ (ສະແດງຜົນສະເພາະໝວດເຕີມເກມ)`
+        : `ເພີ່ມເກມ "${trimmedName}" ເຂົ້າໝວດເຕີມເກມຮຽບຮ້ອຍແລ້ວ`
     );
     resetForm();
   };
@@ -282,40 +613,350 @@ export const AdminGameTopUpTab: React.FC<AdminGameTopUpTabProps> = ({
           <div className="w-12 h-12 rounded-2xl bg-white border border-sky-200 p-1 flex items-center justify-center shadow-sm shrink-0">
             <img
               src={LOGO_GAMING_CATEGORY_URL}
-              alt="ຈັດການເຕີມເກມ"
+              alt="ຈັດການຮ້ານເຕີມເກມ"
               className="w-full h-full object-contain"
             />
           </div>
           <div className="min-w-0">
             <h3 className="font-display text-lg sm:text-xl font-extrabold text-[#0A2540]">
-              ຈັດການ & ເພີ່ມລາຍການເຕີມເກມ
+              {isShopOwnerView
+                ? 'ຈັດການຮ້ານເຕີມເກມ & ແພັກເກັດຂອງຂ້ອຍ'
+                : 'ສ້າງ & ຈັດການ "ຮ້ານເຕີມເກມ" (Game Top-Up Shop)'}
             </h3>
             <p className="text-xs text-[#3C5675]">
-              ເພີ່ມເກມໃໝ່, ອັບໂຫຼດໂລໂກ້ ແລະ ພາບພື້ນຫຼັງແບນເນີ, ກຳນົດລາຄາ ແລະ ສະຕັອກ ສະແດງຜົນໜ້າເວັບທັນທີ
+              ແຍກອອກຈາກຮ້ານຄ້າທົ່ວໄປໂດຍສະເພາະ · ສິນຄ້າ ແລະ ແພັກເກັດທັງໝົດຈະສະແດງສະເພາະໃນໝວດເຕີມເກມເທົ່ານັ້ນ
             </p>
           </div>
         </div>
-        <span className="glass-capsule px-3.5 py-1.5 rounded-full text-xs font-extrabold text-[#0369A1] font-mono-tabular">
-          ທັງໝົດ {gameTopUps.length} ເກມ
-        </span>
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="glass-capsule px-3 py-1.5 rounded-full text-xs font-extrabold text-indigo-800 font-mono-tabular">
+            {gameTopUpStores.length} ຮ້ານເຕີມເກມ
+          </span>
+          <span className="glass-capsule px-3 py-1.5 rounded-full text-xs font-extrabold text-[#0369A1] font-mono-tabular">
+            {visibleGameTopUps.length} ລາຍການເກມ
+          </span>
+        </div>
       </div>
 
-      {/* Add / Edit Form */}
+      {/* ================================================================= */}
+      {/* SECTION 1: CREATE / EDIT DEDICATED GAME TOP-UP SHOP               */}
+      {/* ================================================================= */}
+      {onSaveStore && (
+        <div className="glass-panel rounded-3xl p-5 sm:p-6 space-y-5 border border-indigo-200/80">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-sky-100">
+            <h4 className="font-display text-base font-extrabold text-[#0A2540] flex items-center gap-2">
+              <Store className="w-4 h-4 text-indigo-600" />
+              <span>
+                {isShopOwnerView
+                  ? 'ຂໍ້ມູນຮ້ານເຕີມເກມຂອງຂ້ອຍ (ໂລໂກ້ & ແບນເນີ)'
+                  : editingShopId
+                  ? 'ແກ້ໄຂຂໍ້ມູນຮ້ານເຕີມເກມ'
+                  : 'ສ້າງຮ້ານເຕີມເກມໃໝ່ (Game Top-Up Shop)'}
+              </span>
+            </h4>
+            {!isShopOwnerView && editingShopId && (
+              <button
+                type="button"
+                onClick={resetShopForm}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+                <span>ຍົກເລີກການແກ້ໄຂ</span>
+              </button>
+            )}
+          </div>
+
+          {shopFeedback && (
+            <div
+              className={`p-3 rounded-2xl text-xs font-bold flex items-center gap-2 ${
+                shopFeedback.type === 'success'
+                  ? 'bg-emerald-50 border border-emerald-200 text-emerald-700'
+                  : 'bg-rose-50 border border-rose-200 text-rose-700'
+              }`}
+            >
+              {shopFeedback.type === 'success' && (
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+              )}
+              <span>{shopFeedback.message}</span>
+            </div>
+          )}
+
+          <form onSubmit={handleSaveGameShop} className="space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {/* Auto-generated Read-Only Shop ID */}
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-[#0A2540] flex items-center gap-1.5">
+                  <Lock className="w-3.5 h-3.5 text-indigo-600" />
+                  <span>ລະຫັດຮ້ານເຕີມເກມ (ສ້າງອັດຕະໂນມັດ)</span>
+                </label>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    value={shopCode}
+                    readOnly
+                    className="flex-1 px-3.5 py-2.5 text-sm font-mono-tabular font-extrabold text-indigo-900 bg-indigo-50/80 border border-indigo-200 rounded-2xl cursor-not-allowed"
+                  />
+                  {!isShopOwnerView && !editingShopId && (
+                    <button
+                      type="button"
+                      disabled={isGeneratingCode}
+                      onClick={() => void loadAutoShopCode()}
+                      title="ສຸ່ມລະຫັດໃໝ່"
+                      className="p-2.5 rounded-2xl bg-white hover:bg-indigo-50 border border-indigo-200 text-indigo-700 cursor-pointer disabled:opacity-50"
+                    >
+                      <RefreshCw
+                        className={`w-4 h-4 ${isGeneratingCode ? 'animate-spin' : ''}`}
+                      />
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Shop Name */}
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-[#0A2540] block">
+                  ຊື່ຮ້ານເຕີມເກມ *
+                </label>
+                <input
+                  type="text"
+                  value={shopName}
+                  onChange={(e) => setShopName(e.target.value)}
+                  placeholder="ເຊັ່ນ: Vientiane Game Top-Up VIP"
+                  className="w-full px-3.5 py-2.5 text-sm bg-white border border-sky-200 rounded-2xl focus:outline-none focus:border-sky-500"
+                />
+              </div>
+
+              {/* Shop City */}
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-[#0A2540] block">
+                  ແຂວງ / ທີ່ຕັ້ງຮ້ານ
+                </label>
+                <input
+                  type="text"
+                  value={shopCity}
+                  onChange={(e) => setShopCity(e.target.value)}
+                  placeholder="ເຊັ່ນ: ນະຄອນຫຼວງວຽງຈັນ"
+                  className="w-full px-3.5 py-2.5 text-sm bg-white border border-sky-200 rounded-2xl focus:outline-none focus:border-sky-500"
+                />
+              </div>
+            </div>
+
+            {/* Shop Logo & Shop Banner Uploads */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {/* Shop Logo (Storefront & Shop Chat) */}
+              <div className="space-y-2 p-3.5 rounded-2xl bg-indigo-50/60 border border-indigo-100">
+                <label className="text-xs font-bold text-[#0A2540] flex items-center gap-1.5">
+                  <ImagePlus className="w-4 h-4 text-indigo-600" />
+                  <span>ໂລໂກ້ຮ້ານເຕີມເກມ (ສະແດງໜ້າຮ້ານ & ໜ້າແຊັດ)</span>
+                </label>
+                <div className="flex items-center gap-3">
+                  <div className="w-16 h-16 rounded-2xl bg-slate-900 border-2 border-white shadow-sm overflow-hidden flex items-center justify-center shrink-0">
+                    {shopLogoUrl ? (
+                      <img
+                        src={shopLogoUrl}
+                        alt="ໂລໂກ້ຮ້ານ"
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <Store className="w-6 h-6 text-indigo-300" />
+                    )}
+                  </div>
+                  <div className="flex-1 min-w-0 space-y-2">
+                    <input
+                      ref={shopLogoInputRef}
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => void handleUploadShopMedia(e, 'logo')}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      disabled={isProcessingImg}
+                      onClick={() => shopLogoInputRef.current?.click()}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-indigo-50 border border-indigo-200 text-xs font-bold text-indigo-900 cursor-pointer"
+                    >
+                      <Upload className="w-3.5 h-3.5 text-indigo-600" />
+                      <span>ອັບໂຫຼດໂລໂກ້ຮ້ານ</span>
+                    </button>
+                    <input
+                      type="text"
+                      value={shopLogoUrl}
+                      onChange={(e) => setShopLogoUrl(e.target.value)}
+                      placeholder="ຫຼື ວາງລິ້ງໂລໂກ້ URL..."
+                      className="w-full px-3 py-1.5 text-xs bg-white border border-sky-200 rounded-xl"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Shop Banner (Homepage Promotional Banner) */}
+              <div className="space-y-2 p-3.5 rounded-2xl bg-indigo-50/60 border border-indigo-100">
+                <label className="text-xs font-bold text-[#0A2540] flex items-center gap-1.5">
+                  <ImagePlus className="w-4 h-4 text-indigo-600" />
+                  <span>ພາບພື້ນຫຼັງ / ແບນເນີຮ້ານ (ສະແດງໂປຣໂມດໜ້າຫຼັກ)</span>
+                </label>
+                <div className="flex items-center gap-3">
+                  <div className="w-28 h-16 rounded-2xl bg-slate-900 border-2 border-white shadow-sm overflow-hidden flex items-center justify-center shrink-0">
+                    {shopBannerUrl ? (
+                      <img
+                        src={shopBannerUrl}
+                        alt="ແບນເນີຮ້ານ"
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <span className="text-[10px] text-indigo-200 font-semibold">
+                        Banner 16:9
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex-1 min-w-0 space-y-2">
+                    <input
+                      ref={shopBannerInputRef}
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => void handleUploadShopMedia(e, 'banner')}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      disabled={isProcessingImg}
+                      onClick={() => shopBannerInputRef.current?.click()}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-indigo-50 border border-indigo-200 text-xs font-bold text-indigo-900 cursor-pointer"
+                    >
+                      <Upload className="w-3.5 h-3.5 text-indigo-600" />
+                      <span>ອັບໂຫຼດແບນເນີຮ້ານ</span>
+                    </button>
+                    <input
+                      type="text"
+                      value={shopBannerUrl}
+                      onChange={(e) => setShopBannerUrl(e.target.value)}
+                      placeholder="ຫຼື ວາງລິ້ງແບນເນີ URL..."
+                      className="w-full px-3 py-1.5 text-xs bg-white border border-sky-200 rounded-xl"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex justify-end">
+              <button
+                type="submit"
+                disabled={isProcessingImg}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full btn-3d-blue text-white text-xs sm:text-sm font-extrabold disabled:opacity-50 cursor-pointer"
+              >
+                <Save className="w-4 h-4" />
+                <span>
+                  {editingShopId || isShopOwnerView
+                    ? 'ບັນທຶກຂໍ້ມູນຮ້ານເຕີມເກມ'
+                    : 'ສ້າງຮ້ານເຕີມເກມໃໝ່'}
+                </span>
+              </button>
+            </div>
+          </form>
+
+          {/* Existing Game Top-Up Shops List (Admin View) */}
+          {!isShopOwnerView && gameTopUpStores.length > 0 && (
+            <div className="pt-3 border-t border-sky-100 space-y-2.5">
+              <p className="text-xs font-extrabold text-[#0A2540]">
+                ລາຍຊື່ຮ້ານເຕີມເກມໃນລະບົບ ({gameTopUpStores.length} ຮ້ານ)
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+                {gameTopUpStores.map((shop) => (
+                  <div
+                    key={shop.id}
+                    className="rounded-2xl border border-indigo-200/80 bg-white/85 overflow-hidden flex flex-col justify-between"
+                  >
+                    <div className="relative h-20 bg-gradient-to-r from-[#0F172A] via-[#1E3A8A] to-[#0284C7]">
+                      {shop.bannerUrl && (
+                        <img
+                          src={shop.bannerUrl}
+                          alt={shop.name}
+                          className="w-full h-full object-cover"
+                        />
+                      )}
+                      <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 to-transparent" />
+                      <div className="absolute bottom-2 left-2.5 right-2.5 flex items-center gap-2">
+                        <StoreLogoAvatar store={shop} size="sm" />
+                        <div className="min-w-0 text-white">
+                          <p className="text-xs font-extrabold truncate">
+                            {shop.name}
+                          </p>
+                          <p className="text-[10px] text-cyan-200 font-mono-tabular">
+                            {shop.shopCode || shop.id}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="p-2.5 flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleLoadShopForEdit(shop)}
+                        className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 text-xs font-bold cursor-pointer"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                        <span>ແກ້ໄຂຮ້ານ</span>
+                      </button>
+
+                      {onDeleteStore &&
+                        (pendingDeleteShopId === shop.id ? (
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onDeleteStore(shop.id);
+                                if (editingShopId === shop.id) resetShopForm();
+                                setPendingDeleteShopId(null);
+                              }}
+                              className="px-2.5 py-1.5 rounded-xl bg-rose-600 text-white text-xs font-bold cursor-pointer"
+                            >
+                              ຢືນຢັນລຶບ
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setPendingDeleteShopId(null)}
+                              className="px-2 py-1.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer"
+                            >
+                              ຍົກເລີກ
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setPendingDeleteShopId(shop.id)}
+                            className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>ລຶບ</span>
+                          </button>
+                        ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ================================================================= */}
+      {/* SECTION 2: ADD / EDIT GAME TOP-UP PRODUCTS & MULTI-PACKAGES       */}
+      {/* ================================================================= */}
       <form
         onSubmit={handleSubmit}
         className="glass-panel rounded-3xl p-5 sm:p-6 space-y-5"
       >
-        <div className="flex items-center justify-between gap-2 pb-3 border-b border-sky-100">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-sky-100">
           <h4 className="font-display text-base font-extrabold text-[#0A2540] flex items-center gap-2">
             {editingId ? (
               <>
                 <Edit3 className="w-4 h-4 text-sky-600" />
-                <span>ແກ້ໄຂຂໍ້ມູນເກມເຕີມເງິນ</span>
+                <span>ແກ້ໄຂສິນຄ້າ / ແພັກເກັດເຕີມເກມ</span>
               </>
             ) : (
               <>
                 <Plus className="w-4 h-4 text-sky-600" />
-                <span>ເພີ່ມເກມເຕີມເງິນໃໝ່</span>
+                <span>ເພີ່ມສິນຄ້າ & ແພັກເກັດເຕີມເກມໃໝ່ (ສະເພາະໝວດເຕີມເກມ)</span>
               </>
             )}
           </h4>
@@ -343,6 +984,27 @@ export const AdminGameTopUpTab: React.FC<AdminGameTopUpTabProps> = ({
           </div>
         )}
 
+        {/* Linked Game Top-Up Shop Selector */}
+        {!isShopOwnerView && gameTopUpStores.length > 0 && (
+          <div className="space-y-1.5">
+            <label className="text-xs font-bold text-[#0A2540] block">
+              ເລືອກຮ້ານເຕີມເກມເຈົ້າຂອງສິນຄ້າ
+            </label>
+            <select
+              value={selectedStoreId}
+              onChange={(e) => setSelectedStoreId(e.target.value)}
+              className="w-full px-3.5 py-2.5 text-sm bg-white border border-sky-200 rounded-2xl focus:outline-none focus:border-sky-500"
+            >
+              <option value="">-- ຮ້ານເຕີມເກມຫຼັກຂອງລະບົບ --</option>
+              {gameTopUpStores.map((shop) => (
+                <option key={shop.id} value={shop.id}>
+                  {shop.name} ({shop.shopCode || shop.id})
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {/* Game Name */}
           <div className="space-y-1.5">
@@ -353,31 +1015,30 @@ export const AdminGameTopUpTab: React.FC<AdminGameTopUpTabProps> = ({
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="ເຊັ່ນ: PUBG Mobile, RoV, Genshin Impact..."
+              placeholder="ເຊັ່ນ: PUBG Mobile, Free Fire, RoV, MLBB..."
               className="w-full px-3.5 py-2.5 text-sm bg-white border border-sky-200 rounded-2xl focus:outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-200"
-              required
             />
           </div>
 
-          {/* Currency Unit */}
+          {/* Field 1: Diamonds / Vouchers per price */}
           <div className="space-y-1.5">
             <label className="text-xs font-bold text-[#0A2540] block">
-              ຊື່ໜ່ວຍເຕີມເກມ (ເຊັ່ນ UC, ເພັດ, ຄູປອງ)
+              ຈຳນວນເພັດ / ຄູປອງຕໍ່ລາຄາ (Diamonds / Vouchers) *
             </label>
             <input
               type="text"
               value={currencyName}
               onChange={(e) => setCurrencyName(e.target.value)}
-              placeholder="ເຊັ່ນ: UC (Unknown Cash) ຫຼື ເພັດ (Diamonds)"
+              placeholder="ເຊັ່ນ: 660 UC, 520 ເພັດ (Diamonds), 350 ຄູປອງ"
               className="w-full px-3.5 py-2.5 text-sm bg-white border border-sky-200 rounded-2xl focus:outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-200"
             />
           </div>
 
-          {/* Upload Logo */}
+          {/* Field 3A: Game Logo */}
           <div className="space-y-2 p-3.5 rounded-2xl bg-sky-50/70 border border-sky-100">
             <label className="text-xs font-bold text-[#0A2540] flex items-center gap-1.5">
               <ImagePlus className="w-4 h-4 text-sky-600" />
-              <span>ອັບໂຫຼດຮູບໂລໂກ້ເກມ (Game Logo)</span>
+              <span>ຮູບໂລໂກ້ເກມ (Game Icon)</span>
             </label>
             <div className="flex items-center gap-3">
               <div className="w-16 h-16 rounded-2xl bg-slate-900 border-2 border-white shadow-sm overflow-hidden flex items-center justify-center shrink-0">
@@ -419,18 +1080,18 @@ export const AdminGameTopUpTab: React.FC<AdminGameTopUpTabProps> = ({
             </div>
           </div>
 
-          {/* Upload Banner Background */}
+          {/* Field 3B: Item Image / Banner */}
           <div className="space-y-2 p-3.5 rounded-2xl bg-sky-50/70 border border-sky-100">
             <label className="text-xs font-bold text-[#0A2540] flex items-center gap-1.5">
               <ImagePlus className="w-4 h-4 text-sky-600" />
-              <span>ອັບໂຫຼດພາບພື້ນຫຼັງແບນເນີ (Banner Background) *</span>
+              <span>ຮູບພາບສິນຄ້າ / ແບນເນີເກມ (Item Image) *</span>
             </label>
             <div className="flex items-center gap-3">
               <div className="w-28 h-16 rounded-2xl bg-slate-900 border-2 border-white shadow-sm overflow-hidden flex items-center justify-center shrink-0">
                 {bannerUrl ? (
                   <img
                     src={bannerUrl}
-                    alt="ຕົວຢ່າງແບນເນີ"
+                    alt="ຕົວຢ່າງຮູບສິນຄ້າ"
                     className="w-full h-full object-cover object-center"
                   />
                 ) : (
@@ -454,13 +1115,13 @@ export const AdminGameTopUpTab: React.FC<AdminGameTopUpTabProps> = ({
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-sky-100 border border-sky-200 text-xs font-bold text-[#0B3B68] cursor-pointer"
                 >
                   <Upload className="w-3.5 h-3.5 text-sky-600" />
-                  <span>ເລືອກໄຟລ໌ພາບພື້ນຫຼັງ</span>
+                  <span>ເລືອກຮູບພາບສິນຄ້າ</span>
                 </button>
                 <input
                   type="text"
                   value={bannerUrl}
                   onChange={(e) => setBannerUrl(e.target.value)}
-                  placeholder="ຫຼື ວາງລິ້ງພາບພື້ນຫຼັງ URL..."
+                  placeholder="ຫຼື ວາງລິ້ງຮູບພາບ URL..."
                   className="w-full px-3 py-1.5 text-xs bg-white border border-sky-200 rounded-xl"
                 />
               </div>
@@ -468,13 +1129,13 @@ export const AdminGameTopUpTab: React.FC<AdminGameTopUpTabProps> = ({
           </div>
         </div>
 
-        {/* Description */}
+        {/* Field 2: Promotion Details */}
         <div className="space-y-1.5">
           <label className="text-xs font-bold text-[#0A2540] block">
-            ລາຍລະອຽດແພັກເກັດ / ຄຳອະທິບາຍ (Description)
+            ລາຍລະອຽດໂປຣໂມຊັນ (Promotion Details)
           </label>
           <textarea
-            rows={3}
+            rows={2}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             placeholder="ເຊັ່ນ: ແພັກເກັດເຕີມ 660 UC + ໂບນັດພິເສດ ໃຊ້ແຄ່ Player ID ເຂົ້າທັນທີພາຍໃນ 5 ວິນາທີ..."
@@ -482,11 +1143,11 @@ export const AdminGameTopUpTab: React.FC<AdminGameTopUpTabProps> = ({
           />
         </div>
 
-        {/* Prices & Stock */}
+        {/* Base Prices & Stock */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div className="space-y-1.5">
             <label className="text-xs font-bold text-[#0A2540] block">
-              ລາຄາປົກກະຕິ (ກີບ LAK) *
+              ລາຄາເລີ່ມຕົ້ນ / ປົກກະຕິ (ກີບ LAK)
             </label>
             <input
               type="number"
@@ -501,7 +1162,7 @@ export const AdminGameTopUpTab: React.FC<AdminGameTopUpTabProps> = ({
 
           <div className="space-y-1.5">
             <label className="text-xs font-bold text-[#0A2540] block">
-              ລາຄາໂປຣໂມຊັນ (ກີບ LAK) *
+              ລາຄາໂປຣໂມຊັນ (ກີບ LAK)
             </label>
             <input
               type="number"
@@ -516,7 +1177,7 @@ export const AdminGameTopUpTab: React.FC<AdminGameTopUpTabProps> = ({
 
           <div className="space-y-1.5">
             <label className="text-xs font-bold text-[#0A2540] block">
-              ຈຳນວນສະຕັອກ (Stock) *
+              ຈຳນວນສະຕັອກ (Stock)
             </label>
             <input
               type="number"
@@ -530,7 +1191,140 @@ export const AdminGameTopUpTab: React.FC<AdminGameTopUpTabProps> = ({
           </div>
         </div>
 
-        {/* Theme Tone Selector */}
+        {/* =============================================================== */}
+        {/* DYNAMIC MULTI-PACKAGE BUILDER (ແພັກເກັດເພັດ / ຄູປອງ ຫຼາຍແພັກເກັດ) */}
+        {/* =============================================================== */}
+        <div className="p-4 rounded-2xl bg-gradient-to-br from-sky-50/90 to-indigo-50/70 border border-sky-200 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Gem className="w-4 h-4 text-sky-600" />
+              <h5 className="text-sm font-extrabold text-[#0A2540]">
+                ເພີ່ມຫຼາຍແພັກເກັດເພັດ / ຄູປອງ (Multi-Package Builder)
+              </h5>
+            </div>
+            <span className="text-xs font-bold text-sky-800 bg-white px-2.5 py-0.5 rounded-full border border-sky-200">
+              {packages.length} ແພັກເກັດ
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            <input
+              type="text"
+              value={pkgName}
+              onChange={(e) => setPkgName(e.target.value)}
+              placeholder="ຊື່ແພັກເກັດ (ເຊັ່ນ: ແພັກເກັດສຸດຄຸ້ມ A)"
+              className="px-3 py-2 text-xs bg-white border border-sky-200 rounded-xl"
+            />
+            <input
+              type="text"
+              value={pkgAmount}
+              onChange={(e) => setPkgAmount(e.target.value)}
+              placeholder="ຈຳນວນເພັດ/ຄູປອງ (ເຊັ່ນ: 500 ເພັດ + 50 ໂບນັດ)"
+              className="px-3 py-2 text-xs bg-white border border-sky-200 rounded-xl"
+            />
+            <input
+              type="number"
+              min={0}
+              step={1000}
+              value={pkgPrice}
+              onChange={(e) => setPkgPrice(e.target.value)}
+              placeholder="ລາຄາປົກກະຕິ (ກີບ)"
+              className="px-3 py-2 text-xs font-mono-tabular bg-white border border-sky-200 rounded-xl"
+            />
+            <input
+              type="number"
+              min={0}
+              step={1000}
+              value={pkgPromoPrice}
+              onChange={(e) => setPkgPromoPrice(e.target.value)}
+              placeholder="ລາຄາໂປຣ (ຖ້າມີ)"
+              className="px-3 py-2 text-xs font-mono-tabular bg-white border border-sky-200 rounded-xl"
+            />
+            <input
+              type="text"
+              value={pkgPromoDetails}
+              onChange={(e) => setPkgPromoDetails(e.target.value)}
+              placeholder="ລາຍລະອຽດໂປຣໂມຊັນຂອງແພັກເກັດນີ້..."
+              className="px-3 py-2 text-xs bg-white border border-sky-200 rounded-xl"
+            />
+            <div className="flex items-center gap-2">
+              <input
+                ref={pkgImageInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handleUploadPackageImage}
+                className="hidden"
+              />
+              <button
+                type="button"
+                disabled={isProcessingImg}
+                onClick={() => pkgImageInputRef.current?.click()}
+                className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-sky-100 border border-sky-200 text-xs font-bold text-[#0B3B68] cursor-pointer"
+              >
+                <Upload className="w-3.5 h-3.5 text-sky-600" />
+                <span>{pkgImageUrl ? 'ປ່ຽນຮູບແພັກເກັດ' : 'ອັບໂຫຼດຮູບແພັກເກັດ'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleAddPackage}
+                className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-extrabold cursor-pointer shrink-0"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>ເພີ່ມແພັກເກັດ</span>
+              </button>
+            </div>
+          </div>
+
+          {packages.length > 0 && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              {packages.map((pkg) => (
+                <div
+                  key={pkg.id}
+                  className="flex items-center justify-between gap-2.5 p-2.5 rounded-xl bg-white border border-sky-200 shadow-2xs"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-11 h-11 rounded-lg bg-slate-900 overflow-hidden shrink-0 flex items-center justify-center">
+                      {pkg.imageUrl ? (
+                        <img
+                          src={pkg.imageUrl}
+                          alt={pkg.name}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <Gem className="w-5 h-5 text-cyan-300" />
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-extrabold text-[#0A2540] truncate">
+                        {pkg.name}
+                      </p>
+                      <p className="text-[11px] font-bold text-sky-700 truncate">
+                        {pkg.amountLabel}
+                      </p>
+                      <p className="text-[11px] font-mono-tabular font-extrabold text-emerald-700">
+                        {formatPrice(
+                          pkg.promoPrice && pkg.promoPrice > 0
+                            ? pkg.promoPrice
+                            : pkg.price
+                        )}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleRemovePackage(pkg.id)}
+                    aria-label="ລຶບແພັກເກັດ"
+                    className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 cursor-pointer shrink-0"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Theme Tone Selector + Submit */}
         <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-sky-100">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="text-xs font-bold text-[#3C5675]">ໂທນສີແບນເນີ:</span>
@@ -564,140 +1358,161 @@ export const AdminGameTopUpTab: React.FC<AdminGameTopUpTabProps> = ({
       {/* Existing Game Top-Up Items List */}
       <div className="space-y-3">
         <h4 className="font-display text-base font-extrabold text-[#0A2540]">
-          ລາຍການເກມເຕີມເງິນທັງໝົດໃນລະບົບ ({gameTopUps.length})
+          ລາຍການເກມ & ແພັກເກັດເຕີມເງິນທັງໝົດ ({visibleGameTopUps.length})
         </h4>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-          {gameTopUps.map((game) => {
-            const hasPromo =
-              typeof game.promoPrice === 'number' &&
-              game.promoPrice > 0 &&
-              typeof game.regularPrice === 'number' &&
-              game.regularPrice > game.promoPrice;
-            const displayPrice =
-              typeof game.promoPrice === 'number' && game.promoPrice > 0
-                ? game.promoPrice
-                : game.regularPrice || 0;
+        {visibleGameTopUps.length === 0 ? (
+          <div className="glass-card rounded-3xl p-8 text-center text-xs text-[#3C5675]">
+            ຍັງບໍ່ມີລາຍການເຕີມເກມໃນຮ້ານນີ້ — ກະລຸນາເພີ່ມລາຍການເກມ ແລະ ແພັກເກັດດ້ານເທິງ
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            {visibleGameTopUps.map((game) => {
+              const hasPromo =
+                typeof game.promoPrice === 'number' &&
+                game.promoPrice > 0 &&
+                typeof game.regularPrice === 'number' &&
+                game.regularPrice > game.promoPrice;
+              const displayPrice =
+                typeof game.promoPrice === 'number' && game.promoPrice > 0
+                  ? game.promoPrice
+                  : game.regularPrice || 0;
 
-            return (
-              <div
-                key={game.id}
-                className="glass-card rounded-3xl overflow-hidden flex flex-col justify-between"
-              >
-                <div>
-                  <div className={`relative aspect-[16/9] w-full overflow-hidden bg-gradient-to-r ${game.gradient}`}>
-                    <img
-                      src={game.image}
-                      alt={game.name}
-                      className="w-full h-full object-cover object-center"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/20 to-transparent" />
-                    {game.discountBadge && (
-                      <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 rounded-full bg-amber-400 text-slate-950 px-2.5 py-0.5 text-[10px] font-extrabold">
-                        <Sparkles className="w-3 h-3" />
-                        <span>{game.discountBadge}</span>
-                      </span>
-                    )}
-                    <div className="absolute bottom-2.5 left-2.5 right-2.5 flex items-center gap-2.5">
-                      <div
-                        className={`w-11 h-11 rounded-xl overflow-hidden border-2 border-white/80 shrink-0 ${
-                          game.logoBgClass || 'bg-slate-900'
-                        }`}
-                      >
-                        {game.logoUrl ? (
-                          <img
-                            src={game.logoUrl}
-                            alt={game.name}
-                            className={`w-full h-full ${game.logoImgClass || 'object-cover'}`}
-                          />
-                        ) : (
-                          <div className="w-full h-full flex items-center justify-center text-cyan-300">
-                            <Gamepad2 className="w-5 h-5" />
-                          </div>
+              return (
+                <div
+                  key={game.id}
+                  className="glass-card rounded-3xl overflow-hidden flex flex-col justify-between"
+                >
+                  <div>
+                    <div
+                      className={`relative aspect-[16/9] w-full overflow-hidden bg-gradient-to-r ${game.gradient}`}
+                    >
+                      <img
+                        src={game.image}
+                        alt={game.name}
+                        className="w-full h-full object-cover object-center"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/20 to-transparent" />
+                      <div className="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-2 flex-wrap">
+                        {game.discountBadge && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-400 text-slate-950 px-2.5 py-0.5 text-[10px] font-extrabold">
+                            <Sparkles className="w-3 h-3" />
+                            <span>{game.discountBadge}</span>
+                          </span>
+                        )}
+                        {game.packages && game.packages.length > 0 && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-slate-950/75 text-cyan-200 px-2.5 py-0.5 text-[10px] font-bold">
+                            <Gem className="w-3 h-3" />
+                            <span>{game.packages.length} ແພັກເກັດ</span>
+                          </span>
                         )}
                       </div>
-                      <div className="min-w-0 text-white">
-                        <p className="text-sm font-extrabold truncate drop-shadow">
-                          {game.name}
+                      <div className="absolute bottom-2.5 left-2.5 right-2.5 flex items-center gap-2.5">
+                        <div
+                          className={`w-11 h-11 rounded-xl overflow-hidden border-2 border-white/80 shrink-0 ${
+                            game.logoBgClass || 'bg-slate-900'
+                          }`}
+                        >
+                          {game.logoUrl ? (
+                            <img
+                              src={game.logoUrl}
+                              alt={game.name}
+                              className={`w-full h-full ${game.logoImgClass || 'object-cover'}`}
+                            />
+                          ) : (
+                            <div className="w-full h-full flex items-center justify-center text-cyan-300">
+                              <Gamepad2 className="w-5 h-5" />
+                            </div>
+                          )}
+                        </div>
+                        <div className="min-w-0 text-white">
+                          <p className="text-sm font-extrabold truncate drop-shadow">
+                            {game.name}
+                          </p>
+                          <p className="text-[11px] text-cyan-200 font-semibold truncate">
+                            {game.currencyName}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="p-4 space-y-2">
+                      {game.storeName && (
+                        <p className="text-[11px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-100 rounded-lg px-2.5 py-1 truncate">
+                          ຮ້ານ: {game.storeName}
                         </p>
-                        <p className="text-[11px] text-cyan-200 font-semibold truncate">
-                          {game.currencyName}
-                        </p>
+                      )}
+                      <p className="text-xs text-[#3C5675] line-clamp-2 min-h-[32px]">
+                        {game.description || game.subtitle}
+                      </p>
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <div className="flex items-baseline gap-1.5 flex-wrap">
+                          {displayPrice > 0 && (
+                            <span className="font-mono-tabular font-extrabold text-sm text-[#0369A1]">
+                              {formatPrice(displayPrice)}
+                            </span>
+                          )}
+                          {hasPromo && game.regularPrice && (
+                            <span className="font-mono-tabular text-[11px] text-slate-400 line-through">
+                              {formatPrice(game.regularPrice)}
+                            </span>
+                          )}
+                        </div>
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-50 border border-sky-200 text-sky-800 text-[11px] font-bold font-mono-tabular">
+                          <Package className="w-3 h-3" />
+                          <span>ສະຕັອກ {game.stock ?? 0}</span>
+                        </span>
                       </div>
                     </div>
                   </div>
 
-                  <div className="p-4 space-y-2">
-                    <p className="text-xs text-[#3C5675] line-clamp-2 min-h-[32px]">
-                      {game.description || game.subtitle}
-                    </p>
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <div className="flex items-baseline gap-1.5 flex-wrap">
-                        {displayPrice > 0 && (
-                          <span className="font-mono-tabular font-extrabold text-sm text-[#0369A1]">
-                            {formatPrice(displayPrice)}
-                          </span>
-                        )}
-                        {hasPromo && game.regularPrice && (
-                          <span className="font-mono-tabular text-[11px] text-slate-400 line-through">
-                            {formatPrice(game.regularPrice)}
-                          </span>
-                        )}
-                      </div>
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-50 border border-sky-200 text-sky-800 text-[11px] font-bold font-mono-tabular">
-                        <Package className="w-3 h-3" />
-                        <span>ສະຕັອກ {game.stock ?? 0}</span>
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="px-4 pb-4 pt-2 border-t border-sky-100 flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleLoadForEdit(game)}
-                    className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-800 text-xs font-bold cursor-pointer"
-                  >
-                    <Edit3 className="w-3.5 h-3.5" />
-                    <span>ແກ້ໄຂ</span>
-                  </button>
-
-                  {pendingDeleteId === game.id ? (
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onDeleteGameTopUp(game.id);
-                          if (editingId === game.id) resetForm();
-                          setPendingDeleteId(null);
-                        }}
-                        className="px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer"
-                      >
-                        ຢືນຢັນລຶບ
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setPendingDeleteId(null)}
-                        className="px-2.5 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer"
-                      >
-                        ຍົກເລີກ
-                      </button>
-                    </div>
-                  ) : (
+                  <div className="px-4 pb-4 pt-2 border-t border-sky-100 flex items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => setPendingDeleteId(game.id)}
-                      className="inline-flex items-center justify-center gap-1 px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs font-bold cursor-pointer"
+                      onClick={() => handleLoadForEdit(game)}
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-800 text-xs font-bold cursor-pointer"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      <span>ລຶບ</span>
+                      <Edit3 className="w-3.5 h-3.5" />
+                      <span>ແກ້ໄຂ</span>
                     </button>
-                  )}
+
+                    {pendingDeleteId === game.id ? (
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onDeleteGameTopUp(game.id);
+                            if (editingId === game.id) resetForm();
+                            setPendingDeleteId(null);
+                          }}
+                          className="px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer"
+                        >
+                          ຢືນຢັນລຶບ
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPendingDeleteId(null)}
+                          className="px-2.5 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer"
+                        >
+                          ຍົກເລີກ
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setPendingDeleteId(game.id)}
+                        className="inline-flex items-center justify-center gap-1 px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs font-bold cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>ລຶບ</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );

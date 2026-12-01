@@ -6,10 +6,13 @@ import {
   CheckCircle2,
   Clock,
   Eye,
+  Gamepad2,
   KeyRound,
+  Lock,
   Mail,
   MapPin,
   Phone,
+  RefreshCw,
   Save,
   Search,
   ShieldCheck,
@@ -26,11 +29,13 @@ import {
   ShopApplicationFieldRejection,
   ShopApplicationRecord,
   ShopApplicationStatus,
+  ShopType,
 } from '../../types/shop';
 import { LAO_PROVINCE_DISTRICTS } from '../../data/laoShipping';
 import { CUSTOMER_BANK_OPTIONS } from '../BankLogos';
 import { compressImageFileToDataUrl } from '../../utils/safeImage';
 import { ImageLightboxModal } from '../ImageLightboxModal';
+import { fetchGeneratedShopCode } from '../../services/adminAuthService';
 
 interface AdminShopApplicationsTabProps {
   language: AppLanguage;
@@ -73,9 +78,10 @@ const REJECTABLE_FIELDS: Array<{ field: string; label: string }> = [
   { field: 'email', label: 'ອີເມວ (Email)' },
 ];
 
-function generateDefaultShopCode(): string {
-  const num = Math.floor(100000 + Math.random() * 900000);
-  return `SHOP-${num}`;
+function generateFallbackShopCode(shopType: ShopType = 'general'): string {
+  const prefix = shopType === 'game_topup' ? 'GAMESHOP' : 'SHOP';
+  const num = Math.floor(1000 + Math.random() * 9000);
+  return `${prefix}-${num}`;
 }
 
 export const AdminShopApplicationsTab: React.FC<AdminShopApplicationsTabProps> = ({
@@ -133,8 +139,9 @@ export const AdminShopApplicationsTab: React.FC<AdminShopApplicationsTabProps> =
   }, [applications, searchQuery, statusFilter]);
 
   const openApplicationModal = (app: ShopApplicationRecord) => {
+    const appType: ShopType = app.shopType === 'game_topup' ? 'game_topup' : 'general';
     setSelectedId(app.id);
-    setDraft({ ...app });
+    setDraft({ ...app, shopType: appType });
     const initialRejects: Record<string, string> = {};
     (app.rejectedFields || []).forEach((r) => {
       initialRejects[r.fieldKey] = r.reason;
@@ -142,7 +149,12 @@ export const AdminShopApplicationsTab: React.FC<AdminShopApplicationsTabProps> =
     setRejectDrafts(initialRejects);
     setAdminNoteDraft(app.adminNote || '');
     setShowApproveBox(false);
-    setApproveShopCode(app.approvedShopCode || generateDefaultShopCode());
+    if (app.approvedShopCode) {
+      setApproveShopCode(app.approvedShopCode);
+    } else {
+      setApproveShopCode(generateFallbackShopCode(appType));
+      void fetchGeneratedShopCode(appType).then((code) => setApproveShopCode(code));
+    }
     setApprovePassword('');
     setModalError(null);
   };
@@ -157,6 +169,7 @@ export const AdminShopApplicationsTab: React.FC<AdminShopApplicationsTabProps> =
   const handleUploadImageField = async (
     field:
       | 'logoUrl'
+      | 'bannerUrl'
       | 'docFrontImageUrl'
       | 'docBackImageUrl'
       | 'docSelfieImageUrl'
@@ -168,7 +181,11 @@ export const AdminShopApplicationsTab: React.FC<AdminShopApplicationsTabProps> =
     if (!file || !draft) return;
     setModalError(null);
     try {
-      const dataUrl = await compressImageFileToDataUrl(file, 960, 0.85);
+      const dataUrl = await compressImageFileToDataUrl(
+        file,
+        field === 'bannerUrl' ? 1280 : 960,
+        0.85
+      );
       setDraft({ ...draft, [field]: dataUrl });
     } catch {
       setModalError('ບໍ່ສາມາດອັບໂຫຼດຮູບພາບນີ້ໄດ້ ກະລຸນາລອງໃໝ່');
@@ -181,11 +198,13 @@ export const AdminShopApplicationsTab: React.FC<AdminShopApplicationsTabProps> =
     setModalError(null);
     try {
       await onUpdateApplication(draft.id, {
+        shopType: draft.shopType || 'general',
         storeName: draft.storeName.trim(),
         ownerFullName: draft.ownerFullName.trim(),
         productCategoryText: draft.productCategoryText.trim(),
         phone: draft.phone.trim(),
         logoUrl: draft.logoUrl,
+        bannerUrl: draft.bannerUrl,
         province: draft.province,
         district: draft.district,
         village: draft.village.trim(),
@@ -263,11 +282,13 @@ export const AdminShopApplicationsTab: React.FC<AdminShopApplicationsTabProps> =
     try {
       // Save any edits first so the approved store uses updated fields
       await onUpdateApplication(draft.id, {
+        shopType: draft.shopType || 'general',
         storeName: draft.storeName.trim(),
         ownerFullName: draft.ownerFullName.trim(),
         productCategoryText: draft.productCategoryText.trim(),
         phone: draft.phone.trim(),
         logoUrl: draft.logoUrl,
+        bannerUrl: draft.bannerUrl,
         province: draft.province,
         district: draft.district,
         village: draft.village.trim(),
@@ -453,9 +474,21 @@ export const AdminShopApplicationsTab: React.FC<AdminShopApplicationsTabProps> =
                           )}
                         </div>
                         <div className="min-w-0">
-                          <p className="font-bold text-slate-900 max-w-[160px] truncate">
-                            {app.storeName}
-                          </p>
+                          <div className="flex items-center gap-1.5">
+                            <p className="font-bold text-slate-900 max-w-[140px] truncate">
+                              {app.storeName}
+                            </p>
+                            {app.shopType === 'game_topup' ? (
+                              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[10px] font-bold">
+                                <Gamepad2 className="w-2.5 h-2.5" />
+                                <span>ເຕີມເກມ</span>
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 text-[10px] font-bold">
+                                ຮ້ານທົ່ວໄປ
+                              </span>
+                            )}
+                          </div>
                           <p className="text-[10px] text-slate-500 font-mono-tabular">
                             {app.customerId}
                           </p>
@@ -561,6 +594,26 @@ export const AdminShopApplicationsTab: React.FC<AdminShopApplicationsTabProps> =
                   <span>1. ຂໍ້ມູນຮ້ານຄ້າ & ເຈົ້າຂອງຮ້ານ (ແອັດມິນແກ້ໄຂໄດ້ທຸກເວລາ)</span>
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  <div className="space-y-1">
+                    <label className="font-bold text-slate-700">ປະເພດຮ້ານຄ້າ</label>
+                    <select
+                      value={draft.shopType === 'game_topup' ? 'game_topup' : 'general'}
+                      onChange={(e) => {
+                        const nextType = e.target.value as ShopType;
+                        setDraft({ ...draft, shopType: nextType });
+                        if (draft.status !== 'approved') {
+                          setApproveShopCode(generateFallbackShopCode(nextType));
+                          void fetchGeneratedShopCode(nextType).then((code) =>
+                            setApproveShopCode(code)
+                          );
+                        }
+                      }}
+                      className="w-full px-3 py-2 bg-white border border-sky-200 rounded-xl font-bold text-sky-950"
+                    >
+                      <option value="general">ຮ້ານຄ້າທົ່ວໄປ (SHOP-XXXX)</option>
+                      <option value="game_topup">ຮ້ານເຕີມເກມ (GAMESHOP-XXXX)</option>
+                    </select>
+                  </div>
                   <div className="space-y-1">
                     <label className="font-bold text-slate-700">ຊື່ຮ້ານຄ້າ</label>
                     <input
@@ -771,10 +824,11 @@ export const AdminShopApplicationsTab: React.FC<AdminShopApplicationsTabProps> =
                     4. ຮູບພາບໂລໂກ້ & ເອກະສານຢືນຢັນຕົວຕົນ (ກົດທີ່ຮູບເພື່ອຊູມເບິ່ງ / ແອັດມິນອັບໂຫຼດປ່ຽນຮູບຈາກເຄື່ອງໄດ້ຕະຫຼອດເວລາ)
                   </span>
                 </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
                   {(
                     [
                       { key: 'logoUrl', label: 'ໂລໂກ້ຮ້ານຄ້າ' },
+                      { key: 'bannerUrl', label: 'ແບນເນີ/ພື້ນຫຼັງຮ້ານ' },
                       { key: 'docFrontImageUrl', label: 'ດ້ານໜ້າເອກະສານ' },
                       { key: 'docBackImageUrl', label: 'ດ້ານຫຼັງເອກະສານ' },
                       { key: 'docSelfieImageUrl', label: 'ຮູບຄູ່ເອກະສານ' },
@@ -884,17 +938,32 @@ export const AdminShopApplicationsTab: React.FC<AdminShopApplicationsTabProps> =
                   </p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="space-y-1">
-                      <label className="font-bold text-emerald-900">
-                        ລະຫັດຮ້ານຄ້າ (Shop ID) *
+                      <label className="font-bold text-emerald-900 flex items-center gap-1.5">
+                        <Lock className="w-3.5 h-3.5 text-emerald-700" />
+                        <span>ລະຫັດຮ້ານຄ້າອັດຕະໂນມັດ (Shop ID — ລັອກອັດຕະໂນມັດ)</span>
                       </label>
-                      <input
-                        type="text"
-                        required
-                        value={approveShopCode}
-                        onChange={(e) => setApproveShopCode(e.target.value)}
-                        placeholder="SHOP-123456"
-                        className="w-full px-3 py-2 bg-white border border-emerald-300 rounded-xl font-mono-tabular font-bold"
-                      />
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          readOnly
+                          value={approveShopCode}
+                          className="flex-1 px-3 py-2 bg-slate-100 border border-emerald-300 rounded-xl font-mono-tabular font-extrabold text-emerald-950 cursor-not-allowed select-all"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const t: ShopType =
+                              draft.shopType === 'game_topup' ? 'game_topup' : 'general';
+                            void fetchGeneratedShopCode(t).then((code) =>
+                              setApproveShopCode(code)
+                            );
+                          }}
+                          title="ສຸ່ມລະຫັດໃໝ່"
+                          className="px-2.5 py-2 rounded-xl bg-white hover:bg-emerald-100 border border-emerald-300 text-emerald-800 cursor-pointer"
+                        >
+                          <RefreshCw className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
                     <div className="space-y-1">
                       <label className="font-bold text-emerald-900">

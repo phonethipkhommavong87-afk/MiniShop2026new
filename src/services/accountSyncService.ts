@@ -509,3 +509,59 @@ export async function adminCreateFullShopOwnerOnServer(
     stores: StoreProfile[];
   }>(res);
 }
+
+export async function fetchPublicStorefrontSnapshot(): Promise<SharedStorefrontSnapshot | null> {
+  try {
+    const res = await fetch('/api/storefront/public', {
+      method: 'GET',
+      cache: 'no-store',
+      headers: {
+        'Cache-Control': 'no-cache',
+      },
+    });
+    if (!res.ok) return null;
+    const data = (await res.json().catch(() => null)) as {
+      shared?: SharedStorefrontSnapshot;
+    } | null;
+    return data?.shared || null;
+  } catch {
+    return null;
+  }
+}
+
+export async function syncSupportChatSessionToServer(
+  session: import('../types/shop').SupportChatSession,
+  asAdmin = false
+): Promise<void> {
+  try {
+    await fetch('/api/chat/sessions', {
+      method: 'POST',
+      credentials: 'include',
+      headers: asAdmin ? getAdminAuthHeaders(true) : getCustomerAuthHeaders(true),
+      body: JSON.stringify({ session }),
+    });
+  } catch {
+    // non-fatal when offline
+  }
+}
+
+export async function fetchSupportChatSessionsFromServer(
+  mode: 'admin' | 'customer'
+): Promise<import('../types/shop').SupportChatSession[] | null> {
+  try {
+    const res = await fetch(`/api/chat/sessions?mode=${mode}`, {
+      method: 'GET',
+      credentials: 'include',
+      cache: 'no-store',
+      headers: mode === 'admin' ? getAdminAuthHeaders(false) : getCustomerAuthHeaders(false),
+    });
+    if (!res.ok) return null;
+    const data = (await res.json().catch(() => null)) as {
+      sessions?: import('../types/shop').SupportChatSession[];
+    } | null;
+    return Array.isArray(data?.sessions) ? data.sessions : null;
+  } catch {
+    return null;
+  }
+}
+

@@ -875,6 +875,7 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
       <GameTopUpBanner
         language={language}
         games={gameTopUps}
+        gameTopUpStores={(stores || []).filter((s) => s.shopType === 'game_topup')}
         onSelectGame={onSelectGameTopUp}
         onViewAllGames={onOpenGameTopUpHub}
       />

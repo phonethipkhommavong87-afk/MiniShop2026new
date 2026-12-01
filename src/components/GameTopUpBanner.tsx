@@ -1,17 +1,21 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Clock,
   Gamepad2,
   Gem,
+  MessageCircle,
   Package,
   Sparkles,
+  Store,
   Zap,
   LayoutGrid,
 } from 'lucide-react';
-import { AppLanguage } from '../types/shop';
+import { AppLanguage, GameTopUpPackage, StoreProfile } from '../types/shop';
 import { PageNavBar } from './PageNavBar';
+import { StoreLogoAvatar } from './StoreLogoAvatar';
 import {
   BANNER_GAME_FREEFIRE_URL,
   BANNER_GAME_MLBB_URL,
@@ -43,6 +47,10 @@ export interface GameTopUpItem {
   gradient: string;
   accentColor: string;
   isCustom?: boolean;
+  storeId?: string;
+  storeName?: string;
+  storeLogoUrl?: string;
+  packages?: GameTopUpPackage[];
 }
 
 export const GAME_TOPUP_LIST: GameTopUpItem[] = [
@@ -190,6 +198,7 @@ export function normalizeGameTopUpList(
 interface GameTopUpBannerProps {
   language: AppLanguage;
   games?: GameTopUpItem[];
+  gameTopUpStores?: StoreProfile[];
   onSelectGame: (game: GameTopUpItem) => void;
   onViewAllGames?: () => void;
 }
@@ -197,10 +206,57 @@ interface GameTopUpBannerProps {
 export const GameTopUpBanner: React.FC<GameTopUpBannerProps> = ({
   language,
   games,
+  gameTopUpStores,
   onSelectGame,
   onViewAllGames,
 }) => {
-  const gameList = games && games.length > 0 ? games : GAME_TOPUP_LIST;
+  const gameList = useMemo(() => {
+    const baseList = games && games.length > 0 ? games : GAME_TOPUP_LIST;
+    const storeById = new Map((gameTopUpStores || []).map((s) => [s.id, s]));
+    const enriched = baseList.map((g) => {
+      const linked = g.storeId ? storeById.get(g.storeId) : undefined;
+      if (!linked) return g;
+      return {
+        ...g,
+        storeName: linked.name || g.storeName,
+        storeLogoUrl: linked.logoUrl || g.storeLogoUrl,
+        image: g.image || linked.bannerUrl || BANNER_GAME_PUBG_MOBILE_URL,
+      };
+    });
+
+    // Also include dedicated Game Top-Up Shops that uploaded a promotional banner
+    // even if they haven't created a standalone game entry yet
+    const representedStoreIds = new Set(
+      enriched.map((g) => g.storeId).filter(Boolean)
+    );
+    const extraStoreSlides: GameTopUpItem[] = (gameTopUpStores || [])
+      .filter(
+        (s) =>
+          s.shopType === 'game_topup' &&
+          Boolean(s.bannerUrl) &&
+          !representedStoreIds.has(s.id)
+      )
+      .map((s) => ({
+        id: `shop-banner-${s.id}`,
+        name: s.name,
+        currencyName: 'ເຕີມເກມ / ເພັດ / ຄູປອງ',
+        discountBadge: s.shopCode || 'ຮ້ານເຕີມເກມ',
+        headline: `${s.name} — ບໍລິການເຕີມເກມອອນລາຍ`,
+        subtitle: `ຮ້ານເຕີມເກມຢ່າງເປັນທາງການ (${s.city.lo || 'ນະຄອນຫຼວງວຽງຈັນ'})`,
+        description: `ເຕີມເພັດ/ຄູປອງໄວທັນໃຈ ປອດໄພ 100% ຈາກ ${s.name}`,
+        image: s.bannerUrl!,
+        logoUrl: s.logoUrl || LOGO_GAMING_CATEGORY_URL,
+        logoBgClass: 'bg-slate-900',
+        logoImgClass: 'object-cover',
+        gradient: 'from-[#0F172A] via-[#1E3A8A] to-[#0284C7]',
+        accentColor: 'text-cyan-200',
+        storeId: s.id,
+        storeName: s.name,
+        storeLogoUrl: s.logoUrl,
+      }));
+
+    return [...extraStoreSlides, ...enriched];
+  }, [games, gameTopUpStores]);
   const [activeIndex, setActiveIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const [dragOffset, setDragOffset] = useState(0);
@@ -390,6 +446,20 @@ export const GameTopUpBanner: React.FC<GameTopUpBannerProps> = ({
                       )}
                       <span>{game.name}</span>
                     </span>
+                    {game.storeName && (
+                      <span className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-500/25 border border-cyan-300/45 px-2.5 py-0.5 text-[11px] font-bold text-cyan-100 shadow-xs">
+                        {game.storeLogoUrl ? (
+                          <img
+                            src={game.storeLogoUrl}
+                            alt={game.storeName}
+                            className="w-4 h-4 rounded-full object-cover shrink-0 border border-white/60"
+                          />
+                        ) : (
+                          <Store className="w-3 h-3 text-cyan-200" />
+                        )}
+                        <span className="truncate max-w-[160px]">{game.storeName}</span>
+                      </span>
+                    )}
                     {game.discountBadge && (
                       <span className="inline-flex items-center gap-1 rounded-lg bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 px-2.5 py-0.5 text-[11px] font-extrabold shadow-xs">
                         <Sparkles className="w-3 h-3" />
@@ -542,8 +612,10 @@ export const GameTopUpBanner: React.FC<GameTopUpBannerProps> = ({
 interface GameTopUpComingSoonViewProps {
   game: GameTopUpItem | null;
   games?: GameTopUpItem[];
+  stores?: StoreProfile[];
   language: AppLanguage;
   onSelectGame?: (game: GameTopUpItem | null) => void;
+  onOpenStoreChat?: (store: StoreProfile) => void;
   onBack: () => void;
   onGoHome: () => void;
 }
@@ -551,16 +623,37 @@ interface GameTopUpComingSoonViewProps {
 export const GameTopUpComingSoonView: React.FC<GameTopUpComingSoonViewProps> = ({
   game,
   games,
+  stores = [],
   language,
   onSelectGame,
+  onOpenStoreChat,
   onBack,
   onGoHome,
 }) => {
   const { formatPrice } = useCurrency();
   const gameList = games && games.length > 0 ? games : GAME_TOPUP_LIST;
+  const gameTopUpStores = useMemo(
+    () => stores.filter((s) => s.shopType === 'game_topup'),
+    [stores]
+  );
+  const storeById = useMemo(
+    () => new Map(stores.map((s) => [s.id, s])),
+    [stores]
+  );
+  const [selectedPackageId, setSelectedPackageId] = useState<string | null>(null);
+  const [selectedShopFilterId, setSelectedShopFilterId] = useState<string>('all');
+
+  useEffect(() => {
+    setSelectedPackageId(game?.packages?.[0]?.id || null);
+  }, [game?.id]);
 
   // All-games hub view when user clicks the "ເຕີມເກມ" category button (game === null)
   if (!game) {
+    const filteredGames =
+      selectedShopFilterId === 'all'
+        ? gameList
+        : gameList.filter((item) => item.storeId === selectedShopFilterId);
+
     return (
       <section className="w-full max-w-none px-4 sm:px-6 lg:px-8 xl:px-10 pt-5 pb-16 min-h-[75vh] space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -574,10 +667,10 @@ export const GameTopUpComingSoonView: React.FC<GameTopUpComingSoonViewProps> = (
             </div>
             <div>
               <h1 className="font-display text-xl sm:text-2xl font-extrabold text-[#0A2540]">
-                ເຕີມເກມອອນລາຍ
+                ສູນເຕີມເກມອອນລາຍ
               </h1>
               <p className="text-xs sm:text-sm text-[#3C5675] font-medium">
-                ເລືອກເກມທີ່ຕ້ອງການເຕີມເງິນທັງໝົດ ({gameList.length} ເກມ)
+                ເລືອກຮ້ານເຕີມເກມ ຫຼື ແພັກເກັດເພັດ/ຄູປອງ ({filteredGames.length} ລາຍການ)
               </p>
             </div>
           </div>
@@ -585,8 +678,94 @@ export const GameTopUpComingSoonView: React.FC<GameTopUpComingSoonViewProps> = (
           <PageNavBar language={language} onBack={onBack} onGoHome={onGoHome} />
         </div>
 
+        {/* Dedicated Game Top-Up Shops Strip (with Shop Logo, Banner & Direct Chat) */}
+        {gameTopUpStores.length > 0 && (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <h2 className="font-display text-sm sm:text-base font-extrabold text-[#0A2540] flex items-center gap-2">
+                <Store className="w-4 h-4 text-sky-600" />
+                <span>ຮ້ານເຕີມເກມທີ່ເປີດໃຫ້ບໍລິການ ({gameTopUpStores.length})</span>
+              </h2>
+              {selectedShopFilterId !== 'all' && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedShopFilterId('all')}
+                  className="text-xs font-bold text-sky-700 hover:text-sky-900 underline cursor-pointer"
+                >
+                  ສະແດງທຸກຮ້ານເຕີມເກມ
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+              {gameTopUpStores.map((shop) => {
+                const isSelected = selectedShopFilterId === shop.id;
+                const shopItemCount = gameList.filter((g) => g.storeId === shop.id).length;
+                return (
+                  <div
+                    key={shop.id}
+                    className={`glass-card rounded-3xl overflow-hidden transition-all ${
+                      isSelected ? 'ring-2 ring-sky-500 border-sky-400' : ''
+                    }`}
+                  >
+                    <div className="relative h-28 bg-gradient-to-r from-[#0F172A] via-[#1E3A8A] to-[#0284C7] overflow-hidden">
+                      {shop.bannerUrl && (
+                        <img
+                          src={shop.bannerUrl}
+                          alt={shop.name}
+                          className="w-full h-full object-cover object-center"
+                        />
+                      )}
+                      <div className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/30 to-transparent" />
+                      <div className="absolute bottom-2.5 left-3 right-3 flex items-center gap-2.5">
+                        <StoreLogoAvatar store={shop} size="md" />
+                        <div className="min-w-0 text-white">
+                          <p className="text-sm font-extrabold truncate drop-shadow">
+                            {shop.name}
+                          </p>
+                          <p className="text-[11px] text-cyan-200 font-semibold truncate">
+                            {shop.shopCode ? `${shop.shopCode} · ` : ''}
+                            {shopItemCount} ລາຍການເຕີມເກມ
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="p-3 flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSelectedShopFilterId(isSelected ? 'all' : shop.id)
+                        }
+                        className={`flex-1 px-3 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                          isSelected
+                            ? 'bg-sky-600 text-white'
+                            : 'bg-sky-50 hover:bg-sky-100 text-[#0B3B68] border border-sky-200'
+                        }`}
+                      >
+                        {isSelected ? 'ກຳລັງເບິ່ງຮ້ານນີ້' : 'ເບິ່ງລາຍການຂອງຮ້ານ'}
+                      </button>
+                      {onOpenStoreChat && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenStoreChat(shop)}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl btn-3d-blue text-white text-xs font-extrabold cursor-pointer shrink-0"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5" />
+                          <span>ແຊັດຮ້ານ</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-4 gap-5">
-          {gameList.map((item) => {
+          {filteredGames.map((item) => {
+            const linkedStore = item.storeId ? storeById.get(item.storeId) : undefined;
             const hasPromo =
               typeof item.promoPrice === 'number' &&
               item.promoPrice > 0 &&
@@ -597,6 +776,7 @@ export const GameTopUpComingSoonView: React.FC<GameTopUpComingSoonViewProps> = (
                 ? item.promoPrice
                 : item.regularPrice || 0;
             const isOutOfStock = typeof item.stock === 'number' && item.stock <= 0;
+            const pkgCount = item.packages?.length || 0;
 
             return (
               <article
@@ -607,7 +787,7 @@ export const GameTopUpComingSoonView: React.FC<GameTopUpComingSoonViewProps> = (
                   {/* Responsive Cover Banner Header */}
                   <div className={`relative aspect-[16/9] w-full overflow-hidden bg-gradient-to-r ${item.gradient}`}>
                     <img
-                      src={item.image}
+                      src={item.image || linkedStore?.bannerUrl || BANNER_GAME_PUBG_MOBILE_URL}
                       alt={item.name}
                       loading="lazy"
                       decoding="async"
@@ -615,12 +795,20 @@ export const GameTopUpComingSoonView: React.FC<GameTopUpComingSoonViewProps> = (
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/25 to-transparent" />
 
-                    {item.discountBadge && (
-                      <span className="absolute top-3 left-3 inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 px-2.5 py-0.5 text-[11px] font-extrabold shadow-sm">
-                        <Sparkles className="w-3 h-3" />
-                        <span>{item.discountBadge}</span>
-                      </span>
-                    )}
+                    <div className="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-2 flex-wrap">
+                      {item.discountBadge && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 px-2.5 py-0.5 text-[11px] font-extrabold shadow-sm">
+                          <Sparkles className="w-3 h-3" />
+                          <span>{item.discountBadge}</span>
+                        </span>
+                      )}
+                      {pkgCount > 0 && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-slate-950/75 text-cyan-200 border border-cyan-400/40 px-2.5 py-0.5 text-[10px] font-bold">
+                          <Gem className="w-3 h-3" />
+                          <span>{pkgCount} ແພັກເກັດ</span>
+                        </span>
+                      )}
+                    </div>
 
                     <div className="absolute bottom-3 left-3 right-3 flex items-end gap-2.5">
                       <div
@@ -653,6 +841,25 @@ export const GameTopUpComingSoonView: React.FC<GameTopUpComingSoonViewProps> = (
 
                   {/* Card Details */}
                   <div className="p-4 space-y-2.5">
+                    {(linkedStore || item.storeName) && (
+                      <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-sky-50/90 border border-sky-100">
+                        {linkedStore ? (
+                          <StoreLogoAvatar store={linkedStore} size="sm" />
+                        ) : item.storeLogoUrl ? (
+                          <img
+                            src={item.storeLogoUrl}
+                            alt={item.storeName}
+                            className="w-6 h-6 rounded-lg object-cover border border-sky-200 shrink-0"
+                          />
+                        ) : (
+                          <Store className="w-4 h-4 text-sky-600 shrink-0" />
+                        )}
+                        <span className="text-[11px] font-bold text-[#0B3B68] truncate">
+                          {linkedStore?.name || item.storeName}
+                        </span>
+                      </div>
+                    )}
+
                     <p className="text-xs font-bold text-[#0A2540] line-clamp-1">
                       {item.headline}
                     </p>
@@ -702,7 +909,13 @@ export const GameTopUpComingSoonView: React.FC<GameTopUpComingSoonViewProps> = (
                     className="w-full min-h-[42px] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-2xl btn-3d-blue text-white text-xs sm:text-sm font-extrabold disabled:opacity-50 cursor-pointer"
                   >
                     <Zap className="w-4 h-4 fill-white" />
-                    <span>{isOutOfStock ? 'ສິນຄ້າໝົດຊົ່ວຄາວ' : 'ເລືອກເຕີມເກມນີ້'}</span>
+                    <span>
+                      {isOutOfStock
+                        ? 'ສິນຄ້າໝົດຊົ່ວຄາວ'
+                        : pkgCount > 0
+                        ? `ເລືອກແພັກເກັດ (${pkgCount})`
+                        : 'ເລືອກເຕີມເກມນີ້'}
+                    </span>
                   </button>
                 </div>
               </article>
@@ -715,6 +928,12 @@ export const GameTopUpComingSoonView: React.FC<GameTopUpComingSoonViewProps> = (
 
   // Single Game Detail View
   const activeGame = game;
+  const linkedStore = activeGame.storeId
+    ? storeById.get(activeGame.storeId)
+    : undefined;
+  const gamePackages = activeGame.packages || [];
+  const selectedPkg =
+    gamePackages.find((p) => p.id === selectedPackageId) || gamePackages[0];
   const hasPromo =
     typeof activeGame.promoPrice === 'number' &&
     activeGame.promoPrice > 0 &&
@@ -769,10 +988,48 @@ export const GameTopUpComingSoonView: React.FC<GameTopUpComingSoonViewProps> = (
         </div>
       </div>
 
+      {/* Linked Game Top-Up Shop Card with Uploaded Shop Logo & Direct Chat */}
+      {linkedStore && (
+        <div className="glass-panel rounded-3xl p-4 flex flex-wrap items-center justify-between gap-3 border-sky-200">
+          <div className="flex items-center gap-3 min-w-0">
+            <StoreLogoAvatar store={linkedStore} size="lg" />
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 border border-indigo-200">
+                  ຮ້ານເຕີມເກມ
+                </span>
+                {linkedStore.shopCode && (
+                  <span className="text-[11px] font-mono-tabular font-bold text-sky-700">
+                    {linkedStore.shopCode}
+                  </span>
+                )}
+              </div>
+              <p className="font-display text-base font-extrabold text-[#0A2540] truncate">
+                {linkedStore.name}
+              </p>
+              <p className="text-xs text-[#3C5675]">
+                {linkedStore.city[language] || linkedStore.city.lo}
+              </p>
+            </div>
+          </div>
+
+          {onOpenStoreChat && (
+            <button
+              type="button"
+              onClick={() => onOpenStoreChat(linkedStore)}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full btn-3d-blue text-white text-xs sm:text-sm font-extrabold cursor-pointer"
+            >
+              <MessageCircle className="w-4 h-4" />
+              <span>ແຊັດກັບຮ້ານເຕີມເກມ</span>
+            </button>
+          )}
+        </div>
+      )}
+
       <div className="glass-panel rounded-3xl overflow-hidden">
         <div className={`relative h-48 sm:h-64 lg:h-72 bg-gradient-to-r ${activeGame.gradient}`}>
           <img
-            src={activeGame.image}
+            src={activeGame.image || linkedStore?.bannerUrl || BANNER_GAME_PUBG_MOBILE_URL}
             alt={activeGame.name}
             className="w-full h-full object-cover object-center"
           />
@@ -820,36 +1077,180 @@ export const GameTopUpComingSoonView: React.FC<GameTopUpComingSoonViewProps> = (
           </div>
         </div>
 
-        <div className="p-6 sm:p-10 text-center space-y-4">
+        <div className="p-5 sm:p-8 space-y-6">
           {activeGame.description && (
-            <p className="text-sm font-medium text-[#0A2540] max-w-xl mx-auto leading-relaxed bg-sky-50/80 border border-sky-100 rounded-2xl px-4 py-3">
-              {activeGame.description}
-            </p>
+            <div className="text-sm font-medium text-[#0A2540] leading-relaxed bg-sky-50/85 border border-sky-200 rounded-2xl px-4 py-3.5">
+              <p className="text-[11px] font-extrabold text-sky-700 mb-1 flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>ລາຍລະອຽດໂປຣໂມຊັນ & ຂໍ້ມູນການເຕີມ</span>
+              </p>
+              <p>{activeGame.description}</p>
+            </div>
           )}
-          <div className="w-16 h-16 rounded-2xl bg-sky-50 border border-sky-200 text-sky-600 mx-auto flex items-center justify-center shadow-xs">
-            <Clock className="w-8 h-8" />
-          </div>
-          <div className="space-y-1.5">
-            <p className="font-display text-2xl sm:text-3xl font-extrabold text-[#0A2540]">
-              ໄວໆ ນີ້
-            </p>
-            <p className="text-xs sm:text-sm text-[#3C5675] max-w-md mx-auto leading-relaxed">
-              ລະບົບເຕີມເກມ {activeGame.name} ({activeGame.currencyName}) ກຳລັງກຽມເປີດໃຫ້ບໍລິການຊຳລະອັດຕະໂນມັດໃນ Mini Shop ໂປຣດຕິດຕາມໄວໆ ນີ້
-            </p>
-          </div>
-          <div className="pt-2 flex flex-wrap items-center justify-center gap-2.5">
-            {onSelectGame && (
-              <button
-                type="button"
-                onClick={() => onSelectGame(null)}
-                className="btn-3d-blue inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full text-xs sm:text-sm font-bold cursor-pointer"
-              >
-                <LayoutGrid className="w-4 h-4" />
-                <span>ເບິ່ງເກມທັງໝົດ</span>
-              </button>
-            )}
-            <PageNavBar language={language} onBack={onBack} onGoHome={onGoHome} />
-          </div>
+
+          {/* Selectable Multi-Package Grid */}
+          {gamePackages.length > 0 ? (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <h3 className="font-display text-base sm:text-lg font-extrabold text-[#0A2540] flex items-center gap-2">
+                  <Gem className="w-5 h-5 text-sky-600" />
+                  <span>ເລືອກແພັກເກັດເພັດ / ຄູປອງ ({gamePackages.length} ແພັກເກັດ)</span>
+                </h3>
+                {selectedPkg && (
+                  <span className="text-xs font-extrabold text-sky-800 bg-sky-100 border border-sky-200 px-3 py-1 rounded-full">
+                    ເລືອກຢູ່: {selectedPkg.name} ({selectedPkg.amountLabel})
+                  </span>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
+                {gamePackages.map((pkg) => {
+                  const isActivePkg = selectedPkg?.id === pkg.id;
+                  const pkgHasPromo =
+                    typeof pkg.promoPrice === 'number' &&
+                    pkg.promoPrice > 0 &&
+                    pkg.promoPrice < pkg.price;
+                  const pkgFinalPrice = pkgHasPromo
+                    ? pkg.promoPrice!
+                    : pkg.price;
+
+                  return (
+                    <button
+                      key={pkg.id}
+                      type="button"
+                      onClick={() => setSelectedPackageId(pkg.id)}
+                      className={`text-left rounded-2xl p-3.5 border-2 transition-all cursor-pointer flex flex-col justify-between gap-3 ${
+                        isActivePkg
+                          ? 'bg-gradient-to-br from-sky-50 to-cyan-50 border-sky-500 shadow-md'
+                          : 'bg-white/90 hover:bg-sky-50/50 border-sky-100 hover:border-sky-300'
+                      }`}
+                    >
+                      <div className="flex items-start gap-3">
+                        <div className="w-14 h-14 rounded-xl bg-slate-900 border border-sky-200 overflow-hidden shrink-0 flex items-center justify-center">
+                          {pkg.imageUrl ? (
+                            <img
+                              src={pkg.imageUrl}
+                              alt={pkg.name}
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <Gem className="w-6 h-6 text-cyan-300" />
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-1">
+                            <p className="text-sm font-extrabold text-[#0A2540] truncate">
+                              {pkg.name}
+                            </p>
+                            {isActivePkg && (
+                              <CheckCircle2 className="w-4 h-4 text-sky-600 shrink-0" />
+                            )}
+                          </div>
+                          <p className="text-xs font-bold text-sky-700 mt-0.5">
+                            {pkg.amountLabel}
+                          </p>
+                          {pkg.promoDetails && (
+                            <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2 py-0.5 mt-1.5 line-clamp-2">
+                              {pkg.promoDetails}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="pt-2 border-t border-sky-100 flex items-baseline justify-between gap-2">
+                        <span className="font-mono-tabular text-base font-extrabold text-[#0369A1]">
+                          {formatPrice(pkgFinalPrice)}
+                        </span>
+                        {pkgHasPromo && (
+                          <span className="font-mono-tabular text-[11px] text-slate-400 line-through">
+                            {formatPrice(pkg.price)}
+                          </span>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="pt-2 flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-sky-50/80 border border-sky-200">
+                <div className="space-y-0.5">
+                  <p className="text-xs font-bold text-[#3C5675]">
+                    ແພັກເກັດທີ່ເລືອກ:
+                  </p>
+                  <p className="text-sm sm:text-base font-extrabold text-[#0A2540]">
+                    {selectedPkg?.name} · {selectedPkg?.amountLabel} —{' '}
+                    <span className="text-[#0369A1] font-mono-tabular">
+                      {formatPrice(
+                        selectedPkg?.promoPrice && selectedPkg.promoPrice > 0
+                          ? selectedPkg.promoPrice
+                          : selectedPkg?.price || 0
+                      )}
+                    </span>
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2 flex-wrap">
+                  {linkedStore && onOpenStoreChat && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenStoreChat(linkedStore)}
+                      className="btn-3d-blue inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-white text-xs sm:text-sm font-extrabold cursor-pointer"
+                    >
+                      <MessageCircle className="w-4 h-4" />
+                      <span>ສັ່ງເຕີມຜ່ານແຊັດຮ້ານ</span>
+                    </button>
+                  )}
+                  {onSelectGame && (
+                    <button
+                      type="button"
+                      onClick={() => onSelectGame(null)}
+                      className="glass-capsule inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full text-xs font-bold text-[#0B3B68] cursor-pointer"
+                    >
+                      <LayoutGrid className="w-4 h-4" />
+                      <span>ເບິ່ງເກມທັງໝົດ</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="text-center space-y-4 py-4">
+              <div className="w-16 h-16 rounded-2xl bg-sky-50 border border-sky-200 text-sky-600 mx-auto flex items-center justify-center shadow-xs">
+                <Clock className="w-8 h-8" />
+              </div>
+              <div className="space-y-1.5">
+                <p className="font-display text-2xl sm:text-3xl font-extrabold text-[#0A2540]">
+                  ໄວໆ ນີ້
+                </p>
+                <p className="text-xs sm:text-sm text-[#3C5675] max-w-md mx-auto leading-relaxed">
+                  ລະບົບເຕີມເກມ {activeGame.name} ({activeGame.currencyName}) ກຳລັງກຽມເປີດໃຫ້ບໍລິການຊຳລະອັດຕະໂນມັດ ຫຼື ຕິດຕໍ່ສອບຖາມຜ່ານແຊັດຮ້ານຄ້າໄດ້ທັນທີ
+                </p>
+              </div>
+              <div className="pt-2 flex flex-wrap items-center justify-center gap-2.5">
+                {linkedStore && onOpenStoreChat && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenStoreChat(linkedStore)}
+                    className="btn-3d-blue inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full text-xs sm:text-sm font-bold cursor-pointer"
+                  >
+                    <MessageCircle className="w-4 h-4" />
+                    <span>ແຊັດກັບຮ້ານເຕີມເກມ</span>
+                  </button>
+                )}
+                {onSelectGame && (
+                  <button
+                    type="button"
+                    onClick={() => onSelectGame(null)}
+                    className="btn-3d-blue inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full text-xs sm:text-sm font-bold cursor-pointer"
+                  >
+                    <LayoutGrid className="w-4 h-4" />
+                    <span>ເບິ່ງເກມທັງໝົດ</span>
+                  </button>
+                )}
+                <PageNavBar language={language} onBack={onBack} onGoHome={onGoHome} />
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </section>

@@ -6,12 +6,14 @@ import {
   Edit3,
   Eye,
   EyeOff,
+  Gamepad2,
   KeyRound,
   Lock,
   LogIn,
   Mail,
   MapPin,
   Plus,
+  RefreshCw,
   Shield,
   ShieldAlert,
   ShieldCheck,
@@ -30,6 +32,7 @@ import {
   KycDocumentType,
   ManagedAdminAccount,
   ShopApplicationRecord,
+  ShopType,
   StoreProfile,
 } from '../../types/shop';
 import { CUSTOMER_BANK_OPTIONS } from '../BankLogos';
@@ -40,6 +43,7 @@ import {
   approveManagedAdminAccount,
   createManagedAdminAccount,
   deleteManagedAdminAccount,
+  fetchGeneratedShopCode,
   fetchManagedAdminAccounts,
   updateManagedAdminAccount,
 } from '../../services/adminAuthService';
@@ -81,7 +85,8 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
   const [newBankId, setNewBankId] = useState<CustomerBankId>('bcel_one');
   const [newBankAccountName, setNewBankAccountName] = useState('');
   const [newBankAccountNumber, setNewBankAccountNumber] = useState('');
-  // Unified full Shop Owner dataset (same complete fields as customer shop registration)
+  // Unified full Shop Owner dataset (supports General & Game Top-Up shops)
+  const [shopType, setShopType] = useState<ShopType>('general');
   const [shopStoreName, setShopStoreName] = useState('');
   const [shopCategoryText, setShopCategoryText] = useState('');
   const [shopProvince, setShopProvince] = useState(
@@ -95,6 +100,7 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
   const [shopDocType, setShopDocType] = useState<KycDocumentType>('id_card');
   const [shopDocNumber, setShopDocNumber] = useState('');
   const [shopLogoUrl, setShopLogoUrl] = useState('');
+  const [shopBannerUrl, setShopBannerUrl] = useState('');
   const [shopDocFrontUrl, setShopDocFrontUrl] = useState('');
   const [shopDocBackUrl, setShopDocBackUrl] = useState('');
   const [shopDocSelfieUrl, setShopDocSelfieUrl] = useState('');
@@ -152,6 +158,17 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
     }
   }, [stores, newStoreId]);
 
+  const regenerateAutoShopId = useCallback(async (targetType: ShopType) => {
+    const code = await fetchGeneratedShopCode(targetType);
+    setNewAdminId(code);
+  }, []);
+
+  useEffect(() => {
+    if (showCreateForm && newRole === 'shop_owner') {
+      void regenerateAutoShopId(shopType);
+    }
+  }, [showCreateForm, newRole, shopType, regenerateAutoShopId]);
+
   const handlePickShopOwnerPhoto = async (
     setter: (val: string) => void,
     e: React.ChangeEvent<HTMLInputElement>
@@ -182,11 +199,15 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
           return;
         }
         const res = await adminCreateFullShopOwnerOnServer({
+          shopType,
           storeName: shopStoreName.trim(),
           ownerFullName: newDisplayName.trim(),
-          productCategoryText: shopCategoryText.trim() || 'ສິນຄ້າທົ່ວໄປ',
+          productCategoryText:
+            shopCategoryText.trim() ||
+            (shopType === 'game_topup' ? 'ເຕີມເກມ & ແພັກເກັດເກມ' : 'ສິນຄ້າທົ່ວໄປ'),
           phone: newPhone.trim(),
           logoUrl: shopLogoUrl || undefined,
+          bannerUrl: shopBannerUrl || undefined,
           province: shopProvince,
           district: shopDistrict,
           village: shopVillage.trim(),
@@ -201,9 +222,7 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
           bankAccountName: newBankAccountName.trim(),
           bankAccountNumber: newBankAccountNumber.replace(/\D/g, ''),
           email: shopEmail.trim(),
-          shopCode:
-            newAdminId.trim() ||
-            `SHOP-${Math.floor(100000 + Math.random() * 900000)}`,
+          shopCode: newAdminId.trim(),
           password: newPassword.trim(),
         });
         setAccounts((prev) => {
@@ -220,18 +239,20 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
         setNewBankId('bcel_one');
         setNewBankAccountName('');
         setNewBankAccountNumber('');
+        setShopType('general');
         setShopStoreName('');
         setShopCategoryText('');
         setShopVillage('');
         setShopEmail('');
         setShopDocNumber('');
         setShopLogoUrl('');
+        setShopBannerUrl('');
         setShopDocFrontUrl('');
         setShopDocBackUrl('');
         setShopDocSelfieUrl('');
         setShopOwnerFaceUrl('');
         setFeedback(
-          `ເພີ່ມເຈົ້າຂອງຮ້ານ "${res.store.name}" ສຳເລັດແລ້ວ · ລະຫັດຮ້ານຄ້າ: ${res.account.shopCode || res.account.adminId}`
+          `ເພີ່ມ${shopType === 'game_topup' ? 'ຮ້ານເຕີມເກມ' : 'ເຈົ້າຂອງຮ້ານ'} "${res.store.name}" ສຳເລັດແລ້ວ · ລະຫັດຮ້ານຄ້າ: ${res.account.shopCode || res.account.adminId}`
         );
         return;
       }
@@ -493,17 +514,44 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
             </div>
 
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-slate-700">
-                {newRole === 'shop_owner' ? 'ລະຫັດປະຈຳຕົວເຈົ້າຂອງຮ້ານ (ID) *' : 'Admin ID *'}
+              <label className="text-xs font-semibold text-slate-700 flex items-center gap-1">
+                {newRole === 'shop_owner' ? (
+                  <>
+                    <Lock className="w-3 h-3 text-amber-600" />
+                    <span>ລະຫັດຮ້ານອັດຕະໂນມັດ (ລັອກ)</span>
+                  </>
+                ) : (
+                  <span>Admin ID *</span>
+                )}
               </label>
-              <input
-                type="text"
-                required
-                value={newAdminId}
-                onChange={(e) => setNewAdminId(e.target.value)}
-                placeholder={newRole === 'shop_owner' ? 'SHOP-01' : 'Admin-02'}
-                className="w-full px-3 py-2 text-xs sm:text-sm font-mono-tabular bg-white border border-sky-200 rounded-xl focus:outline-none focus:border-sky-500"
-              />
+              {newRole === 'shop_owner' ? (
+                <div className="flex gap-1.5">
+                  <input
+                    type="text"
+                    readOnly
+                    value={newAdminId}
+                    placeholder={shopType === 'game_topup' ? 'GAMESHOP-0001' : 'SHOP-0001'}
+                    className="flex-1 px-3 py-2 text-xs sm:text-sm font-mono-tabular font-extrabold bg-slate-100 text-sky-950 border border-sky-200 rounded-xl cursor-not-allowed select-all"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void regenerateAutoShopId(shopType)}
+                    title="ສຸ່ມລະຫັດຮ້ານໃໝ່"
+                    className="px-2.5 py-2 rounded-xl bg-white hover:bg-sky-50 border border-sky-200 text-sky-700 cursor-pointer"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ) : (
+                <input
+                  type="text"
+                  required
+                  value={newAdminId}
+                  onChange={(e) => setNewAdminId(e.target.value)}
+                  placeholder="Admin-02"
+                  className="w-full px-3 py-2 text-xs sm:text-sm font-mono-tabular bg-white border border-sky-200 rounded-xl focus:outline-none focus:border-sky-500"
+                />
+              )}
             </div>
 
             <div className="space-y-1">
@@ -531,10 +579,56 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
 
           {newRole === 'shop_owner' && (
             <div className="p-4 rounded-2xl bg-amber-50/70 border border-amber-200 space-y-4 text-xs">
-              <p className="font-bold text-amber-950 flex items-center gap-1.5">
-                <Store className="w-4 h-4 text-amber-600" />
-                <span>ຂໍ້ມູນຮ້ານຄ້າ & ເອກະສານຢືນຢັນຕົວຕົນ (ຊຸດຂໍ້ມູນຄົບຖ້ວນຄືກັບໜ້າສະໝັກຮ້ານຄ້າ)</span>
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-bold text-amber-950 flex items-center gap-1.5">
+                  <Store className="w-4 h-4 text-amber-600" />
+                  <span>ຂໍ້ມູນຮ້ານຄ້າ & ເອກະສານ (ສະໝັກໃຫ້ລູກຄ້າ — ປົດລັອກຊ່ອງບໍ່ບັງຄັບ)</span>
+                </p>
+              </div>
+
+              {/* Shop Type Selector */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setShopType('general')}
+                  className={`p-3 rounded-xl border-2 text-left transition-all cursor-pointer ${
+                    shopType === 'general'
+                      ? 'border-sky-600 bg-white shadow-xs'
+                      : 'border-amber-200 bg-white/60 hover:border-sky-400'
+                  }`}
+                >
+                  <div className="flex items-center gap-2 font-extrabold text-slate-900">
+                    <Store className="w-4 h-4 text-sky-600" />
+                    <span>ຮ້ານຄ້າທົ່ວໄປ</span>
+                    <span className="ml-auto font-mono-tabular text-[10px] px-2 py-0.5 rounded-full bg-sky-100 text-sky-800">
+                      SHOP-XXXX
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    ສິນຄ້າສະແດງໃນໝວດໝູ່ຮ້ານຄ້າທົ່ວໄປ
+                  </p>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShopType('game_topup')}
+                  className={`p-3 rounded-xl border-2 text-left transition-all cursor-pointer ${
+                    shopType === 'game_topup'
+                      ? 'border-indigo-600 bg-white shadow-xs'
+                      : 'border-amber-200 bg-white/60 hover:border-indigo-400'
+                  }`}
+                >
+                  <div className="flex items-center gap-2 font-extrabold text-slate-900">
+                    <Gamepad2 className="w-4 h-4 text-indigo-600" />
+                    <span>ຮ້ານເຕີມເກມ</span>
+                    <span className="ml-auto font-mono-tabular text-[10px] px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800">
+                      GAMESHOP-XXXX
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    ແຍກສິດ & ສິນຄ້າສະເພາະໝວດເຕີມເກມເທົ່ານັ້ນ
+                  </p>
+                </button>
+              </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                 <div className="space-y-1">
@@ -544,29 +638,33 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
                     required
                     value={shopStoreName}
                     onChange={(e) => setShopStoreName(e.target.value)}
-                    placeholder="ຊື່ຮ້ານຄ້າ..."
+                    placeholder={
+                      shopType === 'game_topup' ? 'ຊື່ຮ້ານເຕີມເກມ...' : 'ຊື່ຮ້ານຄ້າ...'
+                    }
                     className="w-full px-3 py-2 bg-white border border-amber-300 rounded-xl"
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="font-bold text-slate-700">ປະເພດສິນຄ້າທີ່ຂາຍ *</label>
+                  <label className="font-bold text-slate-700">ປະເພດສິນຄ້າ (ບໍ່ບັງຄັບ)</label>
                   <input
                     type="text"
-                    required
                     value={shopCategoryText}
                     onChange={(e) => setShopCategoryText(e.target.value)}
-                    placeholder="ເຊັ່ນ ເສື້ອຜ້າແຟຊັ່ນ, ອຸປະກອນມືຖື..."
+                    placeholder={
+                      shopType === 'game_topup'
+                        ? 'ເຊັ່ນ PUBG, MLBB, Free Fire, RoV...'
+                        : 'ເຊັ່ນ ເສື້ອຜ້າແຟຊັ່ນ, ອຸປະກອນມືຖື...'
+                    }
                     className="w-full px-3 py-2 bg-white border border-amber-300 rounded-xl"
                   />
                 </div>
                 <div className="space-y-1">
                   <label className="font-bold text-slate-700 flex items-center gap-1">
                     <Mail className="w-3 h-3 text-amber-600" />
-                    <span>ອີເມວ (Email) *</span>
+                    <span>ອີເມວ (ບໍ່ບັງຄັບ)</span>
                   </label>
                   <input
                     type="email"
-                    required
                     value={shopEmail}
                     onChange={(e) => setShopEmail(e.target.value)}
                     placeholder="shop@example.com"
@@ -576,7 +674,7 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
                 <div className="space-y-1">
                   <label className="font-bold text-slate-700 flex items-center gap-1">
                     <MapPin className="w-3 h-3 text-amber-600" />
-                    <span>ແຂວງ *</span>
+                    <span>ແຂວງ</span>
                   </label>
                   <select
                     value={shopProvince}
@@ -598,7 +696,7 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
                   </select>
                 </div>
                 <div className="space-y-1">
-                  <label className="font-bold text-slate-700">ເມືອງ *</label>
+                  <label className="font-bold text-slate-700">ເມືອງ</label>
                   <select
                     value={shopDistrict}
                     onChange={(e) => setShopDistrict(e.target.value)}
@@ -615,10 +713,9 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
                   </select>
                 </div>
                 <div className="space-y-1">
-                  <label className="font-bold text-slate-700">ຊື່ບ້ານ *</label>
+                  <label className="font-bold text-slate-700">ຊື່ບ້ານ (ບໍ່ບັງຄັບ)</label>
                   <input
                     type="text"
-                    required
                     value={shopVillage}
                     onChange={(e) => setShopVillage(e.target.value)}
                     placeholder="ຊື່ບ້ານ..."
@@ -626,23 +723,22 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="font-bold text-slate-700">ປະເພດເອກະສານຢືນຢັນຕົວຕົນ</label>
+                  <label className="font-bold text-slate-700">ປະເພດເອກະສານ</label>
                   <select
                     value={shopDocType}
                     onChange={(e) => setShopDocType(e.target.value as KycDocumentType)}
                     className="w-full px-3 py-2 bg-white border border-amber-300 rounded-xl"
                   >
                     <option value="id_card">ບັດປະຈຳຕົວ</option>
-                    <option value="census">ປຶ້ມສຳມະໂນຄົວ</option>
+                    <option value="family_book">ປຶ້ມສຳມະໂນຄົວ</option>
                     <option value="passport">ພາສປອດ (Passport)</option>
                     <option value="driver_license">ໃບຂັບຂີ່</option>
                   </select>
                 </div>
                 <div className="space-y-1 sm:col-span-2">
-                  <label className="font-bold text-slate-700">ເລກເອກະສານຢືນຢັນຕົວຕົນ *</label>
+                  <label className="font-bold text-slate-700">ເລກເອກະສານ (ບໍ່ບັງຄັບ)</label>
                   <input
                     type="text"
-                    required
                     value={shopDocNumber}
                     onChange={(e) => setShopDocNumber(e.target.value)}
                     placeholder="ເລກບັດປະຈຳຕົວ / ສຳມະໂນຄົວ / ພາສປອດ / ໃບຂັບຂີ່"
@@ -651,16 +747,17 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
                 </div>
               </div>
 
-              {/* 5 Device Photo Uploads (Admin Only) */}
+              {/* Device Photo Uploads (Logo, Banner, Optional Docs) */}
               <div className="space-y-2 pt-2 border-t border-amber-200/70">
                 <p className="font-bold text-amber-950 flex items-center gap-1.5">
                   <Camera className="w-3.5 h-3.5 text-amber-600" />
-                  <span>ອັບໂຫຼດຮູບໂລໂກ້ & ເອກະສານເຈົ້າຂອງຮ້ານ (ຈາກເຄື່ອງ)</span>
+                  <span>ອັບໂຫຼດໂລໂກ້, ແບນເນີ & ເອກະສານ (ບໍ່ຈຳກັດຮູບແບບ)</span>
                 </p>
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
                   {(
                     [
                       { label: 'ໂລໂກ້ຮ້ານ', value: shopLogoUrl, setter: setShopLogoUrl },
+                      { label: 'ແບນເນີ/ພື້ນຫຼັງ', value: shopBannerUrl, setter: setShopBannerUrl },
                       { label: 'ດ້ານໜ້າເອກະສານ', value: shopDocFrontUrl, setter: setShopDocFrontUrl },
                       { label: 'ດ້ານຫຼັງເອກະສານ', value: shopDocBackUrl, setter: setShopDocBackUrl },
                       { label: 'ຮູບຄູ່ເອກະສານ', value: shopDocSelfieUrl, setter: setShopDocSelfieUrl },
@@ -716,26 +813,24 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
                   </select>
                 </div>
                 <div className="space-y-1">
-                  <label className="font-bold text-slate-700">ຊື່ບັນຊີ *</label>
+                  <label className="font-bold text-slate-700">ຊື່ບັນຊີ (ບໍ່ບັງຄັບຕົງຊື່ເຈົ້າຂອງ)</label>
                   <input
                     type="text"
-                    required
                     value={newBankAccountName}
                     onChange={(e) => setNewBankAccountName(e.target.value)}
-                    placeholder="ຊື່ບັນຊີຮັບເງິນຂອງເຈົ້າຂອງຮ້ານ"
+                    placeholder="ຊື່ບັນຊີຮັບເງິນ (ຖ້າມີ)"
                     className="w-full px-3 py-2 bg-white border border-amber-300 rounded-xl"
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="font-bold text-slate-700">ເລກບັນຊີ *</label>
+                  <label className="font-bold text-slate-700">ເລກບັນຊີ (ບໍ່ບັງຄັບ)</label>
                   <input
                     type="text"
-                    required
                     value={newBankAccountNumber}
                     onChange={(e) =>
                       setNewBankAccountNumber(e.target.value.replace(/\D/g, ''))
                     }
-                    placeholder="ເລກບັນຊີທະນາຄານ"
+                    placeholder="ເລກບັນຊີທະນາຄານ (ຖ້າມີ)"
                     className="w-full px-3 py-2 font-mono-tabular bg-white border border-amber-300 rounded-xl"
                   />
                 </div>
@@ -894,21 +989,34 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
                           <p className="font-bold text-slate-900 max-w-[150px] truncate">
                             {acc.displayName}
                           </p>
-                          <span
-                            className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                              acc.isSuperAdmin
-                                ? 'bg-indigo-100 text-indigo-800'
+                          <div className="flex items-center gap-1 flex-wrap mt-0.5">
+                            <span
+                              className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                                acc.isSuperAdmin
+                                  ? 'bg-indigo-100 text-indigo-800'
+                                  : isOwnerRole
+                                  ? 'bg-amber-100 text-amber-800'
+                                  : 'bg-sky-100 text-sky-800'
+                              }`}
+                            >
+                              {acc.isSuperAdmin
+                                ? 'Super Admin'
                                 : isOwnerRole
-                                ? 'bg-amber-100 text-amber-800'
-                                : 'bg-sky-100 text-sky-800'
-                            }`}
-                          >
-                            {acc.isSuperAdmin
-                              ? 'Super Admin'
-                              : isOwnerRole
-                              ? 'ເຈົ້າຂອງຮ້ານ'
-                              : 'ແອັດມິນ'}
-                          </span>
+                                ? 'ເຈົ້າຂອງຮ້ານ'
+                                : 'ແອັດມິນ'}
+                            </span>
+                            {isOwnerRole && (
+                              <span
+                                className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                                  acc.shopType === 'game_topup'
+                                    ? 'bg-indigo-100 text-indigo-800'
+                                    : 'bg-sky-50 text-sky-700'
+                                }`}
+                              >
+                                {acc.shopType === 'game_topup' ? 'ຮ້ານເຕີມເກມ' : 'ຮ້ານທົ່ວໄປ'}
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </div>
                     </td>

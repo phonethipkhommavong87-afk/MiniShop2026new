@@ -5,6 +5,7 @@ import {
   Check,
   CheckCircle2,
   FileCheck2,
+  Gamepad2,
   ImagePlus,
   Landmark,
   Mail,
@@ -12,6 +13,7 @@ import {
   Phone,
   ShieldCheck,
   Store,
+  Upload,
   User,
   X,
   XCircle,
@@ -21,6 +23,7 @@ import {
   CustomerProfile,
   KycDocumentType,
   ShopApplicationRecord,
+  ShopType,
 } from '../types/shop';
 import { LAO_PROVINCE_DISTRICTS } from '../data/laoShipping';
 import { BankLogo, CUSTOMER_BANK_OPTIONS } from './BankLogos';
@@ -142,12 +145,15 @@ export const ShopRegistrationModal: React.FC<ShopRegistrationModalProps> = ({
   onSubmitApplication,
 }) => {
   const logoFileInputRef = useRef<HTMLInputElement | null>(null);
+  const bannerFileInputRef = useRef<HTMLInputElement | null>(null);
 
+  const [shopType, setShopType] = useState<ShopType>('general');
   const [storeName, setStoreName] = useState('');
   const [ownerFullName, setOwnerFullName] = useState('');
   const [productCategoryText, setProductCategoryText] = useState('');
   const [phone, setPhone] = useState('');
   const [logoUrl, setLogoUrl] = useState('');
+  const [bannerUrl, setBannerUrl] = useState('');
 
   // Cascading Location: Province -> District -> Village + Confirm Button
   const [province, setProvince] = useState('');
@@ -155,7 +161,7 @@ export const ShopRegistrationModal: React.FC<ShopRegistrationModalProps> = ({
   const [village, setVillage] = useState('');
   const [locationConfirmed, setLocationConfirmed] = useState(false);
 
-  // Documents (Live camera ONLY — no file upload)
+  // Documents (Live camera OR flexible device file upload)
   const [docType, setDocType] = useState<KycDocumentType>('id_card');
   const [docNumber, setDocNumber] = useState('');
   const [docFrontImageUrl, setDocFrontImageUrl] = useState('');
@@ -188,11 +194,13 @@ export const ShopRegistrationModal: React.FC<ShopRegistrationModalProps> = ({
     setAgreementKeyword('');
 
     if (existingApplication) {
+      setShopType(existingApplication.shopType === 'game_topup' ? 'game_topup' : 'general');
       setStoreName(existingApplication.storeName || '');
       setOwnerFullName(existingApplication.ownerFullName || '');
       setProductCategoryText(existingApplication.productCategoryText || '');
       setPhone(existingApplication.phone || '');
       setLogoUrl(existingApplication.logoUrl || '');
+      setBannerUrl(existingApplication.bannerUrl || '');
       setProvince(existingApplication.province || '');
       setDistrict(existingApplication.district || '');
       setVillage(existingApplication.village || '');
@@ -214,9 +222,11 @@ export const ShopRegistrationModal: React.FC<ShopRegistrationModalProps> = ({
       setBankAccountNumber(existingApplication.bankAccountNumber || '');
       setEmail(existingApplication.email || '');
     } else if (currentCustomer) {
+      setShopType('general');
+      setBannerUrl('');
       setOwnerFullName(currentCustomer.fullName || '');
       setPhone(currentCustomer.phone || '');
-      setBankAccountName(currentCustomer.fullName || '');
+      setBankAccountName('');
     }
   }, [isOpen, existingApplication, currentCustomer]);
 
@@ -254,11 +264,37 @@ export const ShopRegistrationModal: React.FC<ShopRegistrationModalProps> = ({
     }
   };
 
+  const handleBannerUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const compressed = await compressImageFileToDataUrl(file, 1280, 0.82);
+      setBannerUrl(compressed);
+    } catch {
+      setFormError('ບໍ່ສາມາດອັບໂຫຼດພາບພື້ນຫຼັງ/ແບນເນີໄດ້ ກະລຸນາເລືອກໄຟລ໌ອື່ນ');
+    }
+  };
+
+  const handleDocFileUpload = async (
+    setter: (val: string) => void,
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const compressed = await compressImageFileToDataUrl(file, 960, 0.85);
+      setter(compressed);
+    } catch {
+      setFormError('ບໍ່ສາມາດອັບໂຫຼດຮູບເອກະສານໄດ້ ກະລຸນາລອງໃໝ່');
+    }
+  };
+
   const handleCameraCaptured = (dataUrl: string) => {
     if (cameraStep === 'doc_front') {
       setDocFrontImageUrl(dataUrl);
       if (docType === 'id_card') {
-        // Immediately open rear-side camera for ID card
         setCameraStep('doc_back');
         return;
       }
@@ -287,29 +323,9 @@ export const ShopRegistrationModal: React.FC<ShopRegistrationModalProps> = ({
       return 'ຊື່ຮ້ານມີຄຳຫຍາບຄາຍ ກະລຸນາປ່ຽນຊື່ຮ້ານໃໝ່ (ຫ້າມໃຊ້ຄຳຫຍາບ)';
     }
     if (!ownerFullName.trim()) return 'ກະລຸນາປ້ອນຊື່ ແລະ ນາມສະກຸນເຈົ້າຂອງຮ້ານ';
-    if (!productCategoryText.trim()) return 'ກະລຸນາລະບຸປະເພດສິນຄ້າທີ່ຈະຂາຍ';
-    if (phone.replace(/\D/g, '').length < 8) {
-      return 'ກະລຸນາປ້ອນເບີໂທລະສັບໃຫ້ຖືກຕ້ອງ (ຢ່າງໜ້ອຍ 8 ຕົວເລກ)';
+    if (phone.replace(/\D/g, '').length < 6) {
+      return 'ກະລຸນາປ້ອນເບີໂທລະສັບໃຫ້ຖືກຕ້ອງ';
     }
-    if (!province || !district || !village.trim() || !locationConfirmed) {
-      return 'ກະລຸນາເລືອກແຂວງ, ເມືອງ, ປ້ອນຊື່ບ້ານ ແລະ ກົດ "ບັນທຶກທີ່ຕັ້ງ" ໃຫ້ຄົບຖ້ວນ';
-    }
-    if (!docNumber.trim()) return 'ກະລຸນາປ້ອນເລກທີ່ເອກະສານປະຈຳຕົວ';
-    if (!docFrontImageUrl) return 'ກະລຸນາຖ່າຍຮູບດ້ານໜ້າເອກະສານປະຈຳຕົວດ້ວຍກ້ອງສົດ';
-    if (docType === 'id_card' && !docBackImageUrl) {
-      return 'ກະລຸນາຖ່າຍຮູບດ້ານຫຼັງບັດປະຈຳຕົວດ້ວຍກ້ອງສົດໃຫ້ຄົບທັງ 2 ດ້ານ';
-    }
-    if (!docSelfieImageUrl) return 'ກະລຸນາຖ່າຍຮູບຄູ່ກັບເອກະສານປະຈຳຕົວດ້ວຍກ້ອງໜ້າ';
-    if (!bankAccountName.trim() || bankAccountNumber.replace(/\D/g, '').length < 6) {
-      return 'ກະລຸນາປ້ອນຊື່ບັນຊີ ແລະ ເລກບັນຊີທະນາຄານໃຫ້ຄົບຖ້ວນ';
-    }
-    if (emailCheck.status !== 'valid') {
-      return (
-        emailCheck.message ||
-        'ກະລຸນາປ້ອນອີເມວຮ້ານຄ້າທີ່ຖືກຕ້ອງ ແລະ ສາມາດໃຊ້ງານໄດ້ຈິງ'
-      );
-    }
-    if (!ownerFaceImageUrl) return 'ກະລຸນາຖ່າຍຮູບໃບໜ້າເຈົ້າຂອງຮ້ານດ້ວຍກ້ອງໜ້າ';
     return null;
   };
 
@@ -334,18 +350,22 @@ export const ShopRegistrationModal: React.FC<ShopRegistrationModalProps> = ({
           existingApplication && existingApplication.status !== 'approved'
             ? existingApplication.id
             : undefined,
+        shopType,
         storeName: storeName.trim(),
         ownerFullName: ownerFullName.trim(),
-        productCategoryText: productCategoryText.trim(),
+        productCategoryText:
+          productCategoryText.trim() ||
+          (shopType === 'game_topup' ? 'ເຕີມເກມ & ແພັກເກັດເກມ' : 'ສິນຄ້າທົ່ວໄປ'),
         phone: phone.trim(),
         logoUrl: logoUrl || undefined,
+        bannerUrl: bannerUrl || undefined,
         province,
         district,
         village: village.trim(),
         docType,
         docNumber: docNumber.trim(),
         docFrontImageUrl,
-        docBackImageUrl: docType === 'id_card' ? docBackImageUrl : undefined,
+        docBackImageUrl: docBackImageUrl || undefined,
         docSelfieImageUrl,
         ownerFaceImageUrl,
         bankId,
@@ -441,10 +461,10 @@ export const ShopRegistrationModal: React.FC<ShopRegistrationModalProps> = ({
               </div>
               <div className="min-w-0">
                 <h2 className="font-display text-base sm:text-lg font-extrabold truncate">
-                  ສະໝັກຮ້ານຄ້າ (ລົງທະບຽນເປີດຮ້ານຂາຍສິນຄ້າ)
+                  ສະໝັກຮ້ານຄ້າ (ຮ້ານຄ້າທົ່ວໄປ / ຮ້ານເຕີມເກມ)
                 </h2>
                 <p className="text-[11px] text-sky-100 truncate">
-                  ກວດສອບເອກະສານດ້ວຍກ້ອງສົດ · ອະນຸມັດໂດຍແອັດມິນທັນທີ
+                  ເລືອກປະເພດຮ້ານຄ້າ · ລະບົບອອກລະຫັດຮ້ານອັດຕະໂນມັດ ແລະ ແຈ້ງເຕືອນແອັດມິນທັນທີ
                 </p>
               </div>
             </div>
@@ -549,6 +569,14 @@ export const ShopRegistrationModal: React.FC<ShopRegistrationModalProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs bg-slate-50/70 p-4 rounded-2xl border border-slate-200">
                   <div>
+                    <span className="text-slate-500 block">ປະເພດຮ້ານຄ້າ</span>
+                    <strong className="text-sky-800 text-sm">
+                      {shopType === 'game_topup'
+                        ? 'ຮ້ານເຕີມເກມ (GAMESHOP-XXXX)'
+                        : 'ຮ້ານຄ້າທົ່ວໄປ (SHOP-XXXX)'}
+                    </strong>
+                  </div>
+                  <div>
                     <span className="text-slate-500 block">ຊື່ຮ້ານຄ້າ</span>
                     <strong className="text-slate-900 text-sm">{storeName}</strong>
                   </div>
@@ -558,32 +586,40 @@ export const ShopRegistrationModal: React.FC<ShopRegistrationModalProps> = ({
                   </div>
                   <div>
                     <span className="text-slate-500 block">ປະເພດສິນຄ້າທີ່ຈະຂາຍ</span>
-                    <strong className="text-slate-900">{productCategoryText}</strong>
+                    <strong className="text-slate-900">
+                      {productCategoryText ||
+                        (shopType === 'game_topup' ? 'ເຕີມເກມ & ແພັກເກັດເກມ' : 'ສິນຄ້າທົ່ວໄປ')}
+                    </strong>
                   </div>
                   <div>
                     <span className="text-slate-500 block">ເບີໂທລະສັບ</span>
                     <strong className="font-mono-tabular text-slate-900">{phone}</strong>
                   </div>
-                  <div className="sm:col-span-2">
+                  <div>
                     <span className="text-slate-500 block">ສະຖານທີ່ຕັ້ງຮ້ານ</span>
                     <strong className="text-slate-900">
-                      ບ້ານ {village} · {district} · {province}
+                      {[village ? `ບ້ານ ${village}` : '', district, province]
+                        .filter(Boolean)
+                        .join(' · ') || '-'}
                     </strong>
                   </div>
                   <div>
                     <span className="text-slate-500 block">ເອກະສານປະຈຳຕົວ</span>
                     <strong className="text-slate-900">
-                      {DOC_TYPE_OPTIONS.find((d) => d.id === docType)?.label} · {docNumber}
+                      {DOC_TYPE_OPTIONS.find((d) => d.id === docType)?.label}
+                      {docNumber ? ` · ${docNumber}` : ''}
                     </strong>
                   </div>
                   <div>
                     <span className="text-slate-500 block">ອີເມວຮ້ານຄ້າ</span>
-                    <strong className="text-emerald-700">{email}</strong>
+                    <strong className="text-emerald-700">{email || '-'}</strong>
                   </div>
                   <div className="sm:col-span-2">
                     <span className="text-slate-500 block">ບັນຊີທະນາຄານຮັບ-ຈ່າຍ</span>
                     <strong className="text-slate-900">
-                      {selectedBank.shortName} · {bankAccountName} ({bankAccountNumber})
+                      {bankAccountName || bankAccountNumber
+                        ? `${selectedBank.shortName} · ${bankAccountName || '-'} (${bankAccountNumber || '-'})`
+                        : '-'}
                     </strong>
                   </div>
                 </div>
@@ -763,6 +799,56 @@ export const ShopRegistrationModal: React.FC<ShopRegistrationModalProps> = ({
                   </div>
                 )}
 
+                {/* Section 0: Shop Type Selector */}
+                <div className="p-4 rounded-2xl bg-[#F8FCFF] border border-sky-200 space-y-2.5">
+                  <label className="text-xs font-extrabold text-sky-950 block">
+                    ເລືອກປະເພດຮ້ານຄ້າທີ່ຕ້ອງການສະໝັກ *
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setShopType('general')}
+                      className={`p-3.5 rounded-2xl border-2 text-left transition-all cursor-pointer ${
+                        shopType === 'general'
+                          ? 'border-sky-600 bg-sky-50/90 shadow-xs'
+                          : 'border-sky-100 bg-white hover:border-sky-300'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 font-extrabold text-xs sm:text-sm text-[#0A2540]">
+                        <Store className="w-4 h-4 text-sky-600 shrink-0" />
+                        <span>ຮ້ານຄ້າທົ່ວໄປ</span>
+                        <span className="ml-auto text-[10px] font-mono-tabular px-2 py-0.5 rounded-full bg-sky-100 text-sky-800">
+                          SHOP-XXXX
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-600 mt-1">
+                        ຂາຍສິນຄ້າທົ່ວໄປ ເສື້ອຜ້າ, ກະເປົາ, ເຄື່ອງໃຊ້, ອຸປະກອນໄອທີ ໃນໜ້າຮ້ານຄ້າຫຼັກ
+                      </p>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setShopType('game_topup')}
+                      className={`p-3.5 rounded-2xl border-2 text-left transition-all cursor-pointer ${
+                        shopType === 'game_topup'
+                          ? 'border-indigo-600 bg-indigo-50/90 shadow-xs'
+                          : 'border-sky-100 bg-white hover:border-indigo-300'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 font-extrabold text-xs sm:text-sm text-[#0A2540]">
+                        <Gamepad2 className="w-4 h-4 text-indigo-600 shrink-0" />
+                        <span>ຮ້ານເຕີມເກມ</span>
+                        <span className="ml-auto text-[10px] font-mono-tabular px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800">
+                          GAMESHOP-XXXX
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-600 mt-1">
+                        ສະເພາະເຕີມເກມ, ຂາຍເພັດ/ຄູປອງ ແລະ ແພັກເກັດເກມ ແຍກໝວດໝູ່ເຕີມເກມໂດຍສະເພາະ
+                      </p>
+                    </button>
+                  </div>
+                </div>
+
                 {/* Section 1: Basic Store Info */}
                 <div className="p-4 rounded-2xl bg-[#F8FCFF] border border-sky-100 space-y-3.5">
                   <h3 className="text-xs font-extrabold text-sky-900 flex items-center gap-1.5">
@@ -780,16 +866,17 @@ export const ShopRegistrationModal: React.FC<ShopRegistrationModalProps> = ({
                         required
                         value={storeName}
                         onChange={(e) => setStoreName(e.target.value)}
-                        placeholder="ຫ້າມໃຊ້ຄຳຫຍາບ"
+                        placeholder={
+                          shopType === 'game_topup'
+                            ? 'ເຊັ່ນ: Lao Game TopUp Pro'
+                            : 'ປ້ອນຊື່ຮ້ານຄ້າຂອງທ່ານ...'
+                        }
                         className={`w-full px-3.5 py-2.5 text-sm rounded-xl border bg-white focus:outline-none ${
                           rejectedMap.has('storeName') || containsProfanity(storeName)
                             ? 'border-rose-400 ring-1 ring-rose-200'
                             : 'border-sky-200 focus:border-sky-500'
                         }`}
                       />
-                      <p className="text-[11px] text-slate-500 mt-1">
-                        ໝາຍເຫດ: ຫ້າມໃຊ້ຄຳຫຍາບຄາຍ ຫຼື ຊື່ທີ່ບໍ່ເໝາະສົມ
-                      </p>
                       {renderFieldRejection('storeName')}
                     </div>
 
@@ -802,29 +889,31 @@ export const ShopRegistrationModal: React.FC<ShopRegistrationModalProps> = ({
                         required
                         value={ownerFullName}
                         onChange={(e) => setOwnerFullName(e.target.value)}
-                        placeholder="ຊື່-ນາມສະກຸນຈິງ ໃຫ້ຕົງກັບເອກະສານ ແລະ ບັນຊີທະນາຄານ"
+                        placeholder="ປ້ອນຊື່ ແລະ ນາມສະກຸນເຈົ້າຂອງຮ້ານ"
                         className={`w-full px-3.5 py-2.5 text-sm rounded-xl border bg-white focus:outline-none ${
                           rejectedMap.has('ownerFullName')
                             ? 'border-rose-400 ring-1 ring-rose-200'
                             : 'border-sky-200 focus:border-sky-500'
                         }`}
                       />
-                      <p className="text-[11px] text-amber-700 font-semibold mt-1">
-                        ຕ້ອງຕົງກັບຊື່ໃນເອກະສານປະຈຳຕົວ ແລະ ຊື່ບັນຊີທະນາຄານ
-                      </p>
                       {renderFieldRejection('ownerFullName')}
                     </div>
 
                     <div>
                       <label className="block text-xs font-bold text-slate-700 mb-1">
-                        ປະເພດສິນຄ້າທີ່ຈະຂາຍ *
+                        {shopType === 'game_topup'
+                          ? 'ເກມທີ່ໃຫ້ບໍລິການເຕີມ (ບໍ່ບັງຄັບ)'
+                          : 'ປະເພດສິນຄ້າທີ່ຈະຂາຍ (ບໍ່ບັງຄັບ)'}
                       </label>
                       <input
                         type="text"
-                        required
                         value={productCategoryText}
                         onChange={(e) => setProductCategoryText(e.target.value)}
-                        placeholder="ເຊັ່ນ: ເສື້ອຜ້າແຟຊັ່ນ, ອຸປະກອນໄອທີ, ເຄື່ອງໃຊ້ໃນເຮືອນ..."
+                        placeholder={
+                          shopType === 'game_topup'
+                            ? 'ເຊັ່ນ: PUBG Mobile, Mobile Legends, Free Fire, RoV...'
+                            : 'ເຊັ່ນ: ເສື້ອຜ້າແຟຊັ່ນ, ອຸປະກອນໄອທີ, ເຄື່ອງໃຊ້ໃນເຮືອນ...'
+                        }
                         className={`w-full px-3.5 py-2.5 text-sm rounded-xl border bg-white focus:outline-none ${
                           rejectedMap.has('productCategoryText')
                             ? 'border-rose-400 ring-1 ring-rose-200'
@@ -857,40 +946,78 @@ export const ShopRegistrationModal: React.FC<ShopRegistrationModalProps> = ({
                     </div>
                   </div>
 
-                  {/* Store Logo Upload (File upload allowed for logo only) */}
-                  <div className="pt-1">
-                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                      ໂລໂກ້ຮ້ານ (ອັບໂຫຼດຮູບພາບໄດ້)
-                    </label>
-                    <input
-                      ref={logoFileInputRef}
-                      type="file"
-                      accept="image/*"
-                      onChange={handleLogoUpload}
-                      className="hidden"
-                    />
-                    <div className="flex items-center gap-3">
-                      <div className="w-16 h-16 rounded-2xl border-2 border-sky-200 bg-white overflow-hidden flex items-center justify-center shrink-0">
-                        {logoUrl ? (
-                          <img
-                            src={logoUrl}
-                            alt="ໂລໂກ້ຮ້ານ"
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          <Store className="w-6 h-6 text-sky-400" />
-                        )}
+                  {/* Store Logo & Optional Banner Upload */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                        ໂລໂກ້ຮ້ານ (ສະແດງຢູ່ໜ້າຮ້ານ & ໜ້າແຊັດ)
+                      </label>
+                      <input
+                        ref={logoFileInputRef}
+                        type="file"
+                        accept="image/*"
+                        onChange={handleLogoUpload}
+                        className="hidden"
+                      />
+                      <div className="flex items-center gap-3">
+                        <div className="w-16 h-16 rounded-2xl border-2 border-sky-200 bg-white overflow-hidden flex items-center justify-center shrink-0">
+                          {logoUrl ? (
+                            <img
+                              src={logoUrl}
+                              alt="ໂລໂກ້ຮ້ານ"
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <Store className="w-6 h-6 text-sky-400" />
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => logoFileInputRef.current?.click()}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-sky-50 border border-sky-200 text-xs font-bold text-sky-800 cursor-pointer"
+                        >
+                          <ImagePlus className="w-4 h-4 text-sky-600" />
+                          <span>{logoUrl ? 'ປ່ຽນໂລໂກ້ຮ້ານ' : 'ອັບໂຫຼດໂລໂກ້ຮ້ານ'}</span>
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => logoFileInputRef.current?.click()}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-sky-50 border border-sky-200 text-xs font-bold text-sky-800 cursor-pointer"
-                      >
-                        <ImagePlus className="w-4 h-4 text-sky-600" />
-                        <span>{logoUrl ? 'ປ່ຽນຮູບໂລໂກ້ຮ້ານ' : 'ອັບໂຫຼດໂລໂກ້ຮ້ານ'}</span>
-                      </button>
+                      {renderFieldRejection('logoUrl')}
                     </div>
-                    {renderFieldRejection('logoUrl')}
+
+                    {shopType === 'game_topup' && (
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                          ພາບພື້ນຫຼັງ / ແບນເນີຮ້ານເຕີມເກມ (ສະແດງໜ້າຫຼັກ)
+                        </label>
+                        <input
+                          ref={bannerFileInputRef}
+                          type="file"
+                          accept="image/*"
+                          onChange={handleBannerUpload}
+                          className="hidden"
+                        />
+                        <div className="flex items-center gap-3">
+                          <div className="w-24 h-16 rounded-2xl border-2 border-indigo-200 bg-slate-900 overflow-hidden flex items-center justify-center shrink-0">
+                            {bannerUrl ? (
+                              <img
+                                src={bannerUrl}
+                                alt="ແບນເນີຮ້ານ"
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <Gamepad2 className="w-6 h-6 text-indigo-300" />
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => bannerFileInputRef.current?.click()}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-indigo-50 border border-indigo-200 text-xs font-bold text-indigo-800 cursor-pointer"
+                          >
+                            <ImagePlus className="w-4 h-4 text-indigo-600" />
+                            <span>{bannerUrl ? 'ປ່ຽນພາບແບນເນີ' : 'ອັບໂຫຼດແບນເນີ'}</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -990,25 +1117,23 @@ export const ShopRegistrationModal: React.FC<ShopRegistrationModalProps> = ({
                   {renderFieldRejection('location')}
                 </div>
 
-                {/* Section 3: Identity Document + Mandatory Live Camera Captures */}
+                {/* Section 3: Identity Document (Flexible Upload OR Live Camera — Unlocked) */}
                 <div className="p-4 rounded-2xl bg-[#F8FCFF] border border-sky-100 space-y-3.5">
                   <h3 className="text-xs font-extrabold text-sky-900 flex items-center gap-1.5">
                     <FileCheck2 className="w-4 h-4 text-sky-600" />
-                    <span>3. ເອກະສານປະຈຳຕົວ ແລະ ຖ່າຍຮູບຢືນຢັນ (ບັງຄັບຖ່າຍກ້ອງສົດເທົ່ານັ້ນ)</span>
+                    <span>3. ເອກະສານປະຈຳຕົວ (ບໍ່ຈຳກັດຮູບແບບ — ອັບໂຫຼດຮູບ ຫຼື ຖ່າຍກ້ອງໄດ້ຕາມສະດວກ)</span>
                   </h3>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="block text-xs font-bold text-slate-700 mb-1">
-                        ປະເພດເອກະສານປະຈຳຕົວ *
+                        ປະເພດເອກະສານປະຈຳຕົວ
                       </label>
                       <select
                         value={docType}
                         onChange={(e) => {
                           const next = e.target.value as KycDocumentType;
                           setDocType(next);
-                          setDocFrontImageUrl('');
-                          setDocBackImageUrl('');
                         }}
                         className="w-full px-3.5 py-2.5 text-sm bg-white border border-sky-200 rounded-xl focus:outline-none focus:border-sky-500"
                       >
@@ -1022,14 +1147,13 @@ export const ShopRegistrationModal: React.FC<ShopRegistrationModalProps> = ({
 
                     <div>
                       <label className="block text-xs font-bold text-slate-700 mb-1">
-                        ເລກທີ່ເອກະສານ *
+                        ເລກທີ່ເອກະສານ (ບໍ່ບັງຄັບ)
                       </label>
                       <input
                         type="text"
-                        required
                         value={docNumber}
                         onChange={(e) => setDocNumber(e.target.value)}
-                        placeholder="ປ້ອນເລກທີ່ເອກະສານ..."
+                        placeholder="ປ້ອນເລກທີ່ເອກະສານ (ຖ້າມີ)..."
                         className={`w-full px-3.5 py-2.5 text-sm font-mono-tabular bg-white border rounded-xl focus:outline-none ${
                           rejectedMap.has('docNumber')
                             ? 'border-rose-400 ring-1 ring-rose-200'
@@ -1040,29 +1164,49 @@ export const ShopRegistrationModal: React.FC<ShopRegistrationModalProps> = ({
                     </div>
                   </div>
 
-                  {/* Capture 1: Document Photo (Front + Back if ID card; Front only otherwise) */}
+                  {/* Capture 1: Document Photo (Camera OR File Upload) */}
                   <div className="p-3.5 rounded-xl bg-white border border-sky-200 space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <p className="text-xs font-extrabold text-slate-900">
-                          ຖ່າຍຮູບເອກະສານ ({DOC_TYPE_OPTIONS.find((d) => d.id === docType)?.label}) *
+                          ຮູບເອກະສານ ({DOC_TYPE_OPTIONS.find((d) => d.id === docType)?.label})
                         </p>
                         <p className="text-[11px] text-slate-500">
-                          {docType === 'id_card'
-                            ? 'ຖ່າຍດ້ານໜ້າ ແລ້ວຖ່າຍດ້ານຫຼັງບັດປະຈຳຕົວ (ຫ້າມອັບໂຫຼດຈາກຄັງຮູບ)'
-                            : 'ຖ່າຍດ້ານໜ້າເອກະສານໃຫ້ຊັດເຈນ ແລະ ຢູ່ໃນກອບ (ຫ້າມອັບໂຫຼດຈາກຄັງຮູບ)'}
+                          ສາມາດອັບໂຫຼດຮູບຈາກເຄື່ອງ ຫຼື ເປີດກ້ອງຖ່າຍໄດ້ຕາມສະດວກ
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => setCameraStep('doc_front')}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold cursor-pointer"
-                      >
-                        <Camera className="w-4 h-4" />
-                        <span>
-                          {docFrontImageUrl ? 'ຖ່າຍຮູບເອກະສານໃໝ່' : 'ເປີດກ້ອງຖ່າຍເອກະສານ'}
-                        </span>
-                      </button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-900 text-xs font-bold cursor-pointer">
+                          <Upload className="w-3.5 h-3.5" />
+                          <span>ອັບໂຫຼດດ້ານໜ້າ</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            onChange={(e) => void handleDocFileUpload(setDocFrontImageUrl, e)}
+                            className="hidden"
+                          />
+                        </label>
+                        {docType === 'id_card' && (
+                          <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-900 text-xs font-bold cursor-pointer">
+                            <Upload className="w-3.5 h-3.5" />
+                            <span>ອັບໂຫຼດດ້ານຫຼັງ</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              onChange={(e) => void handleDocFileUpload(setDocBackImageUrl, e)}
+                              className="hidden"
+                            />
+                          </label>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setCameraStep('doc_front')}
+                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold cursor-pointer"
+                        >
+                          <Camera className="w-3.5 h-3.5" />
+                          <span>ຖ່າຍກ້ອງ</span>
+                        </button>
+                      </div>
                     </div>
 
                     {(docFrontImageUrl || docBackImageUrl) && (
@@ -1079,29 +1223,16 @@ export const ShopRegistrationModal: React.FC<ShopRegistrationModalProps> = ({
                             </p>
                           </div>
                         )}
-                        {docType === 'id_card' && (
+                        {docBackImageUrl && (
                           <div className="space-y-1">
-                            {docBackImageUrl ? (
-                              <>
-                                <img
-                                  src={docBackImageUrl}
-                                  alt="ດ້ານຫຼັງບັດ"
-                                  className="w-full h-28 object-cover rounded-xl border border-emerald-300"
-                                />
-                                <p className="text-[11px] font-bold text-emerald-700 text-center">
-                                  ✓ ດ້ານຫຼັງ
-                                </p>
-                              </>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => setCameraStep('doc_back')}
-                                className="w-full h-28 rounded-xl border-2 border-dashed border-amber-300 bg-amber-50 text-amber-800 text-xs font-bold flex flex-col items-center justify-center gap-1 cursor-pointer"
-                              >
-                                <Camera className="w-5 h-5" />
-                                <span>ຖ່າຍດ້ານຫຼັງບັດ</span>
-                              </button>
-                            )}
+                            <img
+                              src={docBackImageUrl}
+                              alt="ດ້ານຫຼັງບັດ"
+                              className="w-full h-28 object-cover rounded-xl border border-emerald-300"
+                            />
+                            <p className="text-[11px] font-bold text-emerald-700 text-center">
+                              ✓ ດ້ານຫຼັງ
+                            </p>
                           </div>
                         )}
                       </div>
@@ -1110,27 +1241,37 @@ export const ShopRegistrationModal: React.FC<ShopRegistrationModalProps> = ({
                     {renderFieldRejection('docBackImageUrl')}
                   </div>
 
-                  {/* Capture 2: Selfie with Document (Front Camera Only) */}
+                  {/* Capture 2: Selfie with Document (Camera OR File Upload) */}
                   <div className="p-3.5 rounded-xl bg-white border border-sky-200 space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <p className="text-xs font-extrabold text-slate-900">
-                          ຖ່າຍຮູບຄູ່ກັບເອກະສານ (ກ້ອງໜ້າເທົ່ານັ້ນ) *
+                          ຮູບຄູ່ກັບເອກະສານ (ບໍ່ບັງຄັບ)
                         </p>
                         <p className="text-[11px] text-slate-500">
-                          ກະລຸນາຖ່າຍຮູບຄູ່ກັບເອກະສານຂອງຕົນເອງ ໃຫ້ພາບຊັດເຈນ
+                          ອັບໂຫຼດຮູບຈາກເຄື່ອງ ຫຼື ຖ່າຍດ້ວຍກ້ອງໜ້າໄດ້
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => setCameraStep('doc_selfie')}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer"
-                      >
-                        <Camera className="w-4 h-4" />
-                        <span>
-                          {docSelfieImageUrl ? 'ຖ່າຍຮູບຄູ່ໃໝ່' : 'ເປີດກ້ອງໜ້າຖ່າຍຮູບຄູ່'}
-                        </span>
-                      </button>
+                      <div className="flex items-center gap-2">
+                        <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-900 text-xs font-bold cursor-pointer">
+                          <Upload className="w-3.5 h-3.5" />
+                          <span>ອັບໂຫຼດຮູບ</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            onChange={(e) => void handleDocFileUpload(setDocSelfieImageUrl, e)}
+                            className="hidden"
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => setCameraStep('doc_selfie')}
+                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer"
+                        >
+                          <Camera className="w-3.5 h-3.5" />
+                          <span>ຖ່າຍກ້ອງ</span>
+                        </button>
+                      </div>
                     </div>
                     {docSelfieImageUrl && (
                       <img
@@ -1142,28 +1283,38 @@ export const ShopRegistrationModal: React.FC<ShopRegistrationModalProps> = ({
                     {renderFieldRejection('docSelfieImageUrl')}
                   </div>
 
-                  {/* Capture 3: Owner Face Photo (Front Camera Only, Face Frame) */}
+                  {/* Capture 3: Owner Face Photo (Camera OR File Upload) */}
                   <div className="p-3.5 rounded-xl bg-white border border-sky-200 space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <p className="text-xs font-extrabold text-slate-900 flex items-center gap-1.5">
                           <User className="w-3.5 h-3.5 text-sky-600" />
-                          <span>ຮູບເຈົ້າຂອງຮ້ານ (ຖ່າຍໃບໜ້າກ້ອງໜ້າເທົ່ານັ້ນ) *</span>
+                          <span>ຮູບເຈົ້າຂອງຮ້ານ (ບໍ່ບັງຄັບ)</span>
                         </p>
                         <p className="text-[11px] text-slate-500">
-                          ກະລຸນາຖ່າຍໃບໜ້າໃຫ້ຢູ່ໃນກອບ ຫ້າມຢູ່ບ່ອນມືດ ຫ້າມໃສ່ຜ້າປິດປາກ ຫຼື ແວ່ນຕາ
+                          ອັບໂຫຼດຮູບ ຫຼື ຖ່າຍກ້ອງໜ້າໄດ້ຕາມສະດວກ
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => setCameraStep('owner_face')}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
-                      >
-                        <Camera className="w-4 h-4" />
-                        <span>
-                          {ownerFaceImageUrl ? 'ຖ່າຍໃບໜ້າໃໝ່' : 'ເປີດກ້ອງໜ້າສະແກນໃບໜ້າ'}
-                        </span>
-                      </button>
+                      <div className="flex items-center gap-2">
+                        <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-900 text-xs font-bold cursor-pointer">
+                          <Upload className="w-3.5 h-3.5" />
+                          <span>ອັບໂຫຼດຮູບ</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            onChange={(e) => void handleDocFileUpload(setOwnerFaceImageUrl, e)}
+                            className="hidden"
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => setCameraStep('owner_face')}
+                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
+                        >
+                          <Camera className="w-3.5 h-3.5" />
+                          <span>ຖ່າຍກ້ອງ</span>
+                        </button>
+                      </div>
                     </div>
                     {ownerFaceImageUrl && (
                       <img
@@ -1176,16 +1327,16 @@ export const ShopRegistrationModal: React.FC<ShopRegistrationModalProps> = ({
                   </div>
                 </div>
 
-                {/* Section 4: Bank Account + Real-Time Email Validation */}
+                {/* Section 4: Bank Account & Email (Unlocked — Bank name does NOT need to match owner name) */}
                 <div className="p-4 rounded-2xl bg-[#F8FCFF] border border-sky-100 space-y-3.5">
                   <h3 className="text-xs font-extrabold text-sky-900 flex items-center gap-1.5">
                     <Landmark className="w-4 h-4 text-sky-600" />
-                    <span>4. ບັນຊີລາຍຮັບ-ລາຍຈ່າຍ ແລະ ອີເມວຮ້ານຄ້າ</span>
+                    <span>4. ບັນຊີລາຍຮັບ-ລາຍຈ່າຍ ແລະ ອີເມວຮ້ານຄ້າ (ບໍ່ບັງຄັບຊື່ບັນຊີຕົງກັບຊື່ເຈົ້າຂອງ)</span>
                   </h3>
 
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                      ເລືອກທະນາຄານ (4 ທະນາຄານຫຼັກໃນລາວ) *
+                      ເລືອກທະນາຄານ (4 ທະນາຄານຫຼັກໃນລາວ)
                     </label>
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                       {CUSTOMER_BANK_OPTIONS.map((bank) => {
@@ -1214,32 +1365,27 @@ export const ShopRegistrationModal: React.FC<ShopRegistrationModalProps> = ({
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="block text-xs font-bold text-slate-700 mb-1">
-                        ຊື່ບັນຊີທະນາຄານ *
+                        ຊື່ບັນຊີທະນາຄານ (ໃສ່ຊື່ບັນຊີໃດກໍໄດ້)
                       </label>
                       <input
                         type="text"
-                        required
                         value={bankAccountName}
                         onChange={(e) => setBankAccountName(e.target.value)}
-                        placeholder="ຊື່ບັນຊີຕ້ອງຕົງກັບເອກະສານທີ່ຍື່ນ"
+                        placeholder="ປ້ອນຊື່ບັນຊີທະນາຄານສຳລັບຮັບເງິນ..."
                         className={`w-full px-3.5 py-2.5 text-sm bg-white border rounded-xl focus:outline-none ${
                           rejectedMap.has('bankAccount')
                             ? 'border-rose-400 ring-1 ring-rose-200'
                             : 'border-sky-200 focus:border-sky-500'
                         }`}
                       />
-                      <p className="text-[11px] text-amber-700 font-semibold mt-1">
-                        ຊື່ບັນຊີທະນາຄານຕ້ອງຕົງກັບຊື່ເຈົ້າຂອງຮ້ານໃນເອກະສານທີ່ຍື່ນ
-                      </p>
                     </div>
 
                     <div>
                       <label className="block text-xs font-bold text-slate-700 mb-1">
-                        ເລກບັນຊີທະນາຄານ *
+                        ເລກບັນຊີທະນາຄານ
                       </label>
                       <input
                         type="text"
-                        required
                         inputMode="numeric"
                         value={bankAccountNumber}
                         onChange={(e) =>
@@ -1256,44 +1402,29 @@ export const ShopRegistrationModal: React.FC<ShopRegistrationModalProps> = ({
                   </div>
                   {renderFieldRejection('bankAccount')}
 
-                  {/* Real-time Email Validation (Red border invalid / Green border valid) */}
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1">
-                      ອີເມວຮ້ານຄ້າ (ກວດສອບຄວາມຖືກຕ້ອງອັດຕະໂນມັດ) *
+                      ອີເມວຮ້ານຄ້າ (ບໍ່ບັງຄັບ)
                     </label>
                     <div className="relative">
                       <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                       <input
                         type="email"
-                        required
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
-                        placeholder="shopname@gmail.com"
-                        className={`w-full pl-9 pr-10 py-2.5 text-sm rounded-xl border-2 bg-white focus:outline-none transition-colors ${
-                          emailCheck.status === 'invalid' || rejectedMap.has('email')
-                            ? 'border-rose-500 bg-rose-50/40 text-rose-900 focus:border-rose-600'
+                        placeholder="shopname@gmail.com (ຖ້າມີ)"
+                        className={`w-full pl-9 pr-10 py-2.5 text-sm rounded-xl border bg-white focus:outline-none transition-colors ${
+                          rejectedMap.has('email')
+                            ? 'border-rose-500 bg-rose-50/40 text-rose-900'
                             : emailCheck.status === 'valid'
-                            ? 'border-emerald-500 bg-emerald-50/30 text-emerald-950 focus:border-emerald-600'
+                            ? 'border-emerald-500 bg-emerald-50/30 text-emerald-950'
                             : 'border-sky-200 focus:border-sky-500'
                         }`}
                       />
                       {emailCheck.status === 'valid' && (
                         <CheckCircle2 className="w-4 h-4 text-emerald-600 absolute right-3 top-1/2 -translate-y-1/2" />
                       )}
-                      {emailCheck.status === 'invalid' && (
-                        <XCircle className="w-4 h-4 text-rose-600 absolute right-3 top-1/2 -translate-y-1/2" />
-                      )}
                     </div>
-                    {emailCheck.status === 'invalid' && (
-                      <p className="mt-1 text-[11px] font-bold text-rose-600">
-                        {emailCheck.message}
-                      </p>
-                    )}
-                    {emailCheck.status === 'valid' && (
-                      <p className="mt-1 text-[11px] font-bold text-emerald-700">
-                        ✓ ອີເມວຖືກຕ້ອງ ສາມາດໃຊ້ງານໄດ້
-                      </p>
-                    )}
                     {renderFieldRejection('email')}
                   </div>
                 </div>

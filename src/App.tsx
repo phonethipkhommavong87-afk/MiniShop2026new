@@ -92,8 +92,10 @@ import {
 } from './services/firebaseDb';
 import {
   clearInMemorySupportSessions,
+  hydrateSupportSessionsFromServer,
   startFirestoreChatSync,
 } from './services/supportChatService';
+import { subscribeRealtimeEvents } from './services/realtimeSyncService';
 import {
   CustomerSessionSnapshot,
   SharedStorefrontSnapshot,
@@ -110,6 +112,7 @@ import {
   deleteUnpaidOrderOnServer,
   fetchAdminFullSyncSnapshot,
   fetchCustomerSessionSnapshot,
+  fetchPublicStorefrontSnapshot,
   loginCustomerOnServer,
   logoutCustomerOnServer,
   registerCustomerOnServer,
@@ -1054,18 +1057,16 @@ export default function App() {
     const snap = await fetchAdminFullSyncSnapshot();
     if (!snap) return;
     applySharedStorefrontSnapshot(snap.shared);
-    if (Array.isArray(snap.customers) && snap.customers.length > 0) {
+    if (Array.isArray(snap.customers)) {
       setRegisteredCustomers((prev) => {
-        const byId = new Map<string, CustomerProfile>();
-        prev.forEach((c) => byId.set(c.customerId, c));
-        snap.customers.forEach((remote) => {
-          const existing = byId.get(remote.customerId);
-          byId.set(remote.customerId, {
-            ...remote,
-            password: existing?.password || '',
-          });
+        const localPassById = new Map<string, string>();
+        prev.forEach((c) => {
+          if (c.password) localPassById.set(c.customerId, c.password);
         });
-        return Array.from(byId.values());
+        return snap.customers.map((remote) => ({
+          ...remote,
+          password: localPassById.get(remote.customerId) || '',
+        }));
       });
     }
     if (Array.isArray(snap.orders)) {
@@ -1291,8 +1292,77 @@ export default function App() {
   useEffect(() => {
     if (adminSession.authenticated) {
       void hydrateAdminFullSnapshot();
+      void hydrateSupportSessionsFromServer('admin');
     }
   }, [adminSession.authenticated, hydrateAdminFullSnapshot]);
+
+  // Real-Time Server-Sent Events (SSE) Sync Across All Devices & Tabs Without Page Refresh
+  useEffect(() => {
+    let debounceTimer: number | null = null;
+    const unsubscribe = subscribeRealtimeEvents((evt) => {
+      if (evt.type === 'shop_application_created' && adminAuthenticatedRef.current) {
+        playIphoneNotificationSound();
+        const typeLabel = evt.shopType === 'game_topup' ? 'ຮ້ານເຕີມເກມ' : 'ຮ້ານຄ້າທົ່ວໄປ';
+        setToastMessage(
+          evt.storeName
+            ? `ມີຄຳຂໍສະໝັກ${typeLabel}ໃໝ່: ${evt.storeName}`
+            : `ມີຄຳຂໍສະໝັກເປີດ${typeLabel}ໃໝ່ລໍຖ້າອະນຸມັດ!`
+        );
+      }
+
+      if (evt.type === 'chat_updated') {
+        void hydrateSupportSessionsFromServer(
+          adminAuthenticatedRef.current ? 'admin' : 'customer'
+        );
+        return;
+      }
+
+      // Debounce rapid bursts of server events cleanly
+      if (debounceTimer !== null) {
+        window.clearTimeout(debounceTimer);
+      }
+      debounceTimer = window.setTimeout(async () => {
+        debounceTimer = null;
+        if (
+          evt.type === 'storefront_updated' ||
+          evt.type === 'game_topups_updated'
+        ) {
+          const shared = await fetchPublicStorefrontSnapshot();
+          if (shared) {
+            applySharedStorefrontSnapshot(shared);
+          }
+        }
+        if (adminAuthenticatedRef.current) {
+          await hydrateAdminFullSnapshot().catch(() => {});
+        }
+        if (
+          evt.type === 'orders_updated' ||
+          evt.type === 'customers_updated' ||
+          evt.type === 'customer_deleted' ||
+          evt.type === 'shop_applications_updated'
+        ) {
+          try {
+            const snap = await fetchCustomerSessionSnapshot();
+            hydrateCustomerSessionSnapshot(snap, {
+              isExplicitLogin: false,
+              isBackgroundPoll: true,
+            });
+          } catch {
+            // ignore transient network errors
+          }
+        }
+      }, 180);
+    });
+
+    return () => {
+      if (debounceTimer !== null) window.clearTimeout(debounceTimer);
+      unsubscribe();
+    };
+  }, [
+    applySharedStorefrontSnapshot,
+    hydrateAdminFullSnapshot,
+    hydrateCustomerSessionSnapshot,
+  ]);
 
   // If a fresh account reset just ran on this browser, also sign out any lingering server/Firebase sessions
   const isClearingResetAuthRef = useRef<boolean>(DID_RESET_ACCOUNTS_THIS_LOAD);
@@ -3342,6 +3412,9 @@ export default function App() {
     async (customerId: string) => {
       await adminDeleteCustomerOnServer(customerId);
       setRegisteredCustomers((prev) =>
+        prev.filter((c) => c.customerId !== customerId)
+      );
+      setSheetCustomers((prev) =>
         prev.filter((c) => c.customerId !== customerId)
       );
       showToast(`ລຶບບັນຊີລູກຄ້າ ${customerId} ຮຽບຮ້ອຍແລ້ວ`);
@@ -6542,7 +6615,9 @@ export default function App() {
           <GameTopUpComingSoonView
             game={selectedGameTopUp}
             games={gameTopUps}
+            stores={stores}
             onSelectGame={(nextGame) => setSelectedGameTopUp(nextGame)}
+            onOpenStoreChat={(store) => setActiveStoreChat({ store })}
             language={language}
             onBack={handleGoBack}
             onGoHome={() => navigateTo('home')}
@@ -6726,6 +6801,7 @@ export default function App() {
                 OWNER_ADMIN_ID
               }
               adminRole={getEffectiveSessionRole(adminSession)}
+              adminShopType={adminSession.shopType}
               assignedStoreId={adminSession.storeId}
               assignedStoreName={adminSession.storeName}
               stores={stores}
