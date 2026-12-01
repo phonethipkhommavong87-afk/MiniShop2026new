@@ -593,12 +593,21 @@ service cloud.firestore {
             isAdmin() || (
               request.auth.uid == userId &&
               parentUserExists() && (
-                // Action A: Standard customer profile & voucher wallet edits (cannot modify storeCreditBalance)
-                incoming().diff(existing()).affectedKeys().hasOnly([
-                  'fullName', 'phone', 'avatarUrl', 'avatarFrameColor',
-                  'termsAccepted', 'termsAcceptedAt', 'addresses', 'bankAccounts',
-                  'savedVoucherCodes', 'usedVoucherCodes', 'kyc', 'updatedAt'
-                ]) ||
+                // Action A: Standard customer profile & voucher wallet edits (cannot modify storeCreditBalance or self-verify KYC)
+                (
+                  incoming().diff(existing()).affectedKeys().hasOnly([
+                    'fullName', 'phone', 'avatarUrl', 'avatarFrameColor',
+                    'termsAccepted', 'termsAcceptedAt', 'addresses', 'bankAccounts',
+                    'savedVoucherCodes', 'usedVoucherCodes', 'kyc', 'updatedAt'
+                  ]) &&
+                  (
+                    !('kyc' in incoming().diff(existing()).affectedKeys()) || (
+                      (!('kyc' in existing()) || existing().kyc.status != 'verified') &&
+                      (!('status' in incoming().kyc) || incoming().kyc.status == 'pending') &&
+                      (!('locked' in incoming().kyc) || incoming().kyc.locked == false)
+                    )
+                  )
+                ) ||
                 // Action B: Checkout auto-deduction (can ONLY deduct storeCreditBalance monotonically, never increase)
                 (
                   ('storeCreditBalance' in existing()) &&

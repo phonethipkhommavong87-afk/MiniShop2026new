@@ -1197,20 +1197,26 @@ function detectDeviceFromUserAgent(uaRaw: unknown): string {
 
 function sanitizeShortString(value: unknown, maxLen: number, fallback = ''): string {
   if (typeof value !== 'string') return fallback;
-  return value.trim().slice(0, maxLen);
+  return value
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
+    .trim()
+    .slice(0, maxLen);
 }
+
+const SAFE_RASTER_DATA_IMAGE_RE = /^data:image\/(?:png|jpeg|jpg|webp|gif|avif);base64,[A-Za-z0-9+/=\s]+$/i;
 
 function sanitizeSafeMediaUrl(value: unknown, maxLen: number): string | undefined {
   if (typeof value !== 'string') return undefined;
   const trimmed = value.trim();
   if (!trimmed || trimmed.length > maxLen) return undefined;
   const lower = trimmed.toLowerCase();
-  if (
-    lower.startsWith('https://') ||
-    lower.startsWith('http://') ||
-    lower.startsWith('/') ||
-    lower.startsWith('data:image/')
-  ) {
+  if (lower.startsWith('https://') || lower.startsWith('http://')) {
+    return trimmed;
+  }
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
+    return trimmed;
+  }
+  if (SAFE_RASTER_DATA_IMAGE_RE.test(trimmed)) {
     return trimmed;
   }
   return undefined;
@@ -1377,10 +1383,210 @@ function getGeminiClient(): GoogleGenAI {
   });
 }
 
+const FORBIDDEN_OBJECT_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function isSafeObjectKey(key: string): boolean {
+  return Boolean(key) && !FORBIDDEN_OBJECT_KEYS.has(key);
+}
+
+function stripDangerousKeys<T>(input: T, depth = 0): T {
+  if (depth > 12 || input === null || typeof input !== 'object') {
+    return input;
+  }
+  if (Array.isArray(input)) {
+    return input.map((item) => stripDangerousKeys(item, depth + 1)) as unknown as T;
+  }
+  const clean: Record<string, unknown> = {};
+  for (const [key, val] of Object.entries(input as Record<string, unknown>)) {
+    if (FORBIDDEN_OBJECT_KEYS.has(key)) continue;
+    clean[key] = stripDangerousKeys(val, depth + 1);
+  }
+  return clean as T;
+}
+
+interface RateLimitBucket {
+  count: number;
+  resetAt: number;
+}
+
+function createRateLimiter(options: {
+  keyPrefix: string;
+  windowMs: number;
+  max: number;
+  errorMessage: string;
+  skip?: (req: express.Request) => boolean;
+}): express.RequestHandler {
+  const store = new Map<string, RateLimitBucket>();
+  return (req, res, next) => {
+    if (req.method === 'OPTIONS' || options.skip?.(req)) {
+      next();
+      return;
+    }
+    const now = Date.now();
+    if (store.size > 4000) {
+      for (const [k, v] of store.entries()) {
+        if (now >= v.resetAt) store.delete(k);
+      }
+    }
+    const bucketKey = `${options.keyPrefix}:${getClientIp(req)}`;
+    let bucket = store.get(bucketKey);
+    if (!bucket || now >= bucket.resetAt) {
+      bucket = { count: 0, resetAt: now + options.windowMs };
+      store.set(bucketKey, bucket);
+    }
+    bucket.count += 1;
+    const remaining = Math.max(0, options.max - bucket.count);
+    const retryAfterSec = Math.max(1, Math.ceil((bucket.resetAt - now) / 1000));
+    res.setHeader('X-RateLimit-Limit', String(options.max));
+    res.setHeader('X-RateLimit-Remaining', String(remaining));
+    res.setHeader('X-RateLimit-Reset', String(Math.ceil(bucket.resetAt / 1000)));
+    if (bucket.count > options.max) {
+      res.setHeader('Retry-After', String(retryAfterSec));
+      res.status(429).json({
+        error: options.errorMessage,
+        retryAfterSeconds: retryAfterSec,
+      });
+      return;
+    }
+    next();
+  };
+}
+
+interface SharedViewerContext {
+  viewerType: 'public' | 'customer' | 'shop_owner' | 'admin';
+  customerId?: string;
+  storeId?: string;
+}
+
+function sanitizeVouchersForViewer(
+  rawVouchers: unknown,
+  viewer: SharedViewerContext
+): unknown[] {
+  if (!Array.isArray(rawVouchers)) return [];
+  if (viewer.viewerType === 'admin') {
+    return rawVouchers;
+  }
+  return rawVouchers.map((item) => {
+    if (!item || typeof item !== 'object') return item;
+    const voucher = item as Record<string, unknown>;
+    const claimedBy = Array.isArray(voucher.claimedBy)
+      ? (voucher.claimedBy as Array<Record<string, unknown>>).filter(
+          (entry) =>
+            viewer.viewerType === 'customer' &&
+            Boolean(viewer.customerId) &&
+            entry?.customerId === viewer.customerId
+        )
+      : [];
+    const usedBy = Array.isArray(voucher.usedBy)
+      ? (voucher.usedBy as Array<Record<string, unknown>>).filter(
+          (entry) =>
+            viewer.viewerType === 'customer' &&
+            Boolean(viewer.customerId) &&
+            entry?.customerId === viewer.customerId
+        )
+      : [];
+    return {
+      ...voucher,
+      claimedBy,
+      usedBy,
+    };
+  });
+}
+
+function sanitizeSharedForViewer(
+  shared: SharedStorefrontDb,
+  viewer: SharedViewerContext
+): SharedStorefrontDb {
+  if (viewer.viewerType === 'admin') {
+    return shared;
+  }
+
+  let scopedChats: Record<string, unknown[]> | undefined = undefined;
+  if (shared.chats && typeof shared.chats === 'object') {
+    if (viewer.viewerType === 'shop_owner' && viewer.storeId) {
+      const ownMessages = shared.chats[viewer.storeId];
+      scopedChats = Array.isArray(ownMessages) ? { [viewer.storeId]: ownMessages } : {};
+    } else if (viewer.viewerType === 'customer' && viewer.customerId) {
+      const filteredChats: Record<string, unknown[]> = {};
+      for (const [storeKey, msgs] of Object.entries(shared.chats)) {
+        if (!Array.isArray(msgs)) continue;
+        const ownMsgs = msgs.filter(
+          (m) =>
+            m &&
+            typeof m === 'object' &&
+            (m as Record<string, unknown>).customerId === viewer.customerId
+        );
+        if (ownMsgs.length > 0) {
+          filteredChats[storeKey] = ownMsgs;
+        }
+      }
+      scopedChats = filteredChats;
+    } else {
+      scopedChats = {};
+    }
+  }
+
+  return {
+    stores: shared.stores || [],
+    products: shared.products || [],
+    bankSettings: shared.bankSettings,
+    chats: scopedChats,
+    vouchers: sanitizeVouchersForViewer(shared.vouchers, viewer),
+    gameTopUps: shared.gameTopUps || [],
+    ads: shared.ads || [],
+  };
+}
+
 async function startServer() {
   const app = express();
+  app.disable('x-powered-by');
   app.set('trust proxy', true);
   app.use(express.json({ limit: '25mb' }));
+
+  // Baseline HTTP security headers (omit X-Frame-Options to preserve iframe compatibility)
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(), payment=()');
+    next();
+  });
+
+  // Rate limiters protecting auth, forms, uploads, AI endpoints, and general API traffic
+  const globalApiLimiter = createRateLimiter({
+    keyPrefix: 'api-global',
+    windowMs: 60 * 1000,
+    max: 240,
+    errorMessage: 'ມີການຮ້ອງຂໍຖີ່ເກີນໄປ ກະລຸນາລໍຖ້າສັກຄູ່ແລ້ວລອງໃໝ່',
+    skip: (req) => req.path === '/realtime/events' || req.path === '/health',
+  });
+
+  const authRateLimiter = createRateLimiter({
+    keyPrefix: 'api-auth',
+    windowMs: 10 * 60 * 1000,
+    max: 15,
+    errorMessage: 'ມີການພະຍາຍາມເຂົ້າສູ່ລະບົບ ຫຼື ລົງທະບຽນຖີ່ເກີນໄປ ກະລຸນາລໍຖ້າແລ້ວລອງໃໝ່',
+  });
+
+  const mutationFormLimiter = createRateLimiter({
+    keyPrefix: 'api-forms',
+    windowMs: 5 * 60 * 1000,
+    max: 30,
+    errorMessage: 'ສົ່ງຂໍ້ມູນຖີ່ເກີນໄປ ກະລຸນາລໍຖ້າສັກຄູ່ແລ້ວລອງໃໝ່',
+  });
+
+  const chatWriteLimiter = createRateLimiter({
+    keyPrefix: 'api-chat',
+    windowMs: 60 * 1000,
+    max: 45,
+    errorMessage: 'ສົ່ງຂໍ້ຄວາມແຊັດຖີ່ເກີນໄປ ກະລຸນາລໍຖ້າສັກຄູ່',
+  });
+
+  const aiRateLimiter = createRateLimiter({
+    keyPrefix: 'api-ai',
+    windowMs: 5 * 60 * 1000,
+    max: 12,
+    errorMessage: 'ໃຊ້ງານລະບົບ AI ຖີ່ເກີນກຳນົດ ກະລຸນາລໍຖ້າສັກຄູ່ແລ້ວລອງໃໝ່',
+  });
 
   // Prevent mobile browsers & cellular proxies from caching dynamic auth/session API responses
   // and handle same-origin CORS / OPTIONS preflight cleanly without wildcard origins
@@ -1409,8 +1615,14 @@ async function startServer() {
       res.status(204).end();
       return;
     }
+
+    if (req.body && typeof req.body === 'object') {
+      req.body = stripDangerousKeys(req.body);
+    }
     next();
   });
+
+  app.use('/api', globalApiLimiter);
 
   const videoUploadDir = path.resolve(process.cwd(), 'data', 'uploads', 'videos');
   try {
@@ -1424,6 +1636,8 @@ async function startServer() {
   // REAL-TIME SSE HUB (ZERO-PII BROADCAST SIGNALS FOR INSTANT UI SYNC)
   // =========================================================================
   const realtimeSseClients = new Set<express.Response>();
+  const realtimeSseCountByIp = new Map<string, number>();
+  const MAX_SSE_CONNECTIONS_PER_IP = 10;
 
   function broadcastRealtimeEvent(
     type:
@@ -1457,6 +1671,27 @@ async function startServer() {
   }
 
   app.get('/api/realtime/events', (req, res) => {
+    const ip = getClientIp(req);
+    const activeForIp = realtimeSseCountByIp.get(ip) || 0;
+    if (activeForIp >= MAX_SSE_CONNECTIONS_PER_IP) {
+      res.status(429).json({ error: 'ການເຊື່ອມຕໍ່ Real-time ເກີນຂີດຈຳກັດ' });
+      return;
+    }
+    realtimeSseCountByIp.set(ip, activeForIp + 1);
+
+    let cleanedUp = false;
+    const cleanupSse = () => {
+      if (cleanedUp) return;
+      cleanedUp = true;
+      realtimeSseClients.delete(res);
+      const curr = realtimeSseCountByIp.get(ip) || 1;
+      if (curr <= 1) {
+        realtimeSseCountByIp.delete(ip);
+      } else {
+        realtimeSseCountByIp.set(ip, curr - 1);
+      }
+    };
+
     res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
     res.setHeader('Connection', 'keep-alive');
@@ -1469,7 +1704,7 @@ async function startServer() {
     try {
       res.write(`data: ${JSON.stringify({ type: 'connected', ts: Date.now() })}\n\n`);
     } catch {
-      realtimeSseClients.delete(res);
+      cleanupSse();
       return;
     }
 
@@ -1478,24 +1713,27 @@ async function startServer() {
         res.write(': ping\n\n');
       } catch {
         clearInterval(heartbeat);
-        realtimeSseClients.delete(res);
+        cleanupSse();
       }
     }, 25_000);
 
     req.on('close', () => {
       clearInterval(heartbeat);
-      realtimeSseClients.delete(res);
+      cleanupSse();
     });
   });
 
   app.get('/api/storefront/public', (_req, res) => {
+    const publicShared = sanitizeSharedForViewer(persistentDb.shared, {
+      viewerType: 'public',
+    });
     res.json({
       shared: {
-        stores: persistentDb.shared.stores || [],
-        products: persistentDb.shared.products || [],
-        bankSettings: persistentDb.shared.bankSettings,
-        vouchers: persistentDb.shared.vouchers || [],
-        gameTopUps: persistentDb.shared.gameTopUps || [],
+        stores: publicShared.stores || [],
+        products: publicShared.products || [],
+        bankSettings: publicShared.bankSettings,
+        vouchers: publicShared.vouchers || [],
+        gameTopUps: publicShared.gameTopUps || [],
       },
     });
   });
@@ -1533,7 +1771,7 @@ async function startServer() {
     res.json({ sessions: own });
   });
 
-  app.post('/api/chat/sessions', (req, res) => {
+  app.post('/api/chat/sessions', chatWriteLimiter, (req, res) => {
     if (!verifyMutationOrigin(req)) {
       res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
       return;
@@ -1550,30 +1788,45 @@ async function startServer() {
       return;
     }
     const sessionId = sanitizeShortString(rawSession.sessionId, 120);
-    if (!sessionId) {
+    if (!sessionId || !isSafeObjectKey(sessionId)) {
       res.status(400).json({ error: 'ລະຫັດຫ້ອງແຊັດບໍ່ຖືກຕ້ອງ' });
       return;
     }
-    if (!adminSession && custSession && rawSession.customerId !== custSession.customerId) {
-      res.status(403).json({ error: 'ບໍ່ມີສິດແກ້ໄຂຫ້ອງແຊັດຂອງຜູ້ອື່ນ' });
-      return;
-    }
-    if (
-      adminSession &&
-      adminSession.role === 'shop_owner' &&
-      adminSession.storeId &&
-      rawSession.storeId !== adminSession.storeId
-    ) {
-      res.status(403).json({ error: 'ບໍ່ມີສິດຕອບແຊັດຮ້ານອື່ນ' });
-      return;
-    }
-
     if (!persistentDb.supportChatSessions) {
       persistentDb.supportChatSessions = {};
     }
+    const existingSession = persistentDb.supportChatSessions[sessionId];
+    if (!adminSession && custSession) {
+      if (
+        rawSession.customerId !== custSession.customerId ||
+        (existingSession && existingSession.customerId !== custSession.customerId)
+      ) {
+        res.status(403).json({ error: 'ບໍ່ມີສິດແກ້ໄຂຫ້ອງແຊັດຂອງຜູ້ອື່ນ' });
+        return;
+      }
+    }
+    if (adminSession && adminSession.role === 'shop_owner') {
+      if (
+        !adminSession.storeId ||
+        rawSession.channel !== 'store' ||
+        rawSession.storeId !== adminSession.storeId ||
+        (existingSession &&
+          (existingSession.channel !== 'store' ||
+            existingSession.storeId !== adminSession.storeId))
+      ) {
+        res.status(403).json({ error: 'ບໍ່ມີສິດຕອບແຊັດຮ້ານອື່ນ' });
+        return;
+      }
+    }
+
+    const safeMessages = Array.isArray(rawSession.messages)
+      ? rawSession.messages.slice(-200)
+      : [];
     persistentDb.supportChatSessions[sessionId] = {
       ...rawSession,
       sessionId,
+      customerId: !adminSession && custSession ? custSession.customerId : rawSession.customerId,
+      messages: safeMessages,
       updatedAt: Number(rawSession.updatedAt) || Date.now(),
     };
     savePersistentDb();
@@ -1815,7 +2068,7 @@ async function startServer() {
     });
   };
 
-  app.post('/api/admin/login-phone', handleRoleLockedBackendLogin);
+  app.post('/api/admin/login-phone', authRateLimiter, handleRoleLockedBackendLogin);
 
   app.post('/api/admin/approval-requests', (_req, res) => {
     res.status(403).json({
@@ -1856,7 +2109,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/admin/login', handleRoleLockedBackendLogin);
+  app.post('/api/admin/login', authRateLimiter, handleRoleLockedBackendLogin);
 
   app.post('/api/admin/login-google', (_req, res) => {
     res.status(403).json({
@@ -1871,7 +2124,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/admin/verify-password', (req, res) => {
+  app.post('/api/admin/verify-password', authRateLimiter, (req, res) => {
     if (!verifyMutationOrigin(req)) {
       res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
       return;
@@ -2204,8 +2457,8 @@ async function startServer() {
     });
   };
 
-  app.post('/api/admin/shop-owners/full', handleAdminCreateFullShopOwner);
-  app.post('/api/admin/accounts/shop-owner', handleAdminCreateFullShopOwner);
+  app.post('/api/admin/shop-owners/full', mutationFormLimiter, handleAdminCreateFullShopOwner);
+  app.post('/api/admin/accounts/shop-owner', mutationFormLimiter, handleAdminCreateFullShopOwner);
 
   app.get('/api/admin/accounts', (req, res) => {
     const session = verifyAdminToken(extractAdminTokenFromReq(req));
@@ -2244,7 +2497,7 @@ async function startServer() {
     res.json({ accounts: [superEntry, ...managedList] });
   });
 
-  app.post('/api/admin/accounts', (req, res) => {
+  app.post('/api/admin/accounts', mutationFormLimiter, (req, res) => {
     const rawBody = (req.body || {}) as Record<string, unknown>;
     if (
       rawBody.role === 'shop_owner' &&
@@ -2655,7 +2908,7 @@ async function startServer() {
     if (!session) {
       res.json({
         authenticated: false,
-        shared: persistentDb.shared,
+        shared: sanitizeSharedForViewer(persistentDb.shared, { viewerType: 'public' }),
       });
       return;
     }
@@ -2663,7 +2916,7 @@ async function startServer() {
     if (!record) {
       res.json({
         authenticated: false,
-        shared: persistentDb.shared,
+        shared: sanitizeSharedForViewer(persistentDb.shared, { viewerType: 'public' }),
       });
       return;
     }
@@ -2676,7 +2929,7 @@ async function startServer() {
         authenticated: false,
         blocked: true,
         error: BLOCKED_ACCOUNT_ERROR_LAO,
-        shared: persistentDb.shared,
+        shared: sanitizeSharedForViewer(persistentDb.shared, { viewerType: 'public' }),
       });
       return;
     }
@@ -2689,12 +2942,15 @@ async function startServer() {
       accountState: record.accountState,
       orders: getCustomerOrdersSorted(record.customerId),
       shopApplications: customerShopApps,
-      shared: persistentDb.shared,
+      shared: sanitizeSharedForViewer(persistentDb.shared, {
+        viewerType: 'customer',
+        customerId: record.customerId,
+      }),
     });
   });
 
   // Establish persistent HttpOnly server session cookie backed by a cryptographically verified Firebase ID token
-  app.post('/api/customer/firebase-session', async (req, res) => {
+  app.post('/api/customer/firebase-session', authRateLimiter, async (req, res) => {
     if (!verifyMutationOrigin(req)) {
       res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
       return;
@@ -2835,11 +3091,14 @@ async function startServer() {
       accountState: record.accountState,
       orders: getCustomerOrdersSorted(record.customerId),
       shopApplications: customerShopApps,
-      shared: persistentDb.shared,
+      shared: sanitizeSharedForViewer(persistentDb.shared, {
+        viewerType: 'customer',
+        customerId: record.customerId,
+      }),
     });
   });
 
-  app.post('/api/customer/register', (req, res) => {
+  app.post('/api/customer/register', authRateLimiter, (req, res) => {
     if (!verifyMutationOrigin(req)) {
       res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
       return;
@@ -2939,11 +3198,14 @@ async function startServer() {
       profile: toPublicCustomerProfile(record),
       accountState: record.accountState,
       orders: [],
-      shared: persistentDb.shared,
+      shared: sanitizeSharedForViewer(persistentDb.shared, {
+        viewerType: 'customer',
+        customerId,
+      }),
     });
   });
 
-  app.post('/api/customer/login', (req, res) => {
+  app.post('/api/customer/login', authRateLimiter, (req, res) => {
     if (!verifyMutationOrigin(req)) {
       res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
       return;
@@ -3086,11 +3348,16 @@ async function startServer() {
           for (const rawOrder of body.localFallbackOrders.slice(0, 100)) {
             if (!rawOrder || typeof rawOrder !== 'object') continue;
             const oid = sanitizeShortString(rawOrder.orderId, 64);
-            if (!oid || persistentDb.orders[oid]) continue;
+            if (!oid || !isSafeObjectKey(oid) || persistentDb.orders[oid]) continue;
+            // Never trust client-claimed payment approval on migrated local orders
             persistentDb.orders[oid] = {
               ...rawOrder,
               orderId: oid,
               customerId,
+              paymentStatus: 'ລໍຖ້າຊຳລະ',
+              paymentApprovalState: 'waiting',
+              fulfillmentStage: 'pending_payment',
+              paymentSlipUrl: sanitizeSafeMediaUrl(rawOrder.paymentSlipUrl, 800000),
             };
           }
         }
@@ -3129,7 +3396,10 @@ async function startServer() {
       profile: toPublicCustomerProfile(record),
       accountState: record.accountState,
       orders: getCustomerOrdersSorted(record.customerId),
-      shared: persistentDb.shared,
+      shared: sanitizeSharedForViewer(persistentDb.shared, {
+        viewerType: 'customer',
+        customerId: record.customerId,
+      }),
     });
   });
 
@@ -3214,11 +3484,39 @@ async function startServer() {
           record.bankAccounts = p.bankAccounts.slice(0, 1);
         }
       }
+      // Customers may ONLY spend/deduct existing server-held store credit (never self-mint or increase balance)
       if (typeof p.storeCreditBalance === 'number' && Number.isFinite(p.storeCreditBalance)) {
-        record.storeCreditBalance = Math.max(0, p.storeCreditBalance);
+        const currentBalance =
+          typeof record.storeCreditBalance === 'number' && Number.isFinite(record.storeCreditBalance)
+            ? Math.max(0, record.storeCreditBalance)
+            : 0;
+        const requestedBalance = Math.max(0, Math.round(p.storeCreditBalance));
+        if (requestedBalance <= currentBalance) {
+          record.storeCreditBalance = requestedBalance;
+        }
       }
       if (Array.isArray(p.storeCreditHistory)) {
-        record.storeCreditHistory = p.storeCreditHistory.slice(0, 100);
+        // Only accept customer-side spend entries if balance actually decreased; preserve server entries
+        const serverHistory = Array.isArray(record.storeCreditHistory)
+          ? record.storeCreditHistory
+          : [];
+        const incomingDebitOnly = p.storeCreditHistory
+          .filter(
+            (item): item is Record<string, unknown> =>
+              Boolean(item && typeof item === 'object' && (item as Record<string, unknown>).type === 'used')
+          )
+          .slice(0, 50);
+        const existingIds = new Set(
+          serverHistory
+            .map((h) => (h && typeof h === 'object' ? (h as Record<string, unknown>).id : undefined))
+            .filter((v): v is string => typeof v === 'string')
+        );
+        const newDebits = incomingDebitOnly.filter(
+          (item) => typeof item.id === 'string' && !existingIds.has(item.id)
+        );
+        if (newDebits.length > 0) {
+          record.storeCreditHistory = [...newDebits, ...serverHistory].slice(0, 100);
+        }
       }
       if (Array.isArray(p.savedVoucherCodes)) {
         record.savedVoucherCodes = p.savedVoucherCodes
@@ -3231,11 +3529,28 @@ async function startServer() {
           .slice(0, 100);
       }
       if (p.kyc && typeof p.kyc === 'object' && !Array.isArray(p.kyc)) {
-        // Protect Admin-approved (verified) KYC from being overwritten back to pending by stale tabs
+        // Protect Admin-approved (verified) KYC AND prevent customers from self-approving KYC
         const serverKycStatus = record.kyc?.status;
         const incomingKyc = p.kyc as Record<string, unknown>;
         if (serverKycStatus !== 'verified') {
-          record.kyc = incomingKyc;
+          const sanitizedKyc: Record<string, unknown> = {
+            ...incomingKyc,
+            status: 'pending',
+            locked: false,
+            approvedAt: undefined,
+            reviewedBy: undefined,
+            verifiedAt: undefined,
+          };
+          if (incomingKyc.frontImageUrl !== undefined) {
+            sanitizedKyc.frontImageUrl = sanitizeSafeMediaUrl(incomingKyc.frontImageUrl, 1_500_000);
+          }
+          if (incomingKyc.backImageUrl !== undefined) {
+            sanitizedKyc.backImageUrl = sanitizeSafeMediaUrl(incomingKyc.backImageUrl, 1_500_000);
+          }
+          if (incomingKyc.selfieImageUrl !== undefined) {
+            sanitizedKyc.selfieImageUrl = sanitizeSafeMediaUrl(incomingKyc.selfieImageUrl, 1_500_000);
+          }
+          record.kyc = sanitizedKyc;
         }
       }
     }
@@ -3287,7 +3602,7 @@ async function startServer() {
   });
 
   // Track customer voucher claim / usage into shared vouchers registry
-  app.post('/api/customer/vouchers/track', (req, res) => {
+  app.post('/api/customer/vouchers/track', mutationFormLimiter, (req, res) => {
     if (!verifyMutationOrigin(req)) {
       res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
       return;
@@ -3383,10 +3698,16 @@ async function startServer() {
       persistentDb.shared.vouchers = nextVouchers;
       savePersistentDb();
     }
-    res.json({ ok: true, vouchers: persistentDb.shared.vouchers || [] });
+    res.json({
+      ok: true,
+      vouchers: sanitizeVouchersForViewer(persistentDb.shared.vouchers || [], {
+        viewerType: 'customer',
+        customerId: record.customerId,
+      }),
+    });
   });
 
-  app.post('/api/customer/orders', (req, res) => {
+  app.post('/api/customer/orders', mutationFormLimiter, (req, res) => {
     if (!verifyMutationOrigin(req)) {
       res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
       return;
@@ -3405,7 +3726,7 @@ async function startServer() {
     }
 
     const orderId = sanitizeShortString(incoming.orderId, 64);
-    if (!orderId) {
+    if (!orderId || !isSafeObjectKey(orderId)) {
       res.status(400).json({ error: 'ບໍ່ພົບລະຫັດອໍເດີ້' });
       return;
     }
@@ -3546,7 +3867,10 @@ async function startServer() {
     res.json({
       customers,
       orders,
-      shared: persistentDb.shared,
+      shared: sanitizeSharedForViewer(persistentDb.shared, {
+        viewerType: isShopOwner ? 'shop_owner' : 'admin',
+        storeId: isShopOwner ? scopedStoreId : undefined,
+      }),
       adminExpenses,
       shopApplications,
     });
@@ -3565,25 +3889,63 @@ async function startServer() {
 
     const orderId = sanitizeShortString(req.params.orderId, 64);
     const body = req.body as { order?: Record<string, unknown> };
-    if (!orderId || !body.order || typeof body.order !== 'object') {
+    if (!orderId || !isSafeObjectKey(orderId) || !body.order || typeof body.order !== 'object') {
       res.status(400).json({ error: 'ຂໍ້ມູນອໍເດີ້ບໍ່ຖືກຕ້ອງ' });
       return;
     }
 
     const existing = persistentDb.orders[orderId];
     if (session.role === 'shop_owner') {
-      const targetCheck = existing || body.order;
-      if (!session.storeId || !orderMatchesStore(targetCheck, session.storeId)) {
+      if (!session.storeId || !existing || !orderMatchesStore(existing, session.storeId)) {
         res.status(403).json({ error: 'ເຈົ້າຂອງຮ້ານສາມາດຈັດການໄດ້ສະເພາະອໍເດີ້ຂອງຮ້ານຕົນເອງເທົ່ານັ້ນ' });
         return;
       }
+      // Preserve immutable ownership/order financials when updated by shop_owner
+      const mergedShopOrder: Record<string, unknown> = {
+        ...existing,
+        ...body.order,
+        orderId,
+        customerId: existing.customerId,
+        items: existing.items,
+        subtotal: existing.subtotal,
+        total: existing.total,
+        storeCreditUsed: existing.storeCreditUsed,
+        voucherCodeUsed: existing.voucherCodeUsed,
+        voucherDiscountAmount: existing.voucherDiscountAmount,
+      };
+      if (body.order.shippingBillImageUrl !== undefined) {
+        mergedShopOrder.shippingBillImageUrl = sanitizeSafeMediaUrl(
+          body.order.shippingBillImageUrl,
+          800000
+        );
+      }
+      if (body.order.paymentSlipUrl !== undefined) {
+        mergedShopOrder.paymentSlipUrl = sanitizeSafeMediaUrl(
+          body.order.paymentSlipUrl,
+          800000
+        );
+      }
+      persistentDb.orders[orderId] = mergedShopOrder;
+    } else {
+      const mergedAdminOrder: Record<string, unknown> = {
+        ...(existing || {}),
+        ...body.order,
+        orderId,
+      };
+      if (body.order.shippingBillImageUrl !== undefined) {
+        mergedAdminOrder.shippingBillImageUrl = sanitizeSafeMediaUrl(
+          body.order.shippingBillImageUrl,
+          800000
+        );
+      }
+      if (body.order.paymentSlipUrl !== undefined) {
+        mergedAdminOrder.paymentSlipUrl = sanitizeSafeMediaUrl(
+          body.order.paymentSlipUrl,
+          800000
+        );
+      }
+      persistentDb.orders[orderId] = mergedAdminOrder;
     }
-
-    persistentDb.orders[orderId] = {
-      ...(existing || {}),
-      ...body.order,
-      orderId,
-    };
     savePersistentDb();
     broadcastRealtimeEvent('orders_updated');
     res.json({ ok: true, order: persistentDb.orders[orderId] });
@@ -3788,7 +4150,13 @@ async function startServer() {
       }
       savePersistentDb();
       broadcastRealtimeEvent(ownShopType === 'game_topup' ? 'game_topups_updated' : 'storefront_updated');
-      res.json({ ok: true, shared: persistentDb.shared });
+      res.json({
+        ok: true,
+        shared: sanitizeSharedForViewer(persistentDb.shared, {
+          viewerType: 'shop_owner',
+          storeId: ownStoreId,
+        }),
+      });
       return;
     }
 
@@ -3890,9 +4258,23 @@ async function startServer() {
         ? session.storeName
         : sanitizeShortString(body.storeName, 120) || undefined);
 
+    const requestedId = sanitizeShortString(body.id, 64);
+    const existingWithId = requestedId
+      ? persistentDb.adminExpenses.find((e) => e.id === requestedId)
+      : undefined;
+    if (
+      existingWithId &&
+      session.role === 'shop_owner' &&
+      existingWithId.storeId !== session.storeId
+    ) {
+      res.status(403).json({ error: 'ເຈົ້າຂອງຮ້ານບໍ່ສາມາດແກ້ໄຂລາຍຈ່າຍຂອງຮ້ານອື່ນໄດ້' });
+      return;
+    }
+
     const id =
-      sanitizeShortString(body.id, 64) ||
-      `EXP-${Date.now()}-${crypto.randomInt(100, 999)}`;
+      requestedId && isSafeObjectKey(requestedId)
+        ? requestedId
+        : `EXP-${Date.now()}-${crypto.randomInt(100, 999)}`;
     const entry: StoredAdminExpense = {
       id,
       title,
@@ -3915,7 +4297,11 @@ async function startServer() {
       ...persistentDb.adminExpenses.filter((e) => e.id !== entry.id),
     ].slice(0, 500);
     savePersistentDb();
-    res.json({ ok: true, expense: entry, adminExpenses: persistentDb.adminExpenses });
+    const scopedExpenses =
+      session.role === 'shop_owner'
+        ? persistentDb.adminExpenses.filter((e) => e.storeId === session.storeId)
+        : persistentDb.adminExpenses;
+    res.json({ ok: true, expense: entry, adminExpenses: scopedExpenses });
   });
 
   app.put('/api/admin/expenses/:expenseId', (req, res) => {
@@ -3993,7 +4379,11 @@ async function startServer() {
       e.id === expenseId ? updated : e
     );
     savePersistentDb();
-    res.json({ ok: true, expense: updated, adminExpenses: persistentDb.adminExpenses });
+    const scopedExpenses =
+      session.role === 'shop_owner'
+        ? persistentDb.adminExpenses.filter((e) => e.storeId === session.storeId)
+        : persistentDb.adminExpenses;
+    res.json({ ok: true, expense: updated, adminExpenses: scopedExpenses });
   });
 
   app.delete('/api/admin/expenses/:expenseId', (req, res) => {
@@ -4023,7 +4413,11 @@ async function startServer() {
       (e) => e.id !== expenseId
     );
     savePersistentDb();
-    res.json({ ok: true, adminExpenses: persistentDb.adminExpenses });
+    const scopedExpenses =
+      session.role === 'shop_owner'
+        ? persistentDb.adminExpenses.filter((e) => e.storeId === session.storeId)
+        : persistentDb.adminExpenses;
+    res.json({ ok: true, adminExpenses: scopedExpenses });
   });
 
   // Admin-Only: Register new customer directly from backend (blocked for shop_owner)
@@ -4386,7 +4780,7 @@ async function startServer() {
   });
 
   // Bulk Customer Operations (Block / Unblock / Password-Protected Bulk Delete)
-  app.post('/api/admin/customers/bulk', (req, res) => {
+  app.post('/api/admin/customers/bulk', mutationFormLimiter, (req, res) => {
     if (!verifyMutationOrigin(req)) {
       res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
       return;
@@ -4485,6 +4879,7 @@ async function startServer() {
   // Product Video Upload (General Stores Only — strict MIME, size, and path confinement)
   app.post(
     '/api/admin/upload-video',
+    mutationFormLimiter,
     express.json({ limit: '35mb' }),
     (req, res) => {
       if (!verifyMutationOrigin(req)) {
@@ -4567,7 +4962,7 @@ async function startServer() {
     res.json({ ads });
   });
 
-  app.post('/api/ads/create', (req, res) => {
+  app.post('/api/ads/create', mutationFormLimiter, (req, res) => {
     if (!verifyMutationOrigin(req)) {
       res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
       return;
@@ -4845,7 +5240,7 @@ async function startServer() {
     cust.updatedAt = Date.now();
   }
 
-  app.post('/api/customer/shop-applications', (req, res) => {
+  app.post('/api/customer/shop-applications', mutationFormLimiter, (req, res) => {
     if (!verifyMutationOrigin(req)) {
       res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
       return;
@@ -5393,16 +5788,34 @@ async function startServer() {
 
   // (Full shop owner creation routes are registered in the RBAC section above)
 
-  app.post('/api/scan-product', async (req, res) => {
+  const ALLOWED_SCAN_IMAGE_MIMES = new Set([
+    'image/jpeg',
+    'image/png',
+    'image/webp',
+    'image/gif',
+  ]);
+
+  app.post('/api/scan-product', aiRateLimiter, async (req, res) => {
+    if (!verifyMutationOrigin(req)) {
+      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
+      return;
+    }
     try {
       const { imageBase64, mimeType, products } = req.body as {
-        imageBase64?: string;
-        mimeType?: string;
+        imageBase64?: unknown;
+        mimeType?: unknown;
         products?: CatalogProductInput[];
       };
 
-      if (!imageBase64 || !mimeType) {
-        res.status(400).json({ error: 'ກະລຸນາອັບໂຫຼດ ຫຼື ຖ່າຍຮູບສິນຄ້າກ່ອນ' });
+      const cleanMime = typeof mimeType === 'string' ? mimeType.trim().toLowerCase() : '';
+      const cleanBase64 = typeof imageBase64 === 'string' ? imageBase64.trim() : '';
+
+      if (!cleanBase64 || !ALLOWED_SCAN_IMAGE_MIMES.has(cleanMime)) {
+        res.status(400).json({ error: 'ກະລຸນາອັບໂຫຼດ ຫຼື ຖ່າຍຮູບສິນຄ້າທີ່ຮອງຮັບ (JPG, PNG, WebP)' });
+        return;
+      }
+      if (cleanBase64.length > 6_000_000) {
+        res.status(413).json({ error: 'ຂະໜາດຮູບພາບໃຫຍ່ເກີນກຳນົດ' });
         return;
       }
 
@@ -5412,15 +5825,16 @@ async function startServer() {
       }
 
       const ai = getGeminiClient();
+      const boundedProducts = products.slice(0, 120);
 
-      const catalogSummary = products.map((p) => ({
-        id: p.id,
-        name: p.name,
-        nameEn: p.nameEn,
-        category: p.categoryLabel,
-        description: p.description,
-        specs: p.specs,
-        price: p.price,
+      const catalogSummary = boundedProducts.map((p) => ({
+        id: sanitizeShortString(p?.id, 80),
+        name: sanitizeShortString(p?.name, 160),
+        nameEn: sanitizeShortString(p?.nameEn, 160),
+        category: sanitizeShortString(p?.categoryLabel, 80),
+        description: sanitizeShortString(p?.description, 400),
+        specs: sanitizeShortString(p?.specs, 240),
+        price: Number.isFinite(Number(p?.price)) ? Math.max(0, Number(p?.price)) : 0,
       }));
 
       const prompt = [
@@ -5441,8 +5855,8 @@ async function startServer() {
           parts: [
             {
               inlineData: {
-                mimeType,
-                data: imageBase64,
+                mimeType: cleanMime,
+                data: cleanBase64,
               },
             },
             {
@@ -5487,7 +5901,7 @@ async function startServer() {
         matches?: ScanMatch[];
       };
 
-      const validIds = new Set(products.map((p) => p.id));
+      const validIds = new Set(catalogSummary.map((p) => p.id).filter(Boolean));
       const cleanMatches = (parsed.matches || [])
         .filter((m) => validIds.has(m.productId))
         .sort((a, b) => (b.similarityScore || 0) - (a.similarityScore || 0))
@@ -5499,11 +5913,8 @@ async function startServer() {
         matches: cleanMatches,
       });
     } catch (err) {
-      const message =
-        err instanceof Error
-          ? err.message
-          : 'ບໍ່ສາມາດວິເຄາະຮູບພາບສິນຄ້າໄດ້ໃນຂະນະນີ້';
-      res.status(500).json({ error: message });
+      console.error('[scan-product] AI analysis error:', err instanceof Error ? err.message : 'unknown');
+      res.status(500).json({ error: 'ບໍ່ສາມາດວິເຄາະຮູບພາບສິນຄ້າໄດ້ໃນຂະນະນີ້ ກະລຸນາລອງໃໝ່' });
     }
   });
 
@@ -5511,16 +5922,36 @@ async function startServer() {
   // SUPPORT & STORE CHAT SYNC + GEMINI AI SUPPORT CHATBOT ROUTES
   // =========================================================================
 
-  app.get('/api/support-chat/sessions', (_req, res) => {
-    const list = Object.values(persistentDb.supportChatSessions || {})
-      .sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0))
-      .slice(0, 80);
-    res.json({ sessions: list });
+  app.get('/api/support-chat/sessions', (req, res) => {
+    const adminSession = verifyAdminToken(extractAdminTokenFromReq(req));
+    const custSession = verifyCustomerToken(extractCustomerTokenFromReq(req));
+    if (!adminSession && !custSession) {
+      res.status(401).json({ error: 'ກະລຸນາເຂົ້າສູ່ລະບົບກ່ອນ' });
+      return;
+    }
+    const all = Object.values(persistentDb.supportChatSessions || {}) as Array<Record<string, unknown>>;
+    let scoped: Array<Record<string, unknown>>;
+    if (adminSession) {
+      scoped =
+        adminSession.role === 'shop_owner' && adminSession.storeId
+          ? all.filter((s) => s.channel === 'store' && s.storeId === adminSession.storeId)
+          : all;
+    } else {
+      scoped = all.filter((s) => s.customerId === custSession!.customerId);
+    }
+    scoped.sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0));
+    res.json({ sessions: scoped.slice(0, 80) });
   });
 
-  app.post('/api/support-chat/sessions', (req, res) => {
+  app.post('/api/support-chat/sessions', chatWriteLimiter, (req, res) => {
     if (!verifyMutationOrigin(req)) {
       res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
+      return;
+    }
+    const adminSession = verifyAdminToken(extractAdminTokenFromReq(req));
+    const custSession = verifyCustomerToken(extractCustomerTokenFromReq(req));
+    if (!adminSession && !custSession) {
+      res.status(401).json({ error: 'ກະລຸນາເຂົ້າສູ່ລະບົບກ່ອນ' });
       return;
     }
     const { session } = req.body as { session?: Record<string, unknown> };
@@ -5529,9 +5960,34 @@ async function startServer() {
       return;
     }
     const sessionId = sanitizeShortString(session.sessionId, 120);
-    if (!sessionId) {
+    if (!sessionId || !isSafeObjectKey(sessionId)) {
       res.status(400).json({ error: 'ບໍ່ພົບລະຫັດເຊສຊັນແຊັດ' });
       return;
+    }
+    if (!persistentDb.supportChatSessions) {
+      persistentDb.supportChatSessions = {};
+    }
+    const existing = persistentDb.supportChatSessions[sessionId];
+    if (!adminSession && custSession) {
+      if (
+        session.customerId !== custSession.customerId ||
+        (existing && existing.customerId !== custSession.customerId)
+      ) {
+        res.status(403).json({ error: 'ບໍ່ມີສິດແກ້ໄຂຫ້ອງແຊັດຂອງຜູ້ອື່ນ' });
+        return;
+      }
+    }
+    if (adminSession && adminSession.role === 'shop_owner') {
+      if (
+        !adminSession.storeId ||
+        session.channel !== 'store' ||
+        session.storeId !== adminSession.storeId ||
+        (existing &&
+          (existing.channel !== 'store' || existing.storeId !== adminSession.storeId))
+      ) {
+        res.status(403).json({ error: 'ບໍ່ມີສິດຕອບແຊັດຮ້ານອື່ນ' });
+        return;
+      }
     }
     const rawMessages = Array.isArray(session.messages)
       ? session.messages.slice(-80)
@@ -5539,6 +5995,7 @@ async function startServer() {
     persistentDb.supportChatSessions[sessionId] = {
       ...session,
       sessionId,
+      customerId: !adminSession && custSession ? custSession.customerId : session.customerId,
       messages: rawMessages,
       updatedAt:
         typeof session.updatedAt === 'number' ? session.updatedAt : Date.now(),
@@ -5550,7 +6007,7 @@ async function startServer() {
       );
       const nextMap: Record<string, Record<string, unknown>> = {};
       for (const item of sorted.slice(0, 80)) {
-        if (typeof item.sessionId === 'string') {
+        if (typeof item.sessionId === 'string' && isSafeObjectKey(item.sessionId)) {
           nextMap[item.sessionId] = item;
         }
       }
@@ -5560,7 +6017,11 @@ async function startServer() {
     res.json({ ok: true, session: persistentDb.supportChatSessions[sessionId] });
   });
 
-  app.post('/api/support-chat/ai-reply', async (req, res) => {
+  app.post('/api/support-chat/ai-reply', aiRateLimiter, async (req, res) => {
+    if (!verifyMutationOrigin(req)) {
+      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
+      return;
+    }
     try {
       const { message, language, customerName, recentOrders } = req.body as {
         message?: unknown;

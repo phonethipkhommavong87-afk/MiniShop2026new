@@ -61,24 +61,12 @@ export interface AdminSessionState {
 }
 
 export const ADMIN_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days (1 week)
-export const WHITELISTED_ADMIN_PHONE = '02097315462';
-export const WHITELISTED_ADMIN_ID = 'Admin-2005';
-
-// Salted SHA-256 verification digests used ONLY if Node/Express /api/* is unavailable (static deployment)
-const STATIC_ADMIN_SALT = 'minishop-single-admin-v1';
-const STATIC_ADMIN_ALL3_DIGEST =
-  '22a9a4a61110d84b0f98d14070ea2ce2f96a677a0adcc85bc7dc177f82b30195';
-const STATIC_ADMIN_PASS_DIGEST =
-  '1852beed68718365b59e9b205da4424d4f4db65072e0be0afcf21e0faab44f9f';
 
 const LEGACY_ADMIN_ACCOUNTS_KEY = 'minishop_simple_admin_accounts_v1';
 const LEGACY_ADMIN_SESSION_KEY = 'minishop_simple_admin_session_v1';
-const STRICT_ADMIN_SESSION_KEY = 'minishop_strict_admin_session_v2';
+const LEGACY_STRICT_ADMIN_SESSION_KEY = 'minishop_strict_admin_session_v2';
 
-interface PersistedStrictAdminSession extends AdminSessionState {
-  token?: string;
-}
-
+// Strictly in-memory session & Bearer token fallback (NEVER persisted to localStorage or sessionStorage)
 let inMemoryAdminToken: string | null = null;
 let inMemoryAdminSession: AdminSessionState | null = null;
 
@@ -122,18 +110,6 @@ function normalizePasswordInput(raw: string): string {
     .trim();
 }
 
-function bytesToHex(bytes: Uint8Array): string {
-  return Array.from(bytes)
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
-}
-
-async function sha256Hex(text: string): Promise<string> {
-  const data = new TextEncoder().encode(text);
-  const digest = await window.crypto.subtle.digest('SHA-256', data);
-  return bytesToHex(new Uint8Array(digest));
-}
-
 function isApiEndpointUnavailable(res: Response): boolean {
   const ct = (res.headers.get('content-type') || '').toLowerCase();
   if (!ct.includes('application/json')) return true;
@@ -152,11 +128,9 @@ export function isValidWhitelistedAdminSession(
   const cleanPhone = normalizePhoneDigits(session.phone || '');
   if (!cleanId || !cleanPhone) return false;
 
-  // Super Admin session
-  if (cleanId === WHITELISTED_ADMIN_ID && cleanPhone === WHITELISTED_ADMIN_PHONE) {
+  if (session.role === 'super_admin' || session.accountId === 'super_admin') {
     return true;
   }
-  // Approved Managed Admin or Shop Owner session (verified by Express server)
   if (
     session.accountId &&
     (session.role === 'admin' || session.role === 'shop_owner')
@@ -172,9 +146,7 @@ export function getEffectiveSessionRole(session: AdminSessionState | null | unde
   if (session.role === 'super_admin' || session.role === 'admin' || session.role === 'shop_owner') {
     return session.role;
   }
-  const cleanId = cleanAdminIdStrict(session.adminId || '');
-  const cleanPhone = normalizePhoneDigits(session.phone || '');
-  if (cleanId === WHITELISTED_ADMIN_ID && cleanPhone === WHITELISTED_ADMIN_PHONE) {
+  if (session.accountId === 'super_admin') {
     return 'super_admin';
   }
   return 'shop_owner';
@@ -182,67 +154,25 @@ export function getEffectiveSessionRole(session: AdminSessionState | null | unde
 
 function purgeLegacyAdminStorage(): void {
   try {
-    localStorage.removeItem(LEGACY_ADMIN_ACCOUNTS_KEY);
-    localStorage.removeItem(LEGACY_ADMIN_SESSION_KEY);
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem(LEGACY_ADMIN_ACCOUNTS_KEY);
+      localStorage.removeItem(LEGACY_ADMIN_SESSION_KEY);
+      localStorage.removeItem(LEGACY_STRICT_ADMIN_SESSION_KEY);
+    }
   } catch {
     // ignore storage errors
   }
 }
 
-export function readPersistedStrictAdminSession(): PersistedStrictAdminSession | null {
+export function readPersistedStrictAdminSession(): AdminSessionState | null {
   purgeLegacyAdminStorage();
-  try {
-    const raw = localStorage.getItem(STRICT_ADMIN_SESSION_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as PersistedStrictAdminSession;
-    if (!isValidWhitelistedAdminSession(parsed)) {
-      localStorage.removeItem(STRICT_ADMIN_SESSION_KEY);
-      return null;
-    }
-    if (parsed.expiresAt && parsed.expiresAt > Date.now() + ADMIN_SESSION_TTL_MS + 60_000) {
-      localStorage.removeItem(STRICT_ADMIN_SESSION_KEY);
-      return null;
-    }
-    return parsed;
-  } catch {
+  if (!isValidWhitelistedAdminSession(inMemoryAdminSession)) {
     return null;
   }
-}
-
-function persistStrictAdminSession(
-  session: PersistedStrictAdminSession | null
-): void {
-  purgeLegacyAdminStorage();
-  try {
-    if (!session || !isValidWhitelistedAdminSession(session)) {
-      localStorage.removeItem(STRICT_ADMIN_SESSION_KEY);
-      return;
-    }
-    localStorage.setItem(STRICT_ADMIN_SESSION_KEY, JSON.stringify(session));
-  } catch {
-    // ignore storage errors
-  }
+  return inMemoryAdminSession;
 }
 
 purgeLegacyAdminStorage();
-const initialStored = readPersistedStrictAdminSession();
-if (initialStored) {
-  inMemoryAdminSession = {
-    authenticated: true,
-    accountId: initialStored.accountId || 'super_admin',
-    adminId: initialStored.adminId,
-    phone: initialStored.phone,
-    displayName: initialStored.displayName || 'Admin',
-    role: getEffectiveSessionRole(initialStored),
-    storeId: initialStored.storeId,
-    storeName: initialStored.storeName,
-    shopType: initialStored.shopType,
-    expiresAt: initialStored.expiresAt,
-  };
-  if (typeof initialStored.token === 'string' && initialStored.token) {
-    inMemoryAdminToken = initialStored.token;
-  }
-}
 
 export function getAdminAuthHeaders(includeJson = true): HeadersInit {
   const headers: Record<string, string> = {
@@ -250,12 +180,6 @@ export function getAdminAuthHeaders(includeJson = true): HeadersInit {
   };
   if (includeJson) {
     headers['Content-Type'] = 'application/json';
-  }
-  if (!inMemoryAdminToken) {
-    const persisted = readPersistedStrictAdminSession();
-    if (persisted?.token) {
-      inMemoryAdminToken = persisted.token;
-    }
   }
   if (inMemoryAdminToken) {
     headers.Authorization = `Bearer ${inMemoryAdminToken}`;
@@ -275,10 +199,6 @@ export async function fetchAdminStatus(): Promise<AdminAuthStatus> {
 
 export async function fetchAdminSession(): Promise<AdminSessionState> {
   purgeLegacyAdminStorage();
-  const persisted = readPersistedStrictAdminSession();
-  if (persisted?.token && !inMemoryAdminToken) {
-    inMemoryAdminToken = persisted.token;
-  }
 
   try {
     const res = await fetch('/api/admin/session', {
@@ -302,43 +222,21 @@ export async function fetchAdminSession(): Promise<AdminSessionState> {
           expiresAt: serverSession.expiresAt,
         };
         inMemoryAdminSession = normalized;
-        persistStrictAdminSession({
-          ...normalized,
-          token: inMemoryAdminToken || persisted?.token,
-        });
         return normalized;
       }
       inMemoryAdminToken = null;
       inMemoryAdminSession = null;
-      persistStrictAdminSession(null);
       return { authenticated: false };
     }
   } catch {
-    // Fallback only if Express API is unreachable (static deploy)
+    // Preserve in-memory session only on transient network hiccup
   }
 
   if (isValidWhitelistedAdminSession(inMemoryAdminSession)) {
     return inMemoryAdminSession!;
   }
-  if (persisted && isValidWhitelistedAdminSession(persisted)) {
-    const restored: AdminSessionState = {
-      authenticated: true,
-      accountId: persisted.accountId || 'super_admin',
-      adminId: persisted.adminId,
-      phone: persisted.phone,
-      displayName: persisted.displayName || 'Admin',
-      role: getEffectiveSessionRole(persisted),
-      storeId: persisted.storeId,
-      storeName: persisted.storeName,
-      shopType: persisted.shopType,
-      expiresAt: persisted.expiresAt,
-    };
-    inMemoryAdminSession = restored;
-    return restored;
-  }
   inMemoryAdminToken = null;
   inMemoryAdminSession = null;
-  persistStrictAdminSession(null);
   return { authenticated: false };
 }
 
@@ -361,88 +259,49 @@ export async function loginAdminWithCredentials(params: {
     );
   }
 
-  try {
-    const res = await fetch('/api/admin/login-phone', {
-      method: 'POST',
-      credentials: 'include',
-      headers: getAdminAuthHeaders(true),
-      body: JSON.stringify({
-        phone: cleanPhone,
-        adminId: cleanAdminId,
-        password: cleanPass,
-        loginMode,
-      }),
-    });
-    if (!isApiEndpointUnavailable(res)) {
-      const data = (await res.json().catch(() => ({}))) as AdminSessionState & {
-        token?: string;
-        error?: string;
-      };
-      if (res.ok && isValidWhitelistedAdminSession(data)) {
-        if (typeof data.token === 'string' && data.token) {
-          inMemoryAdminToken = data.token;
-        }
-        const session: AdminSessionState = {
-          authenticated: true,
-          accountId: data.accountId || 'super_admin',
-          adminId: data.adminId,
-          phone: data.phone,
-          displayName: data.displayName || 'Admin',
-          role: getEffectiveSessionRole(data),
-          storeId: data.storeId,
-          storeName: data.storeName,
-          shopType: data.shopType,
-          expiresAt: data.expiresAt || Date.now() + ADMIN_SESSION_TTL_MS,
-        };
-        inMemoryAdminSession = session;
-        persistStrictAdminSession({
-          ...session,
-          token: inMemoryAdminToken || undefined,
-        });
-        return session;
-      }
-      throw new Error(
-        data.error ||
-          'ຂໍ້ມູນບໍ່ຖືກຕ້ອງ — ກະລຸນາກວດສອບເບີໂທລະສັບ, ID ແລະ ລະຫັດຜ່ານ'
-      );
-    }
-  } catch (err) {
-    if (
-      err instanceof Error &&
-      !err.message.includes('Failed to fetch') &&
-      !err.message.includes('Load failed') &&
-      !err.message.includes('NetworkError')
-    ) {
-      throw err;
-    }
+  const res = await fetch('/api/admin/login-phone', {
+    method: 'POST',
+    credentials: 'include',
+    headers: getAdminAuthHeaders(true),
+    body: JSON.stringify({
+      phone: cleanPhone,
+      adminId: cleanAdminId,
+      password: cleanPass,
+      loginMode,
+    }),
+  });
+
+  if (isApiEndpointUnavailable(res)) {
+    throw new Error('ບໍ່ສາມາດເຊື່ອມຕໍ່ເຊີບເວີຢືນຢັນຕົວຕົນໄດ້ ກະລຸນາລອງໃໝ່');
   }
 
-  // Static-hosting fallback (Super Admin only, admin mode only)
-  const digest = await sha256Hex(
-    `${STATIC_ADMIN_SALT}:${cleanPhone}|${cleanAdminId}|${cleanPass}`
-  );
-  if (
-    loginMode === 'admin' &&
-    cleanPhone === WHITELISTED_ADMIN_PHONE &&
-    cleanAdminId === WHITELISTED_ADMIN_ID &&
-    digest === STATIC_ADMIN_ALL3_DIGEST
-  ) {
+  const data = (await res.json().catch(() => ({}))) as AdminSessionState & {
+    token?: string;
+    error?: string;
+  };
+  if (res.ok && isValidWhitelistedAdminSession(data)) {
+    if (typeof data.token === 'string' && data.token) {
+      inMemoryAdminToken = data.token;
+    }
     const session: AdminSessionState = {
       authenticated: true,
-      accountId: 'super_admin',
-      adminId: WHITELISTED_ADMIN_ID,
-      phone: WHITELISTED_ADMIN_PHONE,
-      displayName: 'Super Admin',
-      role: 'super_admin',
-      expiresAt: Date.now() + ADMIN_SESSION_TTL_MS,
+      accountId: data.accountId || 'super_admin',
+      adminId: data.adminId,
+      phone: data.phone,
+      displayName: data.displayName || 'Admin',
+      role: getEffectiveSessionRole(data),
+      storeId: data.storeId,
+      storeName: data.storeName,
+      shopType: data.shopType,
+      expiresAt: data.expiresAt || Date.now() + ADMIN_SESSION_TTL_MS,
     };
     inMemoryAdminSession = session;
-    persistStrictAdminSession(session);
     return session;
   }
 
   throw new Error(
-    'ຂໍ້ມູນບໍ່ຖືກຕ້ອງ — ກະລຸນາກວດສອບເບີໂທລະສັບ, ID ແລະ ລະຫັດຜ່ານ'
+    data.error ||
+      'ຂໍ້ມູນບໍ່ຖືກຕ້ອງ — ກະລຸນາກວດສອບເບີໂທລະສັບ, ID ແລະ ລະຫັດຜ່ານ'
   );
 }
 
@@ -480,37 +339,21 @@ export async function verifyAdminPassword(password: string): Promise<boolean> {
   if (!cleanPass) {
     throw new Error('ລະຫັດຜ່ານແອັດມິນບໍ່ຖືກຕ້ອງ');
   }
-  try {
-    const res = await fetch('/api/admin/verify-password', {
-      method: 'POST',
-      credentials: 'include',
-      headers: getAdminAuthHeaders(true),
-      body: JSON.stringify({ password: cleanPass }),
-    });
-    if (!isApiEndpointUnavailable(res)) {
-      const data = (await res.json().catch(() => ({}))) as {
-        verified?: boolean;
-        error?: string;
-      };
-      if (res.ok && data.verified) return true;
-      throw new Error(data.error || 'ລະຫັດຜ່ານແອັດມິນບໍ່ຖືກຕ້ອງ');
-    }
-  } catch (err) {
-    if (
-      err instanceof Error &&
-      !err.message.includes('Failed to fetch') &&
-      !err.message.includes('Load failed') &&
-      !err.message.includes('NetworkError')
-    ) {
-      throw err;
-    }
+  const res = await fetch('/api/admin/verify-password', {
+    method: 'POST',
+    credentials: 'include',
+    headers: getAdminAuthHeaders(true),
+    body: JSON.stringify({ password: cleanPass }),
+  });
+  if (isApiEndpointUnavailable(res)) {
+    throw new Error('ບໍ່ສາມາດເຊື່ອມຕໍ່ເຊີບເວີຢືນຢັນລະຫັດຜ່ານໄດ້ ກະລຸນາລອງໃໝ່');
   }
-
-  const digest = await sha256Hex(`${STATIC_ADMIN_SALT}:${cleanPass}`);
-  if (digest === STATIC_ADMIN_PASS_DIGEST) {
-    return true;
-  }
-  throw new Error('ລະຫັດຜ່ານແອັດມິນບໍ່ຖືກຕ້ອງ');
+  const data = (await res.json().catch(() => ({}))) as {
+    verified?: boolean;
+    error?: string;
+  };
+  if (res.ok && data.verified) return true;
+  throw new Error(data.error || 'ລະຫັດຜ່ານແອັດມິນບໍ່ຖືກຕ້ອງ');
 }
 
 // =========================================================================
@@ -736,7 +579,7 @@ export async function logoutAdminAccount(): Promise<void> {
   const headers = getAdminAuthHeaders(false);
   inMemoryAdminToken = null;
   inMemoryAdminSession = null;
-  persistStrictAdminSession(null);
+  purgeLegacyAdminStorage();
   await fetch('/api/admin/logout', {
     method: 'POST',
     credentials: 'include',

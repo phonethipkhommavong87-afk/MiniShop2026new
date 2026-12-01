@@ -135,7 +135,11 @@ export const ProductImageScanModal: React.FC<ProductImageScanModalProps> = ({
 
       const response = await fetch('/api/scan-product', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+        },
         body: JSON.stringify({
           imageBase64: base64,
           mimeType,
