@@ -1,13 +1,21 @@
 import { initializeApp, getApps } from 'firebase/app';
 import {
   getAuth,
+  initializeAuth,
+  browserLocalPersistence,
+  indexedDBLocalPersistence,
+  browserSessionPersistence,
+  browserPopupRedirectResolver,
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
   signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
   updateProfile,
   GoogleAuthProvider,
   onAuthStateChanged,
   User,
+  type Auth,
 } from 'firebase/auth';
 import { firebaseConfig } from './firebaseConfig';
 import { AppLanguage } from '../types/shop';
@@ -24,7 +32,25 @@ export const PRIMARY_ADMIN_AUTH_EMAIL = `p.${PRIMARY_ADMIN_PHONE}@${PHONE_AUTH_E
 
 export const firebaseApp =
   getApps().length > 0 ? getApps()[0] : initializeApp(firebaseConfig);
-export const auth = getAuth(firebaseApp);
+
+function createMobileResilientAuth(): Auth {
+  try {
+    // Prioritize browserLocalPersistence (synchronous localStorage) before IndexedDB
+    // to prevent iOS Safari / Android WebView IndexedDB stalls & auto-logouts on tab switch
+    return initializeAuth(firebaseApp, {
+      persistence: [
+        browserLocalPersistence,
+        indexedDBLocalPersistence,
+        browserSessionPersistence,
+      ],
+      popupRedirectResolver: browserPopupRedirectResolver,
+    });
+  } catch {
+    return getAuth(firebaseApp);
+  }
+}
+
+export const auth = createMobileResilientAuth();
 
 // Workspace OAuth provider (Sheets + Gmail scopes for Admin Workspace integration)
 const workspaceProvider = new GoogleAuthProvider();
@@ -362,12 +388,65 @@ function formatGoogleAuthError(err: unknown): Error {
   return new Error('ບໍ່ສາມາດເຂົ້າສູ່ລະບົບ Google ໄດ້ ກະລຸນາລອງໃໝ່ອີກຄັ້ງ');
 }
 
+export const waitForFirebaseAuthReady = async (timeoutMs = 2500): Promise<User | null> => {
+  try {
+    if (typeof auth.authStateReady === 'function') {
+      await Promise.race([
+        auth.authStateReady(),
+        new Promise<void>((resolve) => {
+          window.setTimeout(resolve, timeoutMs);
+        }),
+      ]);
+    }
+  } catch {
+    // ignore readiness errors
+  }
+  return auth.currentUser;
+};
+
+export const getFirebaseCustomerIdToken = async (
+  userOverride?: User | null
+): Promise<string | null> => {
+  const target = userOverride || auth.currentUser;
+  if (!target) return null;
+  try {
+    return await target.getIdToken();
+  } catch {
+    return null;
+  }
+};
+
+export const checkGoogleRedirectSignInResult = async (): Promise<User | null> => {
+  try {
+    const result = await getRedirectResult(auth);
+    return result?.user || null;
+  } catch {
+    return null;
+  }
+};
+
 export const googleCustomerSignIn = async (): Promise<User> => {
   try {
     isSigningIn = true;
     const result = await signInWithPopup(auth, customerGoogleProvider);
     return result.user;
   } catch (err) {
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? String((err as { code?: unknown }).code || '')
+        : '';
+    // On mobile browsers where popups are blocked/unsupported, fall back smoothly to redirect
+    const isMobileUa =
+      typeof navigator !== 'undefined' &&
+      /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+    if (
+      isMobileUa &&
+      (code === 'auth/popup-blocked' ||
+        code === 'auth/operation-not-supported-in-this-environment')
+    ) {
+      await signInWithRedirect(auth, customerGoogleProvider);
+      throw new Error('ກຳລັງເປີດໜ້າເຂົ້າສູ່ລະບົບ Google...');
+    }
     throw formatGoogleAuthError(err);
   } finally {
     isSigningIn = false;

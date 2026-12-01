@@ -54,7 +54,7 @@ interface ProductCatalogProps {
   ) => void;
 }
 
-const PAGE_SIZE = 30;
+const PAGE_SIZE = 20;
 
 export const ProductCatalog: React.FC<ProductCatalogProps> = ({
   products,
@@ -317,7 +317,7 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
                 return (
                   <article
                     key={product.id}
-                    className="group glass-card rounded-3xl overflow-hidden flex flex-col transition-all duration-200 hover:-translate-y-0.5"
+                    className="product-card-opt group glass-card rounded-3xl overflow-hidden flex flex-col transition-transform duration-200 hover:-translate-y-0.5"
                   >
                     <button
                       type="button"

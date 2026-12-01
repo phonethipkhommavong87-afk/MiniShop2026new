@@ -59,7 +59,7 @@ export const ProductMediaBox: React.FC<ProductMediaBoxProps> = ({
             }}
             aria-label="Zoom product image"
             title={language === 'th' ? 'คลิกดูรูปใหญ่และซูม' : 'ຄລິກເບິ່ງຮູບໃຫຍ່ ແລະ ຊູມ'}
-            className="absolute top-2 right-2 z-20 w-7 h-7 rounded-full bg-slate-900/55 hover:bg-sky-600 text-white flex items-center justify-center backdrop-blur-xs opacity-90 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition-all shadow-xs cursor-zoom-in"
+            className="absolute top-2 right-2 z-20 w-7 h-7 rounded-full bg-slate-900/60 hover:bg-sky-600 text-white flex items-center justify-center md:backdrop-blur-xs opacity-90 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition-opacity shadow-xs cursor-zoom-in"
           >
             <ZoomIn className="w-3.5 h-3.5" />
           </button>
@@ -80,6 +80,7 @@ export const ProductMediaBox: React.FC<ProductMediaBoxProps> = ({
                 src={product.image}
                 alt={`${product.name} (1)`}
                 loading="lazy"
+                decoding="async"
                 referrerPolicy="no-referrer"
                 onError={() => setImgError(true)}
                 className="w-[54%] h-[76%] object-contain -translate-x-[16%] -rotate-3 drop-shadow-sm transition-transform duration-300 group-hover:scale-[1.03]"
@@ -88,6 +89,7 @@ export const ProductMediaBox: React.FC<ProductMediaBoxProps> = ({
                 src={product.image}
                 alt={`${product.name} (2)`}
                 loading="lazy"
+                decoding="async"
                 referrerPolicy="no-referrer"
                 onError={() => setImgError(true)}
                 className="w-[54%] h-[76%] object-contain translate-x-[16%] translate-y-[4%] rotate-3 drop-shadow-md transition-transform duration-300 group-hover:scale-[1.05]"
@@ -102,6 +104,7 @@ export const ProductMediaBox: React.FC<ProductMediaBoxProps> = ({
             src={product.image}
             alt={product.name}
             loading="lazy"
+            decoding="async"
             referrerPolicy="no-referrer"
             onError={() => setImgError(true)}
             className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
@@ -109,12 +112,14 @@ export const ProductMediaBox: React.FC<ProductMediaBoxProps> = ({
         )}
       </div>
 
-      <ImageLightboxModal
-        isOpen={showZoom}
-        images={lightboxImages}
-        initialIndex={0}
-        onClose={() => setShowZoom(false)}
-      />
+      {showZoom && (
+        <ImageLightboxModal
+          isOpen={showZoom}
+          images={lightboxImages}
+          initialIndex={0}
+          onClose={() => setShowZoom(false)}
+        />
+      )}
     </>
   );
 };

@@ -86,7 +86,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   ];
 
   return (
-    <header className="sticky top-0 z-30 w-full bg-gradient-to-r from-white/82 via-[#EDF6FF]/82 to-[#DCF0FF]/82 backdrop-blur-2xl border-b border-white/90 shadow-[0_8px_28px_-10px_rgba(10,52,99,0.2),inset_0_-1px_0_rgba(125,211,252,0.4)]">
+    <header className="sticky top-0 z-30 w-full bg-gradient-to-r from-white/95 via-[#EDF6FF]/94 to-[#DCF0FF]/94 md:from-white/82 md:via-[#EDF6FF]/82 md:to-[#DCF0FF]/82 backdrop-blur-md md:backdrop-blur-2xl border-b border-white/90 shadow-[0_8px_28px_-10px_rgba(10,52,99,0.2),inset_0_-1px_0_rgba(125,211,252,0.4)]">
       <div className="w-full max-w-none px-4 sm:px-6 lg:px-8 xl:px-10 h-16 flex items-center justify-between gap-4 lg:gap-8">
         {/* Left: 3D Glass Menu Button (≡) + Crisp Mini Shop Branding */}
         <div className="flex items-center gap-3 min-w-0 shrink-0">

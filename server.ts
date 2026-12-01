@@ -150,6 +150,86 @@ async function verifyOwnerFirebaseIdToken(
   }
 }
 
+async function verifyFirebaseCustomerIdToken(idToken: string): Promise<{
+  uid: string;
+  email: string;
+  phoneFromEmail: string | null;
+  name?: string;
+  picture?: string;
+} | null> {
+  if (!FIREBASE_PROJECT_ID || typeof idToken !== 'string') return null;
+  const parts = idToken.trim().split('.');
+  if (parts.length !== 3) return null;
+  const [headerB64, payloadB64, sigB64] = parts;
+
+  try {
+    const header = JSON.parse(
+      Buffer.from(headerB64, 'base64url').toString('utf8')
+    ) as { alg?: unknown; kid?: unknown };
+    if (header.alg !== 'RS256' || typeof header.kid !== 'string' || !header.kid) {
+      return null;
+    }
+
+    const certs = await getFirebasePublicCerts();
+    const certPem = certs[header.kid];
+    if (!certPem) return null;
+
+    const verifier = crypto.createVerify('RSA-SHA256');
+    verifier.update(`${headerB64}.${payloadB64}`);
+    verifier.end();
+    const signatureOk = verifier.verify(certPem, Buffer.from(sigB64, 'base64url'));
+    if (!signatureOk) return null;
+
+    const payload = JSON.parse(
+      Buffer.from(payloadB64, 'base64url').toString('utf8')
+    ) as {
+      aud?: unknown;
+      iss?: unknown;
+      sub?: unknown;
+      exp?: unknown;
+      iat?: unknown;
+      auth_time?: unknown;
+      email?: unknown;
+      email_verified?: unknown;
+      name?: unknown;
+      picture?: unknown;
+    };
+
+    const nowSec = Math.floor(Date.now() / 1000);
+    const expectedIss = `https://securetoken.google.com/${FIREBASE_PROJECT_ID}`;
+    if (
+      payload.aud !== FIREBASE_PROJECT_ID ||
+      payload.iss !== expectedIss ||
+      typeof payload.sub !== 'string' ||
+      !payload.sub ||
+      typeof payload.exp !== 'number' ||
+      payload.exp <= nowSec ||
+      typeof payload.iat !== 'number' ||
+      payload.iat > nowSec + 300 ||
+      (typeof payload.auth_time === 'number' && payload.auth_time > nowSec + 300)
+    ) {
+      return null;
+    }
+
+    const email = typeof payload.email === 'string' ? payload.email.trim().toLowerCase() : '';
+    const phoneMatch = email.match(/^p\.([0-9]{8,15})@member\.minishop\.app$/i);
+    const isEligible = Boolean(payload.email_verified === true || phoneMatch);
+    if (!isEligible || !email) {
+      return null;
+    }
+
+    return {
+      uid: payload.sub,
+      email,
+      phoneFromEmail: phoneMatch ? normalizePhoneDigits(phoneMatch[1]) : null,
+      name: typeof payload.name === 'string' ? payload.name.trim().slice(0, 120) : undefined,
+      picture: typeof payload.picture === 'string' ? payload.picture.trim().slice(0, 500) : undefined,
+    };
+  } catch {
+    return null;
+  }
+}
+
 interface ClaimedAdminRecord {
   phoneNormalized: string;
   adminId: string;
@@ -191,6 +271,7 @@ interface StoredCustomerState {
 
 interface StoredCustomerRecord {
   customerId: string;
+  firebaseUid?: string;
   fullName: string;
   phone: string;
   phoneNormalized: string;
@@ -1242,6 +1323,14 @@ async function startServer() {
   app.set('trust proxy', true);
   app.use(express.json({ limit: '12mb' }));
 
+  // Prevent mobile browsers & cellular proxies from caching dynamic auth/session API responses
+  app.use('/api', (_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+    next();
+  });
+
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, timestamp: Date.now() });
   });
@@ -1257,12 +1346,16 @@ async function startServer() {
   });
 
   app.get('/api/admin/session', (req, res) => {
-    const session = verifyAdminToken(extractAdminTokenFromReq(req));
+    const rawToken = extractAdminTokenFromReq(req);
+    const session = verifyAdminToken(rawToken);
     if (!session) {
-      res.setHeader(
-        'Set-Cookie',
-        buildAdminCookieHeader('', 0, isSecureRequest(req))
-      );
+      // Only clear cookie if an invalid/expired cookie was actually presented
+      if (rawToken) {
+        res.setHeader(
+          'Set-Cookie',
+          buildAdminCookieHeader('', 0, isSecureRequest(req))
+        );
+      }
       res.json({ authenticated: false });
       return;
     }
@@ -1974,6 +2067,129 @@ async function startServer() {
       .sort((a, b) => (b.createdTimestamp || 0) - (a.createdTimestamp || 0));
     res.json({
       authenticated: true,
+      profile: toPublicCustomerProfile(record),
+      accountState: record.accountState,
+      orders: getCustomerOrdersSorted(record.customerId),
+      shopApplications: customerShopApps,
+      shared: persistentDb.shared,
+    });
+  });
+
+  // Establish persistent HttpOnly server session cookie backed by a cryptographically verified Firebase ID token
+  app.post('/api/customer/firebase-session', async (req, res) => {
+    if (!verifyMutationOrigin(req)) {
+      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
+      return;
+    }
+    const body = req.body as {
+      idToken?: unknown;
+      customerId?: unknown;
+      fullName?: unknown;
+      phone?: unknown;
+      avatarUrl?: unknown;
+      language?: unknown;
+    };
+    const idToken = typeof body.idToken === 'string' ? body.idToken.trim() : '';
+    if (!idToken) {
+      res.status(400).json({ error: 'ບໍ່ພົບຂໍ້ມູນຢືນຢັນຕົວຕົນ' });
+      return;
+    }
+
+    const verified = await verifyFirebaseCustomerIdToken(idToken);
+    if (!verified) {
+      res.status(401).json({ error: 'ໂທເຄັນຢືນຢັນຕົວຕົນບໍ່ຖືກຕ້ອງ ຫຼື ໝົດອາຍຸ' });
+      return;
+    }
+
+    const verifiedPhone = verified.phoneFromEmail || '';
+    const displayPhone =
+      verifiedPhone ||
+      normalizePhoneDigits(sanitizeShortString(body.phone, 32)) ||
+      '0200000000';
+
+    if (verifiedPhone && isPhoneBlocked(verifiedPhone)) {
+      res.status(403).json({ error: BLOCKED_ACCOUNT_ERROR_LAO });
+      return;
+    }
+
+    // Bind strictly using cryptographically verified Firebase claims (uid / verified phone email)
+    let record: StoredCustomerRecord | null =
+      Object.values(persistentDb.customers).find(
+        (c) => c.firebaseUid && c.firebaseUid === verified.uid
+      ) || null;
+
+    if (!record && verifiedPhone) {
+      record = findCustomerByNormalizedPhone(verifiedPhone);
+    }
+
+    if (record && (record.blocked || isPhoneBlocked(record.phoneNormalized))) {
+      res.status(403).json({ error: BLOCKED_ACCOUNT_ERROR_LAO });
+      return;
+    }
+
+    if (record && !record.firebaseUid) {
+      record.firebaseUid = verified.uid;
+      record.updatedAt = Date.now();
+      savePersistentDb();
+    }
+
+    if (!record) {
+      const customerId = generateServerCustomerId();
+      const salt = crypto.randomBytes(16).toString('hex');
+      const randomSecret = crypto.randomBytes(24).toString('hex');
+      record = {
+        customerId,
+        firebaseUid: verified.uid,
+        fullName:
+          sanitizeShortString(body.fullName, 120) ||
+          verified.name ||
+          'Mini Shop Member',
+        phone: displayPhone,
+        phoneNormalized: verifiedPhone || `fb_${verified.uid}`,
+        passwordSalt: salt,
+        passwordHashHex: hashPasswordScrypt(randomSecret, salt),
+        avatarUrl:
+          sanitizeSafeMediaUrl(body.avatarUrl, 500000) ||
+          sanitizeSafeMediaUrl(verified.picture, 500),
+        otpVerified: true,
+        termsAccepted: false,
+        registeredAt: new Date().toLocaleString('lo-LA'),
+        addresses: [],
+        bankAccounts: [],
+        accountState: {
+          cart: [],
+          welcomeCouponClaimed: false,
+          language: sanitizeLanguage(body.language),
+          notifications: [],
+        },
+        updatedAt: Date.now(),
+      };
+      persistentDb.customers[customerId] = record;
+      savePersistentDb();
+    }
+
+    const now = Date.now();
+    const exp = now + CUSTOMER_SESSION_TTL_MS;
+    const token = signCustomerToken({
+      customerId: record.customerId,
+      phoneNormalized: record.phoneNormalized,
+      iat: now,
+      exp,
+    });
+    res.setHeader(
+      'Set-Cookie',
+      buildCustomerCookieHeader(
+        token,
+        CUSTOMER_SESSION_TTL_SECONDS,
+        isSecureRequest(req)
+      )
+    );
+    const customerShopApps = Object.values(persistentDb.shopApplications || {})
+      .filter((a) => a && a.customerId === record!.customerId)
+      .sort((a, b) => (b.createdTimestamp || 0) - (a.createdTimestamp || 0));
+    res.json({
+      authenticated: true,
+      token,
       profile: toPublicCustomerProfile(record),
       accountState: record.accountState,
       orders: getCustomerOrdersSorted(record.customerId),
@@ -4345,6 +4561,21 @@ async function startServer() {
     }
   });
 
+  // Ensure unknown /api/* routes always return structured JSON 404 (never fall through to HTML)
+  app.all('/api/*', (_req, res) => {
+    res.status(404).json({ error: 'ບໍ່ພົບເສັ້ນທາງ API ທີ່ຮ້ອງຂໍ' });
+  });
+
+  // Always expose uploaded public/assets and src/assets reliably across dev & production
+  const publicAssetsDir = path.resolve(__dirname, 'public', 'assets');
+  const srcAssetsDir = path.resolve(__dirname, 'src', 'assets');
+  if (fs.existsSync(publicAssetsDir)) {
+    app.use('/assets', express.static(publicAssetsDir, { maxAge: '7d' }));
+  }
+  if (fs.existsSync(srcAssetsDir)) {
+    app.use('/src/assets', express.static(srcAssetsDir, { maxAge: '7d' }));
+  }
+
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
@@ -4354,8 +4585,34 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(__dirname, 'dist');
-    app.use(express.static(distDir));
-    app.get('*', (_req, res) => {
+    const distAssetsDir = path.join(distDir, 'assets');
+    if (fs.existsSync(distAssetsDir)) {
+      app.use(
+        '/assets',
+        express.static(distAssetsDir, {
+          maxAge: '1y',
+          immutable: true,
+        })
+      );
+    }
+    app.use(
+      express.static(distDir, {
+        index: false,
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith('.html')) {
+            res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+          }
+        },
+      })
+    );
+    app.get('*', (req, res) => {
+      // Never return index.html for missing JS/CSS/map/image assets (allows client chunk-recovery instead of syntax error)
+      if (/\.(?:js|mjs|css|map|json|png|jpe?g|webp|svg|ico|woff2?)$/i.test(req.path)) {
+        res.status(404).send('Asset not found');
+        return;
+      }
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      res.setHeader('Pragma', 'no-cache');
       res.sendFile(path.join(distDir, 'index.html'));
     });
   }

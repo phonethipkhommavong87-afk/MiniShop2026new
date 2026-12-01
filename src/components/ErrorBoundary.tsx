@@ -1,9 +1,21 @@
 import React from 'react';
-import { AlertTriangle, RotateCcw } from 'lucide-react';
+import { AlertTriangle, Home, RotateCcw } from 'lucide-react';
 
 interface ErrorBoundaryState {
   hasError: boolean;
   errorMessage: string;
+}
+
+const CHUNK_RELOAD_GUARD_KEY = 'minishop_chunk_reload_at';
+
+function isChunkLoadErrorMessage(msg: string): boolean {
+  return (
+    msg.includes('Failed to fetch dynamically imported module') ||
+    msg.includes('Importing a module script failed') ||
+    msg.includes('Loading chunk') ||
+    msg.includes('ChunkLoadError') ||
+    msg.includes('Unable to preload CSS')
+  );
 }
 
 export class ErrorBoundary extends React.Component<
@@ -18,26 +30,49 @@ export class ErrorBoundary extends React.Component<
   static getDerivedStateFromError(error: unknown): ErrorBoundaryState {
     const raw = error instanceof Error ? error.message : String(error);
     let friendly = raw;
-    try {
-      const parsed = JSON.parse(raw) as { error?: string; operationType?: string };
-      if (parsed && typeof parsed.error === 'string') {
-        friendly = parsed.error.includes('Missing or insufficient permissions')
-          ? 'ບໍ່ມີສິດເຂົ້າເຖິງຂໍ້ມູນໃນຖານຂໍ້ມູນ ກະລຸນາເຂົ້າສູ່ລະບົບໃໝ່ອີກຄັ້ງ (Permission Denied)'
-          : parsed.error;
+    if (isChunkLoadErrorMessage(raw)) {
+      friendly = 'ກຳລັງອັບເດດໄຟລ໌ລະບົບໃໝ່ ກະລຸນາໂຫຼດໜ້າເວັບໃໝ່ອີກຄັ້ງ';
+    } else {
+      try {
+        const parsed = JSON.parse(raw) as { error?: string; operationType?: string };
+        if (parsed && typeof parsed.error === 'string') {
+          friendly = parsed.error.includes('Missing or insufficient permissions')
+            ? 'ບໍ່ມີສິດເຂົ້າເຖິງຂໍ້ມູນໃນຖານຂໍ້ມູນ ກະລຸນາເຂົ້າສູ່ລະບົບໃໝ່ອີກຄັ້ງ (Permission Denied)'
+            : parsed.error;
+        }
+      } catch {
+        // keep raw message
       }
-    } catch {
-      // keep raw message
     }
     return { hasError: true, errorMessage: friendly };
   }
 
   componentDidCatch(error: unknown) {
     console.error('Application ErrorBoundary caught:', error);
+    const raw = error instanceof Error ? error.message : String(error);
+    if (isChunkLoadErrorMessage(raw)) {
+      try {
+        const lastReload = Number(sessionStorage.getItem(CHUNK_RELOAD_GUARD_KEY) || '0');
+        if (!lastReload || Date.now() - lastReload > 15_000) {
+          sessionStorage.setItem(CHUNK_RELOAD_GUARD_KEY, String(Date.now()));
+          window.location.reload();
+        }
+      } catch {
+        // ignore storage errors
+      }
+    }
   }
 
   handleReload = () => {
     this.setState({ hasError: false, errorMessage: '' });
     window.location.reload();
+  };
+
+  handleGoHome = () => {
+    this.setState({ hasError: false, errorMessage: '' });
+    if (window.location.pathname !== '/') {
+      window.location.assign('/');
+    }
   };
 
   render() {
@@ -56,14 +91,24 @@ export class ErrorBoundary extends React.Component<
                 {this.state.errorMessage || 'ກະລຸນາໂຫຼດໜ້າເວັບໃໝ່ອີກຄັ້ງ'}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={this.handleReload}
-              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-sky-600 hover:bg-sky-700 rounded-xl transition-colors"
-            >
-              <RotateCcw className="w-4 h-4" />
-              <span>ໂຫຼດໜ້າເວັບໃໝ່</span>
-            </button>
+            <div className="flex items-center justify-center gap-2.5 flex-wrap">
+              <button
+                type="button"
+                onClick={this.handleGoHome}
+                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-sky-700 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-xl transition-colors"
+              >
+                <Home className="w-4 h-4" />
+                <span>ກັບຄືນໜ້າຫຼັກ</span>
+              </button>
+              <button
+                type="button"
+                onClick={this.handleReload}
+                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-sky-600 hover:bg-sky-700 rounded-xl transition-colors"
+              >
+                <RotateCcw className="w-4 h-4" />
+                <span>ໂຫຼດໜ້າເວັບໃໝ່</span>
+              </button>
+            </div>
           </div>
         </div>
       );

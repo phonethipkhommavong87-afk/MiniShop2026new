@@ -4,6 +4,42 @@ import { CurrencyProvider } from './context/CurrencyContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import './index.css';
 
+// Automatic recovery from stale mobile browser caches / chunk load errors
+const CHUNK_RELOAD_GUARD_KEY = 'minishop_chunk_reload_at';
+function recoverFromStaleChunkError(): void {
+  try {
+    const lastReload = Number(sessionStorage.getItem(CHUNK_RELOAD_GUARD_KEY) || '0');
+    const now = Date.now();
+    if (!lastReload || now - lastReload > 15_000) {
+      sessionStorage.setItem(CHUNK_RELOAD_GUARD_KEY, String(now));
+      window.location.reload();
+    }
+  } catch {
+    // ignore storage restriction
+  }
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('vite:preloadError', (event) => {
+    event.preventDefault();
+    recoverFromStaleChunkError();
+  });
+  window.addEventListener('unhandledrejection', (event) => {
+    const msg = String(
+      event.reason instanceof Error ? event.reason.message : event.reason || ''
+    );
+    if (
+      msg.includes('Failed to fetch dynamically imported module') ||
+      msg.includes('Importing a module script failed') ||
+      msg.includes('Loading chunk') ||
+      msg.includes('ChunkLoadError')
+    ) {
+      event.preventDefault();
+      recoverFromStaleChunkError();
+    }
+  });
+}
+
 createRoot(document.getElementById('root')!).render(
   <ErrorBoundary>
     <CurrencyProvider>

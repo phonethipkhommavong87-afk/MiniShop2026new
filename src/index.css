@@ -10,6 +10,17 @@
   html {
     scroll-behavior: smooth;
     font-family: var(--font-sans);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea,
+  [role="button"] {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
   }
 
   h1, h2, h3, .font-display {
@@ -20,6 +31,11 @@
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
   }
+}
+
+.product-card-opt {
+  content-visibility: auto;
+  contain-intrinsic-size: 280px 360px;
 }
 
 .tabular-nums {
@@ -228,6 +244,55 @@ body {
       0 12px 32px -12px rgba(10, 52, 99, 0.16),
       0 0 0 1px rgba(186, 230, 253, 0.55),
       inset 0 1px 1px rgba(255, 255, 255, 0.96);
+  }
+}
+
+/* Mobile & Touch GPU Optimization: preserve frosted blue-white glass aesthetic at 60fps */
+@media (max-width: 768px), (hover: none) {
+  .glass-panel,
+  .glass-card,
+  .glass-capsule,
+  .glass-surface-scope > div > div.bg-white,
+  .glass-surface-scope .bg-white.rounded-2xl,
+  .glass-surface-scope .bg-white.rounded-3xl {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  .glass-panel {
+    background: linear-gradient(
+      145deg,
+      rgba(255, 255, 255, 0.95) 0%,
+      rgba(241, 249, 255, 0.93) 55%,
+      rgba(229, 243, 255, 0.92) 100%
+    );
+    box-shadow:
+      0 8px 20px -10px rgba(10, 52, 99, 0.14),
+      inset 0 1px 0 rgba(255, 255, 255, 0.96);
+  }
+
+  .glass-card {
+    background: linear-gradient(
+      155deg,
+      rgba(255, 255, 255, 0.96) 0%,
+      rgba(242, 250, 255, 0.94) 100%
+    );
+    box-shadow:
+      0 6px 16px -8px rgba(10, 52, 99, 0.12),
+      inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  }
+
+  .glass-surface-scope > div > div.bg-white,
+  .glass-surface-scope .bg-white.rounded-2xl,
+  .glass-surface-scope .bg-white.rounded-3xl {
+    background-color: rgba(255, 255, 255, 0.94);
+    box-shadow:
+      0 6px 18px -10px rgba(10, 52, 99, 0.14),
+      0 0 0 1px rgba(186, 230, 253, 0.55);
+  }
+
+  .animate-avatar-halo {
+    animation: none;
   }
 }
 

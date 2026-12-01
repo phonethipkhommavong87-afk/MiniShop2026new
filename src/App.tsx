@@ -54,8 +54,11 @@ import {
 } from './data/pricing';
 import {
   PRIMARY_ADMIN_MEMBER_ID,
+  auth,
+  checkGoogleRedirectSignInResult,
   extractPhoneFromAuthEmail,
   generateRandomNumericMemberId,
+  getFirebaseCustomerIdToken,
   initAuth,
   isAdminPhoneNumber,
   isEligibleFirebaseCustomer,
@@ -66,6 +69,7 @@ import {
   logoutGoogle,
   observeFirebaseAuth,
   registerWithPhoneAndPassword,
+  waitForFirebaseAuthReady,
 } from './services/firebaseAuth';
 import {
   adminUpdateCustomerKycInCloud,
@@ -115,6 +119,7 @@ import {
   syncAdminStorefrontToServer,
   syncCustomerAccountToServer,
   syncCustomerVoucherEventOnServer,
+  syncFirebaseCustomerSessionOnServer,
   updateAdminExpenseOnServer,
   upsertCustomerOrderOnServer,
 } from './services/accountSyncService';
@@ -470,9 +475,22 @@ function migrateOwnerAdminIdOnce(): void {
   // and must never be overwritten to a shared Admin ID.
 }
 
+function safeWriteStorage(key: string, value: unknown, maxChars = 1_200_000): void {
+  try {
+    const serialized = JSON.stringify(value);
+    if (serialized.length > maxChars) {
+      return;
+    }
+    localStorage.setItem(key, serialized);
+  } catch {
+    // Never crash React or evict Firebase Auth keys on iOS Safari Private Mode / QuotaExceededError
+  }
+}
+
 export default function App() {
   // Auth Gate Modal, Admin Login Modal, Mandatory Post-Login Terms Gate & 3-Second Promo Splash Ad State
   const [showAuthGate, setShowAuthGate] = useState(false);
+  const [isRestoringSession, setIsRestoringSession] = useState(true);
   const [authGateMode, setAuthGateMode] = useState<'choice' | 'login' | 'register'>('choice');
   const [adminSession, setAdminSession] = useState<AdminSessionState>({
     authenticated: false,
@@ -655,12 +673,14 @@ export default function App() {
   // Google Workspace, Firebase Cloud Sync & Admin State (OAuth access token strictly in memory via firebaseAuth.ts)
   const [googleUser, setGoogleUser] = useState<User | null>(null);
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
-  const [firebaseSyncNonce, setFirebaseSyncNonce] = useState(0);
   const firebaseUserRef = useRef<User | null>(null);
   const isPhoneAuthInProgressRef = useRef<boolean>(false);
   const isHydratingRemoteRef = useRef<boolean>(false);
   const hasHydratedSessionRef = useRef<boolean>(false);
   const hasServerCustomerSessionRef = useRef<boolean>(false);
+  const hadFirebaseUserRef = useRef<boolean>(false);
+  const firebaseAuthCheckedRef = useRef<boolean>(false);
+  const serverSessionCheckedRef = useRef<boolean>(false);
   const isPushingLocalSyncRef = useRef<boolean>(false);
   const [isLoggingInGoogle, setIsLoggingInGoogle] = useState(false);
   const [isSheetBusy, setIsSheetBusy] = useState(false);
@@ -743,9 +763,21 @@ export default function App() {
     }
   }, []);
 
-  // Persist non-account storefront display cache only (zero customer accounts or vouchers in Local Storage)
+  // Persist non-account storefront display cache safely (strip large inline data URLs so Safari localStorage quota is never exceeded)
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.PRODUCTS, JSON.stringify(products));
+    const lightProducts = products.map((p) => ({
+      ...p,
+      image:
+        typeof p.image === 'string' && p.image.startsWith('data:') && p.image.length > 60_000
+          ? ''
+          : p.image,
+      extraImages: Array.isArray(p.extraImages)
+        ? p.extraImages.filter(
+            (img) => !(typeof img === 'string' && img.startsWith('data:') && img.length > 60_000)
+          )
+        : undefined,
+    }));
+    safeWriteStorage(STORAGE_KEYS.PRODUCTS, lightProducts, 1_000_000);
   }, [products]);
 
   // Enforce 3-day login session expiry (checks periodically and when returning to the tab)
@@ -795,22 +827,19 @@ export default function App() {
   }, [currentCustomerId, sessionExpiresAt, language]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.BANK_SETTINGS, JSON.stringify(bankSettings));
+    safeWriteStorage(STORAGE_KEYS.BANK_SETTINGS, bankSettings, 400_000);
   }, [bankSettings]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.ADMIN_EXPENSES, JSON.stringify(adminExpenses));
+    safeWriteStorage(STORAGE_KEYS.ADMIN_EXPENSES, adminExpenses, 400_000);
   }, [adminExpenses]);
 
   useEffect(() => {
-    localStorage.setItem(
-      STORAGE_KEYS.WORKSPACE_CONFIG,
-      JSON.stringify(workspaceConfig)
-    );
+    safeWriteStorage(STORAGE_KEYS.WORKSPACE_CONFIG, workspaceConfig, 200_000);
   }, [workspaceConfig]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.LANGUAGE, JSON.stringify(language));
+    safeWriteStorage(STORAGE_KEYS.LANGUAGE, language, 1024);
   }, [language]);
 
   const notificationsRef = useRef<AppNotification[]>(notifications);
@@ -1098,7 +1127,51 @@ export default function App() {
     }
   }, []);
 
-  // Initial cross-device server hydration on mount + adaptive fast polling (2s for Admin/active QR, 8s idle)
+  const maybeFinishSessionRestore = useCallback(() => {
+    if (
+      currentCustomerIdRef.current ||
+      (firebaseAuthCheckedRef.current && serverSessionCheckedRef.current)
+    ) {
+      setIsRestoringSession(false);
+    }
+  }, []);
+
+  // Safety timeout so mobile slow networks never stay on the restore screen > 2.2s
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setIsRestoringSession(false);
+    }, 2200);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  // Sync verified Firebase customer into an Express HttpOnly cookie session for rock-solid mobile persistence
+  const establishServerCustomerBridge = useCallback(
+    async (user: User, profileHint?: Partial<CustomerProfile>) => {
+      try {
+        const idToken = await getFirebaseCustomerIdToken(user);
+        if (!idToken) return;
+        const synced = await syncFirebaseCustomerSessionOnServer({
+          idToken,
+          customerId: profileHint?.customerId || currentCustomerIdRef.current || undefined,
+          fullName: profileHint?.fullName || user.displayName || undefined,
+          phone:
+            profileHint?.phone ||
+            extractPhoneFromAuthEmail(user.email) ||
+            undefined,
+          avatarUrl: profileHint?.avatarUrl || user.photoURL || undefined,
+          language: languageRef.current,
+        });
+        if (synced?.authenticated) {
+          hasServerCustomerSessionRef.current = true;
+        }
+      } catch {
+        // Firebase Auth remains active even if server bridge fails transiently
+      }
+    },
+    []
+  );
+
+  // Initial cross-device server hydration on mount + adaptive fast polling (2s for Admin/active QR, 10s idle)
   useEffect(() => {
     let active = true;
     const pullFromServer = async (isInitial: boolean) => {
@@ -1147,11 +1220,16 @@ export default function App() {
           isExplicitLogin: isInitial && snapshot.authenticated,
           isBackgroundPoll: !isInitial,
         });
+        if (snapshot.authenticated) {
+          setIsRestoringSession(false);
+        }
       } catch {
         // ignore transient network issues
       } finally {
         if (isInitial) {
           hasHydratedSessionRef.current = true;
+          serverSessionCheckedRef.current = true;
+          maybeFinishSessionRestore();
         }
       }
       if (active && adminAuthenticatedRef.current) {
@@ -1212,6 +1290,9 @@ export default function App() {
     let unsubChats: (() => void) | null = null;
     let hasReceivedInitialOrders = false;
 
+    // Complete any pending mobile Google redirect sign-in smoothly
+    void checkGoogleRedirectSignInResult();
+
     const unsubAuth = observeFirebaseAuth((user) => {
       if (isClearingResetAuthRef.current) {
         if (user) {
@@ -1219,6 +1300,7 @@ export default function App() {
         }
         return;
       }
+      firebaseAuthCheckedRef.current = true;
       setFirebaseUser(user);
       firebaseUserRef.current = user;
       if (unsubCloud) {
@@ -1235,20 +1317,41 @@ export default function App() {
         return;
       }
       if (!user) {
-        clearInMemorySupportSessions();
+        maybeFinishSessionRestore();
+        // Guard against transient mobile Safari/WebView onAuthStateChanged(null) glitches:
+        // Only clear an active customer session if Firebase was previously signed in, authStateReady confirms null,
+        // AND no server HttpOnly customer session exists.
         if (
+          hadFirebaseUserRef.current &&
           !hasServerCustomerSessionRef.current &&
           currentCustomerIdRef.current &&
           currentCustomerIdRef.current !== OWNER_ADMIN_ID
         ) {
-          setCurrentCustomerId(null);
-          setSessionExpiresAt(null);
-          setVouchers([]);
+          void waitForFirebaseAuthReady(1500).then((readyUser) => {
+            if (
+              !readyUser &&
+              !auth.currentUser &&
+              !hasServerCustomerSessionRef.current &&
+              !isPhoneAuthInProgressRef.current &&
+              currentCustomerIdRef.current &&
+              currentCustomerIdRef.current !== OWNER_ADMIN_ID
+            ) {
+              hadFirebaseUserRef.current = false;
+              clearInMemorySupportSessions();
+              setCurrentCustomerId(null);
+              setSessionExpiresAt(null);
+              setVouchers([]);
+            }
+          });
         }
         return;
       }
-      if (!isEligibleFirebaseCustomer(user)) return;
+      if (!isEligibleFirebaseCustomer(user)) {
+        maybeFinishSessionRestore();
+        return;
+      }
 
+      hadFirebaseUserRef.current = true;
       const isUserAdmin = isAppAdminUser(user);
       const phoneFromEmail = extractPhoneFromAuthEmail(user.email);
       const existingLocal = registeredCustomersRef.current.find(
@@ -1277,6 +1380,23 @@ export default function App() {
         notifications: notificationsRef.current,
       };
 
+      // Immediately hydrate fallbackProfile on mobile so slow 4G / Firestore latency NEVER bounces the user to Login!
+      if (!currentCustomerIdRef.current) {
+        isHydratingRemoteRef.current = true;
+        setRegisteredCustomers((prev) => {
+          const exists = prev.some((c) => c.customerId === fallbackProfile.customerId);
+          return exists ? prev : [fallbackProfile, ...prev];
+        });
+        setCurrentCustomerId(fallbackProfile.customerId);
+        setSessionExpiresAt(Date.now() + AUTH_SESSION_DURATION_MS);
+        setIsRestoringSession(false);
+        window.setTimeout(() => {
+          isHydratingRemoteRef.current = false;
+        }, 60);
+      } else {
+        setIsRestoringSession(false);
+      }
+
       // Attach real-time Firestore Live Chat listener (Admin sees all chats, Customer sees own chats)
       unsubChats = startFirestoreChatSync({
         mode: isUserAdmin ? 'admin' : 'customer',
@@ -1285,33 +1405,43 @@ export default function App() {
 
       void ensureAndLoadUserCloudAccount(user, fallbackProfile, fallbackWorkspace)
         .then(({ profile, workspace }) => {
-          if (!hasServerCustomerSessionRef.current) {
-            isHydratingRemoteRef.current = true;
-            setRegisteredCustomers((prev) => {
-              const exists = prev.some((c) => c.customerId === profile.customerId);
-              return exists
-                ? prev.map((c) =>
-                    c.customerId === profile.customerId ? { ...c, ...profile } : c
-                  )
-                : [profile, ...prev];
-            });
-            setCurrentCustomerId(profile.customerId);
-            setSessionExpiresAt(Date.now() + AUTH_SESSION_DURATION_MS);
-            if (profile.termsAccepted) {
-              setTermsAcceptedCustomerIds((prev) =>
-                prev.includes(profile.customerId)
-                  ? prev
-                  : [...prev, profile.customerId]
-              );
-            }
+          // Bind verified Firebase user to server HttpOnly cookie backup for mobile browsers
+          void establishServerCustomerBridge(user, profile);
+
+          isHydratingRemoteRef.current = true;
+          setRegisteredCustomers((prev) => {
+            const exists = prev.some((c) => c.customerId === profile.customerId);
+            const cleaned = prev.filter(
+              (c) =>
+                c.customerId === profile.customerId ||
+                c.customerId !== fallbackProfile.customerId ||
+                profile.customerId === fallbackProfile.customerId
+            );
+            return exists
+              ? cleaned.map((c) =>
+                  c.customerId === profile.customerId ? { ...c, ...profile } : c
+                )
+              : [profile, ...cleaned];
+          });
+          setCurrentCustomerId(profile.customerId);
+          setSessionExpiresAt(Date.now() + AUTH_SESSION_DURATION_MS);
+          setIsRestoringSession(false);
+          if (profile.termsAccepted) {
+            setTermsAcceptedCustomerIds((prev) =>
+              prev.includes(profile.customerId)
+                ? prev
+                : [...prev, profile.customerId]
+            );
+          }
+          if (!isPushingLocalSyncRef.current) {
             setCart(workspace.cart);
             setWelcomeCouponClaimed(workspace.welcomeCouponClaimed);
             setLanguage(workspace.language === 'th' ? 'lo' : workspace.language);
             setNotifications(workspace.notifications);
-            window.setTimeout(() => {
-              isHydratingRemoteRef.current = false;
-            }, 60);
           }
+          window.setTimeout(() => {
+            isHydratingRemoteRef.current = false;
+          }, 60);
 
           unsubCloud = subscribeCloudRealtime(user, {
             onPrivateProfile: (partialProfile) => {
@@ -1519,7 +1649,7 @@ export default function App() {
       if (unsubCloud) unsubCloud();
       if (unsubChats) unsubChats();
     };
-  }, [firebaseSyncNonce]);
+  }, []);
 
   // Debounced cross-device sync for customer workspace state (cart, coupon, language, notifications)
   useEffect(() => {
@@ -3702,13 +3832,15 @@ export default function App() {
       document.body.style.overscrollBehavior = prevBodyStyle.overscrollBehavior;
       isBodyLockedRef.current = false;
 
-      if (activeViewRef.current === viewWhenLocked) {
-        window.scrollTo(0, currentScrollY);
-      } else if (activeViewRef.current === 'home') {
-        window.scrollTo(0, homeScrollYRef.current);
-      } else {
-        window.scrollTo(0, 0);
-      }
+      window.requestAnimationFrame(() => {
+        if (activeViewRef.current === viewWhenLocked) {
+          window.scrollTo(0, currentScrollY);
+        } else if (activeViewRef.current === 'home') {
+          window.scrollTo(0, homeScrollYRef.current);
+        } else {
+          window.scrollTo(0, 0);
+        }
+      });
     };
   }, [hasOpenOverlay]);
 
@@ -4229,8 +4361,7 @@ export default function App() {
         language,
       });
 
-      hasServerCustomerSessionRef.current = false;
-      void logoutCustomerOnServer();
+      hadFirebaseUserRef.current = true;
 
       const isPhoneAdmin = isAdminPhoneNumber(canonicalPhone);
       const uniqueCustomerId = isPhoneAdmin
@@ -4310,6 +4441,9 @@ export default function App() {
         isHydratingRemoteRef.current = false;
       }, 60);
 
+      void establishServerCustomerBridge(user, profile);
+      setIsRestoringSession(false);
+
       showToast(`ລົງທະບຽນສຳເລັດ! ຍິນດີຕ້ອນຮັບ ${profile.fullName}`);
 
       if (getAccessToken() && googleUser) {
@@ -4317,7 +4451,6 @@ export default function App() {
       }
     } finally {
       isPhoneAuthInProgressRef.current = false;
-      setFirebaseSyncNonce((n) => n + 1);
     }
   };
 
@@ -4341,8 +4474,7 @@ export default function App() {
         language,
       });
 
-      hasServerCustomerSessionRef.current = false;
-      void logoutCustomerOnServer();
+      hadFirebaseUserRef.current = true;
 
       const isPhoneAdmin = isAdminPhoneNumber(canonicalPhone);
       const fallbackProfile: CustomerProfile = {
@@ -4435,17 +4567,18 @@ export default function App() {
         isHydratingRemoteRef.current = false;
       }, 60);
 
+      void establishServerCustomerBridge(user, profile);
+      setIsRestoringSession(false);
+
       showToast(`ເຂົ້າສູ່ລະບົບສຳເລັດ (${profile.fullName})`);
     } finally {
       isPhoneAuthInProgressRef.current = false;
-      setFirebaseSyncNonce((n) => n + 1);
     }
   };
 
   const handleGoogleCustomerSignIn = useCallback(async () => {
     const user = await googleCustomerSignIn();
-    hasServerCustomerSessionRef.current = false;
-    await logoutCustomerOnServer();
+    hadFirebaseUserRef.current = true;
 
     const isGoogleAdmin = isAppAdminUser(user);
     const fallbackProfile: CustomerProfile = {
@@ -4505,8 +4638,10 @@ export default function App() {
     window.setTimeout(() => {
       isHydratingRemoteRef.current = false;
     }, 60);
+    void establishServerCustomerBridge(user, profile);
+    setIsRestoringSession(false);
     showToast(`ເຂົ້າສູ່ລະບົບດ້ວຍ Google ສຳເລັດ (${profile.fullName})`);
-  }, [showToast, termsAcceptedCustomerIds]);
+  }, [establishServerCustomerBridge, showToast, termsAcceptedCustomerIds]);
 
   const handleLoginSuccess = (customer: CustomerProfile) => {
     if (customer.blocked) {
@@ -4583,6 +4718,7 @@ export default function App() {
       setAdminSession({ authenticated: false });
     }
     hasServerCustomerSessionRef.current = false;
+    hadFirebaseUserRef.current = false;
     void logoutCustomerOnServer();
     clearInMemorySupportSessions();
     if (firebaseUserRef.current) {
@@ -6055,6 +6191,17 @@ export default function App() {
     return null;
   })();
 
+  // Wait briefly during initial session restoration on mobile before rendering the login gate
+  if (!currentCustomer && isRestoringSession) {
+    return (
+      <div className="min-h-screen w-full flex flex-col items-center justify-center p-6 bg-gradient-to-br from-[#F4FAFF] via-[#E5F2FF] to-[#CFE4FF] text-[#0A2540]">
+        <div className="w-12 h-12 rounded-2xl border-4 border-sky-200 border-t-sky-600 animate-spin mb-4" />
+        <p className="font-display text-base font-bold text-[#0A2540]">Mini Shop</p>
+        <p className="text-xs text-[#3B6086] mt-1">ກຳລັງກວດສອບການເຂົ້າສູ່ລະບົບ...</p>
+      </div>
+    );
+  }
+
   // STRICT AUTH GATE: Unauthenticated visitors see Contact Channels + Login/Register + Direct Admin Login
   // Unauthenticated users strictly see the Customer Login / Register Gate ONLY (Admin entry lives exclusively inside Profile)
   if (!currentCustomer) {
@@ -6564,6 +6711,32 @@ export default function App() {
               onRefreshSheetData={handleRefreshSheetData}
               workspaceFeedback={workspaceFeedback}
             />
+          </div>
+        )}
+
+        {activeView === 'admin' && !isValidWhitelistedAdminSession(adminSession) && (
+          <div className="max-w-md mx-auto my-12 px-4">
+            <div className="glass-panel rounded-3xl p-6 text-center space-y-4">
+              <p className="font-display text-base font-bold text-[#0A2540]">
+                ກະລຸນາຢືນຢັນສິດແອັດມິນອີກຄັ້ງ
+              </p>
+              <div className="flex items-center justify-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setShowAdminLoginModal(true)}
+                  className="px-4 py-2.5 rounded-full btn-3d-blue text-xs font-bold"
+                >
+                  ເຂົ້າສູ່ລະບົບແອັດມິນ
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigateTo('home')}
+                  className="px-4 py-2.5 rounded-full glass-capsule text-xs font-bold text-[#0A2540]"
+                >
+                  ກັບຄືນໜ້າຫຼັກ
+                </button>
+              </div>
+            </div>
           </div>
         )}
       </main>

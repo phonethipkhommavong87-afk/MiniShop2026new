@@ -41,6 +41,7 @@ import { useCurrency } from '../context/CurrencyContext';
 const MIN_SLIDE_DISCOUNT_PERCENT = 30;
 const MAX_SLIDES_PER_WINDOW = 10;
 const ROTATION_INTERVAL_MS = 15 * 60 * 1000;
+const HOME_PAGE_SIZE = 20;
 
 const SLIDE_GRADIENTS = [
   'from-[#0284C7] via-[#06B6D4] to-[#2DD4BF]',
@@ -195,6 +196,7 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
   const isHorizontalSwipeRef = useRef<boolean | null>(null);
   const didSwipeRef = useRef<boolean>(false);
   const [homeCategory, setHomeCategory] = useState<ProductCategory>('all');
+  const [visibleFeedCount, setVisibleFeedCount] = useState<number>(HOME_PAGE_SIZE);
   const [showScrollUpMenu, setShowScrollUpMenu] = useState(false);
   const lastScrollYRef = useRef<number>(0);
   // Stable per-visit random seed so admin-created stores & products mix randomly on Home
@@ -223,6 +225,10 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
   useEffect(() => {
     setActiveSlide(0);
   }, [rotationSlotIndex]);
+
+  useEffect(() => {
+    setVisibleFeedCount(HOME_PAGE_SIZE);
+  }, [homeCategory]);
 
   useEffect(() => {
     const handleScroll = () => {
@@ -513,7 +519,7 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
       {/* Scroll-Up Floating Quick Choices & Categories Bar */}
       <div
         aria-hidden={!showScrollUpMenu}
-        className={`fixed top-16 left-0 right-0 z-25 bg-white/95 backdrop-blur-md border-b border-sky-200 shadow-md transition-all duration-250 ease-out ${
+        className={`fixed top-16 left-0 right-0 z-25 bg-white/96 md:backdrop-blur-md border-b border-sky-200 shadow-md transition-all duration-250 ease-out ${
           showScrollUpMenu
             ? 'translate-y-0 opacity-100 pointer-events-auto'
             : '-translate-y-full opacity-0 pointer-events-none'
@@ -876,7 +882,7 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-3.5 sm:gap-5">
-          {displayedFeed.map((product) => {
+          {displayedFeed.slice(0, visibleFeedCount).map((product) => {
             const isOutOfStock = product.stock <= 0;
             const localizedName = getLocalizedProductName(product, language);
             const defaultSize = product.sizes?.[1] || product.sizes?.[0];
@@ -896,7 +902,7 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
             return (
               <article
                 key={product.id}
-                className="group glass-card rounded-3xl p-2.5 sm:p-3 flex flex-col justify-between gap-2.5 hover:-translate-y-0.5 transition-all duration-200"
+                className="product-card-opt group glass-card rounded-3xl p-2.5 sm:p-3 flex flex-col justify-between gap-2.5 hover:-translate-y-0.5 transition-transform duration-200"
               >
                 <button
                   type="button"
@@ -1015,6 +1021,26 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
             );
           })}
         </div>
+
+        {visibleFeedCount < displayedFeed.length && (
+          <div className="pt-2 flex justify-center">
+            <button
+              type="button"
+              onClick={() =>
+                setVisibleFeedCount((prev) => prev + HOME_PAGE_SIZE)
+              }
+              className="min-h-[44px] px-6 py-2.5 rounded-full glass-capsule text-[#0B3B68] hover:text-[#0284C7] text-xs sm:text-sm font-extrabold transition-transform active:scale-[0.98] cursor-pointer"
+            >
+              {language === 'th'
+                ? `โหลดสินค้าเพิ่มเติม (${displayedFeed.length - visibleFeedCount})`
+                : language === 'en'
+                ? `Load more products (${displayedFeed.length - visibleFeedCount})`
+                : language === 'zh'
+                ? `加载更多商品 (${displayedFeed.length - visibleFeedCount})`
+                : `ໂຫຼດສິນຄ້າເພີ່ມເຕີມ (ເຫຼືອອີກ ${displayedFeed.length - visibleFeedCount})`}
+            </button>
+          </div>
+        )}
       </section>
     </div>
   );

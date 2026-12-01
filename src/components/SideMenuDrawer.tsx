@@ -62,7 +62,7 @@ const IconMedallion: React.FC<{
 
   return (
     <span
-      className={`relative w-10 h-10 ${radiusClass} border backdrop-blur-md flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-[1.07] ${styles[tone]}`}
+      className={`relative w-10 h-10 ${radiusClass} border md:backdrop-blur-md flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-[1.07] ${styles[tone]}`}
     >
       {/* Top glossy glass reflection */}
       <span
@@ -562,7 +562,7 @@ export const SideMenuDrawer: React.FC<SideMenuDrawerProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-start bg-[#062244]/55 backdrop-blur-md touch-none"
+      className="fixed inset-0 z-50 flex justify-start bg-[#062244]/55 md:backdrop-blur-sm touch-none"
       role="dialog"
       aria-modal="true"
       aria-label={t.menuDrawerTitle}
@@ -570,7 +570,7 @@ export const SideMenuDrawer: React.FC<SideMenuDrawerProps> = ({
     >
       <aside
         onClick={(e) => e.stopPropagation()}
-        className="animate-drawer-slide relative w-[78vw] min-w-[292px] max-w-[368px] h-full rounded-r-[28px] bg-gradient-to-br from-white/95 via-[#EAF5FF]/92 to-[#D4E8FF]/90 backdrop-blur-2xl border-r-[1.5px] border-white/85 shadow-[16px_0_48px_-8px_rgba(4,28,62,0.48),inset_0_1px_1px_rgba(255,255,255,0.95)] flex flex-col justify-between overflow-hidden touch-auto"
+        className="animate-drawer-slide relative w-[78vw] min-w-[292px] max-w-[368px] h-full rounded-r-[28px] bg-gradient-to-br from-white/97 via-[#EAF5FF]/96 to-[#D4E8FF]/95 md:from-white/95 md:via-[#EAF5FF]/92 md:to-[#D4E8FF]/90 backdrop-blur-md md:backdrop-blur-2xl border-r-[1.5px] border-white/85 shadow-[16px_0_48px_-8px_rgba(4,28,62,0.48),inset_0_1px_1px_rgba(255,255,255,0.95)] flex flex-col justify-between overflow-hidden touch-auto"
       >
         {/* Ambient Glassmorphism Organic Glows & Flowing Curved Lines Background */}
         <div
@@ -578,11 +578,11 @@ export const SideMenuDrawer: React.FC<SideMenuDrawerProps> = ({
           className="pointer-events-none absolute inset-0 overflow-hidden"
         >
           {/* Soft top-right azure glow orb */}
-          <div className="absolute -top-12 -right-12 w-56 h-56 rounded-full bg-gradient-to-br from-[#38BDF8]/35 via-[#3B82F6]/25 to-transparent blur-2xl" />
+          <div className="hidden sm:block absolute -top-12 -right-12 w-56 h-56 rounded-full bg-gradient-to-br from-[#38BDF8]/35 via-[#3B82F6]/25 to-transparent blur-2xl" />
           {/* Soft mid-left icy glow */}
-          <div className="absolute top-[36%] -left-16 w-48 h-48 rounded-full bg-gradient-to-tr from-[#60A5FA]/20 via-[#BAE6FD]/25 to-transparent blur-2xl" />
+          <div className="hidden sm:block absolute top-[36%] -left-16 w-48 h-48 rounded-full bg-gradient-to-tr from-[#60A5FA]/20 via-[#BAE6FD]/25 to-transparent blur-2xl" />
           {/* Soft bottom-right deep navy-blue luminous haze */}
-          <div className="absolute -bottom-16 -right-10 w-64 h-64 rounded-full bg-gradient-to-tl from-[#1D4ED8]/24 via-[#0EA5E9]/18 to-transparent blur-3xl" />
+          <div className="hidden sm:block absolute -bottom-16 -right-10 w-64 h-64 rounded-full bg-gradient-to-tl from-[#1D4ED8]/24 via-[#0EA5E9]/18 to-transparent blur-3xl" />
 
           {/* Flowing translucent curved ribbons */}
           <svg
@@ -649,7 +649,7 @@ export const SideMenuDrawer: React.FC<SideMenuDrawerProps> = ({
         {/* Scrollable Glass Content */}
         <div className="relative z-10 flex-1 overflow-y-auto overscroll-contain">
           {/* Top Header Bar */}
-          <div className="px-4 pt-4 pb-3.5 bg-gradient-to-r from-white/75 via-[#E9F5FF]/70 to-[#CBE4FF]/70 backdrop-blur-xl border-b border-white/75 flex items-center justify-between gap-2 sticky top-0 z-20">
+          <div className="px-4 pt-4 pb-3.5 bg-gradient-to-r from-white/92 via-[#E9F5FF]/90 to-[#CBE4FF]/88 md:from-white/75 md:via-[#E9F5FF]/70 md:to-[#CBE4FF]/70 backdrop-blur-sm md:backdrop-blur-xl border-b border-white/75 flex items-center justify-between gap-2 sticky top-0 z-20">
             <p className="font-display text-base sm:text-[17px] font-extrabold text-[#0A2540] tracking-tight truncate">
               {t.menuDrawerTitle}
             </p>
@@ -667,7 +667,7 @@ export const SideMenuDrawer: React.FC<SideMenuDrawerProps> = ({
 
           {/* User Profile Glass Header Card */}
           {customerName && (
-            <div className="px-4 py-4 border-b border-sky-200/55 bg-white/45 backdrop-blur-md flex items-center gap-3.5">
+            <div className="px-4 py-4 border-b border-sky-200/55 bg-white/65 md:bg-white/45 md:backdrop-blur-md flex items-center gap-3.5">
               {/* Animated Luminous Avatar Frame + Glowing Green Status Dot */}
               <div className="relative shrink-0">
                 <div className="relative p-[2.5px] rounded-2xl overflow-hidden shadow-[0_8px_20px_-6px_rgba(2,132,199,0.45)]">

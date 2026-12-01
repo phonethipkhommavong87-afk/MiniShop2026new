@@ -80,9 +80,40 @@ export async function fetchCustomerSessionSnapshot(): Promise<CustomerSessionSna
     method: 'GET',
     credentials: 'include',
     cache: 'no-store',
-    headers: getCustomerAuthHeaders(false),
+    headers: {
+      ...getCustomerAuthHeaders(false),
+      'Cache-Control': 'no-cache',
+      Pragma: 'no-cache',
+    },
   });
   return parseResponse<CustomerSessionSnapshot>(res);
+}
+
+export async function syncFirebaseCustomerSessionOnServer(payload: {
+  idToken: string;
+  customerId?: string;
+  fullName?: string;
+  phone?: string;
+  avatarUrl?: string;
+  language?: AppLanguage;
+}): Promise<CustomerSessionSnapshot | null> {
+  try {
+    const res = await fetch('/api/customer/firebase-session', {
+      method: 'POST',
+      credentials: 'include',
+      cache: 'no-store',
+      headers: getCustomerAuthHeaders(true),
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) return null;
+    const data = (await res.json().catch(() => null)) as CustomerSessionSnapshot | null;
+    if (data && typeof data.token === 'string' && data.token) {
+      inMemoryCustomerToken = data.token;
+    }
+    return data;
+  } catch {
+    return null;
+  }
 }
 
 export async function registerCustomerOnServer(payload: {
