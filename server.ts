@@ -6085,6 +6085,50 @@ async function startServer() {
     }
   });
 
+  // Server-side Gmail Apps Script Webhook relay (avoids client-side 403 console errors & keeps webhook URL off client network failures)
+  const DEFAULT_GMAIL_WEBHOOK_URL =
+    'https://script.google.com/macros/s/AKfycby9yFBt07NP26lX7_iEKKSkNHfHPqx_HYCZsT9Qdu3LPPsvXP7oRRHPS5ibogH0-m09uA/exec';
+
+  app.post('/api/notifications/gmail-webhook', chatWriteLimiter, async (req, res) => {
+    if (!verifyMutationOrigin(req)) {
+      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
+      return;
+    }
+    const { subject, message } = (req.body || {}) as {
+      subject?: unknown;
+      message?: unknown;
+    };
+    const cleanSubject = sanitizeShortString(subject, 200);
+    const cleanMessage = sanitizeShortString(message, 4000);
+    if (!cleanSubject || !cleanMessage) {
+      res.json({ ok: true, forwarded: false });
+      return;
+    }
+
+    const webhookUrl = getCleanEnv('GMAIL_WEBHOOK_URL') || DEFAULT_GMAIL_WEBHOOK_URL;
+    let forwarded = false;
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 5000);
+      try {
+        const upstream = await fetch(webhookUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ subject: cleanSubject, message: cleanMessage }),
+          redirect: 'follow',
+          signal: controller.signal,
+        });
+        forwarded = upstream.ok;
+      } finally {
+        clearTimeout(timeout);
+      }
+    } catch {
+      forwarded = false;
+    }
+    // Always return HTTP 200 so non-critical webhook issues never surface as red browser console errors
+    res.json({ ok: true, forwarded });
+  });
+
   // Ensure JSON parse / payload-size errors on /api/* return structured Lao JSON (never HTML)
   app.use(
     '/api',
@@ -6120,6 +6164,15 @@ async function startServer() {
   // Always expose uploaded public/assets and src/assets reliably across dev & production
   const publicAssetsDir = path.resolve(__dirname, 'public', 'assets');
   const srcAssetsDir = path.resolve(__dirname, 'src', 'assets');
+  const defaultFaviconPath = path.join(publicAssetsDir, 'aistudio', 'IMG_6175_8e7a3a83.png');
+  app.get('/favicon.ico', (_req, res) => {
+    if (fs.existsSync(defaultFaviconPath)) {
+      res.setHeader('Cache-Control', 'public, max-age=604800');
+      res.sendFile(defaultFaviconPath);
+      return;
+    }
+    res.status(204).end();
+  });
   if (fs.existsSync(publicAssetsDir)) {
     app.use('/assets', express.static(publicAssetsDir, { maxAge: '7d' }));
   }

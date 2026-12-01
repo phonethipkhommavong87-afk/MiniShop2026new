@@ -178,7 +178,7 @@ export const KycVerificationView: React.FC<KycVerificationViewProps> = ({
       window.setTimeout(() => {
         if (videoRef.current) {
           videoRef.current.srcObject = stream;
-          void videoRef.current.play();
+          void videoRef.current.play().catch(() => {});
         }
       }, 60);
     } catch {

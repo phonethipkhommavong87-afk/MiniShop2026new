@@ -1467,9 +1467,11 @@ export default function App() {
       }
 
       if (evt.type === 'chat_updated') {
-        void hydrateSupportSessionsFromServer(
-          adminAuthenticatedRef.current ? 'admin' : 'customer'
-        );
+        if (adminAuthenticatedRef.current) {
+          void hydrateSupportSessionsFromServer('admin');
+        } else if (hasServerCustomerSessionRef.current) {
+          void hydrateSupportSessionsFromServer('customer');
+        }
         return;
       }
 
@@ -1547,6 +1549,7 @@ export default function App() {
       return;
     }
     const ping = () => {
+      if (!hasServerCustomerSessionRef.current) return;
       void pingCustomerPresenceOnServer();
     };
     ping();
@@ -5142,8 +5145,6 @@ export default function App() {
       });
       if (updated) {
         syncProfileMutation(updated);
-        // Also persist directly to Express server even if the server bridge cookie was still settling
-        void syncCustomerAccountToServer({ profile: updated }).catch(() => {});
       }
     }
     setShowPostLoginTerms(false);

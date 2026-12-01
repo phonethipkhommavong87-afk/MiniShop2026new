@@ -127,6 +127,7 @@ export const AdminPasswordConfirmModal: React.FC<AdminPasswordConfirmModalProps>
               <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type={showPassword ? 'text' : 'password'}
+                autoComplete="current-password"
                 value={password}
                 autoFocus
                 onChange={(e) => {

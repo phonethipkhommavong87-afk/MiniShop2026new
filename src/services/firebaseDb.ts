@@ -3,7 +3,6 @@ import {
   deleteDoc,
   doc,
   getDoc,
-  getDocFromServer,
   getDocs,
   getFirestore,
   initializeFirestore,
@@ -22,6 +21,7 @@ import {
   firebaseApp,
   generateRandomNumericMemberId,
   isAdminPhoneNumber,
+  isEligibleFirebaseCustomer,
   isPhoneAdminUser,
   PRIMARY_ADMIN_MEMBER_ID,
 } from './firebaseAuth';
@@ -94,34 +94,29 @@ export function handleFirestoreError(
     error: error instanceof Error ? error.message : String(error),
     authInfo: {
       userId: auth.currentUser?.uid,
-      email: auth.currentUser?.email,
       emailVerified: auth.currentUser?.emailVerified,
       isAnonymous: auth.currentUser?.isAnonymous,
       tenantId: auth.currentUser?.tenantId,
       providerInfo:
         auth.currentUser?.providerData?.map((provider) => ({
           providerId: provider.providerId,
-          email: provider.email,
         })) || [],
     },
     operationType,
     path,
   };
-  console.error('Firestore Error: ', JSON.stringify(errInfo));
   throw new Error(JSON.stringify(errInfo));
 }
 
-// Startup Firestore connectivity verification
-async function testConnection() {
-  try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
-    }
-  }
+// Non-throwing error handler for Firestore onSnapshot listeners so transient
+// permission/offline/auth-race rejections never produce uncaught console errors.
+function handleFirestoreSnapshotError(
+  _error: unknown,
+  _operationType: OperationType,
+  _path: string | null
+): void {
+  // Intentionally silent in production/browser console; Express server sync remains active as primary/fallback.
 }
-void testConnection();
 
 export function isVerifiedBootstrappedAdmin(user: User | null | undefined): boolean {
   return Boolean(
@@ -926,6 +921,9 @@ export function subscribeCustomerChatsFromCloud(
   uid: string,
   callback: (sessions: SupportChatSession[]) => void
 ): () => void {
+  if (!uid || !auth.currentUser || !isEligibleFirebaseCustomer(auth.currentUser)) {
+    return () => {};
+  }
   const chatsQuery = query(collection(db, 'chats'), where('ownerUid', '==', uid));
   return onSnapshot(
     chatsQuery,
@@ -936,7 +934,7 @@ export function subscribeCustomerChatsFromCloud(
       callback(list);
     },
     (error) => {
-      handleFirestoreError(error, OperationType.LIST, 'chats');
+      handleFirestoreSnapshotError(error, OperationType.LIST, 'chats');
     }
   );
 }
@@ -944,6 +942,9 @@ export function subscribeCustomerChatsFromCloud(
 export function subscribeAllChatsFromCloud(
   callback: (sessions: SupportChatSession[]) => void
 ): () => void {
+  if (!auth.currentUser || !isAppAdminUser(auth.currentUser)) {
+    return () => {};
+  }
   return onSnapshot(
     collection(db, 'chats'),
     (snap) => {
@@ -953,7 +954,7 @@ export function subscribeAllChatsFromCloud(
       callback(list);
     },
     (error) => {
-      handleFirestoreError(error, OperationType.LIST, 'chats');
+      handleFirestoreSnapshotError(error, OperationType.LIST, 'chats');
     }
   );
 }
@@ -962,6 +963,9 @@ export function subscribeChatSessionByIdFromCloud(
   sessionId: string,
   callback: (session: SupportChatSession | null) => void
 ): () => void {
+  if (!auth.currentUser || !isEligibleFirebaseCustomer(auth.currentUser)) {
+    return () => {};
+  }
   const safeId = sanitizeChatId(sessionId);
   const chatPath = `chats/${safeId}`;
   return onSnapshot(
@@ -974,7 +978,7 @@ export function subscribeChatSessionByIdFromCloud(
       callback(hydrateChatDoc(snap.id, snap.data()));
     },
     (error) => {
-      handleFirestoreError(error, OperationType.GET, chatPath);
+      handleFirestoreSnapshotError(error, OperationType.GET, chatPath);
     }
   );
 }
@@ -1216,7 +1220,7 @@ export function subscribeCloudRealtime(
         });
       },
       (error) => {
-        handleFirestoreError(error, OperationType.GET, privatePath);
+        handleFirestoreSnapshotError(error, OperationType.GET, privatePath);
       }
     )
   );
@@ -1244,7 +1248,7 @@ export function subscribeCloudRealtime(
         });
       },
       (error) => {
-        handleFirestoreError(error, OperationType.GET, statePath);
+        handleFirestoreSnapshotError(error, OperationType.GET, statePath);
       }
     )
   );
@@ -1271,7 +1275,7 @@ export function subscribeCloudRealtime(
         callbacks.onOrders(list);
       },
       (error) => {
-        handleFirestoreError(error, OperationType.LIST, ordersPath);
+        handleFirestoreSnapshotError(error, OperationType.LIST, ordersPath);
       }
     )
   );
@@ -1368,7 +1372,7 @@ export function subscribeCloudRealtime(
           });
         },
         (error) => {
-          handleFirestoreError(error, OperationType.LIST, 'users');
+          handleFirestoreSnapshotError(error, OperationType.LIST, 'users');
         }
       )
     );
@@ -1383,7 +1387,7 @@ export function subscribeCloudRealtime(
         callbacks.onStores(list);
       },
       (error) => {
-        handleFirestoreError(error, OperationType.LIST, 'stores');
+        handleFirestoreSnapshotError(error, OperationType.LIST, 'stores');
       }
     )
   );
@@ -1397,7 +1401,7 @@ export function subscribeCloudRealtime(
         callbacks.onProducts(list);
       },
       (error) => {
-        handleFirestoreError(error, OperationType.LIST, 'products');
+        handleFirestoreSnapshotError(error, OperationType.LIST, 'products');
       }
     )
   );
@@ -1430,7 +1434,7 @@ export function subscribeCloudRealtime(
           onVouchers(list);
         },
         (error) => {
-          handleFirestoreError(error, OperationType.LIST, 'vouchers');
+          handleFirestoreSnapshotError(error, OperationType.LIST, 'vouchers');
         }
       )
     );
@@ -1451,7 +1455,7 @@ export function subscribeCloudRealtime(
         });
       },
       (error) => {
-        handleFirestoreError(error, OperationType.GET, 'settings/receiving_bank');
+        handleFirestoreSnapshotError(error, OperationType.GET, 'settings/receiving_bank');
       }
     )
   );

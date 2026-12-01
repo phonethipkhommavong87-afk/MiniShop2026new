@@ -4,8 +4,23 @@
 const SOUND_PREF_KEY = 'minishop_iphone_notif_sound_v1';
 
 let sharedAudioCtx: AudioContext | null = null;
+let hasUserGestureUnlocked = false;
 
-function getAudioContext(): AudioContext | null {
+function canStartAudioContext(): boolean {
+  if (hasUserGestureUnlocked) return true;
+  if (typeof navigator !== 'undefined') {
+    const activation = (
+      navigator as Navigator & { userActivation?: { hasBeenActive?: boolean } }
+    ).userActivation;
+    if (activation && activation.hasBeenActive) {
+      hasUserGestureUnlocked = true;
+      return true;
+    }
+  }
+  return false;
+}
+
+function getAudioContext(allowCreate = true): AudioContext | null {
   if (typeof window === 'undefined') return null;
   const Ctx =
     window.AudioContext ||
@@ -13,6 +28,7 @@ function getAudioContext(): AudioContext | null {
       .webkitAudioContext;
   if (!Ctx) return null;
   if (!sharedAudioCtx) {
+    if (!allowCreate || !canStartAudioContext()) return null;
     sharedAudioCtx = new Ctx();
   }
   return sharedAudioCtx;
@@ -37,8 +53,9 @@ export function setNotificationSoundEnabled(enabled: boolean): void {
 }
 
 export function unlockNotificationAudio(): void {
+  hasUserGestureUnlocked = true;
   try {
-    const ctx = getAudioContext();
+    const ctx = getAudioContext(true);
     if (ctx && ctx.state === 'suspended') {
       ctx.resume().catch(() => {});
     }
@@ -54,7 +71,10 @@ export function playIphoneNotificationSound(force = false): void {
   if (!force && !isNotificationSoundEnabled()) return;
 
   try {
-    const ctx = getAudioContext();
+    if (force) {
+      hasUserGestureUnlocked = true;
+    }
+    const ctx = getAudioContext(true);
     if (!ctx) return;
 
     if (ctx.state === 'suspended') {

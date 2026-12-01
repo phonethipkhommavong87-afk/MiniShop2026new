@@ -1,5 +1,4 @@
-export const GMAIL_WEBHOOK_URL =
-  'https://script.google.com/macros/s/AKfycby9yFBt07NP26lX7_iEKKSkNHfHPqx_HYCZsT9Qdu3LPPsvXP7oRRHPS5ibogH0-m09uA/exec';
+export const GMAIL_WEBHOOK_ENDPOINT = '/api/notifications/gmail-webhook';
 
 export interface GmailWebhookPayload {
   subject: string;
@@ -7,9 +6,8 @@ export interface GmailWebhookPayload {
 }
 
 /**
- * Sends a fire-and-forget notification to the Google Apps Script Gmail Webhook.
- * Uses mode: 'no-cors' with text/plain JSON body so Apps Script doPost(e)
- * receives e.postData.contents cleanly without CORS preflight failures.
+ * Sends a fire-and-forget notification via the server-side Gmail Webhook relay.
+ * Prevents browser-side 403/CORS console errors when Apps Script rejects direct client requests.
  */
 export async function sendGmailWebhookNotification(
   subject: string,
@@ -20,11 +18,12 @@ export async function sendGmailWebhookNotification(
   if (!cleanSubject || !cleanMessage) return;
 
   try {
-    await fetch(GMAIL_WEBHOOK_URL, {
+    await fetch(GMAIL_WEBHOOK_ENDPOINT, {
       method: 'POST',
-      mode: 'no-cors',
+      credentials: 'include',
       headers: {
-        'Content-Type': 'text/plain;charset=utf-8',
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
       },
       body: JSON.stringify({
         subject: cleanSubject,

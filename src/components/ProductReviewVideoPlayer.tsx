@@ -34,15 +34,36 @@ export const ProductReviewVideoPlayer: React.FC<ProductReviewVideoPlayerProps> =
   const gainNodeRef = useRef<GainNode | null>(null);
   const oscTimerRef = useRef<number | null>(null);
 
-  // Preload product image for canvas rendering
+  // Preload product image for canvas rendering (without forcing CORS errors on third-party origins)
   useEffect(() => {
+    let active = true;
     const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.src = productImage;
+    img.referrerPolicy = 'no-referrer';
     img.onload = () => {
-      imgRef.current = img;
+      if (active) {
+        imgRef.current = img;
+      }
+    };
+    img.onerror = () => {
+      if (active) {
+        imgRef.current = null;
+      }
+    };
+    img.src = productImage;
+    return () => {
+      active = false;
     };
   }, [productImage]);
+
+  // Close AudioContext cleanly on unmount so Chrome never hits the hardware AudioContext limit
+  useEffect(() => {
+    return () => {
+      if (audioCtxRef.current) {
+        void audioCtxRef.current.close().catch(() => {});
+        audioCtxRef.current = null;
+      }
+    };
+  }, []);
 
   // Subtle ambient audio synth when unmuted & playing
   useEffect(() => {
@@ -73,7 +94,7 @@ export const ProductReviewVideoPlayer: React.FC<ProductReviewVideoPlayerProps> =
       const ctx = audioCtxRef.current;
       if (!ctx) return cleanupAudio;
       if (ctx.state === 'suspended') {
-        void ctx.resume();
+        void ctx.resume().catch(() => {});
       }
       const notes = [523.25, 659.25, 783.99, 659.25, 587.33, 739.99];
       let step = 0;
@@ -108,13 +129,18 @@ export const ProductReviewVideoPlayer: React.FC<ProductReviewVideoPlayerProps> =
     let rafId = 0;
     let lastTs = performance.now();
     let progress = elapsedSec;
+    let lastDisplayedDeci = -1;
 
     const draw = (ts: number) => {
       const dt = Math.min(0.1, (ts - lastTs) / 1000);
       lastTs = ts;
       if (isPlaying) {
         progress = (progress + dt) % video.durationSec;
-        setElapsedSec(progress);
+        const deci = Math.floor(progress * 5);
+        if (deci !== lastDisplayedDeci) {
+          lastDisplayedDeci = deci;
+          setElapsedSec(progress);
+        }
       }
 
       const canvas = canvasRef.current;
@@ -155,7 +181,11 @@ export const ProductReviewVideoPlayer: React.FC<ProductReviewVideoPlayerProps> =
 
             ctx.save();
             ctx.beginPath();
-            ctx.roundRect(x, y, drawW, drawH, 18);
+            if (typeof ctx.roundRect === 'function') {
+              ctx.roundRect(x, y, drawW, drawH, 18);
+            } else {
+              ctx.rect(x, y, drawW, drawH);
+            }
             ctx.clip();
             ctx.fillStyle = '#ffffff';
             ctx.fillRect(x, y, drawW, drawH);
