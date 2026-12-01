@@ -10,7 +10,6 @@ import {
   Package,
   Paperclip,
   RotateCcw,
-  Send,
   ShieldCheck,
   Sparkles,
   Star,
@@ -25,6 +24,7 @@ import {
 } from '../types/shop';
 import { PageNavBar } from './PageNavBar';
 import { ImageLightboxModal, LightboxImageItem } from './ImageLightboxModal';
+import { ChatSpeechBubble, GradientSendIcon } from './ChatAndPayIcons';
 import {
   adminCloseChat,
   appendMessageToSession,
@@ -705,13 +705,7 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
                   {senderLabel} · {msg.timeLabel}
                 </span>
 
-                <div
-                  className={`max-w-[86%] sm:max-w-[78%] rounded-2xl px-3.5 py-2.5 text-xs sm:text-sm leading-relaxed break-words space-y-2 ${
-                    isCustomer
-                      ? 'bg-gradient-to-r from-sky-600 to-blue-600 text-white rounded-br-sm shadow-sm'
-                      : 'bg-white text-slate-800 border border-sky-100 rounded-bl-sm shadow-xs'
-                  }`}
-                >
+                <ChatSpeechBubble side={isCustomer ? 'right' : 'left'}>
                   {msg.text && <p className="whitespace-pre-line">{msg.text}</p>}
 
                   {/* Attachment Preview */}
@@ -809,7 +803,7 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
                       </p>
                     </div>
                   )}
-                </div>
+                </ChatSpeechBubble>
               </div>
             );
           })}
@@ -1030,10 +1024,10 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
 
         {/* Bottom Quick-Select Support Topics (Required before unlocking chat input & image upload) */}
         {!isLocked && (
-          <div className="px-4 py-3 bg-[#F0F8FF] border-t border-sky-100 space-y-2">
+          <div className="px-4 py-3 bg-[#F0F8FF] border-t-2 border-blue-500/80 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-[11px] font-bold text-sky-900 flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                <Sparkles className="w-3.5 h-3.5 text-blue-600 shrink-0" />
                 <span>
                   {hasCustomerSelectedTopic
                     ? 'ປ່ຽນຫົວຂໍ້ຕິດຕໍ່ ຫຼື ກົດ "ຕິດຕໍ່ພະນັກງານ" ໄດ້ທຸກເວລາ'
@@ -1047,7 +1041,7 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
                 </span>
               )}
             </div>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap gap-2">
               {QUICK_TOPICS.map((topic) => {
                 const isSelected = selectedTopicId === topic.id;
                 return (
@@ -1055,12 +1049,12 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
                     key={topic.id}
                     type="button"
                     onClick={() => handleSelectTopic(topic.id)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer text-left ${
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-bold border-2 transition-all cursor-pointer text-left ${
                       topic.id === 'agent'
-                        ? 'bg-indigo-600 text-white border-indigo-600 hover:bg-indigo-700 shadow-xs'
+                        ? 'bg-indigo-600 text-white border-blue-600 hover:bg-indigo-700 shadow-xs'
                         : isSelected
-                        ? 'bg-sky-600 text-white border-sky-600 shadow-xs'
-                        : 'bg-white text-sky-900 border-sky-200 hover:border-sky-400 hover:bg-sky-50'
+                        ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                        : 'bg-white text-blue-900 border-blue-500 hover:border-blue-600 hover:bg-blue-50'
                     }`}
                   >
                     {topic.label}
@@ -1186,16 +1180,17 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
                   ? 'ພິມຂໍ້ຄວາມເພີ່ມເຕີມລໍຖ້າພະນັກງານຕອບກັບ...'
                   : 'ພິມຂໍ້ຄວາມຫາແອັດມິນ...'
               }
-              className="flex-1 min-w-0 px-3.5 py-2 text-xs sm:text-sm border border-sky-200 rounded-xl focus:outline-none focus:border-sky-500 bg-[#F8FCFF] focus:bg-white disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed"
+              className="flex-1 min-w-0 px-4 py-2 text-xs sm:text-sm border-2 border-blue-500 rounded-full focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-200 bg-white disabled:bg-slate-100 disabled:border-blue-300 disabled:text-slate-400 disabled:cursor-not-allowed transition-all"
             />
 
             <button
               type="submit"
               disabled={isComposerLocked || !inputText.trim() || isAiThinking}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-700 hover:to-blue-700 disabled:from-slate-300 disabled:to-slate-300 rounded-xl transition-all shrink-0 cursor-pointer disabled:cursor-not-allowed"
+              aria-label="ສົ່ງຂໍ້ຄວາມ"
+              className="inline-flex items-center gap-1.5 pl-1.5 pr-3.5 py-1.5 text-xs sm:text-sm font-bold text-[#0A2540] bg-white border-2 border-blue-500 hover:bg-blue-50 disabled:opacity-50 rounded-full transition-all shrink-0 cursor-pointer disabled:cursor-not-allowed shadow-xs"
             >
-              <Send className="w-3.5 h-3.5 shrink-0" />
-              <span className="hidden sm:inline">ສົ່ງ</span>
+              <GradientSendIcon className="w-7 h-7 shrink-0" />
+              <span className="hidden sm:inline text-blue-700">ສົ່ງ</span>
             </button>
           </form>
         )}

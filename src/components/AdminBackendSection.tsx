@@ -488,21 +488,21 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
   return (
     <section
       id="admin"
-      className="w-full min-h-screen bg-gradient-to-b from-[#EAF5FF] via-[#F5FAFF] to-white"
+      className="w-full min-h-screen bg-transparent"
     >
       <div className="w-full max-w-none min-h-screen flex flex-col lg:flex-row">
-        {/* Desktop Sticky Left Sidebar Navigation (w-64 / xl:w-72) */}
-        <aside className="hidden lg:flex lg:flex-col lg:w-64 xl:w-72 shrink-0 bg-white border-r border-sky-200/80 lg:sticky lg:top-16 lg:h-[calc(100vh-4rem)] overflow-y-auto">
-          <div className="p-5 border-b border-sky-100 bg-gradient-to-br from-[#0284C7] via-[#0EA5E9] to-[#2563EB] text-white space-y-2.5">
+        {/* Desktop Sticky Left Sidebar Navigation (w-64 / xl:w-72) — 3D Frosted Glass */}
+        <aside className="hidden lg:flex lg:flex-col lg:w-64 xl:w-72 shrink-0 bg-gradient-to-b from-white/84 via-[#EAF5FF]/78 to-[#D8EBFF]/74 backdrop-blur-2xl border-r border-white/90 shadow-[12px_0_36px_-14px_rgba(7,37,79,0.22)] lg:sticky lg:top-16 lg:h-[calc(100vh-4rem)] overflow-y-auto">
+          <div className="p-5 border-b border-white/40 bg-gradient-to-br from-[#0A2540] via-[#0369A1] to-[#0284C7] text-white space-y-2.5 shadow-[inset_0_-1px_0_rgba(255,255,255,0.2)]">
             <div>
-              <p className="text-[11px] font-bold text-sky-100 uppercase tracking-wider">
+              <p className="text-[11px] font-bold text-sky-200 uppercase tracking-wider">
                 {isEffectiveShopOwner
                   ? 'SHOP OWNER MODE'
                   : adminRole === 'super_admin'
                   ? 'SUPER ADMIN'
                   : t.controlCenterLabel}
               </p>
-              <h2 className="font-display text-lg font-bold tracking-tight leading-snug mt-0.5">
+              <h2 className="font-display text-lg font-extrabold tracking-tight leading-snug mt-0.5">
                 {isEffectiveShopOwner
                   ? effectiveStoreName || 'ລະບົບຈັດການຮ້ານຄ້າ'
                   : t.controlCenterTitle}
@@ -516,20 +516,20 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
               )}
             </div>
             <div className="grid grid-cols-2 gap-2 pt-1 text-[11px] font-mono-tabular">
-              <div className="px-2.5 py-1.5 rounded-xl bg-white/15 border border-white/20">
+              <div className="px-2.5 py-1.5 rounded-2xl bg-white/16 backdrop-blur-md border border-white/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.3)]">
                 <span className="text-sky-100 block text-[10px]">{t.statOrders}</span>
                 <strong className="text-sm font-extrabold">{visibleOrders.length}</strong>
               </div>
-              <div className="px-2.5 py-1.5 rounded-xl bg-white/15 border border-white/20">
+              <div className="px-2.5 py-1.5 rounded-2xl bg-white/16 backdrop-blur-md border border-white/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.3)]">
                 <span className="text-sky-100 block text-[10px]">{t.statStores}</span>
                 <strong className="text-sm font-extrabold">{visibleStores.length}</strong>
               </div>
-              <div className="px-2.5 py-1.5 rounded-xl bg-white/15 border border-white/20">
+              <div className="px-2.5 py-1.5 rounded-2xl bg-white/16 backdrop-blur-md border border-white/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.3)]">
                 <span className="text-sky-100 block text-[10px]">{t.statProducts}</span>
                 <strong className="text-sm font-extrabold">{visibleProducts.length}</strong>
               </div>
               {!isEffectiveShopOwner && (
-                <div className="px-2.5 py-1.5 rounded-xl bg-white/15 border border-white/20">
+                <div className="px-2.5 py-1.5 rounded-2xl bg-white/16 backdrop-blur-md border border-white/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.3)]">
                   <span className="text-sky-100 block text-[10px]">{t.statMembers}</span>
                   <strong className="text-sm font-extrabold">
                     {registeredCustomers.length}
@@ -539,7 +539,7 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
             </div>
           </div>
 
-          <nav className="p-3 space-y-1 flex-1" aria-label="Admin sections">
+          <nav className="p-3 space-y-1.5 flex-1" aria-label="Admin sections">
             {adminTabs.map((tab) => {
               const isActive = activeTab === tab.id;
               const isUrgent = Boolean(tab.urgent);
@@ -548,12 +548,12 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
                   key={`sidebar-${tab.id}`}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
-                  className={`w-full flex items-center justify-between gap-2 px-3.5 py-2.5 text-xs font-bold rounded-xl transition-all cursor-pointer text-left ${
+                  className={`w-full flex items-center justify-between gap-2 px-3.5 py-2.5 text-xs font-bold rounded-2xl transition-all cursor-pointer text-left ${
                     isActive
-                      ? 'bg-gradient-to-r from-[#0284C7] to-[#2563EB] text-white shadow-sm'
+                      ? 'btn-3d-blue text-white'
                       : isUrgent
-                      ? 'bg-amber-50 text-amber-950 border border-amber-300 hover:bg-amber-100'
-                      : 'text-slate-700 hover:text-sky-900 hover:bg-sky-50'
+                      ? 'bg-amber-50/90 backdrop-blur-sm text-amber-950 border border-amber-300/90 hover:bg-amber-100/90 shadow-xs'
+                      : 'text-[#0B3B68] hover:text-[#0284C7] hover:bg-white/75 border border-transparent hover:border-white/80'
                   }`}
                 >
                   <span className="flex items-center gap-2.5 min-w-0">
@@ -561,14 +561,14 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
                     <span className="truncate">{tab.label}</span>
                   </span>
                   {isUrgent && typeof tab.count === 'number' && tab.count > 0 ? (
-                    <span className="font-mono-tabular text-[11px] font-extrabold px-1.5 py-0.5 rounded-md bg-rose-500 text-white animate-pulse shrink-0">
+                    <span className="font-mono-tabular text-[11px] font-extrabold min-w-[22px] h-[22px] px-1.5 rounded-full badge-3d-red flex items-center justify-center animate-pulse shrink-0">
                       {tab.count}
                     </span>
                   ) : (
                     typeof tab.count === 'number' && (
                       <span
                         className={`font-mono-tabular text-[11px] shrink-0 ${
-                          isActive ? 'text-sky-100' : 'text-slate-400'
+                          isActive ? 'text-sky-100' : 'text-[#527092]'
                         }`}
                       >
                         {tab.count}
@@ -585,35 +585,35 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
         <div className="flex-1 min-w-0 px-4 sm:px-6 lg:px-8 xl:px-10 py-6 space-y-6">
           {/* Mobile / Tablet Admin Header Banner & Horizontal Tabs */}
           <div className="lg:hidden space-y-4">
-            <div className="rounded-3xl bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#2563EB] p-5 text-white shadow-lg shadow-sky-900/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="rounded-3xl bg-gradient-to-r from-[#0A2540] via-[#0369A1] to-[#0284C7] border border-white/50 p-5 text-white shadow-[0_18px_40px_-14px_rgba(7,37,79,0.4)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
-                <p className="text-xs font-bold text-sky-100 uppercase tracking-wider mb-1">
+                <p className="text-xs font-bold text-sky-200 uppercase tracking-wider mb-1">
                   {t.controlCenterLabel} {adminDisplayName ? `· ${adminDisplayName}` : ''}
                 </p>
-                <h2 className="font-display text-2xl font-bold tracking-tight">
+                <h2 className="font-display text-2xl font-extrabold tracking-tight">
                   {t.controlCenterTitle}
                 </h2>
               </div>
 
               <div className="flex flex-wrap items-center gap-2 text-xs font-mono-tabular">
-                <span className="px-3 py-1.5 rounded-xl bg-white/15 backdrop-blur-xs border border-white/25 font-bold">
+                <span className="px-3 py-1.5 rounded-full bg-white/16 backdrop-blur-md border border-white/30 font-bold">
                   {t.statOrders}: {visibleOrders.length}
                 </span>
-                <span className="px-3 py-1.5 rounded-xl bg-white/15 backdrop-blur-xs border border-white/25 font-bold">
+                <span className="px-3 py-1.5 rounded-full bg-white/16 backdrop-blur-md border border-white/30 font-bold">
                   {t.statStores}: {visibleStores.length}
                 </span>
-                <span className="px-3 py-1.5 rounded-xl bg-white/15 backdrop-blur-xs border border-white/25 font-bold">
+                <span className="px-3 py-1.5 rounded-full bg-white/16 backdrop-blur-md border border-white/30 font-bold">
                   {t.statProducts}: {visibleProducts.length}
                 </span>
                 {!isEffectiveShopOwner && (
-                  <span className="px-3 py-1.5 rounded-xl bg-white/15 backdrop-blur-xs border border-white/25 font-bold">
+                  <span className="px-3 py-1.5 rounded-full bg-white/16 backdrop-blur-md border border-white/30 font-bold">
                     {t.statMembers}: {registeredCustomers.length}
                   </span>
                 )}
               </div>
             </div>
 
-            <div className="flex items-center gap-1.5 p-1.5 bg-white border border-sky-200/90 rounded-2xl shadow-xs overflow-x-auto">
+            <div className="flex items-center gap-1.5 p-1.5 glass-panel rounded-2xl overflow-x-auto">
               {adminTabs.map((tab) => {
                 const isActive = activeTab === tab.id;
                 const isUrgent = Boolean(tab.urgent);
@@ -624,23 +624,23 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
                     onClick={() => setActiveTab(tab.id)}
                     className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-bold rounded-xl transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                       isActive
-                        ? 'bg-gradient-to-r from-[#0284C7] to-[#2563EB] text-white shadow-sm'
+                        ? 'btn-3d-blue text-white'
                         : isUrgent
-                        ? 'bg-amber-50 text-amber-950 border border-amber-300 hover:bg-amber-100'
-                        : 'text-slate-600 hover:text-sky-900 hover:bg-sky-50'
+                        ? 'bg-amber-50/90 text-amber-950 border border-amber-300 hover:bg-amber-100'
+                        : 'text-[#0B3B68] hover:text-[#0284C7] hover:bg-white/70'
                     }`}
                   >
                     {tab.icon}
                     <span>{tab.label}</span>
                     {isUrgent && typeof tab.count === 'number' && tab.count > 0 ? (
-                      <span className="font-mono-tabular text-[11px] font-extrabold px-1.5 py-0.5 rounded-md bg-rose-500 text-white animate-pulse">
+                      <span className="font-mono-tabular text-[11px] font-extrabold min-w-[20px] h-[20px] px-1.5 rounded-full badge-3d-red flex items-center justify-center animate-pulse">
                         {tab.count}
                       </span>
                     ) : (
                       typeof tab.count === 'number' && (
                         <span
                           className={`font-mono-tabular text-[11px] ${
-                            isActive ? 'text-sky-100' : 'text-slate-400'
+                            isActive ? 'text-sky-100' : 'text-[#527092]'
                           }`}
                         >
                           ({tab.count})
@@ -688,21 +688,21 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
         {awaitingApprovalOrders.length > 0 && activeTab !== 'payments' && (
           <div
             role="alert"
-            className="rounded-2xl border-2 border-amber-400 bg-gradient-to-r from-amber-50 via-[#FFFDF4] to-amber-50 p-4 sm:p-5 shadow-sm space-y-3.5"
+            className="glass-panel rounded-3xl border-amber-300/90 p-4 sm:p-5 space-y-3.5"
           >
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-amber-200/80">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-amber-200/70">
               <div className="flex items-start gap-2.5 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0 shadow-xs animate-pulse">
+                <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 text-white flex items-center justify-center shrink-0 shadow-[0_8px_18px_-4px_rgba(245,158,11,0.55)] animate-pulse">
                   <BellRing className="w-5 h-5" />
                 </div>
                 <div className="min-w-0">
-                  <h3 className="font-display text-sm sm:text-base font-extrabold text-amber-950 flex flex-wrap items-center gap-2">
+                  <h3 className="font-display text-sm sm:text-base font-extrabold text-[#0A2540] flex flex-wrap items-center gap-2">
                     <span>{t.approvalAlertBannerTitle}</span>
-                    <span className="font-mono-tabular text-xs font-bold px-2 py-0.5 rounded-lg bg-amber-500 text-white">
+                    <span className="font-mono-tabular text-xs font-extrabold min-w-[24px] h-[24px] px-2 rounded-full badge-3d-red flex items-center justify-center">
                       {awaitingApprovalOrders.length}
                     </span>
                   </h3>
-                  <p className="text-xs text-amber-900/90 mt-0.5 leading-relaxed">
+                  <p className="text-xs text-[#3C5675] mt-0.5 leading-relaxed">
                     {t.approvalAlertBannerSubtitle}
                   </p>
                 </div>
@@ -710,7 +710,7 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveTab('payments')}
-                className="px-3.5 py-2 text-xs font-bold text-amber-950 bg-amber-200 hover:bg-amber-300 rounded-xl transition-colors whitespace-nowrap self-start sm:self-center shrink-0"
+                className="px-4 py-2 text-xs font-bold text-[#0B3B68] glass-capsule rounded-full whitespace-nowrap self-start sm:self-center shrink-0 cursor-pointer"
               >
                 {t.openFinanceApprovalTabBtn} →
               </button>
@@ -720,31 +720,31 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
               {awaitingApprovalOrders.map((order) => (
                 <div
                   key={order.orderId}
-                  className="bg-white rounded-xl border border-amber-200 p-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3"
+                  className="glass-card rounded-2xl p-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3"
                 >
                   <div className="space-y-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono-tabular text-sm font-extrabold text-sky-950">
+                      <span className="font-mono-tabular text-sm font-extrabold text-[#0A2540]">
                         #{order.orderId}
                       </span>
-                      <span className="text-sm font-bold text-slate-900">
+                      <span className="text-sm font-bold text-[#0A2540]">
                         · {order.customerName}
                       </span>
-                      <span className="text-xs font-mono-tabular text-slate-600">
+                      <span className="text-xs font-mono-tabular text-[#3C5675]">
                         ({order.customerPhone})
                       </span>
-                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-300">
+                      <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-100/90 text-amber-900 border border-amber-300">
                         {order.paymentSlipUrl
                           ? t.slipAttachedBadge
                           : t.waitingAdminApprovalBadge}
                       </span>
                     </div>
-                    <p className="text-xs text-slate-600 line-clamp-1">
+                    <p className="text-xs text-[#3C5675] line-clamp-1">
                       {order.itemsSummary}
                     </p>
-                    <p className="text-xs text-slate-700">
+                    <p className="text-xs text-[#0B3B68]">
                       {order.paymentAccountUsed} · {t.amountLabel}:{' '}
-                      <strong className="font-mono-tabular text-base text-sky-800">
+                      <strong className="font-mono-tabular text-base text-[#0369A1]">
                         ₭{order.total.toLocaleString('en-US')}
                       </strong>
                     </p>
@@ -754,7 +754,7 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
                     <button
                       type="button"
                       onClick={() => onConfirmBankPaymentReceived(order.orderId)}
-                      className="flex-1 md:flex-none inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl transition-colors whitespace-nowrap shadow-xs"
+                      className="flex-1 md:flex-none inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs font-bold text-white btn-3d-emerald rounded-full whitespace-nowrap cursor-pointer"
                     >
                       <CheckCircle2 className="w-4 h-4 shrink-0" />
                       <span>{t.approvePaymentBtn}</span>
@@ -763,7 +763,7 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
                     <button
                       type="button"
                       onClick={() => onRejectBankPayment(order.orderId)}
-                      className="flex-1 md:flex-none inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border-2 border-rose-300 rounded-xl transition-colors whitespace-nowrap"
+                      className="flex-1 md:flex-none inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs font-bold text-white btn-3d-red rounded-full whitespace-nowrap cursor-pointer"
                     >
                       <XCircle className="w-4 h-4 shrink-0" />
                       <span>{t.rejectPaymentBtn}</span>
@@ -779,14 +779,14 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
         {pendingKycCustomers.length > 0 && activeTab !== 'customers' && (
           <div
             role="alert"
-            className="rounded-2xl border-2 border-indigo-300 bg-gradient-to-r from-indigo-50 via-[#F8FAFF] to-sky-50 p-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+            className="glass-panel rounded-3xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
           >
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0 animate-pulse">
+              <div className="w-10 h-10 rounded-2xl btn-3d-blue text-white flex items-center justify-center shrink-0 animate-pulse">
                 <ShieldCheck className="w-5 h-5" />
               </div>
               <div className="min-w-0">
-                <p className="font-display text-sm font-extrabold text-indigo-950 flex items-center gap-2">
+                <p className="font-display text-sm font-extrabold text-[#0A2540] flex items-center gap-2">
                   <span>
                     {language === 'th'
                       ? 'มีคำขอยืนยันตัวตน (KYC) รออนุมัติ'
@@ -796,11 +796,11 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
                       ? '有待审核的实名认证 (KYC) 申请'
                       : 'ມີຄຳຂໍຢືນຢັນຕົວຕົນ (KYC) ລໍຖ້າອະນຸມັດ'}
                   </span>
-                  <span className="font-mono-tabular text-xs font-extrabold px-2 py-0.5 rounded-lg bg-rose-500 text-white">
+                  <span className="font-mono-tabular text-xs font-extrabold min-w-[22px] h-[22px] px-1.5 rounded-full badge-3d-red flex items-center justify-center">
                     {pendingKycCustomers.length}
                   </span>
                 </p>
-                <p className="text-xs text-indigo-900/80 truncate">
+                <p className="text-xs text-[#3C5675] truncate">
                   {pendingKycCustomers
                     .map((c) => c.kyc?.fullName || c.fullName)
                     .join(', ')}
@@ -810,7 +810,7 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
             <button
               type="button"
               onClick={() => setActiveTab('customers')}
-              className="px-4 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="px-4 py-2.5 text-xs font-bold text-white btn-3d-blue rounded-full whitespace-nowrap shrink-0 cursor-pointer"
             >
               {language === 'th'
                 ? 'เปิดตรวจสอบ KYC →'
@@ -827,20 +827,20 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
         {pendingShopApps.length > 0 && activeTab !== 'shop_apps' && (
           <div
             role="alert"
-            className="rounded-2xl border-2 border-emerald-400 bg-gradient-to-r from-emerald-50 via-[#F4FDF9] to-sky-50 p-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+            className="glass-panel rounded-3xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
           >
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 animate-pulse">
+              <div className="w-10 h-10 rounded-2xl btn-3d-emerald text-white flex items-center justify-center shrink-0 animate-pulse">
                 <Store className="w-5 h-5" />
               </div>
               <div className="min-w-0">
-                <p className="font-display text-sm font-extrabold text-emerald-950 flex items-center gap-2">
+                <p className="font-display text-sm font-extrabold text-[#0A2540] flex items-center gap-2">
                   <span>ມີຄຳຂໍສະໝັກເປີດຮ້ານຄ້າໃໝ່ ລໍຖ້າອະນຸມັດ</span>
-                  <span className="font-mono-tabular text-xs font-extrabold px-2 py-0.5 rounded-lg bg-rose-500 text-white">
+                  <span className="font-mono-tabular text-xs font-extrabold min-w-[22px] h-[22px] px-1.5 rounded-full badge-3d-red flex items-center justify-center">
                     {pendingShopApps.length}
                   </span>
                 </p>
-                <p className="text-xs text-emerald-900/80 truncate">
+                <p className="text-xs text-[#3C5675] truncate">
                   {pendingShopApps.map((a) => `${a.storeName} (${a.ownerFullName})`).join(', ')}
                 </p>
               </div>
@@ -848,7 +848,7 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
             <button
               type="button"
               onClick={() => setActiveTab('shop_apps')}
-              className="px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="px-4 py-2.5 text-xs font-bold text-white btn-3d-emerald rounded-full whitespace-nowrap shrink-0 cursor-pointer"
             >
               ເປີດກວດສອບຄຳຂໍຮ້ານຄ້າ →
             </button>

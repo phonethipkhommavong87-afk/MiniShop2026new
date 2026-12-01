@@ -27,20 +27,20 @@ export const TermsOfServiceView: React.FC<TermsOfServiceViewProps> = ({
           <button
             type="button"
             onClick={onBack}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-sky-200 text-sky-900 hover:bg-sky-50 hover:border-sky-300 text-xs sm:text-sm font-bold shadow-2xs transition-colors"
+            className="glass-capsule inline-flex items-center gap-2 px-4 py-2 rounded-full text-[#0B3B68] hover:text-[#0284C7] text-xs sm:text-sm font-bold cursor-pointer"
           >
-            <ArrowLeft className="w-4 h-4 text-sky-600 shrink-0" />
+            <ArrowLeft className="w-4 h-4 text-[#0284C7] shrink-0" />
             <span>{content.backBtn}</span>
           </button>
         </div>
 
         <div className="flex items-start gap-3.5">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-sky-500 to-blue-600 flex items-center justify-center text-white shrink-0 shadow-sm">
+          <div className="w-12 h-12 rounded-2xl btn-3d-blue flex items-center justify-center text-white shrink-0">
             <FileText className="w-6 h-6" />
           </div>
           <div className="min-w-0">
-            <p className="text-xs font-semibold text-sky-700">{t.termsKicker}</p>
-            <h1 className="font-display text-lg sm:text-2xl font-bold text-sky-950 tracking-tight leading-snug">
+            <p className="text-xs font-bold text-[#0369A1]">{t.termsKicker}</p>
+            <h1 className="font-display text-lg sm:text-2xl font-extrabold text-[#0A2540] tracking-tight leading-snug">
               {content.title}
             </h1>
           </div>

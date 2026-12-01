@@ -8,7 +8,6 @@ import {
   MapPin,
   CheckCircle2,
   Loader2,
-  CreditCard,
   Check,
   QrCode,
   Clock,
@@ -22,6 +21,7 @@ import {
   XCircle,
   SlidersHorizontal,
 } from 'lucide-react';
+import { CreditCardCheckIcon } from './ChatAndPayIcons';
 import {
   AppLanguage,
   BankAccountSettings,
@@ -41,6 +41,7 @@ import {
   getLocalizedProductName,
 } from '../i18n/translations';
 import { PageNavBar } from './PageNavBar';
+import { AmbientGlassBackground } from './AmbientGlassBackground';
 import { getDefaultSizesForCategory } from '../data/products';
 import { isVoucherValidNow } from './VouchersView';
 import {
@@ -691,21 +692,22 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-40 w-full h-full overflow-y-auto overscroll-contain bg-[#F6FBFE]"
+      className="fixed inset-0 z-40 w-full h-full overflow-y-auto overscroll-contain bg-transparent"
       role="dialog"
       aria-modal="true"
       aria-label={t.myCartTitle}
     >
-      <div className="w-full min-h-full flex flex-col">
-        {/* Top Header — Unfixed normal flow so the entire page scrolls freely */}
-        <header className="w-full bg-white border-b border-sky-100">
+      <AmbientGlassBackground />
+      <div className="relative z-10 w-full min-h-full flex flex-col glass-surface-scope">
+        {/* Top Header — Frosted Translucent Glass */}
+        <header className="w-full bg-white/74 backdrop-blur-2xl border-b border-white/85 shadow-[0_6px_24px_-12px_rgba(7,37,79,0.2)]">
           <div className="w-full max-w-none px-4 sm:px-6 lg:px-8 xl:px-12 py-4 flex items-center justify-between gap-4">
             <div className="min-w-0">
-              <h2 className="font-display text-lg sm:text-xl font-bold text-slate-900 truncate">
+              <h2 className="font-display text-lg sm:text-xl font-extrabold text-[#0A2540] truncate">
                 {getHeaderTitle()}
               </h2>
               {activeTab === 'cart' && step !== 'payment-qr' && cart.length > 0 && (
-                <p className="text-xs text-slate-500 mt-0.5">
+                <p className="text-xs text-[#3C5675] mt-0.5">
                   {language === 'th'
                     ? 'ตรวจสอบรายการสินค้า เลือกที่ตั้งจัดส่ง ใช้โค้ดส่วนลด/พอยต์ และสรุปยอดชำระในหน้าเดียว'
                     : language === 'en'
@@ -729,8 +731,8 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
           </div>
         </header>
 
-        {/* 5-Menu Order Tracking Hub Bar — Unfixed normal flow (scrolls cleanly with page) */}
-        <div className="w-full bg-white border-b border-sky-100">
+        {/* 5-Menu Order Tracking Hub Bar — Frosted Glass */}
+        <div className="w-full bg-white/62 backdrop-blur-xl border-b border-white/80">
           <div className="w-full max-w-none px-1 sm:px-4 lg:px-6 xl:px-10">
             <CartHubTabsBar
               activeTab={activeTab}
@@ -2538,19 +2540,10 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
                     type="button"
                     disabled={selectedItems.length === 0}
                     onClick={handleConfirmSinglePageCheckout}
-                    className="w-full inline-flex items-center justify-center gap-2.5 px-6 py-4 text-sm sm:text-base font-bold text-white bg-gradient-to-r from-sky-600 to-cyan-500 hover:from-sky-700 hover:to-cyan-600 disabled:bg-slate-300 disabled:from-slate-300 disabled:to-slate-300 disabled:cursor-not-allowed rounded-2xl transition-all shadow-sm"
+                    className="w-full inline-flex items-center justify-center gap-2.5 px-6 py-4 text-sm sm:text-base font-bold text-white bg-gradient-to-r from-sky-600 to-cyan-500 hover:from-sky-700 hover:to-cyan-600 disabled:bg-slate-300 disabled:from-slate-300 disabled:to-slate-300 disabled:cursor-not-allowed rounded-2xl transition-all shadow-sm cursor-pointer"
                   >
-                    {finalPayableTotal <= 0 ? (
-                      <CreditCard className="w-5 h-5 shrink-0" />
-                    ) : (
-                      <QrCode className="w-5 h-5 shrink-0" />
-                    )}
-                    <span>
-                      {finalPayableTotal <= 0
-                        ? 'ຢືນຢັນຄຳສັ່ງຊື້ດ້ວຍຍອດສະສົມ (0 ກີບ)'
-                        : `${t.confirmBankShowQrBtn} · ${formatPrice(finalPayableTotal)}`}
-                    </span>
-                    <ArrowRight className="w-4 h-4 shrink-0" />
+                    <CreditCardCheckIcon className="w-5 h-5 shrink-0" />
+                    <span>ຢືນຢັນການຊຳລະ</span>
                   </button>
                 </div>
               </section>

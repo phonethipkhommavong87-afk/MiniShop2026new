@@ -8,7 +8,6 @@ import {
   LogOut,
   MessageSquare,
   Paperclip,
-  Send,
   Star,
   Store,
   UserCheck,
@@ -29,6 +28,7 @@ import {
 import { auth } from '../../services/firebaseAuth';
 import { isAppAdminUser } from '../../services/firebaseDb';
 import { ImageLightboxModal, LightboxImageItem } from '../ImageLightboxModal';
+import { ChatSpeechBubble, GradientSendIcon } from '../ChatAndPayIcons';
 
 interface AdminChatCenterTabProps {
   language: AppLanguage;
@@ -437,13 +437,7 @@ export const AdminChatCenterTab: React.FC<AdminChatCenterTabProps> = ({
                           : msg.adminProfileName || msg.storeName || 'ແອັດມິນ'}{' '}
                         · {msg.timeLabel}
                       </span>
-                      <div
-                        className={`max-w-[82%] rounded-2xl px-3.5 py-2 text-xs sm:text-sm leading-relaxed break-words space-y-1.5 ${
-                          isCustomer
-                            ? 'bg-white border border-sky-100 text-slate-800 rounded-bl-sm'
-                            : 'bg-sky-600 text-white rounded-br-sm'
-                        }`}
-                      >
+                      <ChatSpeechBubble side={isCustomer ? 'left' : 'right'}>
                         {msg.text && <p className="whitespace-pre-line">{msg.text}</p>}
                         {msg.attachmentUrl && msg.attachmentType === 'image' && (
                           <button
@@ -485,7 +479,7 @@ export const AdminChatCenterTab: React.FC<AdminChatCenterTabProps> = ({
                             </span>
                           </a>
                         )}
-                      </div>
+                      </ChatSpeechBubble>
                     </div>
                   );
                 })}
@@ -559,14 +553,15 @@ export const AdminChatCenterTab: React.FC<AdminChatCenterTabProps> = ({
                         ? `ພິມຕອບລູກຄ້າໃນນາມ ${activeSession.storeName}...`
                         : 'ພິມຂໍ້ຄວາມຕອບກັບລູກຄ້າ...'
                     }
-                    className="flex-1 min-w-0 px-3.5 py-2 text-xs sm:text-sm border border-sky-200 rounded-xl focus:outline-none focus:border-sky-500"
+                    className="flex-1 min-w-0 px-4 py-2 text-xs sm:text-sm border-2 border-blue-500 rounded-full focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-200 bg-white transition-all"
                   />
                   <button
                     type="submit"
                     disabled={!replyText.trim()}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 disabled:bg-slate-300 text-white text-xs font-bold cursor-pointer shrink-0"
+                    aria-label="ສົ່ງຂໍ້ຄວາມ"
+                    className="inline-flex items-center gap-1.5 pl-1.5 pr-3.5 py-1.5 rounded-full bg-white border-2 border-blue-500 hover:bg-blue-50 disabled:opacity-50 text-blue-700 text-xs font-bold cursor-pointer disabled:cursor-not-allowed shrink-0 shadow-xs"
                   >
-                    <Send className="w-3.5 h-3.5" />
+                    <GradientSendIcon className="w-7 h-7 shrink-0" />
                     <span>ສົ່ງ</span>
                   </button>
                 </form>

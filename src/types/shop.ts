@@ -2,13 +2,15 @@ export type AppLanguage = 'lo' | 'th' | 'en' | 'zh';
 
 export type AppCurrency = 'LAK' | 'THB' | 'USD' | 'CNY';
 
-export type ProductCategory =
+export type PresetProductCategory =
   | 'all'
   | 'clothing'
   | 'drinkware'
   | 'audio-tech'
   | 'bags'
   | 'home-living';
+
+export type ProductCategory = PresetProductCategory | (string & {});
 
 export type CollectionFilter =
   | 'all'

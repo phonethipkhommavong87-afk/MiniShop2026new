@@ -1,5 +1,6 @@
 import React, { useMemo, useState, useEffect } from 'react';
-import { Search, ShoppingCart, CreditCard, Package, Store, Star } from 'lucide-react';
+import { Search, ShoppingCart, Package, Store, Star } from 'lucide-react';
+import { CreditCardCheckIcon } from './ChatAndPayIcons';
 import { CATEGORIES, FEATURED_COLLECTIONS } from '../data/products';
 import { getProductStoreMeta } from '../data/storeReviews';
 import { computeFuzzyMatchScore } from './TopSearchBar';
@@ -99,11 +100,46 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
     setVisibleCount(PAGE_SIZE);
   }, [selectedCategory, selectedCollection, searchQuery]);
 
+  const dynamicCategories = useMemo(() => {
+    const list: Array<{ id: ProductCategory; label: string }> = [...CATEGORIES];
+    const seen = new Set<string>(
+      CATEGORIES.flatMap((c) => [
+        c.id.toLowerCase(),
+        c.label.toLowerCase(),
+        getLocalizedCategoryLabel(c.id, language).toLowerCase(),
+      ])
+    );
+    products.forEach((p) => {
+      const displayLabel = getLocalizedCategoryLabel(
+        p.category,
+        language,
+        p.categoryLabel
+      ).trim();
+      if (!displayLabel) return;
+      const key = displayLabel.toLowerCase();
+      if (!seen.has(key) && !seen.has(p.category.toLowerCase())) {
+        seen.add(key);
+        seen.add(p.category.toLowerCase());
+        list.push({ id: p.category, label: displayLabel });
+      }
+    });
+    return list;
+  }, [products, language]);
+
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return products.filter((product) => {
+      const localizedCat = getLocalizedCategoryLabel(
+        product.category,
+        language,
+        product.categoryLabel
+      );
+
       const matchesCategory =
-        selectedCategory === 'all' || product.category === selectedCategory;
+        selectedCategory === 'all' ||
+        product.category === selectedCategory ||
+        product.categoryLabel === selectedCategory ||
+        localizedCat === selectedCategory;
 
       const matchesCollection =
         selectedCollection === 'all' ||
@@ -119,12 +155,16 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
         (product.nameTh && product.nameTh.toLowerCase().includes(q)) ||
         (product.nameZh && product.nameZh.toLowerCase().includes(q)) ||
         storeMeta.storeName.toLowerCase().includes(q) ||
+        product.category.toLowerCase().includes(q) ||
         product.categoryLabel.toLowerCase().includes(q) ||
+        localizedCat.toLowerCase().includes(q) ||
         product.promotion.toLowerCase().includes(q) ||
         product.description.toLowerCase().includes(q) ||
         computeFuzzyMatchScore(q, product.name) >= 35 ||
         computeFuzzyMatchScore(q, product.nameEn) >= 35 ||
-        computeFuzzyMatchScore(q, storeMeta.storeName) >= 35;
+        computeFuzzyMatchScore(q, storeMeta.storeName) >= 35 ||
+        computeFuzzyMatchScore(q, product.categoryLabel || '') >= 35 ||
+        computeFuzzyMatchScore(q, localizedCat) >= 35;
 
       return matchesCategory && matchesCollection && matchesSearch;
     });
@@ -160,31 +200,31 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
               onGoHome={onGoHome || onBack}
             />
             <div>
-              <p className="text-xs font-medium text-sky-700 mb-1">
+              <p className="text-xs font-bold text-[#0369A1] mb-1">
                 {t.catalogKicker} · {products.length} {t.itemsUnit}
               </p>
-              <h2 className="font-display text-2xl sm:text-3xl font-bold text-sky-950 tracking-tight">
+              <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-[#0A2540] tracking-tight">
                 {t.catalogHeading}
               </h2>
             </div>
           </div>
 
           <div className="w-full lg:w-[420px] xl:w-[480px] relative shrink-0">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-4 h-4 text-[#0284C7] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={t.searchPlaceholder}
               aria-label={t.searchBtn}
-              className="w-full pl-10 pr-4 py-2.5 text-sm bg-white border border-sky-200 rounded-xl text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-200 transition-colors"
+              className="w-full pl-10 pr-4 py-2.5 text-sm bg-white/80 backdrop-blur-md border border-white/90 rounded-2xl text-[#0A2540] placeholder:text-slate-400 shadow-[0_6px_20px_-8px_rgba(7,37,79,0.2)] focus:outline-none focus:bg-white focus:border-sky-400 focus:ring-2 focus:ring-sky-200/70 transition-all"
             />
           </div>
         </div>
 
         {/* 4 Featured Collection Tabs */}
         <div
-          className="grid grid-cols-2 sm:grid-cols-5 gap-2 mb-4"
+          className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 mb-4"
           role="tablist"
           aria-label={t.colPromo}
         >
@@ -197,10 +237,10 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
                 role="tab"
                 aria-selected={isActive}
                 onClick={() => setSelectedCollection(col.id)}
-                className={`inline-flex items-center justify-center gap-2 px-3 py-2.5 text-xs sm:text-sm font-semibold rounded-xl border transition-all whitespace-nowrap ${
+                className={`inline-flex items-center justify-center gap-2 px-3 py-2.5 text-xs sm:text-sm font-bold rounded-2xl transition-all whitespace-nowrap cursor-pointer ${
                   isActive
-                    ? 'bg-sky-600 text-white border-sky-600 shadow-xs'
-                    : 'bg-white text-slate-700 border-sky-100 hover:border-sky-300 hover:bg-sky-50/50'
+                    ? 'btn-3d-blue text-white'
+                    : 'glass-capsule text-[#0B3B68] hover:text-[#0284C7]'
                 }`}
               >
                 {renderCollectionIcon(col.id)}
@@ -213,11 +253,11 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
         {/* Category Filter Tabs */}
         <div className="flex items-center justify-between gap-4 mb-8 flex-wrap">
           <div
-            className="flex items-center gap-1.5 p-1.5 bg-[#EAF5FC] border border-sky-100 rounded-xl overflow-x-auto"
+            className="flex items-center gap-1.5 p-1.5 glass-panel rounded-2xl overflow-x-auto"
             role="tablist"
             aria-label={t.categories.all}
           >
-            {CATEGORIES.map((category) => {
+            {dynamicCategories.map((category) => {
               const isActive = selectedCategory === category.id;
               return (
                 <button
@@ -226,31 +266,31 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
                   role="tab"
                   aria-selected={isActive}
                   onClick={() => setSelectedCategory(category.id)}
-                  className={`px-4 py-2 text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+                  className={`px-4 py-2 text-xs sm:text-sm font-bold rounded-xl transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                     isActive
-                      ? 'bg-white text-sky-900 shadow-xs'
-                      : 'text-slate-600 hover:text-sky-900 hover:bg-white/50'
+                      ? 'btn-3d-blue text-white'
+                      : 'text-[#0B3B68] hover:text-[#0284C7] hover:bg-white/60'
                   }`}
                 >
-                  {getLocalizedCategoryLabel(category.id, language)}
+                  {getLocalizedCategoryLabel(category.id, language, category.label)}
                 </button>
               );
             })}
           </div>
 
-          <p className="text-xs font-medium text-slate-500 font-mono-tabular">
+          <p className="text-xs font-semibold text-[#3C5675] font-mono-tabular">
             {t.foundItemsPrefix} {filteredProducts.length} {t.itemsUnit} ({t.showingItemsPrefix} {displayedProducts.length})
           </p>
         </div>
 
         {/* Product Grid */}
         {filteredProducts.length === 0 ? (
-          <div className="bg-white border border-sky-100 rounded-2xl p-12 text-center">
-            <Package className="w-10 h-10 text-sky-300 mx-auto mb-3" />
-            <p className="text-base font-semibold text-slate-900">
+          <div className="glass-panel rounded-3xl p-12 text-center">
+            <Package className="w-10 h-10 text-sky-400 mx-auto mb-3" />
+            <p className="text-base font-bold text-[#0A2540]">
               {t.noCatalogResultsTitle}
             </p>
-            <p className="text-sm text-slate-500 mt-1 mb-4">
+            <p className="text-sm text-[#3C5675] mt-1 mb-4">
               {t.noCatalogResultsSubtitle}
             </p>
             <button
@@ -260,7 +300,7 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
                 setSelectedCollection('all');
                 setSearchQuery('');
               }}
-              className="px-4 py-2 text-sm font-medium text-sky-700 bg-sky-50 hover:bg-sky-100 rounded-xl transition-colors"
+              className="px-5 py-2.5 text-sm font-bold text-white btn-3d-blue rounded-full cursor-pointer"
             >
               {t.showAllProductsBtn}
             </button>
@@ -277,17 +317,17 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
                 return (
                   <article
                     key={product.id}
-                    className="group bg-white border border-sky-100 rounded-2xl overflow-hidden flex flex-col transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:border-sky-200"
+                    className="group glass-card rounded-3xl overflow-hidden flex flex-col transition-all duration-200 hover:-translate-y-0.5"
                   >
                     <button
                       type="button"
                       onClick={() => onSelectProduct(product)}
-                      className="text-left focus-visible:outline-2 focus-visible:outline-sky-600 w-full"
+                      className="text-left focus-visible:outline-2 focus-visible:outline-sky-600 w-full cursor-pointer"
                     >
                       <ProductMediaBox
                         product={product}
                         language={language}
-                        className="aspect-[4/3] border-b border-sky-50"
+                        className="aspect-[4/3] border-b border-white/75"
                       />
                     </button>
 
@@ -378,7 +418,7 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
                         </div>
                       </div>
 
-                      <div className="pt-3 border-t border-sky-50 grid grid-cols-2 gap-2.5">
+                      <div className="pt-3 border-t border-white/75 grid grid-cols-2 gap-2.5">
                         <button
                           type="button"
                           disabled={isOutOfStock}
@@ -390,9 +430,9 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
                               e.currentTarget.getBoundingClientRect()
                             )
                           }
-                          className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 disabled:opacity-50 rounded-xl transition-colors whitespace-nowrap"
+                          className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-bold text-[#0B3B68] glass-capsule disabled:opacity-50 rounded-xl whitespace-nowrap cursor-pointer"
                         >
-                          <ShoppingCart className="w-3.5 h-3.5 shrink-0" />
+                          <ShoppingCart className="w-3.5 h-3.5 shrink-0 text-[#0284C7]" />
                           <span>{t.addToCartBtn}</span>
                         </button>
 
@@ -402,9 +442,9 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
                           onClick={() =>
                             onBuyNow(product, product.variants[0], defaultSize)
                           }
-                          className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-700 disabled:opacity-50 rounded-xl transition-colors whitespace-nowrap"
+                          className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-bold text-white btn-3d-blue disabled:opacity-50 rounded-xl whitespace-nowrap cursor-pointer"
                         >
-                          <CreditCard className="w-3.5 h-3.5 shrink-0" />
+                          <CreditCardCheckIcon className="w-4 h-4 shrink-0" />
                           <span>{t.buyNowBtn}</span>
                         </button>
                       </div>
@@ -419,7 +459,7 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
                 <button
                   type="button"
                   onClick={() => setVisibleCount((prev) => prev + PAGE_SIZE)}
-                  className="px-6 py-3 text-sm font-semibold text-sky-800 bg-white hover:bg-sky-50 border border-sky-200 rounded-2xl shadow-xs transition-colors"
+                  className="px-6 py-3 text-sm font-bold text-[#0B3B68] glass-capsule rounded-full cursor-pointer"
                 >
                   {t.loadMoreBtn} (+{Math.min(PAGE_SIZE, filteredProducts.length - visibleCount)})
                 </button>

@@ -1,6 +1,7 @@
 import {
   CollectionFilter,
   OrderTrackingStatus,
+  PresetProductCategory,
   Product,
   ProductCategory,
   ProductSize,
@@ -49,7 +50,7 @@ export const FEATURED_COLLECTIONS: Array<{ id: CollectionFilter; label: string }
   { id: 'promotion', label: 'ໂປຣໂມຊັນ' },
   { id: 'best-seller', label: 'ສິນຄ້າຍອດຂາຍດີ' },
   { id: 'trending', label: 'ສິນຄ້າຍອດຮິດ' },
-  { id: 'new-arrival', label: 'ສິນຄ້າມາໃໝ່' },
+  { id: 'new-arrival', label: 'ສິນຄ້າໃໝ່' },
 ];
 
 export const COLOR_PRESETS: Record<
@@ -98,7 +99,7 @@ export const COLOR_PRESETS: Record<
   },
 };
 
-const SIZE_PRESETS: Record<Exclude<ProductCategory, 'all'>, ProductSize[]> = {
+const SIZE_PRESETS: Record<Exclude<PresetProductCategory, 'all'>, ProductSize[]> = {
   clothing: [
     {
       id: 'size-s',
@@ -219,7 +220,8 @@ const SIZE_PRESETS: Record<Exclude<ProductCategory, 'all'>, ProductSize[]> = {
 export function getDefaultSizesForCategory(
   category: Exclude<ProductCategory, 'all'>
 ): ProductSize[] {
-  return (SIZE_PRESETS[category] || SIZE_PRESETS['home-living']).map((s) => ({ ...s }));
+  const presetKey = category as Exclude<PresetProductCategory, 'all'>;
+  return (SIZE_PRESETS[presetKey] || SIZE_PRESETS['home-living']).map((s) => ({ ...s }));
 }
 
 export function getDefaultVariants(): ProductVariant[] {
@@ -872,7 +874,7 @@ function roundKipPrice(val: number): number {
   return Math.max(20000, Math.round(val / 5000) * 5000);
 }
 
-const DEFAULT_BRANDS_BY_CATEGORY: Record<Exclude<ProductCategory, 'all'>, string[]> = {
+const DEFAULT_BRANDS_BY_CATEGORY: Record<Exclude<PresetProductCategory, 'all'>, string[]> = {
   clothing: ['Mini Studio', 'Uniqlo Style', 'MUJI Basic', 'Urban Lao'],
   drinkware: ['Mini Craft', 'LocknLock', 'Stanley Style', 'Kinto'],
   'audio-tech': ['Mini Tech', 'Sony', 'Anker', 'Baseus'],
@@ -958,7 +960,10 @@ function buildMixedCatalogProducts(): Product[] {
         storeId: `st-${String(((serialNum - 1) % 36) + 1).padStart(2, '0')}`,
         description: item.description,
         specs: item.specs,
-        brandOptions: DEFAULT_BRANDS_BY_CATEGORY[template.category],
+        brandOptions:
+          DEFAULT_BRANDS_BY_CATEGORY[
+            template.category as Exclude<PresetProductCategory, 'all'>
+          ] || DEFAULT_BRANDS_BY_CATEGORY['home-living'],
         variants,
         sizes,
       });

@@ -1,4 +1,4 @@
-import { AppLanguage, CollectionFilter, ColorKey, Product, ProductCategory } from '../types/shop';
+import { AppLanguage, CollectionFilter, ColorKey, PresetProductCategory, Product, ProductCategory } from '../types/shop';
 
 export const LANGUAGE_OPTIONS: Array<{
   code: AppLanguage;
@@ -277,7 +277,7 @@ export interface TranslationBundle {
   orderTimeLabel: string;
   viewBillDetailsBtn: string;
   hideDetailsBtn: string;
-  categories: Record<ProductCategory, string>;
+  categories: Record<PresetProductCategory, string>;
   colors: Record<ColorKey, string>;
   orderSteps: string[];
 }
@@ -316,7 +316,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationBundle> = {
     colPromo: 'ໂປຣໂມຊັນ',
     colBestSeller: 'ສິນຄ້າຍອດຂາຍດີ',
     colTrending: 'ສິນຄ້າຍອດຮິດ',
-    colNewArrival: 'ສິນຄ້າມາໃໝ່',
+    colNewArrival: 'ສິນຄ້າໃໝ່',
     homeCatalogTitle: 'ສິນຄ້າແນະນຳທັງໝົດ (ເຄື່ອງໃຊ້ & ເສື້ອຜ້າ)',
     homeCatalogSubtitle: 'ລາຍການສິນຄ້າຫຼາກຫຼາຍປະສົມປະສານ ກົດເລືອກສີ ແລະ ຂະໜາດໄດ້ທຸກລາຍການ',
     seeAllBtn: 'ກັ່ນຕອງໝວດໝູ່',
@@ -479,7 +479,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationBundle> = {
     selectBankStepTitle: 'ເລືອກທະນາຄານສຳລັບຊຳລະເງິນ',
     selectBankStepSubtitle: 'ເລືອກ 1 ໃນ 4 ທະນາຄານເພື່ອສ້າງ QR Code ຊຳລະເງິນ',
     linkedAccountBadge: 'ຜູກບັນຊີແລ້ວ',
-    confirmBankShowQrBtn: 'ຢືນຢັນ ແລະ ສະແດງ QR Code',
+    confirmBankShowQrBtn: 'ຢືນຢັນການຊຳລະ',
     sampleQrBadge: 'QR Code ຕົວຢ່າງສຳລັບຊຳລະເງິນ',
     sampleQrNote: 'ນີ້ແມ່ນ QR Code ຈຳລອງຕົວຢ່າງຕາມຍອດລວມຂອງສິນຄ້າທີ່ທ່ານເລືອກ',
     sizeLabel: 'ຂະໜາດ',
@@ -1450,9 +1450,17 @@ export function getLocalizedProductName(product: Product, lang: AppLanguage): st
 
 export function getLocalizedCategoryLabel(
   category: ProductCategory,
-  lang: AppLanguage
+  lang: AppLanguage,
+  fallbackLabel?: string
 ): string {
-  return TRANSLATIONS[lang].categories[category] || category;
+  const presetMap = TRANSLATIONS[lang].categories as Record<string, string>;
+  if (presetMap[category]) {
+    return presetMap[category];
+  }
+  if (fallbackLabel && fallbackLabel.trim()) {
+    return fallbackLabel.trim();
+  }
+  return category;
 }
 
 export function getLocalizedCollectionLabel(

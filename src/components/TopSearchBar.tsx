@@ -8,6 +8,7 @@ import {
   Clock,
   Sparkles,
   Store,
+  Tag,
 } from 'lucide-react';
 import { AppLanguage, Product, StoreProfile } from '../types/shop';
 import {
@@ -276,7 +277,42 @@ export const TopSearchBar: React.FC<TopSearchBarProps> = ({
       .slice(0, 4);
   }, [stores, searchQuery, language]);
 
-  // Fuzzy product matches (matches product name, English/Thai/Chinese name, SKU, store name, category)
+  // Fuzzy matching product categories (supports both built-in and custom free-text categories)
+  const matchedCategories = useMemo(() => {
+    const q = searchQuery.trim();
+    if (!q) return [];
+    const categoryCounts = new Map<string, { label: string; count: number; rawKeys: Set<string> }>();
+    products.forEach((p) => {
+      const displayLabel = getLocalizedCategoryLabel(p.category, language, p.categoryLabel).trim();
+      if (!displayLabel) return;
+      const mapKey = displayLabel.toLowerCase();
+      const existing = categoryCounts.get(mapKey);
+      if (existing) {
+        existing.count += 1;
+        if (p.categoryLabel) existing.rawKeys.add(p.categoryLabel.trim());
+        if (p.category) existing.rawKeys.add(p.category.trim());
+      } else {
+        const rawKeys = new Set<string>([displayLabel]);
+        if (p.categoryLabel) rawKeys.add(p.categoryLabel.trim());
+        if (p.category) rawKeys.add(p.category.trim());
+        categoryCounts.set(mapKey, { label: displayLabel, count: 1, rawKeys });
+      }
+    });
+
+    return Array.from(categoryCounts.values())
+      .map((entry) => {
+        let bestScore = 0;
+        entry.rawKeys.forEach((key) => {
+          bestScore = Math.max(bestScore, computeFuzzyMatchScore(q, key));
+        });
+        return { label: entry.label, count: entry.count, score: bestScore };
+      })
+      .filter((entry) => entry.score >= 35)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 4);
+  }, [products, searchQuery, language]);
+
+  // Fuzzy product matches (matches product name, English/Thai/Chinese name, SKU, store name, custom category)
   const quickMatches = useMemo(() => {
     const q = searchQuery.trim();
     if (!q) return [];
@@ -284,14 +320,21 @@ export const TopSearchBar: React.FC<TopSearchBarProps> = ({
       .map((p) => {
         const meta = getProductStoreMeta(p, language);
         const localized = getLocalizedProductName(p, language);
+        const localizedCategory = getLocalizedCategoryLabel(
+          p.category,
+          language,
+          p.categoryLabel
+        );
         const score = Math.max(
           computeFuzzyMatchScore(q, localized),
           computeFuzzyMatchScore(q, p.name),
           computeFuzzyMatchScore(q, p.nameEn || ''),
           computeFuzzyMatchScore(q, p.nameTh || ''),
           computeFuzzyMatchScore(q, p.sku || '') * 0.95,
-          computeFuzzyMatchScore(q, meta.storeName) * 0.9,
-          computeFuzzyMatchScore(q, p.categoryLabel || '') * 0.8
+          computeFuzzyMatchScore(q, p.categoryLabel || '') * 0.95,
+          computeFuzzyMatchScore(q, localizedCategory) * 0.95,
+          computeFuzzyMatchScore(q, p.category || '') * 0.9,
+          computeFuzzyMatchScore(q, meta.storeName) * 0.9
         );
         return { product: p, score };
       })
@@ -311,10 +354,20 @@ export const TopSearchBar: React.FC<TopSearchBarProps> = ({
     }
 
     const candidateNames: string[] = [];
+    const seenCatCandidates = new Set<string>();
     stores.forEach((s) => {
       if (s.name) candidateNames.push(s.name);
     });
     products.forEach((p) => {
+      const catLabel = getLocalizedCategoryLabel(p.category, language, p.categoryLabel).trim();
+      if (catLabel && !seenCatCandidates.has(catLabel.toLowerCase())) {
+        seenCatCandidates.add(catLabel.toLowerCase());
+        candidateNames.push(catLabel);
+      }
+      if (p.categoryLabel && !seenCatCandidates.has(p.categoryLabel.trim().toLowerCase())) {
+        seenCatCandidates.add(p.categoryLabel.trim().toLowerCase());
+        candidateNames.push(p.categoryLabel.trim());
+      }
       const loc = getLocalizedProductName(p, language);
       if (loc) candidateNames.push(loc);
       if (p.nameEn) candidateNames.push(p.nameEn);
@@ -370,7 +423,7 @@ export const TopSearchBar: React.FC<TopSearchBarProps> = ({
     isFocused && (searchQuery.trim().length > 0 || history.length > 0);
 
   return (
-    <div className="w-full bg-white/95 border-b border-sky-100 relative z-20">
+    <div className="w-full bg-white/62 backdrop-blur-xl border-b border-white/80 shadow-[0_6px_22px_-12px_rgba(10,52,99,0.18)] relative z-20">
       <div
         ref={containerRef}
         className="w-full max-w-none px-4 sm:px-6 lg:px-8 xl:px-10 py-2.5 relative"
@@ -380,16 +433,16 @@ export const TopSearchBar: React.FC<TopSearchBarProps> = ({
             e.preventDefault();
             executeSearch();
           }}
-          className="flex items-center gap-2"
+          className="flex items-center gap-2.5"
         >
           <div className="relative flex-1 min-w-0">
-            <Search className="w-4 h-4 text-sky-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none z-10" />
+            <Search className="w-4 h-4 text-[#0284C7] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none z-10" />
 
             {/* Inline Ghost Auto-Complete Overlay inside Input */}
             {ghostRemainder && (
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 h-10 pl-10 pr-9 flex items-center text-xs sm:text-sm overflow-hidden whitespace-pre rounded-xl"
+                className="pointer-events-none absolute inset-0 h-10 pl-10 pr-9 flex items-center text-xs sm:text-sm overflow-hidden whitespace-pre rounded-2xl"
               >
                 <span className="invisible">{searchQuery}</span>
                 <span className="text-slate-400/90 truncate">{ghostRemainder}</span>
@@ -410,9 +463,9 @@ export const TopSearchBar: React.FC<TopSearchBarProps> = ({
                   onSearchChange(inlineSuggestion);
                 }
               }}
-              placeholder="ຄົ້ນຫາຊື່ສິນຄ້າ ຫຼື ຊື່ຮ້ານຄ້າ..."
+              placeholder="ຄົ້ນຫາຊື່ສິນຄ້າ, ປະເພດສິນຄ້າ ຫຼື ຊື່ຮ້ານຄ້າ..."
               aria-label={t.searchBtn}
-              className="relative w-full h-10 pl-10 pr-9 text-xs sm:text-sm bg-[#F6FBFE]/75 border border-sky-200 rounded-xl text-slate-900 placeholder:text-slate-400 focus:outline-none focus:bg-white/70 focus:border-sky-500 focus:ring-2 focus:ring-sky-100 transition-colors"
+              className="relative w-full h-10 pl-10 pr-9 text-xs sm:text-sm bg-white/80 backdrop-blur-md border border-white ring-1 ring-sky-200/80 shadow-[inset_0_1px_2px_rgba(12,74,110,0.06),0_4px_12px_-6px_rgba(2,132,199,0.2)] rounded-2xl text-[#0A2540] placeholder:text-slate-400 focus:outline-none focus:bg-white/95 focus:ring-2 focus:ring-sky-300 transition-all"
             />
             {searchQuery && (
               <button
@@ -428,7 +481,7 @@ export const TopSearchBar: React.FC<TopSearchBarProps> = ({
 
           <button
             type="submit"
-            className="hidden sm:inline-flex h-10 items-center gap-1.5 px-4 text-xs font-bold text-white bg-gradient-to-r from-sky-600 to-cyan-500 hover:from-sky-700 hover:to-cyan-600 rounded-xl shadow-xs transition-all whitespace-nowrap shrink-0 cursor-pointer"
+            className="btn-3d-blue hidden sm:inline-flex h-10 items-center gap-1.5 px-4 text-xs font-extrabold rounded-2xl transition-all active:scale-[0.97] whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Search className="w-3.5 h-3.5 shrink-0" />
             <span>{t.searchBtn}</span>
@@ -437,16 +490,16 @@ export const TopSearchBar: React.FC<TopSearchBarProps> = ({
           <button
             type="button"
             onClick={onOpenImageScan}
-            className="h-10 inline-flex items-center gap-1.5 px-3.5 text-xs font-semibold text-[#0E7490] bg-[#ECFEFF] hover:bg-[#CFFAFE] border border-[#A5F3FC] rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="glass-capsule h-10 inline-flex items-center gap-1.5 px-3.5 text-xs font-extrabold text-[#0B3B68] rounded-2xl transition-all active:scale-[0.97] whitespace-nowrap shrink-0 cursor-pointer"
             aria-label={t.scanBtn}
           >
-            <Camera className="w-4 h-4 shrink-0" />
+            <Camera className="w-4 h-4 text-[#0284C7] shrink-0" />
             <span>{t.scanBtn}</span>
           </button>
         </form>
 
         {showDropdown && (
-          <div className="absolute left-4 right-4 sm:left-6 sm:right-6 top-full mt-1.5 bg-white border border-sky-200 rounded-2xl shadow-xl overflow-hidden z-40 max-h-[75vh] overflow-y-auto">
+          <div className="glass-panel absolute left-4 right-4 sm:left-6 sm:right-6 top-full mt-2 rounded-3xl shadow-[0_22px_50px_-14px_rgba(7,37,79,0.32)] overflow-hidden z-40 max-h-[75vh] overflow-y-auto">
             {/* Inline Auto-Complete Quick Accept Bar */}
             {ghostRemainder && (
               <button
@@ -574,9 +627,37 @@ export const TopSearchBar: React.FC<TopSearchBarProps> = ({
               </div>
             )}
 
+            {/* Matching Product Categories Section */}
+            {searchQuery.trim().length > 0 && matchedCategories.length > 0 && (
+              <div className="border-b border-sky-100">
+                <div className="px-3.5 py-2 bg-cyan-50/70 flex items-center gap-1.5 text-[11px] font-extrabold text-sky-900">
+                  <Tag className="w-3.5 h-3.5 text-cyan-600" />
+                  <span>ປະເພດສິນຄ້າທີ່ກົງກັນ ({matchedCategories.length})</span>
+                </div>
+                <div className="px-3.5 py-2.5 flex flex-wrap gap-1.5">
+                  {matchedCategories.map((cat) => (
+                    <button
+                      key={cat.label}
+                      type="button"
+                      onClick={() => executeSearch(cat.label)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/90 hover:bg-sky-50 border border-sky-200 text-xs font-bold text-[#0A2540] transition-colors cursor-pointer"
+                    >
+                      <Tag className="w-3 h-3 text-[#0284C7] shrink-0" />
+                      <span>{cat.label}</span>
+                      <span className="text-[11px] font-mono-tabular font-semibold text-sky-700">
+                        ({cat.count})
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {/* Live Fuzzy Product Matches */}
             {searchQuery.trim().length > 0 &&
-              (quickMatches.length === 0 && matchedStores.length === 0 ? (
+              (quickMatches.length === 0 &&
+              matchedStores.length === 0 &&
+              matchedCategories.length === 0 ? (
                 <div className="p-4 text-center space-y-2">
                   <p className="text-xs sm:text-sm text-slate-600">
                     {t.noSearchMatch} &quot;{searchQuery}&quot;
@@ -631,7 +712,11 @@ export const TopSearchBar: React.FC<TopSearchBarProps> = ({
                           </p>
                           <p className="text-[11px] text-slate-500 truncate">
                             {getProductStoreMeta(product, language).storeName} ·{' '}
-                            {getLocalizedCategoryLabel(product.category, language)}
+                            {getLocalizedCategoryLabel(
+                              product.category,
+                              language,
+                              product.categoryLabel
+                            )}
                           </p>
                         </div>
                       </div>

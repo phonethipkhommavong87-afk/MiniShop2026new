@@ -3,14 +3,12 @@ import {
   Minus,
   Plus,
   ShoppingCart,
-  CreditCard,
   Check,
   Ruler,
   Star,
   MessageSquare,
   MessageCircle,
   CheckCircle2,
-  Send,
   Tag,
   Video,
   Sparkles,
@@ -18,6 +16,7 @@ import {
   ChevronRight,
   ZoomIn,
 } from 'lucide-react';
+import { CreditCardCheckIcon, GradientSendIcon } from './ChatAndPayIcons';
 import {
   AppLanguage,
   Product,
@@ -323,7 +322,11 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   const estimatedGrandTotal = itemSubtotal + systemFee + shippingFee;
 
   const displayName = getLocalizedProductName(product, language);
-  const displayCategory = getLocalizedCategoryLabel(product.category, language);
+  const displayCategory = getLocalizedCategoryLabel(
+    product.category,
+    language,
+    product.categoryLabel
+  );
   const displayColor = getLocalizedColorLabel(activeVariant, language);
 
   const customProductReviews = userReviewsMap[product.id] || [];
@@ -1026,7 +1029,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                   }}
                   className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-3 text-sm font-bold text-white bg-gradient-to-r from-sky-600 to-cyan-500 hover:from-sky-700 hover:to-cyan-600 disabled:opacity-50 rounded-xl shadow-xs transition-all whitespace-nowrap"
                 >
-                  <CreditCard className="w-4 h-4 shrink-0" />
+                  <CreditCardCheckIcon className="w-5 h-5 shrink-0" />
                   <span>
                     {t.buyNowBtn} · {formatPrice(estimatedGrandTotal)}
                   </span>
@@ -1172,14 +1175,14 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                   value={newReviewComment}
                   onChange={(e) => setNewReviewComment(e.target.value)}
                   placeholder={t.writeReviewPlaceholder}
-                  className="flex-1 px-3.5 py-2.5 text-xs sm:text-sm border border-sky-200 rounded-xl focus:outline-none focus:border-sky-500"
+                  className="flex-1 px-4 py-2.5 text-xs sm:text-sm border-2 border-blue-500 rounded-full focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-200 bg-white transition-all"
                 />
                 <button
                   type="submit"
                   disabled={newReviewStars === 0 && !newReviewComment.trim()}
-                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs sm:text-sm font-semibold text-white bg-sky-600 hover:bg-sky-700 disabled:bg-slate-300 disabled:cursor-not-allowed rounded-xl transition-colors whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-1.5 pl-2 pr-4 py-1.5 text-xs sm:text-sm font-bold text-blue-700 bg-white border-2 border-blue-500 hover:bg-blue-50 disabled:opacity-50 disabled:cursor-not-allowed rounded-full transition-colors whitespace-nowrap cursor-pointer shadow-xs"
                 >
-                  <Send className="w-3.5 h-3.5 shrink-0" />
+                  <GradientSendIcon className="w-7 h-7 shrink-0" />
                   <span>{t.submitReviewBtn}</span>
                 </button>
               </div>

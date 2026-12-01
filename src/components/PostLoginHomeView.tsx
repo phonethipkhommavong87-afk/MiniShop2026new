@@ -5,11 +5,11 @@ import {
   ChevronRight,
   Clock,
   ShoppingCart,
-  CreditCard,
   Star,
   ArrowUp,
   Video,
 } from 'lucide-react';
+import { CreditCardCheckIcon } from './ChatAndPayIcons';
 import {
   AppLanguage,
   CollectionFilter,
@@ -289,7 +289,11 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
       }
 
       return selectedBatch.map((entry, idx) => {
-        const catLabel = getLocalizedCategoryLabel(entry.product.category, language);
+        const catLabel = getLocalizedCategoryLabel(
+          entry.product.category,
+          language,
+          entry.product.categoryLabel
+        );
         return {
           id: `promo30-slot${rotationSlotIndex}-${entry.product.id}`,
           badge: `${entry.storeName} · ${catLabel}`,
@@ -438,6 +442,32 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
     },
   ];
 
+  const dynamicCategories = useMemo(() => {
+    const list: Array<{ id: ProductCategory; label: string }> = [...CATEGORIES];
+    const seen = new Set<string>(
+      CATEGORIES.flatMap((c) => [
+        c.id.toLowerCase(),
+        c.label.toLowerCase(),
+        getLocalizedCategoryLabel(c.id, language).toLowerCase(),
+      ])
+    );
+    products.forEach((p) => {
+      const displayLabel = getLocalizedCategoryLabel(
+        p.category,
+        language,
+        p.categoryLabel
+      ).trim();
+      if (!displayLabel) return;
+      const key = displayLabel.toLowerCase();
+      if (!seen.has(key) && !seen.has(p.category.toLowerCase())) {
+        seen.add(key);
+        seen.add(p.category.toLowerCase());
+        list.push({ id: p.category, label: displayLabel });
+      }
+    });
+    return list;
+  }, [products, language]);
+
   // Filter + deduplicate by ID + randomly intersperse Admin-created stores & products across Home
   const displayedFeed = useMemo(() => {
     const customStoreIds = new Set(
@@ -447,7 +477,13 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
     const base = products.filter((p) => {
       if (seen.has(p.id)) return false;
       seen.add(p.id);
-      if (homeCategory !== 'all' && p.category !== homeCategory) return false;
+      if (
+        homeCategory !== 'all' &&
+        p.category !== homeCategory &&
+        p.categoryLabel !== homeCategory
+      ) {
+        return false;
+      }
       return true;
     });
 
@@ -508,7 +544,7 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
           </div>
 
           <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-            {CATEGORIES.map((cat) => {
+            {dynamicCategories.map((cat) => {
               const isActive = homeCategory === cat.id;
               return (
                 <button
@@ -524,7 +560,7 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
                       : 'bg-white text-slate-700 border-sky-100 hover:border-sky-300'
                   }`}
                 >
-                  {getLocalizedCategoryLabel(cat.id, language)}
+                  {getLocalizedCategoryLabel(cat.id, language, cat.label)}
                 </button>
               );
             })}
@@ -567,7 +603,7 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
             didSwipeRef.current = false;
           }
         }}
-        className="relative rounded-3xl overflow-hidden shadow-md border border-sky-200/70 select-none touch-pan-y cursor-grab active:cursor-grabbing"
+        className="relative rounded-3xl overflow-hidden shadow-[0_22px_48px_-14px_rgba(2,132,199,0.42)] border border-white/80 select-none touch-pan-y cursor-grab active:cursor-grabbing"
       >
         {isAuto30Mode && (
           <div className="absolute top-3 right-3 sm:top-4 sm:right-5 z-20 inline-flex items-center gap-1.5 rounded-lg bg-slate-950/35 backdrop-blur-xs px-2.5 py-1 text-[10px] sm:text-[11px] font-medium text-white/95 font-mono-tabular">
@@ -650,7 +686,7 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
                       <button
                         type="button"
                         onClick={onClaimCoupon}
-                        className="min-h-[40px] inline-flex items-center gap-2 px-4 sm:px-5 py-2 rounded-xl bg-white hover:bg-sky-50 text-[#0891B2] text-xs sm:text-sm font-bold shadow-xs transition-colors whitespace-nowrap"
+                        className="min-h-[40px] inline-flex items-center gap-2 px-4 sm:px-5 py-2 rounded-full bg-white/95 hover:bg-white text-[#0A2540] text-xs sm:text-sm font-bold shadow-[0_8px_18px_-4px_rgba(10,37,64,0.28),inset_0_1px_0_rgba(255,255,255,1)] transition-all hover:-translate-y-0.5 whitespace-nowrap cursor-pointer"
                       >
                         {couponUsed ? (
                           <>
@@ -672,7 +708,7 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
                           <button
                             type="button"
                             onClick={() => onSelectProduct(slide.product!)}
-                            className="min-h-[40px] inline-flex items-center gap-2 px-4 sm:px-5 py-2 rounded-xl bg-white hover:bg-sky-50 text-[#0891B2] text-xs sm:text-sm font-bold shadow-xs transition-colors whitespace-nowrap"
+                            className="min-h-[40px] inline-flex items-center gap-2 px-4 sm:px-5 py-2 rounded-full bg-white/95 hover:bg-white text-[#0A2540] text-xs sm:text-sm font-bold shadow-[0_8px_18px_-4px_rgba(10,37,64,0.28),inset_0_1px_0_rgba(255,255,255,1)] transition-all hover:-translate-y-0.5 whitespace-nowrap cursor-pointer"
                           >
                             <span>{t.viewPromoBtn}</span>
                           </button>
@@ -689,7 +725,7 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
                                 slide.product!.brandOptions?.[0]
                               )
                             }
-                            className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/20 hover:bg-white/30 text-white text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap"
+                            className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-white/22 hover:bg-white/32 backdrop-blur-md border border-white/40 text-white text-xs sm:text-sm font-semibold transition-all whitespace-nowrap cursor-pointer"
                           >
                             <ShoppingCart className="w-3.5 h-3.5 shrink-0" />
                             <span>{t.addToCartBtn}</span>
@@ -782,10 +818,10 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
               key={id}
               type="button"
               onClick={() => onSelectCollectionShortcut(id)}
-              className={`bg-white border border-sky-100 rounded-2xl py-3.5 px-3 sm:py-4 sm:px-4 flex flex-col items-center justify-center gap-2 shadow-xs hover:shadow-md transition-all min-h-[96px] ${accentBg}`}
+              className={`glass-card rounded-3xl py-3.5 px-3 sm:py-4 sm:px-4 flex flex-col items-center justify-center gap-2 hover:-translate-y-0.5 transition-all duration-200 min-h-[96px] cursor-pointer ${accentBg}`}
             >
-              <Logo className="w-11 h-11 sm:w-12 sm:h-12 transition-transform duration-200 hover:scale-105" />
-              <span className="text-xs sm:text-sm font-bold text-slate-800 whitespace-nowrap">
+              <Logo className="w-11 h-11 sm:w-12 sm:h-12 drop-shadow-[0_6px_12px_rgba(14,165,233,0.28)] transition-transform duration-200 hover:scale-105" />
+              <span className="text-xs sm:text-sm font-bold text-[#0A2540] whitespace-nowrap">
                 {label}
               </span>
             </button>
@@ -803,37 +839,37 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
       <section aria-label={t.homeCatalogTitle} className="space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h2 className="font-display text-base sm:text-xl font-bold text-slate-900">
+            <h2 className="font-display text-base sm:text-xl font-extrabold text-[#0A2540]">
               {t.homeCatalogTitle}
             </h2>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-[#3C5675] font-medium">
               {t.homeCatalogSubtitle} ({displayedFeed.length} {t.itemsUnit})
             </p>
           </div>
           <button
             type="button"
             onClick={onViewAllProducts}
-            className="text-xs sm:text-sm font-bold text-[#0891B2] hover:text-sky-800 hover:underline underline-offset-4 whitespace-nowrap shrink-0 self-start sm:self-auto"
+            className="glass-capsule px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-bold text-[#0B3B68] hover:text-[#0284C7] whitespace-nowrap shrink-0 self-start sm:self-auto cursor-pointer"
           >
             {t.seeAllBtn} ({products.length})
           </button>
         </div>
 
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-          {CATEGORIES.map((cat) => {
+        <div className="flex items-center gap-2 overflow-x-auto pb-1.5">
+          {dynamicCategories.map((cat) => {
             const isActive = homeCategory === cat.id;
             return (
               <button
                 key={cat.id}
                 type="button"
                 onClick={() => setHomeCategory(cat.id)}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-all whitespace-nowrap shrink-0 ${
+                className={`px-4 py-2 rounded-full text-xs font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                   isActive
-                    ? 'bg-gradient-to-r from-sky-600 to-cyan-500 text-white border-sky-600 shadow-xs'
-                    : 'bg-white text-slate-700 border-sky-100 hover:border-sky-300 hover:bg-sky-50/60'
+                    ? 'btn-3d-blue text-white'
+                    : 'glass-capsule text-[#0B3B68] hover:text-[#0284C7]'
                 }`}
               >
-                {getLocalizedCategoryLabel(cat.id, language)}
+                {getLocalizedCategoryLabel(cat.id, language, cat.label)}
               </button>
             );
           })}
@@ -860,18 +896,18 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
             return (
               <article
                 key={product.id}
-                className="group bg-white border border-sky-100/90 hover:border-sky-300 rounded-2xl p-2.5 sm:p-3 flex flex-col justify-between gap-2.5 shadow-xs hover:shadow-lg hover:shadow-sky-100/70 transition-all duration-200"
+                className="group glass-card rounded-3xl p-2.5 sm:p-3 flex flex-col justify-between gap-2.5 hover:-translate-y-0.5 transition-all duration-200"
               >
                 <button
                   type="button"
                   onClick={() => onSelectProduct(product)}
-                  className="text-left space-y-2 w-full"
+                  className="text-left space-y-2 w-full cursor-pointer"
                 >
                   <div className="relative">
                     <ProductMediaBox
                       product={product}
                       language={language}
-                      className="aspect-square rounded-xl border border-sky-50"
+                      className="aspect-square rounded-2xl border border-white/80 shadow-inner"
                     />
                     {product.reviewVideo && (
                       <span className="absolute bottom-2 right-2 z-10 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-slate-950/75 text-cyan-300 text-[10px] font-bold backdrop-blur-xs">
@@ -883,12 +919,12 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
 
                   <div className="space-y-1.5">
                     {/* Unique Realistic Store Logo + Store Name */}
-                    <div className="inline-flex items-center gap-1.5 text-[10px] sm:text-[11px] font-semibold text-sky-900 bg-sky-50/90 border border-sky-100 px-1.5 py-0.5 rounded-lg max-w-full">
+                    <div className="inline-flex items-center gap-1.5 text-[10px] sm:text-[11px] font-semibold text-[#0B3B68] bg-white/75 backdrop-blur-xs border border-white/85 px-2 py-0.5 rounded-full max-w-full shadow-[0_2px_6px_rgba(14,165,233,0.1)]">
                       <StoreLogoAvatar store={storeMeta.store} size="xs" />
                       <span className="truncate">{storeMeta.storeName}</span>
                     </div>
 
-                    <h3 className="text-xs sm:text-sm font-semibold text-slate-900 group-hover:text-sky-700 transition-colors line-clamp-2 leading-snug">
+                    <h3 className="text-xs sm:text-sm font-bold text-[#0A2540] group-hover:text-[#0284C7] transition-colors line-clamp-2 leading-snug">
                       {localizedName}
                     </h3>
 
@@ -919,10 +955,10 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
                   </div>
                 </button>
 
-                <div className="space-y-2 w-full pt-1.5 border-t border-sky-50">
+                <div className="space-y-2 w-full pt-2 border-t border-white/75">
                   <div className="min-w-0 space-y-0.5">
                     <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="font-mono-tabular text-sm sm:text-base font-bold text-[#0891B2] whitespace-nowrap">
+                      <span className="font-mono-tabular text-sm sm:text-base font-extrabold text-[#0369A1] whitespace-nowrap">
                         {formatPrice(product.price)}
                       </span>
                       <RedDiscountBadge
@@ -952,7 +988,7 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
                         )
                       }
                       aria-label={`${t.addToCartBtn} ${localizedName}`}
-                      className="w-9 h-9 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 disabled:opacity-40 flex items-center justify-center transition-colors shrink-0"
+                      className="w-9 h-9 rounded-xl glass-capsule text-[#0284C7] disabled:opacity-40 flex items-center justify-center shrink-0 cursor-pointer"
                     >
                       <ShoppingCart className="w-4 h-4" />
                     </button>
@@ -968,9 +1004,9 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
                           product.brandOptions?.[0]
                         )
                       }
-                      className="flex-1 h-9 inline-flex items-center justify-center gap-1 px-2.5 rounded-xl bg-gradient-to-r from-sky-600 to-cyan-500 hover:from-sky-700 hover:to-cyan-600 text-white text-[11px] sm:text-xs font-bold disabled:opacity-40 shadow-xs transition-all whitespace-nowrap"
+                      className="flex-1 h-9 inline-flex items-center justify-center gap-1 px-2.5 rounded-xl btn-3d-blue text-white text-[11px] sm:text-xs font-bold disabled:opacity-40 whitespace-nowrap cursor-pointer"
                     >
-                      <CreditCard className="w-3.5 h-3.5 shrink-0" />
+                      <CreditCardCheckIcon className="w-4 h-4 shrink-0" />
                       <span className="truncate">{t.buyNowBtn}</span>
                     </button>
                   </div>

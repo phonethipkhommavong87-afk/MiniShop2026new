@@ -12,12 +12,12 @@ import {
   ReceiptText,
   RotateCcw,
   Search,
-  Send,
   Store,
   Upload,
   X,
   XCircle,
 } from 'lucide-react';
+import { ChatSpeechBubble, GradientSendIcon } from '../ChatAndPayIcons';
 import {
   AppLanguage,
   OrderFulfillmentStage,
@@ -1043,13 +1043,7 @@ export const AdminOrderLookupTab: React.FC<AdminOrderLookupTabProps> = ({
                           : msg.customerName || activeChatOrder.customerName}{' '}
                         · {msg.timeLabel}
                       </span>
-                      <div
-                        className={`max-w-[82%] px-3.5 py-2 rounded-2xl text-xs sm:text-sm leading-relaxed break-words space-y-1.5 ${
-                          isStore
-                            ? 'bg-sky-700 text-white rounded-br-sm'
-                            : 'bg-white text-slate-800 border border-sky-200 rounded-bl-sm'
-                        }`}
-                      >
+                      <ChatSpeechBubble side={isStore ? 'right' : 'left'}>
                         {msg.text && <p>{msg.text}</p>}
                         {msg.attachmentUrl && msg.attachmentType === 'image' && (
                           <button
@@ -1077,7 +1071,7 @@ export const AdminOrderLookupTab: React.FC<AdminOrderLookupTabProps> = ({
                             />
                           </button>
                         )}
-                      </div>
+                      </ChatSpeechBubble>
                     </div>
                   );
                 })
@@ -1093,14 +1087,15 @@ export const AdminOrderLookupTab: React.FC<AdminOrderLookupTabProps> = ({
                 value={adminReplyText}
                 onChange={(e) => setAdminReplyText(e.target.value)}
                 placeholder={t.chatReplyPlaceholder}
-                className="flex-1 min-w-0 px-3.5 py-2 text-xs sm:text-sm border border-sky-200 rounded-xl focus:outline-none focus:border-sky-500"
+                className="flex-1 min-w-0 px-4 py-2 text-xs sm:text-sm border-2 border-blue-500 rounded-full focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-200 bg-white transition-all"
               />
               <button
                 type="submit"
                 disabled={!adminReplyText.trim()}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-bold text-white bg-sky-600 hover:bg-sky-700 disabled:bg-slate-300 rounded-xl transition-colors shrink-0"
+                aria-label={t.sendMessageBtn}
+                className="inline-flex items-center gap-1.5 pl-1.5 pr-3.5 py-1.5 text-xs sm:text-sm font-bold text-blue-700 bg-white border-2 border-blue-500 hover:bg-blue-50 disabled:opacity-50 rounded-full transition-colors shrink-0 cursor-pointer disabled:cursor-not-allowed shadow-xs"
               >
-                <Send className="w-3.5 h-3.5" />
+                <GradientSendIcon className="w-7 h-7 shrink-0" />
                 <span>{t.sendMessageBtn}</span>
               </button>
             </form>

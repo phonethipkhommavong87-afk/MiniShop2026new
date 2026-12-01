@@ -38,92 +38,44 @@ export const PromoCollectionLogo: React.FC<{ className?: string }> = ({
 export const BestSellerCollectionLogo: React.FC<{ className?: string }> = ({
   className = 'w-11 h-11',
 }) => (
-  <svg viewBox="0 0 48 48" fill="none" className={className} aria-hidden="true">
-    <defs>
-      <linearGradient id="bestGrad" x1="4" y1="4" x2="44" y2="44" gradientUnits="userSpaceOnUse">
-        <stop stopColor="#FEF9C3" />
-        <stop offset="1" stopColor="#FEF08A" />
-      </linearGradient>
-      <linearGradient id="crownGrad" x1="12" y1="14" x2="36" y2="34" gradientUnits="userSpaceOnUse">
-        <stop stopColor="#F59E0B" />
-        <stop offset="1" stopColor="#D97706" />
-      </linearGradient>
-    </defs>
-    <circle cx="24" cy="24" r="22" fill="url(#bestGrad)" stroke="#FDE047" strokeWidth="1.5" />
-    <path
-      d="M12.5 18.5 18 24l6-9.5L30 24l5.5-5.5-2.2 13.5H14.7l-2.2-13.5Z"
-      fill="url(#crownGrad)"
-      stroke="#B45309"
-      strokeWidth="1.2"
-      strokeLinejoin="round"
+  <span
+    className={`inline-flex items-center justify-center rounded-xl bg-white/95 border border-white/95 shadow-[0_6px_14px_-4px_rgba(220,38,38,0.28),inset_0_1px_1px_rgba(255,255,255,0.95)] overflow-hidden p-0.5 ${className}`}
+  >
+    <img
+      src="/assets/aistudio/3dc4c89389ee2f2bb4c859675e71fad0_53a8c697.jpg"
+      alt="ສິນຄ້າຍອດຂາຍດີ"
+      className="w-full h-full object-contain scale-[1.08] mix-blend-multiply"
+      draggable={false}
     />
-    <rect x="14.5" y="33.5" width="19" height="3" rx="1.5" fill="#D97706" />
-    <circle cx="24" cy="12" r="1.8" fill="#F59E0B" />
-    <circle cx="12" cy="16" r="1.4" fill="#F59E0B" />
-    <circle cx="36" cy="16" r="1.4" fill="#F59E0B" />
-  </svg>
+  </span>
 );
 
 export const TrendingCollectionLogo: React.FC<{ className?: string }> = ({
   className = 'w-11 h-11',
 }) => (
-  <svg viewBox="0 0 48 48" fill="none" className={className} aria-hidden="true">
-    <defs>
-      <linearGradient id="hotGrad" x1="4" y1="4" x2="44" y2="44" gradientUnits="userSpaceOnUse">
-        <stop stopColor="#FFEDD5" />
-        <stop offset="1" stopColor="#E0F2FE" />
-      </linearGradient>
-      <linearGradient id="flameGrad" x1="16" y1="11" x2="32" y2="37" gradientUnits="userSpaceOnUse">
-        <stop stopColor="#F97316" />
-        <stop offset="1" stopColor="#EA580C" />
-      </linearGradient>
-    </defs>
-    <circle cx="24" cy="24" r="22" fill="url(#hotGrad)" stroke="#FDBA74" strokeWidth="1.5" />
-    <path
-      d="M25.5 11.5c.8 4.4-1.5 6.8-3.2 8.7-1.5 1.7-2.3 3.3-2.3 5.3a4.5 4.5 0 0 0 9 0c0-2.7-1.6-4.7-3.5-6.9 3.9 1 7 4.7 7 9.4a8.5 8.5 0 1 1-17 0c0-5 3.6-8.4 6.1-11.1 1.6-1.7 3-3.3 3.9-5.4Z"
-      fill="url(#flameGrad)"
+  <span
+    className={`inline-flex items-center justify-center rounded-xl bg-white/95 border border-white/95 shadow-[0_6px_14px_-4px_rgba(239,68,68,0.3),inset_0_1px_1px_rgba(255,255,255,0.95)] overflow-hidden ${className}`}
+  >
+    <img
+      src="/assets/aistudio/360_F_2097543746_fDKAGqRBBYgcNMdSyXD4tvIoIWrYBkDx_b4f52605.jpg"
+      alt="ສິນຄ້າຍອດຮິດ"
+      className="w-full h-full object-cover scale-[1.45] mix-blend-multiply"
+      draggable={false}
     />
-    <path
-      d="M24.2 23.2c1.4 1.3 2.3 2.8 2.3 4.5a2.5 2.5 0 0 1-5 0c0-1.6 1.1-3.1 2.7-4.5Z"
-      fill="#FEF3C7"
-    />
-  </svg>
+  </span>
 );
 
 export const NewArrivalCollectionLogo: React.FC<{ className?: string }> = ({
   className = 'w-11 h-11',
 }) => (
-  <svg viewBox="0 0 48 48" fill="none" className={className} aria-hidden="true">
-    <defs>
-      <linearGradient id="newGrad" x1="4" y1="4" x2="44" y2="44" gradientUnits="userSpaceOnUse">
-        <stop stopColor="#CCFBF1" />
-        <stop offset="1" stopColor="#D1FAE5" />
-      </linearGradient>
-      <linearGradient id="boxGrad" x1="14" y1="14" x2="34" y2="36" gradientUnits="userSpaceOnUse">
-        <stop stopColor="#0D9488" />
-        <stop offset="1" stopColor="#059669" />
-      </linearGradient>
-    </defs>
-    <circle cx="24" cy="24" r="22" fill="url(#newGrad)" stroke="#99F6E4" strokeWidth="1.5" />
-    <path
-      d="m24 12 10 5.3v13.4L24 36l-10-5.3V17.3L24 12Z"
-      fill="url(#boxGrad)"
+  <span
+    className={`inline-flex items-center justify-center rounded-xl bg-white/95 border border-white/95 shadow-[0_6px_14px_-4px_rgba(225,29,72,0.28),inset_0_1px_1px_rgba(255,255,255,0.95)] overflow-hidden p-0.5 ${className}`}
+  >
+    <img
+      src="/assets/aistudio/images__1__c57bd503.jpg"
+      alt="ສິນຄ້າໃໝ່"
+      className="w-full h-full object-contain scale-[1.12] mix-blend-multiply"
+      draggable={false}
     />
-    <path
-      d="M14 17.3 24 22.6l10-5.3M24 22.6V36"
-      stroke="#FFFFFF"
-      strokeWidth="1.6"
-      strokeLinejoin="round"
-    />
-    <path
-      d="m19.2 14.5 9.8 5.3"
-      stroke="#A7F3D0"
-      strokeWidth="1.6"
-      strokeLinecap="round"
-    />
-    <path
-      d="M36 10.5 37 12.6 39 13.5 37 14.4 36 16.5 35 14.4 33 13.5 35 12.6 36 10.5Z"
-      fill="#10B981"
-    />
-  </svg>
+  </span>
 );

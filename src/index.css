@@ -45,6 +45,192 @@
   animation: cartPopBounce 420ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+@keyframes avatarGlowRotate {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes drawerSlideIn {
+  0% {
+    transform: translateX(-18px);
+    opacity: 0.72;
+  }
+  100% {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+.animate-avatar-halo {
+  animation: avatarGlowRotate 7s linear infinite;
+}
+
+.animate-drawer-slide {
+  animation: drawerSlideIn 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-avatar-halo,
+  .animate-drawer-slide {
+    animation: none;
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Site-Wide 3D Glassmorphism Design System (Front-End & Back-End)            */
+/* -------------------------------------------------------------------------- */
+
+body {
+  background: linear-gradient(145deg, #f4faff 0%, #e5f2ff 50%, #cfe4ff 100%);
+  color: #0b2239;
+}
+
+@layer components {
+  .glass-panel {
+    background: linear-gradient(
+      145deg,
+      rgba(255, 255, 255, 0.84) 0%,
+      rgba(241, 249, 255, 0.76) 55%,
+      rgba(224, 241, 255, 0.72) 100%
+    );
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid rgba(255, 255, 255, 0.92);
+    box-shadow:
+      0 14px 36px -12px rgba(10, 52, 99, 0.16),
+      0 2px 8px -2px rgba(2, 132, 199, 0.08),
+      inset 0 1px 1px rgba(255, 255, 255, 0.96);
+  }
+
+  .glass-card {
+    background: linear-gradient(
+      155deg,
+      rgba(255, 255, 255, 0.88) 0%,
+      rgba(242, 250, 255, 0.8) 100%
+    );
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid rgba(255, 255, 255, 0.94);
+    box-shadow:
+      0 10px 26px -10px rgba(10, 52, 99, 0.15),
+      inset 0 1px 1px rgba(255, 255, 255, 0.95);
+  }
+
+  .glass-card:hover {
+    border-color: rgba(125, 211, 252, 0.95);
+    box-shadow:
+      0 16px 34px -10px rgba(2, 132, 199, 0.24),
+      inset 0 1px 1px rgba(255, 255, 255, 1);
+  }
+
+  .glass-capsule {
+    background: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.95) 0%,
+      rgba(232, 245, 255, 0.9) 55%,
+      rgba(209, 233, 255, 0.88) 100%
+    );
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(255, 255, 255, 0.98);
+    box-shadow:
+      0 6px 16px -4px rgba(14, 116, 214, 0.28),
+      0 0 0 1px rgba(125, 211, 252, 0.55),
+      inset 0 1px 1px rgba(255, 255, 255, 1);
+  }
+
+  .glass-capsule:hover {
+    background: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 1) 0%,
+      rgba(221, 240, 255, 0.95) 100%
+    );
+    box-shadow:
+      0 8px 20px -4px rgba(2, 132, 199, 0.34),
+      0 0 0 1px rgba(56, 189, 248, 0.7),
+      inset 0 1px 1px rgba(255, 255, 255, 1);
+  }
+
+  .btn-3d-blue {
+    background: linear-gradient(180deg, #38bdf8 0%, #0284c7 52%, #1d4ed8 100%);
+    color: #ffffff;
+    border: 1px solid rgba(255, 255, 255, 0.45);
+    box-shadow:
+      0 10px 22px -6px rgba(2, 132, 199, 0.55),
+      inset 0 1.5px 1px rgba(255, 255, 255, 0.55),
+      inset 0 -2px 4px rgba(12, 74, 110, 0.28);
+  }
+
+  .btn-3d-blue:hover:not(:disabled) {
+    background: linear-gradient(180deg, #56ccfb 0%, #0369a1 52%, #1e40af 100%);
+    box-shadow:
+      0 12px 26px -6px rgba(2, 132, 199, 0.65),
+      inset 0 1.5px 1px rgba(255, 255, 255, 0.65);
+  }
+
+  .btn-3d-red {
+    background: linear-gradient(180deg, #fb7185 0%, #f43f5e 48%, #e11d48 100%);
+    color: #ffffff;
+    border: 1px solid rgba(255, 255, 255, 0.45);
+    box-shadow:
+      0 10px 22px -6px rgba(225, 29, 72, 0.55),
+      inset 0 1.5px 1px rgba(255, 255, 255, 0.55),
+      inset 0 -2px 4px rgba(136, 19, 55, 0.28);
+  }
+
+  .btn-3d-red:hover:not(:disabled) {
+    background: linear-gradient(180deg, #fda4af 0%, #e11d48 48%, #be123c 100%);
+    box-shadow:
+      0 12px 26px -6px rgba(225, 29, 72, 0.68),
+      inset 0 1.5px 1px rgba(255, 255, 255, 0.65);
+  }
+
+  .btn-3d-emerald {
+    background: linear-gradient(180deg, #34d399 0%, #10b981 52%, #059669 100%);
+    color: #ffffff;
+    border: 1px solid rgba(255, 255, 255, 0.45);
+    box-shadow:
+      0 10px 22px -6px rgba(5, 150, 105, 0.5),
+      inset 0 1.5px 1px rgba(255, 255, 255, 0.55);
+  }
+
+  .badge-3d-red {
+    background: linear-gradient(180deg, #fb7185 0%, #f43f5e 52%, #e11d48 100%);
+    color: #ffffff;
+    border: 1px solid rgba(255, 255, 255, 0.78);
+    box-shadow:
+      0 4px 12px -1px rgba(244, 63, 94, 0.65),
+      inset 0 1px 1px rgba(255, 255, 255, 0.65);
+  }
+
+  .badge-3d-green {
+    background: linear-gradient(180deg, #34d399 0%, #10b981 55%, #059669 100%);
+    color: #ffffff;
+    border: 1px solid rgba(255, 255, 255, 0.85);
+    box-shadow:
+      0 0 12px rgba(16, 185, 129, 0.8),
+      inset 0 1px 1px rgba(255, 255, 255, 0.65);
+  }
+
+  /* Cohesive Glassmorphism treatment for all Back-End Admin & Sub-page cards */
+  .glass-surface-scope > div > div.bg-white,
+  .glass-surface-scope .bg-white.rounded-2xl,
+  .glass-surface-scope .bg-white.rounded-3xl {
+    background-color: rgba(255, 255, 255, 0.82);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border-color: rgba(255, 255, 255, 0.92);
+    box-shadow:
+      0 12px 32px -12px rgba(10, 52, 99, 0.16),
+      0 0 0 1px rgba(186, 230, 253, 0.55),
+      inset 0 1px 1px rgba(255, 255, 255, 0.96);
+  }
+}
+
 /* Official Google Sign-In Material Button Styling */
 .gsi-material-button {
   -moz-user-select: none;

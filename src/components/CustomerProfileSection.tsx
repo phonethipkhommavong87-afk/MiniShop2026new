@@ -262,14 +262,14 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
   };
 
   return (
-    <section id="account" className="w-full py-8 sm:py-10 border-t border-sky-100 bg-[#F0F8FD]">
+    <section id="account" className="w-full py-8 sm:py-10 bg-transparent">
       <div className="w-full max-w-none px-4 sm:px-6 lg:px-8 xl:px-10 space-y-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <p className="text-xs font-medium text-sky-700 mb-1.5">
+            <p className="text-xs font-bold text-[#0369A1] mb-1.5">
               {t.profileKicker}
             </p>
-            <h2 className="font-display text-2xl sm:text-3xl font-bold text-sky-950 tracking-tight">
+            <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-[#0A2540] tracking-tight">
               {t.profileTitle}
             </h2>
           </div>
@@ -291,122 +291,127 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
         />
 
         {!currentCustomer ? (
-          <div className="bg-white border border-sky-100 rounded-2xl p-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div className="glass-panel rounded-3xl p-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div className="space-y-1">
-              <h3 className="text-base font-bold text-slate-900">
+              <h3 className="text-base font-extrabold text-[#0A2540]">
                 ທ່ານຍັງບໍ່ໄດ້ເຂົ້າສູ່ລະບົບ
               </h3>
-              <p className="text-sm text-slate-500">
+              <p className="text-sm text-slate-600">
                 ເຂົ້າສູ່ລະບົບ ຫຼື ລົງທະບຽນດ້ວຍເບີໂທ ແລະ ລະຫັດຜ່ານ ເພື່ອຈັດການໂປຣໄຟລ໌ ແລະ ບັນທຶກແຂວງ/ຂົນສົ່ງ
               </p>
             </div>
             <button
               type="button"
               onClick={onOpenAuth}
-              className="px-5 py-2.5 text-sm font-semibold text-white bg-sky-600 hover:bg-sky-700 rounded-xl transition-colors whitespace-nowrap shrink-0"
+              className="btn-3d-blue px-5 py-2.5 text-sm font-extrabold rounded-2xl transition-all active:scale-[0.97] whitespace-nowrap shrink-0 cursor-pointer"
             >
               ເຂົ້າສູ່ລະບົບ / ລົງທະບຽນ
             </button>
           </div>
         ) : (
-          <div className="bg-white border border-sky-100 rounded-2xl p-6 sm:p-8 space-y-6">
-            {/* Profile Header: Square Avatar (tap to enlarge) + Name & Phone Controls */}
-            <div className="flex flex-col md:flex-row md:items-start justify-between gap-5 pb-6 border-b border-sky-100">
+          <div className="glass-panel rounded-3xl p-6 sm:p-8 space-y-6">
+            {/* Profile Header: Animated Luminous Avatar Halo + Crisp Name & ID + 3D Buttons */}
+            <div className="flex flex-col md:flex-row md:items-start justify-between gap-5 pb-6 border-b border-white/80">
               <div className="flex items-start gap-4">
                 {/* Square Avatar Thumbnail (Click to enlarge) + 2 Clean Action Choices */}
                 <div className="flex flex-col items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setShowLargeAvatar(true)}
-                    style={
-                      currentCustomer.avatarFrameColor &&
-                      currentCustomer.avatarFrameColor !== 'none'
-                        ? { borderColor: currentCustomer.avatarFrameColor }
-                        : undefined
-                    }
-                    className={`group relative w-22 h-22 sm:w-24 sm:h-24 aspect-square rounded-2xl shadow-xs transition-all focus-visible:outline-2 focus-visible:outline-sky-600 ${
-                      currentCustomer.avatarFrameColor &&
-                      currentCustomer.avatarFrameColor !== 'none'
-                        ? `border-[3px] p-[2px] bg-white ${
-                            currentCustomer.avatarFrameColor === '#FFFFFF'
-                              ? 'ring-1 ring-slate-200'
-                              : ''
-                          }`
-                        : 'border-2 border-sky-200 hover:border-sky-500 bg-sky-50'
-                    }`}
-                    aria-label={t.largeAvatarTitle}
-                  >
-                    <div className="w-full h-full rounded-[11px] overflow-hidden bg-sky-50 flex items-center justify-center">
-                      {currentCustomer.avatarUrl ? (
-                        <img
-                          src={currentCustomer.avatarUrl}
-                          alt={currentCustomer.fullName}
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <div className="w-full h-full flex flex-col items-center justify-center text-sky-600">
-                          <User className="w-8 h-8" />
-                        </div>
-                      )}
-                    </div>
-                    <span className="absolute bottom-2 right-2 w-6 h-6 rounded-lg bg-slate-900/65 text-white flex items-center justify-center opacity-85 group-hover:opacity-100 transition-opacity">
-                      <Maximize2 className="w-3.5 h-3.5" />
-                    </span>
-                    {/* Category 4.1: KYC Status Dot near Profile Photo (Red unverified -> Green verified) */}
+                  <div className="relative p-[3px] rounded-[22px] overflow-hidden shadow-[0_12px_28px_-8px_rgba(2,132,199,0.48)]">
+                    <span
+                      aria-hidden="true"
+                      className="animate-avatar-halo pointer-events-none absolute -inset-4 bg-[conic-gradient(from_0deg,#38BDF8,#2563EB,#93C5FD,#10B981,#38BDF8)] opacity-85"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowLargeAvatar(true)}
+                      style={
+                        currentCustomer.avatarFrameColor &&
+                        currentCustomer.avatarFrameColor !== 'none'
+                          ? { borderColor: currentCustomer.avatarFrameColor }
+                          : undefined
+                      }
+                      className={`group relative w-22 h-22 sm:w-24 sm:h-24 aspect-square rounded-[18px] transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-sky-600 ${
+                        currentCustomer.avatarFrameColor &&
+                        currentCustomer.avatarFrameColor !== 'none'
+                          ? 'border-[3px] p-[2px] bg-white'
+                          : 'border-2 border-white bg-white p-[2px]'
+                      }`}
+                      aria-label={t.largeAvatarTitle}
+                    >
+                      <div className="w-full h-full rounded-[13px] overflow-hidden bg-gradient-to-br from-sky-50 to-blue-100 flex items-center justify-center">
+                        {currentCustomer.avatarUrl ? (
+                          <img
+                            src={currentCustomer.avatarUrl}
+                            alt={currentCustomer.fullName}
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <div className="w-full h-full flex flex-col items-center justify-center text-sky-600">
+                            <User className="w-8 h-8" />
+                          </div>
+                        )}
+                      </div>
+                      <span className="absolute bottom-2 right-2 w-6 h-6 rounded-lg bg-[#0A2540]/70 backdrop-blur-xs text-white flex items-center justify-center opacity-85 group-hover:opacity-100 transition-opacity">
+                        <Maximize2 className="w-3.5 h-3.5" />
+                      </span>
+                    </button>
+                    {/* Glowing 3D KYC Status Dot */}
                     <span
                       title={isKycVerified ? 'ຢືນຢັນສຳເລັດ' : 'ຍັງບໍ່ຢືນຢັນຕົວຕົນ'}
-                      className={`absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full border-2 border-white shadow-sm ${
-                        isKycVerified ? 'bg-emerald-500' : 'bg-rose-500'
+                      className={`absolute top-0.5 right-0.5 w-4 h-4 rounded-full border-2 border-white ${
+                        isKycVerified
+                          ? 'badge-3d-green'
+                          : 'badge-3d-red'
                       }`}
                     />
-                  </button>
+                  </div>
 
                   {isKycVerified ? (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 border border-emerald-200 text-[10px] font-extrabold text-emerald-700">
-                      <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/85 border border-emerald-200/90 shadow-[0_4px_12px_-4px_rgba(16,185,129,0.4)] text-[10px] font-extrabold text-emerald-700">
+                      <span className="w-2 h-2 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.9)]" />
                       <span>ຢືນຢັນຕົວຕົນແລ້ວ</span>
                     </span>
                   ) : currentCustomer.kyc?.status === 'pending' ? (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-50 border border-amber-200 text-[10px] font-bold text-amber-800">
-                      <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/85 border border-amber-200/90 shadow-xs text-[10px] font-extrabold text-amber-800">
+                      <span className="w-2 h-2 rounded-full bg-amber-500" />
                       <span>ລໍຖ້າອະນຸມັດ</span>
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-rose-50 border border-rose-200 text-[10px] font-bold text-rose-700">
-                      <span className="w-2 h-2 rounded-full bg-rose-500" />
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/85 border border-rose-200/90 shadow-[0_4px_12px_-4px_rgba(244,63,94,0.35)] text-[10px] font-extrabold text-rose-700">
+                      <span className="w-2 h-2 rounded-full bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.85)]" />
                       <span>ຍັງບໍ່ຢືນຢັນຕົວຕົນ</span>
                     </span>
                   )}
                 </div>
 
-                {/* Member Name + Role Badge + Single Unified "ແກ້ໄຂໂປຣໄຟລ໌" Button next to Avatar */}
+                {/* Member Name + Role Badge + 3D Volumetric "ແກ້ໄຂໂປຣໄຟລ໌" Button */}
                 <div className="space-y-2.5 min-w-0">
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="font-display text-lg sm:text-xl font-bold text-slate-900 break-words">
+                      <h3 className="font-display text-lg sm:text-xl font-extrabold text-[#0A2540] break-words">
                         {currentCustomer.fullName}
                       </h3>
                       {isAdmin ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-gradient-to-r from-[#0284C7] to-[#2563EB] text-white text-[11px] font-extrabold shadow-xs">
+                        <span className="btn-3d-blue inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold">
                           <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
                           <span>ແອັດມິນ</span>
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-slate-100 border border-slate-200 text-slate-700 text-[11px] font-bold">
-                          <User className="w-3 h-3 text-sky-600 shrink-0" />
+                        <span className="glass-capsule inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[#0B3B68] text-[11px] font-extrabold">
+                          <User className="w-3 h-3 text-[#0284C7] shrink-0" />
                           <span>ສະມາຊິກທົ່ວໄປ</span>
                         </span>
                       )}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 mt-1.5">
-                      <span className="text-xs text-slate-600 font-mono-tabular">
+                      <span className="text-xs text-[#2B4B6F] font-mono-tabular font-semibold">
                         {currentCustomer.phone} ·{' '}
                         <span
                           className={
                             isAdmin
-                              ? 'font-extrabold text-sky-700 bg-sky-50 border border-sky-200 px-1.5 py-0.5 rounded-md'
-                              : 'font-semibold text-slate-800'
+                              ? 'font-extrabold text-[#0369A1] bg-white/85 border border-sky-200/90 px-2 py-0.5 rounded-full shadow-2xs'
+                              : 'font-extrabold text-[#0A2540] bg-white/75 border border-white px-2 py-0.5 rounded-full'
                           }
                         >
                           {isAdmin ? `[${displayMemberId}]` : `ID: ${displayMemberId}`}
@@ -414,16 +419,16 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                       </span>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2 mt-2.5">
+                    <div className="flex flex-wrap items-center gap-2.5 mt-3">
                       <button
                         type="button"
                         onClick={() => handleOpenUnifiedEditModal('menu')}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-white bg-sky-600 hover:bg-sky-700 rounded-xl shadow-xs transition-colors cursor-pointer"
+                        className="btn-3d-blue inline-flex items-center gap-1.5 min-h-[38px] px-4 py-1.5 text-xs font-extrabold rounded-full transition-all active:scale-[0.97] cursor-pointer"
                       >
                         <Edit3 className="w-3.5 h-3.5 shrink-0" />
                         <span>ແກ້ໄຂໂປຣໄຟລ໌</span>
                       </button>
-                      <span className="text-[11px] text-slate-400">
+                      <span className="text-[11px] font-medium text-[#476A8F]">
                         ແຕະຮູບເພື່ອຂະຫຍາຍໃຫຍ່
                       </span>
                     </div>
@@ -436,9 +441,9 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowAddForm((prev) => !prev)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-xl shadow-xs transition-colors"
+                    className="btn-3d-red inline-flex items-center gap-1.5 min-h-[40px] px-4 py-2 text-xs font-extrabold rounded-full transition-all active:scale-[0.97] cursor-pointer"
                   >
-                    <Plus className="w-3.5 h-3.5" />
+                    <Plus className="w-3.5 h-3.5 stroke-[2.8]" />
                     <span>
                       {t.addAddressBtn} ({currentCustomer.addresses.length}/
                       {MAX_SAVED_ADDRESSES})
@@ -515,7 +520,7 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                   return (
                     <div
                       key={addr.id}
-                      className="p-4 rounded-2xl bg-gradient-to-br from-red-50/60 to-white border border-red-200 flex flex-col justify-between gap-3"
+                      className="glass-card p-4 rounded-2xl flex flex-col justify-between gap-3 transition-all"
                     >
                       <div className="flex items-start justify-between gap-2.5">
                         <div className="flex items-center gap-2.5 min-w-0">
@@ -523,19 +528,19 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                             <img
                               src={carrierInfo.logoUrl}
                               alt={carrierInfo.labels[language]}
-                              className="w-10 h-10 rounded-xl bg-white p-1 border border-red-100 object-contain shrink-0"
+                              className="w-10 h-10 rounded-xl bg-white p-1 border border-white shadow-[0_4px_12px_-3px_rgba(225,29,72,0.22)] object-contain shrink-0"
                             />
                           ) : (
-                            <div className="w-10 h-10 rounded-xl bg-red-100 text-red-600 flex items-center justify-center shrink-0">
+                            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-white to-rose-100 border border-white text-rose-600 shadow-xs flex items-center justify-center shrink-0">
                               <Truck className="w-4 h-4" />
                             </div>
                           )}
                           <div className="min-w-0">
-                            <p className="text-xs font-bold text-red-950 truncate">
+                            <p className="text-xs font-extrabold text-[#0A2540] truncate">
                               {carrierInfo ? carrierInfo.labels[language] : addr.shippingBranch}
                             </p>
-                            <p className="text-xs font-semibold text-slate-800 truncate flex items-center gap-1 mt-0.5">
-                              <MapPin className="w-3 h-3 text-red-600 shrink-0" />
+                            <p className="text-xs font-semibold text-slate-700 truncate flex items-center gap-1 mt-0.5">
+                              <MapPin className="w-3 h-3 text-rose-500 shrink-0" />
                               <span>
                                 {addr.province}
                                 {addr.district ? ` · ${addr.district}` : ''}
@@ -547,7 +552,7 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                         <button
                           type="button"
                           onClick={() => onDeleteAddress(addr.id)}
-                          className="p-1 text-slate-400 hover:text-red-600 rounded shrink-0"
+                          className="btn-3d-red w-7 h-7 rounded-full flex items-center justify-center shrink-0 transition-all active:scale-95 cursor-pointer"
                           aria-label="Delete"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -555,7 +560,7 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                       </div>
 
                       {branchDisplay && (
-                        <p className="text-xs font-medium text-red-800 bg-red-50 border border-red-100 px-2.5 py-1.5 rounded-lg truncate">
+                        <p className="text-xs font-semibold text-rose-800 bg-white/75 border border-rose-200/70 px-3 py-1.5 rounded-xl truncate">
                           {t.branchNameLabel}: {branchDisplay}
                         </p>
                       )}
@@ -564,16 +569,16 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                 })}
               </div>
             )}
-            {/* Store Credit (ຍອດສະສົມ) + My Vouchers Cards inside Profile (KYC moved inside ແກ້ໄຂໂປຣໄຟລ໌) */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-4 border-t border-sky-100">
+            {/* Store Credit (ຍອດສະສົມ) + My Vouchers Glass Medallion Cards */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-4 border-t border-white/80">
               {onOpenStoreCredit && (
                 <button
                   type="button"
                   onClick={onOpenStoreCredit}
-                  className="p-4 rounded-2xl bg-gradient-to-r from-emerald-50/90 to-teal-50/50 hover:from-emerald-100/70 hover:to-teal-50 border border-emerald-200 flex items-center justify-between gap-3 text-left transition-all"
+                  className="group glass-card p-4 rounded-2xl flex items-center justify-between gap-3 text-left transition-all hover:-translate-y-0.5 active:scale-[0.99] cursor-pointer"
                 >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-12 h-12 rounded-xl bg-white border border-emerald-200 p-1 flex items-center justify-center shrink-0 shadow-xs overflow-hidden">
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-white via-[#E6FAEE] to-[#BDF2D3] border border-white p-1.5 flex items-center justify-center shrink-0 shadow-[0_8px_18px_-4px_rgba(16,185,129,0.38),inset_0_1.5px_2px_rgba(255,255,255,0.98)] overflow-hidden">
                       <img
                         src={LOGO_STORE_CREDIT_URL}
                         alt="ຍອດສະສົມ"
@@ -581,13 +586,13 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                       />
                     </div>
                     <div className="min-w-0">
-                      <p className="text-xs font-bold text-emerald-950">ຍອດສະສົມ</p>
+                      <p className="text-xs font-extrabold text-[#0A2540]">ຍອດສະສົມ</p>
                       <p className="font-mono-tabular text-base font-extrabold text-emerald-700 truncate">
                         {formatPrice(currentCustomer.storeCreditBalance || 0)}
                       </p>
                     </div>
                   </div>
-                  <ChevronRight className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <ChevronRight className="w-4 h-4 text-emerald-600 group-hover:translate-x-0.5 transition-transform shrink-0" />
                 </button>
               )}
 
@@ -595,10 +600,10 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                 <button
                   type="button"
                   onClick={onOpenVouchers}
-                  className="p-4 rounded-2xl bg-gradient-to-r from-rose-50/90 to-orange-50/50 hover:from-rose-100/70 hover:to-orange-50 border border-rose-200 flex items-center justify-between gap-3 text-left transition-all"
+                  className="group glass-card p-4 rounded-2xl flex items-center justify-between gap-3 text-left transition-all hover:-translate-y-0.5 active:scale-[0.99] cursor-pointer"
                 >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-12 h-12 rounded-xl bg-white border border-rose-200 p-1 flex items-center justify-center shrink-0 shadow-xs overflow-hidden">
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-white via-[#FFECEB] to-[#FFD0CB] border border-white p-1.5 flex items-center justify-center shrink-0 shadow-[0_8px_18px_-4px_rgba(244,63,94,0.38),inset_0_1.5px_2px_rgba(255,255,255,0.98)] overflow-hidden">
                       <img
                         src="/assets/aistudio/images__7__afa2f825.jpg"
                         alt="ບັດສ່ວນຫຼຸດ"
@@ -606,15 +611,15 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                       />
                     </div>
                     <div className="min-w-0">
-                      <p className="text-xs font-bold text-rose-950">
+                      <p className="text-xs font-extrabold text-[#0A2540]">
                         ບັດສ່ວນຫຼຸດຂອງຂ້ອຍ
                       </p>
-                      <p className="font-mono-tabular text-base font-extrabold text-rose-700 truncate">
+                      <p className="font-mono-tabular text-base font-extrabold text-rose-600 truncate">
                         {(currentCustomer.savedVoucherCodes || []).length} ໃບ
                       </p>
                     </div>
                   </div>
-                  <ChevronRight className="w-4 h-4 text-rose-600 shrink-0" />
+                  <ChevronRight className="w-4 h-4 text-rose-500 group-hover:translate-x-0.5 transition-transform shrink-0" />
                 </button>
               )}
             </div>
@@ -625,10 +630,10 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
           <button
             type="button"
             onClick={onSwitchToAdminMode}
-            className="w-full bg-gradient-to-r from-[#0C4A6E] via-[#0369A1] to-[#0284C7] hover:from-[#075985] hover:to-[#0369A1] text-white rounded-2xl p-4 sm:p-5 shadow-md shadow-sky-900/15 transition-all flex items-center justify-between gap-4 text-left group cursor-pointer"
+            className="btn-3d-blue w-full rounded-3xl p-4 sm:p-5 transition-all hover:-translate-y-0.5 active:scale-[0.99] flex items-center justify-between gap-4 text-left group cursor-pointer"
           >
             <div className="flex items-center gap-3.5 min-w-0">
-              <div className="w-12 h-12 rounded-2xl bg-white border border-sky-200 overflow-hidden flex items-center justify-center shrink-0 p-1 shadow-xs">
+              <div className="w-12 h-12 rounded-2xl bg-white/95 border border-white overflow-hidden flex items-center justify-center shrink-0 p-1 shadow-[0_8px_18px_-4px_rgba(12,74,110,0.4)]">
                 <img
                   src={ADMIN_SWITCH_LOGO_URL}
                   alt="Admin Panel Logo"

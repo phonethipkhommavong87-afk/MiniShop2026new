@@ -299,13 +299,6 @@ export async function writeProductsToSheet(
   await handleApiResponse(res);
 }
 
-const VALID_CATEGORIES: Array<Exclude<ProductCategory, 'all'>> = [
-  'clothing',
-  'drinkware',
-  'audio-tech',
-  'bags',
-  'home-living',
-];
 
 export async function fetchProductsFromSheet(
   accessToken: string,
@@ -328,10 +321,11 @@ export async function fetchProductsFromSheet(
   return rows
     .filter((r) => r.length >= 3 && r[2])
     .map((r, index) => {
-      const rawCategory = (r[4] || '').trim() as Exclude<ProductCategory, 'all'>;
-      const category: Exclude<ProductCategory, 'all'> = VALID_CATEGORIES.includes(rawCategory)
-        ? rawCategory
-        : 'home-living';
+      const rawCategory = (r[4] || '').trim();
+      const category: Exclude<ProductCategory, 'all'> =
+        rawCategory && rawCategory !== 'all'
+          ? (rawCategory as Exclude<ProductCategory, 'all'>)
+          : 'home-living';
 
       const id = (r[1] || `sheet-prod-${index + 1}`).trim();
       const defaultMatch = DEFAULT_PRODUCTS.find((dp) => dp.id === id || dp.sku === r[0]);

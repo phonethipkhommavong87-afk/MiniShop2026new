@@ -480,8 +480,7 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
   const [showAddProductForm, setShowAddProductForm] = useState(false);
   const [newProdSku, setNewProdSku] = useState('');
   const [newProdName, setNewProdName] = useState('');
-  const [newProdCategory, setNewProdCategory] =
-    useState<Exclude<ProductCategory, 'all'>>('clothing');
+  const [newProdCategory, setNewProdCategory] = useState<string>('');
   const [newProdPrice, setNewProdPrice] = useState('250000');
   const [newProdCostPrice, setNewProdCostPrice] = useState('0');
   const [newProdStock, setNewProdStock] = useState('20');
@@ -493,7 +492,7 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
   );
   const [newProdExtraImages, setNewProdExtraImages] = useState<string[]>([]);
   const [newProdSizes, setNewProdSizes] = useState<ProductSize[]>(() =>
-    getDefaultSizesForCategory('clothing')
+    getDefaultSizesForCategory('home-living')
   );
   const [newProdVariants, setNewProdVariants] = useState<ProductVariant[]>(() =>
     STANDARD_PRODUCT_COLORS.slice(0, 3).map(standardColorToVariant)
@@ -681,6 +680,11 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
     setEditingProductId(product.id);
     setProductDraft({
       ...product,
+      categoryLabel: getLocalizedCategoryLabel(
+        product.category,
+        language,
+        product.categoryLabel
+      ),
       costPrice: product.costPrice ?? 0,
       extraImages: [...(product.extraImages || [])],
       variants:
@@ -697,6 +701,33 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
     setNewSizeDim('');
     setNewSizePriceDelta('0');
     setUploadError(null);
+  };
+
+  const resolveTypedCategory = (
+    rawText: string
+  ): { category: Exclude<ProductCategory, 'all'>; categoryLabel: string } => {
+    const trimmed = rawText.trim();
+    if (!trimmed) {
+      return { category: 'ສິນຄ້າທົ່ວໄປ', categoryLabel: 'ສິນຄ້າທົ່ວໄປ' };
+    }
+    const lower = trimmed.toLowerCase();
+    const matchedPreset = CATEGORIES.find(
+      (c) =>
+        c.id !== 'all' &&
+        (c.id.toLowerCase() === lower ||
+          c.label.toLowerCase() === lower ||
+          getLocalizedCategoryLabel(c.id, language).toLowerCase() === lower)
+    );
+    if (matchedPreset && matchedPreset.id !== 'all') {
+      return {
+        category: matchedPreset.id as Exclude<ProductCategory, 'all'>,
+        categoryLabel: trimmed,
+      };
+    }
+    return {
+      category: trimmed as Exclude<ProductCategory, 'all'>,
+      categoryLabel: trimmed,
+    };
   };
 
   const handleUploadProductPrimaryImage = async (
@@ -801,9 +832,15 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
       }))
       .filter((g) => g.name && g.options.length > 0);
 
+    const resolvedCategory = resolveTypedCategory(
+      productDraft.categoryLabel || productDraft.category
+    );
+
     const updatedProduct: Product = {
       ...productDraft,
       storeId: selectedStore.id,
+      category: resolvedCategory.category,
+      categoryLabel: resolvedCategory.categoryLabel,
       image: safeMainImg,
       extraImages: safeExtras,
       price: cleanPrice,
@@ -839,7 +876,7 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
   const handleCreateProductSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedStore || !newProdName.trim()) return;
-    const catObj = CATEGORIES.find((c) => c.id === newProdCategory);
+    const resolvedCategory = resolveTypedCategory(newProdCategory);
     const id = `prod-${Date.now()}`;
     const existingSkus = new Set(
       products.map((p) => (p.sku || '').trim().toUpperCase())
@@ -876,8 +913,8 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
       nameTh: newProdName.trim(),
       nameEn: newProdName.trim(),
       nameZh: newProdName.trim(),
-      category: newProdCategory,
-      categoryLabel: catObj?.label || 'ເສື້ອຜ້າ ແລະ ແຟຊັນ',
+      category: resolvedCategory.category,
+      categoryLabel: resolvedCategory.categoryLabel,
       price: cleanPrice,
       costPrice: cleanCostPrice,
       originalPrice,
@@ -896,7 +933,7 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
       sizes:
         newProdSizes.length > 0
           ? newProdSizes
-          : getDefaultSizesForCategory(newProdCategory),
+          : getDefaultSizesForCategory(resolvedCategory.category),
       collectionTags: ['new-arrival', 'promotion'],
       isAdminCreated: true,
     };
@@ -905,6 +942,7 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
     setShowAddProductForm(false);
     setNewProdSku(generateUniqueProductSku([created, ...products]));
     setNewProdName('');
+    setNewProdCategory('');
     setNewProdCostPrice('0');
     setNewProdDiscount('0');
     setNewProdPromo('');
@@ -1424,21 +1462,20 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                     placeholder={t.productNamePlaceholder}
                     className="sm:col-span-2 px-3 py-2 text-xs bg-white border border-sky-200 rounded-xl"
                   />
-                  <select
-                    value={newProdCategory}
-                    onChange={(e) => {
-                      const nextCat = e.target.value as Exclude<ProductCategory, 'all'>;
-                      setNewProdCategory(nextCat);
-                      setNewProdSizes(getDefaultSizesForCategory(nextCat));
-                    }}
-                    className="px-3 py-2 text-xs bg-white border border-sky-200 rounded-xl"
-                  >
-                    {CATEGORIES.filter((c) => c.id !== 'all').map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {getLocalizedCategoryLabel(c.id, language)}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="space-y-0.5">
+                    <input
+                      type="text"
+                      required
+                      value={newProdCategory}
+                      onChange={(e) => setNewProdCategory(e.target.value)}
+                      placeholder="ພິມປະເພດສິນຄ້າ (ເຊັ່ນ: ເສື້ອຜ້າ, ອຸປະກອນມືຖື...)"
+                      aria-label="ປະເພດສິນຄ້າ"
+                      className="w-full px-3 py-2 text-xs bg-white border border-sky-200 rounded-xl focus:outline-none focus:border-sky-500"
+                    />
+                    <p className="text-[10px] text-sky-700 px-0.5">
+                      ພິມຊື່ປະເພດສິນຄ້າໄດ້ອິດສະຫຼະ ບໍ່ຈຳກັດໝວດໝູ່
+                    </p>
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
@@ -1736,6 +1773,14 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                                 {product.sku}
                               </span>
                               <span>·</span>
+                              <span className="px-2 py-0.5 rounded-md bg-sky-50 border border-sky-100 text-sky-800 font-semibold">
+                                {getLocalizedCategoryLabel(
+                                  product.category,
+                                  language,
+                                  product.categoryLabel
+                                )}
+                              </span>
+                              <span>·</span>
                               <span>
                                 {product.sizes?.length || 3} {t.sizesUnit}
                               </span>
@@ -1860,7 +1905,7 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                       {/* Expanded Product Editor */}
                       {isEditing && productDraft && (
                         <div className="px-4 pb-5 pt-2 bg-[#F8FCFF] border-t border-sky-100 space-y-4">
-                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
                             <div className="space-y-1">
                               <label className="text-[11px] font-medium text-slate-500 flex items-center gap-1">
                                 <span>{t.skuLabel}</span>
@@ -1889,6 +1934,28 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                                   })
                                 }
                                 className="w-full px-3 py-1.5 text-xs bg-white border border-sky-200 rounded-lg"
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <label className="text-[11px] font-semibold text-sky-800">
+                                ປະເພດສິນຄ້າ (ພິມເອງໄດ້)
+                              </label>
+                              <input
+                                type="text"
+                                value={productDraft.categoryLabel || ''}
+                                onChange={(e) =>
+                                  setProductDraft({
+                                    ...productDraft,
+                                    categoryLabel: e.target.value,
+                                    category: (e.target.value.trim() ||
+                                      productDraft.category) as Exclude<
+                                      ProductCategory,
+                                      'all'
+                                    >,
+                                  })
+                                }
+                                placeholder="ພິມຊື່ປະເພດສິນຄ້າ..."
+                                className="w-full px-3 py-1.5 text-xs bg-white border border-sky-200 rounded-lg focus:outline-none focus:border-sky-500"
                               />
                             </div>
                             <div className="space-y-1">

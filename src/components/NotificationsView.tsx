@@ -298,19 +298,19 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
       {/* Header Bar with Back 1 Step + Product Home */}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="relative w-10 h-10 rounded-xl bg-gradient-to-br from-sky-500 to-cyan-500 text-white flex items-center justify-center shrink-0 shadow-sm">
-            <Bell className="w-4 h-4" />
+          <div className="relative w-11 h-11 rounded-2xl btn-3d-blue text-white flex items-center justify-center shrink-0">
+            <Bell className="w-5 h-5" />
             {totalUnread > 0 && (
-              <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold font-mono-tabular flex items-center justify-center border border-white">
+              <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-[20px] px-1 rounded-full badge-3d-red text-[10px] font-extrabold font-mono-tabular flex items-center justify-center">
                 {totalUnread > 99 ? '99+' : totalUnread}
               </span>
             )}
           </div>
           <div className="min-w-0">
-            <h1 className="font-display text-base sm:text-lg font-bold text-sky-950 truncate">
+            <h1 className="font-display text-base sm:text-lg font-extrabold text-[#0A2540] truncate">
               {c.title}
             </h1>
-            <p className="text-[11px] text-slate-500 font-mono-tabular">
+            <p className="text-[11px] text-[#3C5675] font-mono-tabular font-semibold">
               {notifications.length} {c.timesUnit}
             </p>
           </div>
@@ -328,17 +328,17 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
       <div className="lg:col-span-4 xl:col-span-3 lg:sticky lg:top-20 space-y-3">
       {/* Sound Controls: ONLY เปิดเสียง / ปิดเสียง (Removed iPhone sound & Test sound) */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 rounded-2xl bg-white border border-sky-100 shadow-xs">
-        <div className="inline-flex items-center rounded-xl bg-sky-50/70 p-1 border border-sky-100 gap-1">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 rounded-2xl glass-panel">
+        <div className="inline-flex items-center rounded-xl bg-white/60 p-1 border border-white/80 gap-1">
           <button
             type="button"
             onClick={() => {
               if (!soundEnabled) onToggleSound();
             }}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
               soundEnabled
-                ? 'bg-sky-600 text-white shadow-xs'
-                : 'text-slate-600 hover:text-sky-800'
+                ? 'btn-3d-blue text-white'
+                : 'text-[#3C5675] hover:text-[#0284C7]'
             }`}
           >
             <Volume2 className="w-3.5 h-3.5 shrink-0" />

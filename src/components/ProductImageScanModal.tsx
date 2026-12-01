@@ -5,10 +5,10 @@ import {
   Loader2,
   Search,
   ShoppingCart,
-  CreditCard,
   AlertCircle,
   Image as ImageIcon,
 } from 'lucide-react';
+import { CreditCardCheckIcon } from './ChatAndPayIcons';
 import { AppLanguage, Product, ProductSize, ProductVariant } from '../types/shop';
 import {
   TRANSLATIONS,
@@ -356,7 +356,11 @@ export const ProductImageScanModal: React.FC<ProductImageScanModalProps> = ({
                               </span>
                               <span className="text-slate-300" aria-hidden="true">·</span>
                               <span className="text-slate-500 truncate">
-                                {getLocalizedCategoryLabel(product.category, language)}
+                                {getLocalizedCategoryLabel(
+                                  product.category,
+                                  language,
+                                  product.categoryLabel
+                                )}
                               </span>
                             </div>
 
@@ -415,7 +419,7 @@ export const ProductImageScanModal: React.FC<ProductImageScanModalProps> = ({
                             }}
                             className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-700 disabled:opacity-50 rounded-xl whitespace-nowrap"
                           >
-                            <CreditCard className="w-3.5 h-3.5 shrink-0" />
+                            <CreditCardCheckIcon className="w-4 h-4 shrink-0" />
                             <span>{t.buyNowBtn}</span>
                           </button>
                         </div>

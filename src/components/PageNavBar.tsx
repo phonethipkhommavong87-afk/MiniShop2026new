@@ -40,30 +40,30 @@ export const PageNavBar: React.FC<PageNavBarProps> = ({
   const homeHandler = onGoHome || onBack;
 
   return (
-    <div className={`flex flex-wrap items-center gap-2 ${className}`}>
+    <div className={`flex flex-wrap items-center gap-2.5 ${className}`}>
       <button
         type="button"
         onClick={onBack}
-        className={`inline-flex items-center justify-center gap-1.5 font-semibold text-sky-900 bg-white hover:bg-sky-50 border border-sky-200 hover:border-sky-300 shadow-xs transition-all whitespace-nowrap shrink-0 active:scale-[0.98] ${
+        className={`group glass-capsule inline-flex items-center justify-center gap-1.5 font-extrabold text-[#0B3B68] rounded-full transition-all duration-150 whitespace-nowrap shrink-0 active:scale-[0.97] cursor-pointer ${
           compact
-            ? 'px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs'
-            : 'px-3.5 py-2 rounded-xl text-xs sm:text-sm'
+            ? 'min-h-[36px] px-3.5 text-[11px] sm:text-xs'
+            : 'min-h-[40px] px-4 text-xs sm:text-sm'
         }`}
       >
-        <ArrowLeft className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+        <ArrowLeft className="w-3.5 h-3.5 text-[#0284C7] drop-shadow-[0_0_5px_rgba(56,189,248,0.65)] transition-transform group-hover:-translate-x-0.5 shrink-0" />
         <span>{copy.backOnce}</span>
       </button>
 
       <button
         type="button"
         onClick={homeHandler}
-        className={`inline-flex items-center justify-center gap-1.5 font-bold text-white bg-gradient-to-r from-sky-600 to-cyan-500 hover:from-sky-700 hover:to-cyan-600 shadow-xs transition-all whitespace-nowrap shrink-0 active:scale-[0.98] ${
+        className={`btn-3d-blue inline-flex items-center justify-center gap-1.5 font-extrabold rounded-full transition-all duration-150 whitespace-nowrap shrink-0 active:scale-[0.97] cursor-pointer ${
           compact
-            ? 'px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs'
-            : 'px-3.5 py-2 rounded-xl text-xs sm:text-sm'
+            ? 'min-h-[36px] px-3.5 text-[11px] sm:text-xs'
+            : 'min-h-[40px] px-4 text-xs sm:text-sm'
         }`}
       >
-        <Home className="w-3.5 h-3.5 shrink-0" />
+        <Home className="w-3.5 h-3.5 drop-shadow-[0_1px_2px_rgba(12,74,110,0.4)] shrink-0" />
         <span>{copy.goHome}</span>
       </button>
     </div>
