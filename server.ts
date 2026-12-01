@@ -6094,27 +6094,64 @@ async function startServer() {
       res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
       return;
     }
-    const { subject, message } = (req.body || {}) as {
+    const body = (req.body || {}) as {
       subject?: unknown;
       message?: unknown;
+      eventType?: unknown;
+      orderId?: unknown;
+      customerId?: unknown;
+      customerName?: unknown;
+      customerPhone?: unknown;
+      itemsSummary?: unknown;
+      shippingBranch?: unknown;
+      total?: unknown;
+      paymentStatus?: unknown;
+      timestamp?: unknown;
     };
-    const cleanSubject = sanitizeShortString(subject, 200);
-    const cleanMessage = sanitizeShortString(message, 4000);
+    const cleanSubject = sanitizeShortString(body.subject, 200);
+    const cleanMessage = sanitizeShortString(body.message, 4000);
     if (!cleanSubject || !cleanMessage) {
       res.json({ ok: true, forwarded: false });
       return;
     }
 
+    const forwardPayload: Record<string, unknown> = {
+      subject: cleanSubject,
+      message: cleanMessage,
+    };
+    const eventType = sanitizeShortString(body.eventType, 64);
+    const orderId = sanitizeShortString(body.orderId, 64);
+    const customerId = sanitizeShortString(body.customerId, 64);
+    const customerName = sanitizeShortString(body.customerName, 120);
+    const customerPhone = sanitizeShortString(body.customerPhone, 32);
+    const itemsSummary = sanitizeShortString(body.itemsSummary, 1000);
+    const shippingBranch = sanitizeShortString(body.shippingBranch, 240);
+    const paymentStatus = sanitizeShortString(body.paymentStatus, 64);
+    const timestamp = sanitizeShortString(body.timestamp, 64);
+
+    if (eventType) forwardPayload.eventType = eventType;
+    if (orderId) forwardPayload.orderId = orderId;
+    if (customerId) forwardPayload.customerId = customerId;
+    if (customerName) forwardPayload.customerName = customerName;
+    if (customerPhone) forwardPayload.customerPhone = customerPhone;
+    if (itemsSummary) forwardPayload.itemsSummary = itemsSummary;
+    if (shippingBranch) forwardPayload.shippingBranch = shippingBranch;
+    if (typeof body.total === 'number' && Number.isFinite(body.total)) {
+      forwardPayload.total = Math.max(0, Math.round(body.total));
+    }
+    if (paymentStatus) forwardPayload.paymentStatus = paymentStatus;
+    if (timestamp) forwardPayload.timestamp = timestamp;
+
     const webhookUrl = getCleanEnv('GMAIL_WEBHOOK_URL') || DEFAULT_GMAIL_WEBHOOK_URL;
     let forwarded = false;
     try {
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 5000);
+      const timeout = setTimeout(() => controller.abort(), 12000);
       try {
         const upstream = await fetch(webhookUrl, {
           method: 'POST',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ subject: cleanSubject, message: cleanMessage }),
+          body: JSON.stringify(forwardPayload),
           redirect: 'follow',
           signal: controller.signal,
         });
