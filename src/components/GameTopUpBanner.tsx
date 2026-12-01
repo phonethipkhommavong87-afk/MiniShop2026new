@@ -28,6 +28,7 @@ import {
 } from '../types/shop';
 import { PageNavBar } from './PageNavBar';
 import { StoreLogoAvatar } from './StoreLogoAvatar';
+import { notifyQrPaymentOpenedWebhook } from '../services/gmailWebhookService';
 import {
   BANNER_GAME_PUBG_MOBILE_URL,
   LOGO_GAMING_CATEGORY_URL,
@@ -648,6 +649,7 @@ interface GameTopUpComingSoonViewProps {
   games?: GameTopUpItem[];
   stores?: StoreProfile[];
   fallbackBankSettings?: BankAccountSettings;
+  currentCustomer?: { customerId?: string; fullName?: string; phone?: string } | null;
   language: AppLanguage;
   onSelectGame?: (game: GameTopUpItem | null) => void;
   onOpenStoreChat?: (store: StoreProfile) => void;
@@ -668,6 +670,7 @@ export const GameTopUpComingSoonView: React.FC<GameTopUpComingSoonViewProps> = (
   games,
   stores = [],
   fallbackBankSettings,
+  currentCustomer,
   language,
   onSelectGame,
   onOpenStoreChat,
@@ -1416,6 +1419,24 @@ export const GameTopUpComingSoonView: React.FC<GameTopUpComingSoonViewProps> = (
           setCustomFieldErrors({});
           setCountdownSecLeft((payConfig?.countdownMinutes || 15) * 60);
           setPayStep(2);
+
+          const fieldSummary = fieldsToRender
+            .map((f) => `${f.label}: ${(customFieldValues[f.id] || '').trim()}`)
+            .filter((s) => !s.endsWith(': '))
+            .join(' | ');
+          const pkgLabel = selectedPkg
+            ? `${activeGame.name} — ${selectedPkg.name} (${selectedPkg.amountLabel})`
+            : activeGame.name;
+          void notifyQrPaymentOpenedWebhook({
+            orderId: `GT-${Date.now().toString().slice(-6)}`,
+            itemsSummary: fieldSummary ? `${pkgLabel} [${fieldSummary}]` : pkgLabel,
+            total: payableAmount,
+            customerName: currentCustomer?.fullName || 'ລູກຄ້າເຕີມເກມ',
+            customerId: currentCustomer?.customerId,
+            customerPhone: currentCustomer?.phone || '-',
+            mode: 'game_topup',
+            storeName: linkedStore?.name || activeGame.storeName,
+          });
         };
 
         const handleSlipUpload = (e: React.ChangeEvent<HTMLInputElement>) => {

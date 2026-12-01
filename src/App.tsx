@@ -133,9 +133,6 @@ import {
 } from './services/accountSyncService';
 import {
   notifyKycSubmittedWebhook,
-  notifyNewCustomerRegisteredWebhook,
-  notifyNewOrderWebhook,
-  notifyPaymentSlipUploadedWebhook,
   notifyShopApplicationWebhook,
 } from './services/gmailWebhookService';
 import {
@@ -4839,12 +4836,6 @@ export default function App() {
       void establishServerCustomerBridge(user, resolvedRegProfile);
       setIsRestoringSession(false);
 
-      void notifyNewCustomerRegisteredWebhook({
-        customerId: profile.customerId,
-        fullName: profile.fullName,
-        phone: profile.phone,
-      });
-
       showToast(`ລົງທະບຽນສຳເລັດ! ຍິນດີຕ້ອນຮັບ ${profile.fullName}`);
 
       if (getAccessToken() && googleUser) {
@@ -5714,16 +5705,6 @@ export default function App() {
         saveOrderToCloud(firebaseUserRef.current.uid, updatedSlipOrder).catch(() => {});
       }
 
-      void notifyPaymentSlipUploadedWebhook({
-        orderId: updatedSlipOrder.orderId,
-        itemsSummary: updatedSlipOrder.itemsSummary,
-        total: updatedSlipOrder.total,
-        customerName: updatedSlipOrder.customerName,
-        customerId: updatedSlipOrder.customerId,
-        customerPhone: updatedSlipOrder.customerPhone,
-        slipNote: updatedSlipOrder.paymentSlipNote,
-      });
-
       if (targetOrder.cartItemKeys && targetOrder.cartItemKeys.length > 0) {
         const orderedKeySet = new Set(targetOrder.cartItemKeys);
         setCart((prev) =>
@@ -6521,27 +6502,6 @@ export default function App() {
         }
         setPendingConfirm(null);
 
-        // Automatic Apps Script Gmail Webhook alert on every new order (works without OAuth)
-        void notifyNewOrderWebhook({
-          orderId: newOrder.orderId,
-          itemsSummary: newOrder.itemsSummary,
-          total: newOrder.total,
-          customerName: newOrder.customerName,
-          customerId: newOrder.customerId,
-          customerPhone: newOrder.customerPhone,
-          shippingBranch: newOrder.shippingBranch,
-          paymentMethodLabel: newOrder.paymentMethodLabel,
-          paymentStatus: newOrder.paymentStatus,
-        }).then((sent) => {
-          if (sent) {
-            setOrders((prev) =>
-              prev.map((o) =>
-                o.orderId === orderId ? { ...o, gmailAlertSent: true } : o
-              )
-            );
-          }
-        });
-
         // Automatic real-time Gmail alert if Google Workspace OAuth session is active
         const targetNotifyEmail =
           workspaceConfig.notifyEmail?.trim() ||
@@ -6980,6 +6940,7 @@ export default function App() {
             games={gameTopUps}
             stores={stores}
             fallbackBankSettings={bankSettings}
+            currentCustomer={currentCustomer}
             onSelectGame={(nextGame) => setSelectedGameTopUp(nextGame)}
             onOpenStoreChat={(store) => setActiveStoreChat({ store })}
             onSubmitGameTopUpOrder={({
@@ -7060,25 +7021,6 @@ export default function App() {
               };
               setOrders((prev) => [newGameOrder, ...prev]);
               void upsertCustomerOrderOnServer(newGameOrder);
-              void notifyNewOrderWebhook({
-                orderId: newGameOrder.orderId,
-                itemsSummary: newGameOrder.itemsSummary,
-                total: newGameOrder.total,
-                customerName: newGameOrder.customerName,
-                customerId: newGameOrder.customerId,
-                customerPhone: newGameOrder.customerPhone,
-                paymentMethodLabel: newGameOrder.paymentMethodLabel,
-                paymentStatus: newGameOrder.paymentStatus,
-                isGameTopUp: true,
-              }).then((sent) => {
-                if (sent) {
-                  setOrders((prev) =>
-                    prev.map((o) =>
-                      o.orderId === orderId ? { ...o, gmailAlertSent: true } : o
-                    )
-                  );
-                }
-              });
               showToast(`ສົ່ງຄຳສັ່ງເຕີມເກມ #${orderId} ຮຽບຮ້ອຍແລ້ວ`);
             }}
             language={language}

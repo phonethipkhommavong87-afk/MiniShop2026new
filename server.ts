@@ -6182,25 +6182,97 @@ export function createApiApp(): express.Express {
     if (timestamp) forwardPayload.timestamp = timestamp;
 
     const webhookUrl = getCleanEnv('GMAIL_WEBHOOK_URL') || DEFAULT_GMAIL_WEBHOOK_URL;
-    let forwarded = false;
-    try {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 12000);
-      try {
-        const upstream = await fetch(webhookUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify(forwardPayload),
-          redirect: 'follow',
-          signal: controller.signal,
-        });
-        forwarded = upstream.ok;
-      } finally {
-        clearTimeout(timeout);
-      }
-    } catch {
-      forwarded = false;
+    const callmebotPhone = getCleanEnv('CALLMEBOT_PHONE');
+    const callmebotKey = getCleanEnv('CALLMEBOT_APIKEY');
+    const telegramToken = getCleanEnv('TELEGRAM_BOT_TOKEN');
+    const telegramChatId = getCleanEnv('TELEGRAM_CHAT_ID');
+
+    const combinedText = `${cleanSubject}\n\n${cleanMessage}`;
+
+    const tasks: Array<Promise<boolean>> = [];
+
+    // 1. Primary Gmail Apps Script Webhook
+    tasks.push(
+      (async () => {
+        try {
+          const controller = new AbortController();
+          const timeout = setTimeout(() => controller.abort(), 12000);
+          try {
+            const upstream = await fetch(webhookUrl, {
+              method: 'POST',
+              headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+              body: JSON.stringify(forwardPayload),
+              redirect: 'follow',
+              signal: controller.signal,
+            });
+            return upstream.ok;
+          } finally {
+            clearTimeout(timeout);
+          }
+        } catch {
+          return false;
+        }
+      })()
+    );
+
+    // 2. Optional WhatsApp instant push via CallMeBot (when CALLMEBOT_PHONE + CALLMEBOT_APIKEY are configured)
+    if (callmebotPhone && callmebotKey) {
+      tasks.push(
+        (async () => {
+          try {
+            const controller = new AbortController();
+            const timeout = setTimeout(() => controller.abort(), 8000);
+            try {
+              const waUrl = `https://api.callmebot.com/whatsapp.php?phone=${encodeURIComponent(
+                callmebotPhone
+              )}&text=${encodeURIComponent(combinedText.slice(0, 1200))}&apikey=${encodeURIComponent(
+                callmebotKey
+              )}`;
+              const r = await fetch(waUrl, { method: 'GET', signal: controller.signal });
+              return r.ok;
+            } finally {
+              clearTimeout(timeout);
+            }
+          } catch {
+            return false;
+          }
+        })()
+      );
     }
+
+    // 3. Optional Telegram instant push (when TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID are configured)
+    if (telegramToken && telegramChatId) {
+      tasks.push(
+        (async () => {
+          try {
+            const controller = new AbortController();
+            const timeout = setTimeout(() => controller.abort(), 8000);
+            try {
+              const tgUrl = `https://api.telegram.org/bot${encodeURIComponent(
+                telegramToken
+              )}/sendMessage`;
+              const r = await fetch(tgUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  chat_id: telegramChatId,
+                  text: combinedText.slice(0, 3800),
+                }),
+                signal: controller.signal,
+              });
+              return r.ok;
+            } finally {
+              clearTimeout(timeout);
+            }
+          } catch {
+            return false;
+          }
+        })()
+      );
+    }
+
+    const results = await Promise.all(tasks);
+    const forwarded = results.some(Boolean);
     // Always return HTTP 200 so non-critical webhook issues never surface as red browser console errors
     res.json({ ok: true, forwarded });
   });
