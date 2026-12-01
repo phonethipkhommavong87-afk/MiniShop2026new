@@ -24,7 +24,7 @@ export interface ProductStoreMeta {
   reviews: ProductReview[];
 }
 
-// 36 distinct sample stores rotating across all catalog items
+// 18 distinct sample stores (trimmed to half of the original 36)
 export const SAMPLE_STORES: SampleStore[] = [
   { id: 'st-01', name: 'Vientiane Urban Store', city: { lo: 'ນະຄອນຫຼວງວຽງຈັນ', th: 'เวียงจันทน์', en: 'Vientiane', zh: '万象' } },
   { id: 'st-02', name: 'Champa Style House', city: { lo: 'ນະຄອນຫຼວງວຽງຈັນ', th: 'เวียงจันทน์', en: 'Vientiane', zh: '万象' } },
@@ -44,25 +44,28 @@ export const SAMPLE_STORES: SampleStore[] = [
   { id: 'st-16', name: 'Vela Drinkware Lab', city: { lo: 'ນະຄອນຫຼວງວຽງຈັນ', th: 'เวียงจันทน์', en: 'Vientiane', zh: '万象' } },
   { id: 'st-17', name: 'Phonsavanh Craft Co.', city: { lo: 'ຊຽງຂວາງ', th: 'เชียงขวาง', en: 'Xiengkhouang', zh: '川圹' } },
   { id: 'st-18', name: 'Sisattanak Audio Tech', city: { lo: 'ນະຄອນຫຼວງວຽງຈັນ', th: 'เวียงจันทน์', en: 'Vientiane', zh: '万象' } },
-  { id: 'st-19', name: 'Ban Anou Streetwear', city: { lo: 'ນະຄອນຫຼວງວຽງຈັນ', th: 'เวียงจันทน์', en: 'Vientiane', zh: '万象' } },
-  { id: 'st-20', name: 'Khammouane Comfort', city: { lo: 'ຄຳມ່ວນ', th: 'คำม่วน', en: 'Khammouane', zh: '甘蒙' } },
-  { id: 'st-21', name: 'Xaysettha Home Studio', city: { lo: 'ນະຄອນຫຼວງວຽງຈັນ', th: 'เวียงจันทน์', en: 'Vientiane', zh: '万象' } },
-  { id: 'st-22', name: 'Lao Nordic Essentials', city: { lo: 'ຫຼວງພະບາງ', th: 'หลวงพระบาง', en: 'Luang Prabang', zh: '琅勃拉邦' } },
-  { id: 'st-23', name: 'Kaysone Tech Outlet', city: { lo: 'ສະຫວັນນະເຂດ', th: 'สะหวันนะเขต', en: 'Savannakhet', zh: '沙湾拿吉' } },
-  { id: 'st-24', name: 'Mekong Breeze Store', city: { lo: 'ນະຄອນຫຼວງວຽງຈັນ', th: 'เวียงจันทน์', en: 'Vientiane', zh: '万象' } },
-  { id: 'st-25', name: 'Bokeo Outdoor Supply', city: { lo: 'ບໍ່ແກ້ວ', th: 'บ่อแก้ว', en: 'Bokeo', zh: '博胶' } },
-  { id: 'st-26', name: 'Chanthabouly Apparel', city: { lo: 'ນະຄອນຫຼວງວຽງຈັນ', th: 'เวียงจันทน์', en: 'Vientiane', zh: '万象' } },
-  { id: 'st-27', name: 'Phoukhao Living Shop', city: { lo: 'ອຸດົມໄຊ', th: 'อุดมไซ', en: 'Oudomxay', zh: '乌多姆赛' } },
-  { id: 'st-28', name: 'Sikhottabong Wearhouse', city: { lo: 'ນະຄອນຫຼວງວຽງຈັນ', th: 'เวียงจันทน์', en: 'Vientiane', zh: '万象' } },
-  { id: 'st-29', name: 'Nongchan Gadget Mall', city: { lo: 'ນະຄອນຫຼວງວຽງຈັນ', th: 'เวียงจันทน์', en: 'Vientiane', zh: '万象' } },
-  { id: 'st-30', name: 'Savan Premium Select', city: { lo: 'ສະຫວັນນະເຂດ', th: 'สะหวันนะเขต', en: 'Savannakhet', zh: '沙湾拿吉' } },
-  { id: 'st-31', name: 'Pha That Design Lab', city: { lo: 'ນະຄອນຫຼວງວຽງຈັນ', th: 'เวียงจันทน์', en: 'Vientiane', zh: '万象' } },
-  { id: 'st-32', name: 'Houaphanh Textile Co.', city: { lo: 'ຫົວພັນ', th: 'หัวพัน', en: 'Houaphanh', zh: '华潘' } },
-  { id: 'st-33', name: 'Vientiane Cozy Corner', city: { lo: 'ນະຄອນຫຼວງວຽງຈັນ', th: 'เวียงจันทน์', en: 'Vientiane', zh: '万象' } },
-  { id: 'st-34', name: 'Lao Express Flagship', city: { lo: 'ນະຄອນຫຼວງວຽງຈັນ', th: 'เวียงจันทน์', en: 'Vientiane', zh: '万象' } },
-  { id: 'st-35', name: 'Champasak Pure Home', city: { lo: 'ຈຳປາສັກ', th: 'จำปาสัก', en: 'Champasak', zh: '占巴塞' } },
-  { id: 'st-36', name: 'Sainyabuli Craft Mart', city: { lo: 'ໄຊຍະບູລີ', th: 'ไชยบุรี', en: 'Sainyabuli', zh: '沙耶武里' } },
 ];
+
+export const REMOVED_SAMPLE_STORE_IDS: ReadonlySet<string> = new Set([
+  'st-19',
+  'st-20',
+  'st-21',
+  'st-22',
+  'st-23',
+  'st-24',
+  'st-25',
+  'st-26',
+  'st-27',
+  'st-28',
+  'st-29',
+  'st-30',
+  'st-31',
+  'st-32',
+  'st-33',
+  'st-34',
+  'st-35',
+  'st-36',
+]);
 
 const REVIEWER_NAMES: Record<AppLanguage, string[]> = {
   lo: [
@@ -222,7 +225,10 @@ export function getAllStores(): StoreProfile[] {
       : base;
   });
   const extraStores = Object.values(overrides).filter(
-    (s) => !baseIds.has(s.id) && !deletedIds.has(s.id)
+    (s) =>
+      !baseIds.has(s.id) &&
+      !deletedIds.has(s.id) &&
+      (s.shopType === 'game_topup' || !REMOVED_SAMPLE_STORE_IDS.has(s.id))
   );
   return [...extraStores, ...mergedBase];
 }
@@ -269,7 +275,12 @@ export function applyRemoteStores(remoteStores: StoreProfile[]): StoreProfile[] 
   }
   const overrides = readStoreOverridesMap();
   remoteStores.forEach((store) => {
-    if (store && typeof store.id === 'string' && store.id) {
+    if (
+      store &&
+      typeof store.id === 'string' &&
+      store.id &&
+      (store.shopType === 'game_topup' || !REMOVED_SAMPLE_STORE_IDS.has(store.id))
+    ) {
       overrides[store.id] = store;
     }
   });

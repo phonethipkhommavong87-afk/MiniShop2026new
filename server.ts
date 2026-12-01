@@ -2278,6 +2278,8 @@ async function startServer() {
       phone?: unknown;
       avatarUrl?: unknown;
       language?: unknown;
+      termsAccepted?: unknown;
+      termsAcceptedAt?: unknown;
     };
     const idToken = typeof body.idToken === 'string' ? body.idToken.trim() : '';
     if (!idToken) {
@@ -2317,10 +2319,28 @@ async function startServer() {
       return;
     }
 
-    if (record && !record.firebaseUid) {
-      record.firebaseUid = verified.uid;
-      record.updatedAt = Date.now();
-      savePersistentDb();
+    const incomingTermsAccepted = body.termsAccepted === true;
+    const incomingTermsAcceptedAt =
+      typeof body.termsAcceptedAt === 'string'
+        ? sanitizeShortString(body.termsAcceptedAt, 64)
+        : '';
+
+    if (record) {
+      let recordDirty = false;
+      if (!record.firebaseUid) {
+        record.firebaseUid = verified.uid;
+        recordDirty = true;
+      }
+      if (incomingTermsAccepted && !record.termsAccepted) {
+        record.termsAccepted = true;
+        record.termsAcceptedAt =
+          incomingTermsAcceptedAt || new Date().toISOString();
+        recordDirty = true;
+      }
+      if (recordDirty) {
+        record.updatedAt = Date.now();
+        savePersistentDb();
+      }
     }
 
     if (!record) {
@@ -2342,7 +2362,10 @@ async function startServer() {
           sanitizeSafeMediaUrl(body.avatarUrl, 500000) ||
           sanitizeSafeMediaUrl(verified.picture, 500),
         otpVerified: true,
-        termsAccepted: false,
+        termsAccepted: incomingTermsAccepted,
+        termsAcceptedAt: incomingTermsAccepted
+          ? incomingTermsAcceptedAt || new Date().toISOString()
+          : undefined,
         registeredAt: new Date().toLocaleString('lo-LA'),
         addresses: [],
         bankAccounts: [],

@@ -98,6 +98,8 @@ export async function syncFirebaseCustomerSessionOnServer(payload: {
   phone?: string;
   avatarUrl?: string;
   language?: AppLanguage;
+  termsAccepted?: boolean;
+  termsAcceptedAt?: string;
 }): Promise<CustomerSessionSnapshot | null> {
   try {
     const res = await fetch('/api/customer/firebase-session', {

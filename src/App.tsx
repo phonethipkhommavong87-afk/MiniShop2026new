@@ -39,12 +39,13 @@ import {
   setNotificationSoundEnabled,
   unlockNotificationAudio,
 } from './utils/iphoneSound';
-import { DEFAULT_PRODUCTS } from './data/products';
+import { DEFAULT_PRODUCTS, REMOVED_SAMPLE_PRODUCT_IDS } from './data/products';
 import {
   applyRemoteStores,
   deleteStoreProfile,
   getAllStores,
   getProductStoreMeta,
+  REMOVED_SAMPLE_STORE_IDS,
   saveStoreProfile,
   STORES_UPDATED_EVENT,
 } from './data/storeReviews';
@@ -493,6 +494,43 @@ function safeWriteStorage(key: string, value: unknown, maxChars = 1_200_000): vo
   }
 }
 
+function normalizePhoneKey(raw?: string): string {
+  if (!raw) return '';
+  const digits = raw
+    .replace(/[๐-๙]/g, (ch) => String(ch.charCodeAt(0) - 0x0e50))
+    .replace(/[໐-໙]/g, (ch) => String(ch.charCodeAt(0) - 0x0ed0))
+    .replace(/[０-９]/g, (ch) => String(ch.charCodeAt(0) - 0xff10))
+    .replace(/\D/g, '');
+  if (!digits) return '';
+  if (/^008560?[23]0\d{7,8}$/.test(digits)) return digits.replace(/^008560?/, '0');
+  if (/^8560?[23]0\d{7,8}$/.test(digits)) return digits.replace(/^8560?/, '0');
+  if (/^20\d{8}$/.test(digits)) return `0${digits}`;
+  if (/^30\d{7}$/.test(digits)) return `0${digits}`;
+  return digits;
+}
+
+function buildTermsAcceptedKeys(
+  profile?: {
+    customerId?: string;
+    firebaseUid?: string;
+    phone?: string;
+  } | null
+): string[] {
+  if (!profile) return [];
+  const keys: string[] = [];
+  if (profile.customerId && profile.customerId.trim()) {
+    keys.push(profile.customerId.trim());
+  }
+  if (profile.firebaseUid && profile.firebaseUid.trim()) {
+    keys.push(`uid:${profile.firebaseUid.trim()}`);
+  }
+  const normalizedPhone = normalizePhoneKey(profile.phone);
+  if (normalizedPhone && normalizedPhone !== '0200000000') {
+    keys.push(`phone:${normalizedPhone}`);
+  }
+  return keys;
+}
+
 export default function App() {
   // Auth Gate Modal, Admin Login Modal, Mandatory Post-Login Terms Gate & 3-Second Promo Splash Ad State
   const [showAuthGate, setShowAuthGate] = useState(false);
@@ -559,17 +597,25 @@ export default function App() {
     const defaultById = new Map(DEFAULT_PRODUCTS.map((p) => [p.id, p]));
     const incomingById = new Map(incoming.map((p) => [p.id, p]));
 
-    // 1. Preserve custom Admin-added products that are not in DEFAULT_PRODUCTS
-    const customProducts: Product[] = incoming.filter((p) => !defaultById.has(p.id));
+    // 1. Preserve real custom Admin-added products (excluding trimmed sample product IDs)
+    const customProducts: Product[] = incoming.filter(
+      (p) =>
+        !defaultById.has(p.id) &&
+        (p.isAdminCreated || !REMOVED_SAMPLE_PRODUCT_IDS.has(p.id))
+    );
 
-    // 2. Merge every DEFAULT_PRODUCT with any saved Admin edits while hydrating missing reviewVideo/discount
+    // 2. Merge every kept DEFAULT_PRODUCT with any saved Admin edits while hydrating missing reviewVideo/discount
     const mergedDefaults: Product[] = DEFAULT_PRODUCTS.map((defProd) => {
       const saved = incomingById.get(defProd.id);
       if (!saved) return defProd;
+      const safeStoreId =
+        saved.storeId && !REMOVED_SAMPLE_STORE_IDS.has(saved.storeId)
+          ? saved.storeId
+          : defProd.storeId;
       return {
         ...defProd,
         ...saved,
-        storeId: saved.storeId || defProd.storeId,
+        storeId: safeStoreId,
         originalPrice:
           typeof saved.originalPrice === 'number' && saved.originalPrice > saved.price
             ? saved.originalPrice
@@ -590,14 +636,22 @@ export default function App() {
     const stored = readStorage<Product[]>(STORAGE_KEYS.PRODUCTS, DEFAULT_PRODUCTS);
     const defaultById = new Map(DEFAULT_PRODUCTS.map((p) => [p.id, p]));
     const storedById = new Map(stored.map((p) => [p.id, p]));
-    const custom = stored.filter((p) => !defaultById.has(p.id));
+    const custom = stored.filter(
+      (p) =>
+        !defaultById.has(p.id) &&
+        (p.isAdminCreated || !REMOVED_SAMPLE_PRODUCT_IDS.has(p.id))
+    );
     const merged = DEFAULT_PRODUCTS.map((defProd) => {
       const saved = storedById.get(defProd.id);
       if (!saved) return defProd;
+      const safeStoreId =
+        saved.storeId && !REMOVED_SAMPLE_STORE_IDS.has(saved.storeId)
+          ? saved.storeId
+          : defProd.storeId;
       return {
         ...defProd,
         ...saved,
-        storeId: saved.storeId || defProd.storeId,
+        storeId: safeStoreId,
         originalPrice:
           typeof saved.originalPrice === 'number' && saved.originalPrice > saved.price
             ? saved.originalPrice
@@ -631,9 +685,48 @@ export default function App() {
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  // Customer Accounts & Auth Session State (Strictly Cloud Firebase Auth + Firestore — Zero Local Storage)
+  // Customer Accounts & Auth Session State (Cloud Firebase Auth + Firestore, with lightweight persisted Terms acceptance cache)
   const [registeredCustomers, setRegisteredCustomers] = useState<CustomerProfile[]>([]);
-  const [termsAcceptedCustomerIds, setTermsAcceptedCustomerIds] = useState<string[]>([]);
+  const [termsAcceptedCustomerIds, setTermsAcceptedCustomerIds] = useState<string[]>(() =>
+    readStorage<string[]>(STORAGE_KEYS.TERMS_ACCEPTED_IDS, [])
+  );
+  const termsAcceptedCustomerIdsRef = useRef<string[]>(termsAcceptedCustomerIds);
+  const markCustomerTermsAcceptedLocally = useCallback(
+    (
+      profile?: {
+        customerId?: string;
+        firebaseUid?: string;
+        phone?: string;
+      } | null
+    ) => {
+      const keys = buildTermsAcceptedKeys(profile);
+      if (keys.length === 0) return;
+      setTermsAcceptedCustomerIds((prev) => {
+        const missing = keys.filter((k) => !prev.includes(k));
+        if (missing.length === 0) return prev;
+        const next = [...prev, ...missing];
+        termsAcceptedCustomerIdsRef.current = next;
+        safeWriteStorage(STORAGE_KEYS.TERMS_ACCEPTED_IDS, next, 100_000);
+        return next;
+      });
+    },
+    []
+  );
+  const isCustomerTermsAcceptedLocally = useCallback(
+    (
+      profile?: {
+        customerId?: string;
+        firebaseUid?: string;
+        phone?: string;
+      } | null
+    ) => {
+      const keys = buildTermsAcceptedKeys(profile);
+      if (keys.length === 0) return false;
+      const list = termsAcceptedCustomerIdsRef.current;
+      return keys.some((k) => list.includes(k));
+    },
+    []
+  );
   const [sessionExpiresAt, setSessionExpiresAt] = useState<number | null>(null);
   const [currentCustomerId, setCurrentCustomerId] = useState<string | null>(null);
   const [shopApplications, setShopApplications] = useState<ShopApplicationRecord[]>([]);
@@ -756,13 +849,13 @@ export default function App() {
   }, []);
 
   // Purge any legacy customer account/session keys from Local Storage on boot
+  // (intentionally preserve STORAGE_KEYS.TERMS_ACCEPTED_IDS so returning members never see the first-time Terms popup again)
   useEffect(() => {
     try {
       [
         STORAGE_KEYS.CUSTOMERS,
         STORAGE_KEYS.CURRENT_CUSTOMER_ID,
         STORAGE_KEYS.AUTH_SESSION_EXPIRES_AT,
-        STORAGE_KEYS.TERMS_ACCEPTED_IDS,
         STORAGE_KEYS.CART,
         STORAGE_KEYS.ORDERS,
         STORAGE_KEYS.NOTIFICATIONS,
@@ -922,7 +1015,21 @@ export default function App() {
         setStores(mergedStores);
       }
       if (Array.isArray(shared.products) && shared.products.length > 0) {
-        setProducts(shared.products);
+        const defaultById = new Map(DEFAULT_PRODUCTS.map((p) => [p.id, p]));
+        const cleanedRemote = shared.products
+          .filter(
+            (p) => p.isAdminCreated || !REMOVED_SAMPLE_PRODUCT_IDS.has(p.id)
+          )
+          .map((p) => {
+            if (p.storeId && REMOVED_SAMPLE_STORE_IDS.has(p.storeId)) {
+              return {
+                ...p,
+                storeId: defaultById.get(p.id)?.storeId || 'st-01',
+              };
+            }
+            return p;
+          });
+        setProducts(cleanedRemote);
       }
       if (shared.bankSettings) {
         setBankSettings(normalizeBankSettings(shared.bankSettings));
@@ -959,31 +1066,43 @@ export default function App() {
       }
 
       const remoteProfile = snapshot.profile;
+      const acceptedAlready =
+        remoteProfile.termsAccepted === true ||
+        isCustomerTermsAcceptedLocally(remoteProfile);
+      const mergedRemoteProfile: CustomerProfile = acceptedAlready
+        ? {
+            ...remoteProfile,
+            termsAccepted: true,
+            termsAcceptedAt: remoteProfile.termsAcceptedAt,
+          }
+        : remoteProfile;
       hasServerCustomerSessionRef.current = true;
       isHydratingRemoteRef.current = true;
 
       setRegisteredCustomers((prev) => {
-        const exists = prev.some((c) => c.customerId === remoteProfile.customerId);
+        const exists = prev.some((c) => c.customerId === mergedRemoteProfile.customerId);
         if (exists) {
           return prev.map((c) =>
-            c.customerId === remoteProfile.customerId
+            c.customerId === mergedRemoteProfile.customerId
               ? {
                   ...c,
-                  ...remoteProfile,
-                  password: remoteProfile.password || c.password || '',
+                  ...mergedRemoteProfile,
+                  termsAccepted: Boolean(
+                    c.termsAccepted === true || mergedRemoteProfile.termsAccepted === true
+                  ),
+                  termsAcceptedAt:
+                    mergedRemoteProfile.termsAcceptedAt || c.termsAcceptedAt,
+                  password: mergedRemoteProfile.password || c.password || '',
                 }
               : c
           );
         }
-        return [remoteProfile, ...prev];
+        return [mergedRemoteProfile, ...prev];
       });
 
-      if (remoteProfile.termsAccepted && !options?.isExplicitLogin) {
-        setTermsAcceptedCustomerIds((prev) =>
-          prev.includes(remoteProfile.customerId)
-            ? prev
-            : [...prev, remoteProfile.customerId]
-        );
+      if (acceptedAlready) {
+        markCustomerTermsAcceptedLocally(mergedRemoteProfile);
+        setShowPostLoginTerms(false);
       }
 
       if (
@@ -1174,6 +1293,13 @@ export default function App() {
       try {
         const idToken = await getFirebaseCustomerIdToken(user);
         if (!idToken) return;
+        const resolvedTermsAccepted =
+          profileHint?.termsAccepted === true ||
+          isCustomerTermsAcceptedLocally({
+            customerId: profileHint?.customerId || currentCustomerIdRef.current || undefined,
+            firebaseUid: user.uid,
+            phone: profileHint?.phone || extractPhoneFromAuthEmail(user.email) || undefined,
+          });
         const synced = await syncFirebaseCustomerSessionOnServer({
           idToken,
           customerId: profileHint?.customerId || currentCustomerIdRef.current || undefined,
@@ -1184,15 +1310,37 @@ export default function App() {
             undefined,
           avatarUrl: profileHint?.avatarUrl || user.photoURL || undefined,
           language: languageRef.current,
+          termsAccepted: resolvedTermsAccepted,
+          termsAcceptedAt: profileHint?.termsAcceptedAt,
         });
         if (synced?.authenticated) {
           hasServerCustomerSessionRef.current = true;
+          if (synced.profile?.termsAccepted) {
+            markCustomerTermsAcceptedLocally({
+              ...synced.profile,
+              firebaseUid: user.uid,
+            });
+            setRegisteredCustomers((prev) =>
+              prev.map((c) =>
+                c.customerId === synced.profile?.customerId ||
+                c.customerId === currentCustomerIdRef.current
+                  ? {
+                      ...c,
+                      termsAccepted: true,
+                      termsAcceptedAt:
+                        synced.profile?.termsAcceptedAt || c.termsAcceptedAt,
+                    }
+                  : c
+              )
+            );
+            setShowPostLoginTerms(false);
+          }
         }
       } catch {
         // Firebase Auth remains active even if server bridge fails transiently
       }
     },
-    []
+    [isCustomerTermsAcceptedLocally, markCustomerTermsAcceptedLocally]
   );
 
   // Initial cross-device server hydration on mount + adaptive fast polling (2s for Admin/active QR, 10s idle)
@@ -1461,7 +1609,8 @@ export default function App() {
         password: '',
         avatarUrl: user.photoURL || undefined,
         otpVerified: true,
-        termsAccepted: false,
+        // Leave undefined on the temporary optimistic fallback so returning users never flash the Terms popup before Firestore responds
+        termsAccepted: undefined,
         registeredAt: new Date().toLocaleString('lo-LA'),
         addresses: [],
         bankAccounts: [],
@@ -1496,35 +1645,63 @@ export default function App() {
         uid: user.uid,
       });
 
-      void ensureAndLoadUserCloudAccount(user, fallbackProfile, fallbackWorkspace)
+      void ensureAndLoadUserCloudAccount(
+        user,
+        { ...fallbackProfile, termsAccepted: false },
+        fallbackWorkspace
+      )
         .then(({ profile, workspace }) => {
+          const acceptedAlready =
+            profile.termsAccepted === true ||
+            isCustomerTermsAcceptedLocally({ ...profile, firebaseUid: user.uid });
+          const resolvedProfile: CustomerProfile = acceptedAlready
+            ? {
+                ...profile,
+                firebaseUid: user.uid,
+                termsAccepted: true,
+                termsAcceptedAt:
+                  profile.termsAcceptedAt || new Date().toISOString(),
+              }
+            : { ...profile, firebaseUid: user.uid };
+
           // Bind verified Firebase user to server HttpOnly cookie backup for mobile browsers
-          void establishServerCustomerBridge(user, profile);
+          void establishServerCustomerBridge(user, resolvedProfile);
 
           isHydratingRemoteRef.current = true;
           setRegisteredCustomers((prev) => {
-            const exists = prev.some((c) => c.customerId === profile.customerId);
+            const exists = prev.some(
+              (c) => c.customerId === resolvedProfile.customerId
+            );
             const cleaned = prev.filter(
               (c) =>
-                c.customerId === profile.customerId ||
+                c.customerId === resolvedProfile.customerId ||
                 c.customerId !== fallbackProfile.customerId ||
-                profile.customerId === fallbackProfile.customerId
+                resolvedProfile.customerId === fallbackProfile.customerId
             );
             return exists
               ? cleaned.map((c) =>
-                  c.customerId === profile.customerId ? { ...c, ...profile } : c
+                  c.customerId === resolvedProfile.customerId
+                    ? {
+                        ...c,
+                        ...resolvedProfile,
+                        termsAccepted: Boolean(
+                          c.termsAccepted === true ||
+                            resolvedProfile.termsAccepted === true
+                        ),
+                      }
+                    : c
                 )
-              : [profile, ...cleaned];
+              : [resolvedProfile, ...cleaned];
           });
-          setCurrentCustomerId(profile.customerId);
+          setCurrentCustomerId(resolvedProfile.customerId);
           setSessionExpiresAt(Date.now() + AUTH_SESSION_DURATION_MS);
           setIsRestoringSession(false);
-          if (profile.termsAccepted) {
-            setTermsAcceptedCustomerIds((prev) =>
-              prev.includes(profile.customerId)
-                ? prev
-                : [...prev, profile.customerId]
-            );
+          if (acceptedAlready) {
+            markCustomerTermsAcceptedLocally(resolvedProfile);
+            setShowPostLoginTerms(false);
+            if (profile.termsAccepted !== true) {
+              syncProfileMutation(resolvedProfile);
+            }
           }
           if (!isPushingLocalSyncRef.current) {
             setCart(workspace.cart);
@@ -1549,6 +1726,12 @@ export default function App() {
                     ? {
                         ...c,
                         ...partialProfile,
+                        termsAccepted: Boolean(
+                          c.termsAccepted === true ||
+                            partialProfile.termsAccepted === true
+                        ),
+                        termsAcceptedAt:
+                          partialProfile.termsAcceptedAt || c.termsAcceptedAt,
                         addresses: partialProfile.addresses ?? c.addresses,
                         bankAccounts: partialProfile.bankAccounts ?? c.bankAccounts,
                       }
@@ -1556,9 +1739,12 @@ export default function App() {
                 )
               );
               if (partialProfile.termsAccepted) {
-                setTermsAcceptedCustomerIds((prev) =>
-                  prev.includes(targetId) ? prev : [...prev, targetId]
-                );
+                markCustomerTermsAcceptedLocally({
+                  customerId: targetId,
+                  firebaseUid: user.uid,
+                  phone: partialProfile.phone,
+                });
+                setShowPostLoginTerms(false);
               }
               window.setTimeout(() => {
                 isHydratingRemoteRef.current = false;
@@ -4329,22 +4515,29 @@ export default function App() {
 
   const hasCustomerAcceptedTerms = useCallback(
     (customer: CustomerProfile) => {
-      return termsAcceptedCustomerIds.includes(customer.customerId);
+      if (customer.termsAccepted === true) return true;
+      const keys = buildTermsAcceptedKeys(customer);
+      return (
+        keys.some((k) => termsAcceptedCustomerIds.includes(k)) ||
+        isCustomerTermsAcceptedLocally(customer)
+      );
     },
-    [termsAcceptedCustomerIds]
+    [isCustomerTermsAcceptedLocally, termsAcceptedCustomerIds]
   );
 
-  // Prevent bypassing the mandatory first-login Terms modal by refreshing while unaccepted
+  // Show the Terms acceptance modal ONLY once for new members who have explicitly unaccepted terms (termsAccepted === false)
   useEffect(() => {
-    if (
-      currentCustomer &&
-      !showAuthGate &&
-      currentCustomer.termsAccepted === false &&
-      !termsAcceptedCustomerIds.includes(currentCustomer.customerId)
-    ) {
+    if (!currentCustomer || showAuthGate || isRestoringSession) {
+      return;
+    }
+    if (hasCustomerAcceptedTerms(currentCustomer)) {
+      setShowPostLoginTerms(false);
+      return;
+    }
+    if (currentCustomer.termsAccepted === false) {
       setShowPostLoginTerms(true);
     }
-  }, [currentCustomer, showAuthGate, termsAcceptedCustomerIds]);
+  }, [currentCustomer, showAuthGate, isRestoringSession, hasCustomerAcceptedTerms]);
 
   const normalizePhoneCanonical = useCallback((raw: string): string => {
     const digits = raw
@@ -4564,17 +4757,31 @@ export default function App() {
       setShowAuthGate(false);
       setShowSplashAd(false);
 
-      if (!profile.termsAccepted) {
+      const regTermsAccepted = hasCustomerAcceptedTerms({
+        ...profile,
+        firebaseUid: user.uid,
+      });
+      const resolvedRegProfile: CustomerProfile = regTermsAccepted
+        ? {
+            ...profile,
+            firebaseUid: user.uid,
+            termsAccepted: true,
+            termsAcceptedAt: profile.termsAcceptedAt || new Date().toISOString(),
+          }
+        : { ...profile, firebaseUid: user.uid };
+      setRegisteredCustomers([resolvedRegProfile]);
+      if (!regTermsAccepted) {
         setTermsSessionKey((k) => k + 1);
         setShowPostLoginTerms(true);
       } else {
+        markCustomerTermsAcceptedLocally(resolvedRegProfile);
         setShowPostLoginTerms(false);
       }
       window.setTimeout(() => {
         isHydratingRemoteRef.current = false;
       }, 60);
 
-      void establishServerCustomerBridge(user, profile);
+      void establishServerCustomerBridge(user, resolvedRegProfile);
       setIsRestoringSession(false);
 
       showToast(`ລົງທະບຽນສຳເລັດ! ຍິນດີຕ້ອນຮັບ ${profile.fullName}`);
@@ -4687,11 +4894,25 @@ export default function App() {
       setShowAuthGate(false);
       setShowSplashAd(false);
 
-      if (profile.termsAccepted) {
-        setTermsAcceptedCustomerIds((prev) =>
-          prev.includes(profile.customerId) ? prev : [...prev, profile.customerId]
-        );
+      const loginTermsAccepted = hasCustomerAcceptedTerms({
+        ...profile,
+        firebaseUid: user.uid,
+      });
+      const resolvedLoginProfile: CustomerProfile = loginTermsAccepted
+        ? {
+            ...profile,
+            firebaseUid: user.uid,
+            termsAccepted: true,
+            termsAcceptedAt: profile.termsAcceptedAt || new Date().toISOString(),
+          }
+        : { ...profile, firebaseUid: user.uid };
+      setRegisteredCustomers([resolvedLoginProfile]);
+      if (loginTermsAccepted) {
+        markCustomerTermsAcceptedLocally(resolvedLoginProfile);
         setShowPostLoginTerms(false);
+        if (profile.termsAccepted !== true) {
+          syncProfileMutation(resolvedLoginProfile);
+        }
       } else {
         setTermsSessionKey((k) => k + 1);
         setShowPostLoginTerms(true);
@@ -4700,7 +4921,7 @@ export default function App() {
         isHydratingRemoteRef.current = false;
       }, 60);
 
-      void establishServerCustomerBridge(user, profile);
+      void establishServerCustomerBridge(user, resolvedLoginProfile);
       setIsRestoringSession(false);
 
       showToast(`ເຂົ້າສູ່ລະບົບສຳເລັດ (${profile.fullName})`);
@@ -4762,19 +4983,49 @@ export default function App() {
     setShowAuthGate(false);
     setShowSplashAd(false);
 
-    if (!termsAcceptedCustomerIds.includes(profile.customerId)) {
+    const googleTermsAccepted = hasCustomerAcceptedTerms({
+      ...profile,
+      firebaseUid: user.uid,
+    });
+    const resolvedGoogleProfile: CustomerProfile = googleTermsAccepted
+      ? {
+          ...profile,
+          firebaseUid: user.uid,
+          termsAccepted: true,
+          termsAcceptedAt: profile.termsAcceptedAt || new Date().toISOString(),
+        }
+      : { ...profile, firebaseUid: user.uid };
+
+    if (googleTermsAccepted) {
+      setRegisteredCustomers((prev) =>
+        prev.map((c) =>
+          c.customerId === resolvedGoogleProfile.customerId
+            ? { ...c, ...resolvedGoogleProfile }
+            : c
+        )
+      );
+      markCustomerTermsAcceptedLocally(resolvedGoogleProfile);
+      setShowPostLoginTerms(false);
+      if (profile.termsAccepted !== true) {
+        syncProfileMutation(resolvedGoogleProfile);
+      }
+    } else {
       setTermsSessionKey((k) => k + 1);
       setShowPostLoginTerms(true);
-    } else {
-      setShowPostLoginTerms(false);
     }
     window.setTimeout(() => {
       isHydratingRemoteRef.current = false;
     }, 60);
-    void establishServerCustomerBridge(user, profile);
+    void establishServerCustomerBridge(user, resolvedGoogleProfile);
     setIsRestoringSession(false);
     showToast(`ເຂົ້າສູ່ລະບົບດ້ວຍ Google ສຳເລັດ (${profile.fullName})`);
-  }, [establishServerCustomerBridge, showToast, termsAcceptedCustomerIds]);
+  }, [
+    establishServerCustomerBridge,
+    hasCustomerAcceptedTerms,
+    markCustomerTermsAcceptedLocally,
+    showToast,
+    syncProfileMutation,
+  ]);
 
   const handleLoginSuccess = (customer: CustomerProfile) => {
     if (customer.blocked) {
@@ -4802,6 +5053,7 @@ export default function App() {
       setTermsSessionKey((k) => k + 1);
       setShowPostLoginTerms(true);
     } else {
+      markCustomerTermsAcceptedLocally(customer);
       setShowPostLoginTerms(false);
     }
     showToast(`ເຂົ້າສູ່ລະບົບສຳເລັດ (${customer.fullName})`);
@@ -4813,27 +5065,42 @@ export default function App() {
       const target = registeredCustomersRef.current.find(
         (c) => c.customerId === currentCustomerId
       );
+      const fbUid = target?.firebaseUid || firebaseUserRef.current?.uid;
       const updated = target
-        ? { ...target, termsAccepted: true, termsAcceptedAt: acceptedAt }
+        ? {
+            ...target,
+            firebaseUid: fbUid,
+            termsAccepted: true,
+            termsAcceptedAt: acceptedAt,
+          }
         : null;
       setRegisteredCustomers((prev) =>
         prev.map((c) =>
           c.customerId === currentCustomerId
-            ? { ...c, termsAccepted: true, termsAcceptedAt: acceptedAt }
+            ? {
+                ...c,
+                firebaseUid: fbUid || c.firebaseUid,
+                termsAccepted: true,
+                termsAcceptedAt: acceptedAt,
+              }
             : c
         )
       );
-      setTermsAcceptedCustomerIds((prev) =>
-        prev.includes(currentCustomerId) ? prev : [...prev, currentCustomerId]
-      );
+      markCustomerTermsAcceptedLocally({
+        customerId: currentCustomerId,
+        firebaseUid: fbUid,
+        phone: target?.phone,
+      });
       if (updated) {
         syncProfileMutation(updated);
+        // Also persist directly to Express server even if the server bridge cookie was still settling
+        void syncCustomerAccountToServer({ profile: updated }).catch(() => {});
       }
     }
     setShowPostLoginTerms(false);
     setSplashAdKey((k) => k + 1);
     setShowSplashAd(true);
-  }, [currentCustomerId, syncProfileMutation]);
+  }, [currentCustomerId, markCustomerTermsAcceptedLocally, syncProfileMutation]);
 
   const handleCloseSplashAd = useCallback(() => {
     setShowSplashAd(false);

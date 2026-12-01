@@ -882,7 +882,10 @@ const DEFAULT_BRANDS_BY_CATEGORY: Record<Exclude<PresetProductCategory, 'all'>, 
   'home-living': ['Mini Home', 'MUJI Living', 'IKEA Style', 'Xiaomi Home'],
 };
 
-function buildMixedCatalogProducts(): Product[] {
+function buildMixedCatalogProducts(): {
+  products: Product[];
+  removedIds: Set<string>;
+} {
   const originalUnique: Product[] = [];
   let serialNum = 1;
 
@@ -995,12 +998,18 @@ function buildMixedCatalogProducts(): Product[] {
     if (originalUnique[i]) interleaved.push(originalUnique[i]);
   }
 
-  // Distribute randomly/interleaved across ALL 36 stores (st-01 .. st-36), guarantee realistic market full+discount price,
-  // and attach a product presentation/review video to EVERY SINGLE product (100% coverage)
+  // Keep exactly half of the sample products (evenly interleaved across all categories)
+  const halfSampleCount = Math.ceil(interleaved.length / 2);
+  const keptSampleProducts = interleaved.slice(0, halfSampleCount);
+  const removedSampleProducts = interleaved.slice(halfSampleCount);
+
+  // Distribute randomly/interleaved across ALL 18 remaining sample stores (st-01 .. st-18),
+  // guarantee realistic market full+discount price, and attach a product presentation/review video
+  const SAMPLE_STORE_COUNT = 18;
   const DISCOUNT_CYCLE = [15, 18, 20, 22, 25, 28, 16, 24, 30, 19];
-  const finalized: Product[] = interleaved.map((prod, idx) => {
-    // Coprime stride (11 mod 36) ensures every 36 products cover all 36 stores evenly without repeating category clusters
-    const assignedStoreNum = ((idx * 11 + 5) % 36) + 1;
+  const finalized: Product[] = keptSampleProducts.map((prod, idx) => {
+    // Coprime stride (5 mod 18) ensures every 18 products cover all 18 stores evenly without repeating category clusters
+    const assignedStoreNum = ((idx * 5 + 3) % SAMPLE_STORE_COUNT) + 1;
     const assignedStoreId = `st-${String(assignedStoreNum).padStart(2, '0')}`;
 
     const hasDiscount =
@@ -1037,7 +1046,12 @@ function buildMixedCatalogProducts(): Product[] {
     };
   });
 
-  return finalized;
+  return {
+    products: finalized,
+    removedIds: new Set(removedSampleProducts.map((p) => p.id)),
+  };
 }
 
-export const DEFAULT_PRODUCTS: Product[] = buildMixedCatalogProducts();
+const CATALOG_BUILD = buildMixedCatalogProducts();
+export const DEFAULT_PRODUCTS: Product[] = CATALOG_BUILD.products;
+export const REMOVED_SAMPLE_PRODUCT_IDS: ReadonlySet<string> = CATALOG_BUILD.removedIds;

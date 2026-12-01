@@ -447,7 +447,8 @@ export async function saveUserProfileToCloud(
       fullName: safeDisplayName,
       phone: safePhone,
       otpVerified: true,
-      termsAccepted: profile.termsAccepted !== false,
+      termsAccepted:
+        existingPriv?.termsAccepted === true || profile.termsAccepted === true,
       registeredAt:
         existingPriv?.registeredAt ||
         trimMax(profile.registeredAt || new Date().toLocaleString('lo-LA'), 64),
@@ -460,8 +461,13 @@ export async function saveUserProfileToCloud(
     if (profile.avatarFrameColor) {
       privPayload.avatarFrameColor = trimMax(profile.avatarFrameColor, 64);
     }
-    if (profile.termsAcceptedAt) {
-      privPayload.termsAcceptedAt = trimMax(profile.termsAcceptedAt, 64);
+    const resolvedTermsAcceptedAt =
+      profile.termsAcceptedAt ||
+      (typeof existingPriv?.termsAcceptedAt === 'string'
+        ? existingPriv.termsAcceptedAt
+        : '');
+    if (resolvedTermsAcceptedAt) {
+      privPayload.termsAcceptedAt = trimMax(resolvedTermsAcceptedAt, 64);
     }
     if (Array.isArray(profile.savedVoucherCodes)) {
       privPayload.savedVoucherCodes = profile.savedVoucherCodes
