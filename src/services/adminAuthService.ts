@@ -540,6 +540,7 @@ export async function createManagedAdminAccount(payload: {
   adminId: string;
   password: string;
   role: 'admin' | 'shop_owner';
+  shopType?: import('../types/shop').ShopType;
   storeId?: string;
   storeName?: string;
   bankId?: import('../types/shop').CustomerBankId;
@@ -590,6 +591,7 @@ export async function updateManagedAdminAccount(
     phone?: string;
     adminId?: string;
     role?: 'admin' | 'shop_owner';
+    shopType?: import('../types/shop').ShopType;
     storeId?: string;
     storeName?: string;
     bankId?: import('../types/shop').CustomerBankId;

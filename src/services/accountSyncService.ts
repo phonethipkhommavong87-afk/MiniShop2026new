@@ -76,7 +76,15 @@ export interface AdminFullSyncSnapshot {
 async function parseResponse<T>(res: Response): Promise<T> {
   const data = (await res.json().catch(() => ({}))) as T & { error?: string };
   if (!res.ok) {
-    throw new Error(data.error || `Request failed (${res.status})`);
+    const fallbackMsg =
+      res.status === 404
+        ? 'ບໍ່ພົບເສັ້ນທາງ API ໃນເຊີບເວີ (404) ກະລຸນາລີເຟຣຊໜ້າເວັບແລ້ວລອງໃໝ່'
+        : res.status === 413
+        ? 'ຂະໜາດຮູບພາບໃຫຍ່ເກີນໄປ ກະລຸນາເລືອກຮູບພາບຂະໜາດນ້ອຍລົງ'
+        : res.status === 401
+        ? 'ເຊສຊັນໝົດອາຍຸ ກະລຸນາເຂົ້າສູ່ລະບົບໃໝ່ອີກຄັ້ງ'
+        : `ບໍ່ສາມາດບັນທຶກຂໍ້ມູນໄດ້ (${res.status})`;
+    throw new Error(data.error || fallbackMsg);
   }
   return data;
 }
@@ -501,12 +509,31 @@ export async function adminCreateFullShopOwnerOnServer(
   account: import('../types/shop').ManagedAdminAccount;
   stores: StoreProfile[];
 }> {
-  const res = await fetch('/api/admin/shop-owners/full', {
+  const headers = getAdminAuthHeaders(true);
+  const bodyStr = JSON.stringify({
+    ...payload,
+    role: 'shop_owner',
+    displayName: payload.ownerFullName,
+    adminId: payload.shopCode,
+  });
+
+  let res = await fetch('/api/admin/shop-owners/full', {
     method: 'POST',
     credentials: 'include',
-    headers: getAdminAuthHeaders(true),
-    body: JSON.stringify(payload),
+    headers,
+    body: bodyStr,
   });
+
+  // Resilient fallback if an older/cached proxy only routes /api/admin/accounts
+  if (res.status === 404) {
+    res = await fetch('/api/admin/accounts', {
+      method: 'POST',
+      credentials: 'include',
+      headers,
+      body: bodyStr,
+    });
+  }
+
   return parseResponse<{
     ok: boolean;
     application: ShopApplicationRecord;

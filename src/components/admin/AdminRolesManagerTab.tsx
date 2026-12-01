@@ -133,6 +133,7 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
   const [editPhone, setEditPhone] = useState('');
   const [editAdminId, setEditAdminId] = useState('');
   const [editRole, setEditRole] = useState<'admin' | 'shop_owner'>('shop_owner');
+  const [editShopType, setEditShopType] = useState<ShopType>('general');
   const [editStoreId, setEditStoreId] = useState('');
   const [editBankId, setEditBankId] = useState<CustomerBankId>('bcel_one');
   const [editBankAccountName, setEditBankAccountName] = useState('');
@@ -174,10 +175,22 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
   }, []);
 
   useEffect(() => {
-    if (showCreateForm && newRole === 'shop_owner') {
-      void regenerateAutoShopId(shopType);
+    if (!showCreateForm) return;
+    if (newRole === 'shop_owner') {
+      let cancelled = false;
+      void fetchGeneratedShopCode(shopType).then((code) => {
+        if (!cancelled) {
+          setNewAdminId(code);
+        }
+      });
+      return () => {
+        cancelled = true;
+      };
     }
-  }, [showCreateForm, newRole, shopType, regenerateAutoShopId]);
+    setNewAdminId((prev) =>
+      /^(SHOP|GAMESHOP)-\d{4}$/i.test(prev.trim()) ? '' : prev
+    );
+  }, [showCreateForm, newRole, shopType]);
 
   const handlePickShopOwnerPhoto = async (
     setter: (val: string) => void,
@@ -355,6 +368,12 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
     setEditPhone(acc.phone);
     setEditAdminId(acc.adminId);
     setEditRole(acc.role === 'shop_owner' ? 'shop_owner' : 'admin');
+    const matchedStore = stores.find((s) => s.id === acc.storeId);
+    setEditShopType(
+      acc.shopType === 'game_topup' || matchedStore?.shopType === 'game_topup'
+        ? 'game_topup'
+        : 'general'
+    );
     setEditStoreId(acc.storeId || stores[0]?.id || '');
     setEditBankId((acc.bankId as CustomerBankId) || 'bcel_one');
     setEditBankAccountName(acc.bankAccountName || '');
@@ -377,6 +396,7 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
         phone: editPhone.trim(),
         adminId: editAdminId.trim(),
         role: editRole,
+        shopType: editRole === 'shop_owner' ? editShopType : undefined,
         storeId: editRole === 'shop_owner' ? editStoreId : undefined,
         storeName: editRole === 'shop_owner' ? selectedStore?.name : undefined,
         bankId: editRole === 'shop_owner' ? editBankId : undefined,
@@ -1312,6 +1332,7 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
               </div>
 
               {(inspectedAccount.logoUrl ||
+                inspectedAccount.bannerUrl ||
                 inspectedAccount.docFrontImageUrl ||
                 inspectedAccount.docBackImageUrl ||
                 inspectedAccount.docSelfieImageUrl ||
@@ -1320,10 +1341,11 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
                   <p className="font-bold text-slate-800">
                     ເອກະສານ ແລະ ຮູບພາບຍ້ອນຫຼັງ (ກົດທີ່ຮູບເພື່ອຊູມ)
                   </p>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
                     {(
                       [
                         { label: 'ໂລໂກ້ຮ້ານ', url: inspectedAccount.logoUrl },
+                        { label: 'ແບນເນີ/ພື້ນຫຼັງ', url: inspectedAccount.bannerUrl },
                         { label: 'ດ້ານໜ້າເອກະສານ', url: inspectedAccount.docFrontImageUrl },
                         { label: 'ດ້ານຫຼັງເອກະສານ', url: inspectedAccount.docBackImageUrl },
                         { label: 'ຮູບຄູ່ເອກະສານ', url: inspectedAccount.docSelfieImageUrl },
@@ -1524,6 +1546,36 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
 
             {editRole === 'shop_owner' && (
               <div className="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200 space-y-3">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-slate-700">ປະເພດຮ້ານຄ້າ</label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setEditShopType('general')}
+                      className={`px-3 py-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                        editShopType === 'general'
+                          ? 'bg-white border-sky-600 text-sky-900 shadow-xs'
+                          : 'bg-white/60 border-amber-200 text-slate-600 hover:border-sky-300'
+                      }`}
+                    >
+                      <Store className="w-3.5 h-3.5 text-sky-600" />
+                      <span>ຮ້ານຄ້າທົ່ວໄປ</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditShopType('game_topup')}
+                      className={`px-3 py-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                        editShopType === 'game_topup'
+                          ? 'bg-white border-indigo-600 text-indigo-900 shadow-xs'
+                          : 'bg-white/60 border-amber-200 text-slate-600 hover:border-indigo-300'
+                      }`}
+                    >
+                      <Gamepad2 className="w-3.5 h-3.5 text-indigo-600" />
+                      <span>ຮ້ານເຕີມເກມ</span>
+                    </button>
+                  </div>
+                </div>
+
                 <div className="space-y-1">
                   <label className="text-xs font-semibold text-slate-700">ຮ້ານຄ້າທີ່ດູແລ</label>
                   <select
