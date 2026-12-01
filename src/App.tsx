@@ -14,6 +14,7 @@ import {
   CustomerKycData,
   CustomerProfile,
   DiscountVoucher,
+  GameTopUpPackage,
   ManagedAdminAccount,
   OrderFulfillmentStage,
   OrderRecord,
@@ -23,6 +24,7 @@ import {
   ProductCategory,
   ProductSize,
   ProductVariant,
+  PromoAdRecord,
   SavedAddress,
   SavedBankAccount,
   ShopApplicationFieldRejection,
@@ -113,9 +115,11 @@ import {
   deleteUnpaidOrderOnServer,
   fetchAdminFullSyncSnapshot,
   fetchCustomerSessionSnapshot,
+  fetchPromoAdsFromServer,
   fetchPublicStorefrontSnapshot,
   loginCustomerOnServer,
   logoutCustomerOnServer,
+  pingCustomerPresenceOnServer,
   registerCustomerOnServer,
   resetCustomerPasswordOnServer,
   submitShopApplicationOnServer,
@@ -666,6 +670,7 @@ export default function App() {
     return [...custom, ...merged];
   });
   const [vouchers, setVouchers] = useState<DiscountVoucher[]>([]);
+  const [promoAds, setPromoAds] = useState<PromoAdRecord[]>([]);
   const [gameTopUps, setGameTopUps] = useState<GameTopUpItem[]>(() =>
     normalizeGameTopUpList(
       readStorage<GameTopUpItem[]>(STORAGE_KEYS.GAME_TOPUPS, GAME_TOPUP_LIST)
@@ -1039,6 +1044,9 @@ export default function App() {
       }
       if (Array.isArray(shared.gameTopUps) && shared.gameTopUps.length > 0) {
         setGameTopUps(normalizeGameTopUpList(shared.gameTopUps));
+      }
+      if (Array.isArray(shared.ads)) {
+        setPromoAds(shared.ads);
       }
     },
     []
@@ -1465,6 +1473,20 @@ export default function App() {
         return;
       }
 
+      if (evt.type === 'ads_updated') {
+        void fetchPromoAdsFromServer()
+          .then((freshAds) => setPromoAds(freshAds))
+          .catch(() => {});
+        return;
+      }
+
+      if (evt.type === 'presence_updated') {
+        if (adminAuthenticatedRef.current) {
+          void hydrateAdminFullSnapshot().catch(() => {});
+        }
+        return;
+      }
+
       // Debounce rapid bursts of server events cleanly
       if (debounceTimer !== null) {
         window.clearTimeout(debounceTimer);
@@ -1511,6 +1533,33 @@ export default function App() {
     hydrateAdminFullSnapshot,
     hydrateCustomerSessionSnapshot,
   ]);
+
+  // Initial load of Promo Ads
+  useEffect(() => {
+    void fetchPromoAdsFromServer()
+      .then((freshAds) => setPromoAds(freshAds))
+      .catch(() => {});
+  }, []);
+
+  // Real-time Customer Online/Offline & Device Presence Heartbeat (every 30s + tab focus)
+  useEffect(() => {
+    if (!currentCustomerId) {
+      return;
+    }
+    const ping = () => {
+      void pingCustomerPresenceOnServer();
+    };
+    ping();
+    const interval = window.setInterval(ping, 30_000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') ping();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [currentCustomerId]);
 
   // If a fresh account reset just ran on this browser, also sign out any lingering server/Firebase sessions
   const isClearingResetAuthRef = useRef<boolean>(DID_RESET_ACCOUNTS_THIS_LOAD);
@@ -6780,6 +6829,12 @@ export default function App() {
             products={products}
             stores={stores}
             gameTopUps={gameTopUps}
+            generalBannerAds={promoAds.filter(
+              (a) => a.adType === 'banner' && a.shopType === 'general'
+            )}
+            gameBannerAds={promoAds.filter(
+              (a) => a.adType === 'banner' && a.shopType === 'game_topup'
+            )}
             language={language}
             couponClaimed={welcomeCouponClaimed}
             couponUsed={couponUsed}
@@ -6883,8 +6938,89 @@ export default function App() {
             game={selectedGameTopUp}
             games={gameTopUps}
             stores={stores}
+            fallbackBankSettings={bankSettings}
             onSelectGame={(nextGame) => setSelectedGameTopUp(nextGame)}
             onOpenStoreChat={(store) => setActiveStoreChat({ store })}
+            onSubmitGameTopUpOrder={({
+              game,
+              store,
+              pkg,
+              customFields,
+              amount,
+              slipUrl,
+            }: {
+              game: GameTopUpItem;
+              store?: StoreProfile;
+              pkg?: GameTopUpPackage;
+              customFields: Record<string, string>;
+              amount: number;
+              slipUrl?: string;
+            }) => {
+              const orderId = `GAME-${Date.now().toString(36).toUpperCase().slice(-6)}`;
+              const fieldsSummary = Object.entries(customFields)
+                .filter(([, v]) => Boolean(v))
+                .map(([k, v]) => `${k}: ${v}`)
+                .join(' · ');
+              const pkgText = pkg ? `${pkg.name} (${pkg.amountLabel})` : game.currencyName;
+              const costAmount = pkg?.costPrice || 0;
+              const newGameOrder: OrderRecord = {
+                orderId,
+                orderDate: new Date().toLocaleString('lo-LA'),
+                orderTimestamp: Date.now(),
+                customerId: currentCustomer.customerId,
+                customerName: currentCustomer.fullName || 'ລູກຄ້າເຕີມເກມ',
+                customerPhone: currentCustomer.phone || '-',
+                province: store?.city?.lo || 'ນະຄອນຫຼວງວຽງຈັນ',
+                shippingBranch: 'ເຕີມເກມອອນລາຍ (Digital Top-Up)',
+                note: fieldsSummary || 'ເຕີມເກມອອນລາຍ',
+                itemsSummary: `[ເຕີມເກມ] ${game.name} - ${pkgText}${
+                  fieldsSummary ? ` (${fieldsSummary})` : ''
+                }`,
+                items: [
+                  {
+                    productId: game.id,
+                    sku: pkg?.id || game.id,
+                    name: `${game.name} - ${pkgText}`,
+                    variant: store?.name || game.storeName || 'ຮ້ານເຕີມເກມ',
+                    quantity: 1,
+                    unitPrice: amount,
+                    unitCost: costAmount > 0 ? costAmount : undefined,
+                    image: pkg?.imageUrl || game.logoUrl || game.image,
+                    storeId: store?.id || game.storeId,
+                    storeName: store?.name || game.storeName,
+                  },
+                ],
+                subtotal: amount,
+                totalCost: costAmount > 0 ? costAmount : undefined,
+                netProfit: costAmount > 0 ? amount - costAmount : undefined,
+                shippingFee: 0,
+                total: amount,
+                paymentMethod: 'bcel_one',
+                paymentMethodLabel: store?.gamePaymentConfig?.bankName || 'QR ໂອນເງິນເຕີມເກມ',
+                paymentStatus: 'ລໍຖ້າຊຳລະ',
+                paymentApprovalState: 'waiting',
+                paymentAccountUsed: store?.gamePaymentConfig
+                  ? `${store.gamePaymentConfig.bankName} · ${store.gamePaymentConfig.accountNumber}`
+                  : `${bankSettings.bankName} · ${bankSettings.accountNumber}`,
+                paymentSlipUrl: slipUrl,
+                trackingStatus: 'ຮ້ານຄ້າຮັບອໍເດີ້ແລ້ວ',
+                fulfillmentStage: 'pending_payment',
+                orderType: 'game_topup',
+                gameTopUpMeta: {
+                  gameId: game.id,
+                  gameName: game.name,
+                  storeId: store?.id || game.storeId,
+                  storeName: store?.name || game.storeName,
+                  packageId: pkg?.id,
+                  packageName: pkg?.name || game.name,
+                  amountLabel: pkg?.amountLabel || game.currencyName,
+                  customFields,
+                },
+              };
+              setOrders((prev) => [newGameOrder, ...prev]);
+              void upsertCustomerOrderOnServer(newGameOrder);
+              showToast(`ສົ່ງຄຳສັ່ງເຕີມເກມ #${orderId} ຮຽບຮ້ອຍແລ້ວ`);
+            }}
             language={language}
             onBack={handleGoBack}
             onGoHome={() => navigateTo('home')}
@@ -7084,7 +7220,12 @@ export default function App() {
               gameTopUps={gameTopUps}
               onSaveGameTopUp={handleSaveGameTopUp}
               onDeleteGameTopUp={handleDeleteGameTopUp}
+              promoAds={promoAds}
+              onPromoAdsChange={setPromoAds}
               registeredCustomers={registeredCustomers}
+              onCustomersBulkUpdated={() => {
+                void hydrateAdminFullSnapshot();
+              }}
               onResetCustomerPassword={handleResetCustomerPassword}
               onAdminUpdateCustomerKyc={handleAdminUpdateCustomerKyc}
               onApproveCustomerKyc={handleApproveCustomerKyc}
@@ -7349,12 +7490,23 @@ export default function App() {
         onAcceptAll={handleAcceptPostLoginTerms}
       />
 
-      {/* 3-Second Promotional Ad Popup Shown Right After Accepting Terms */}
+      {/* 3-Card Real-Time Promotional Ad Popup (Rotates Every 5 Minutes Endlessly) */}
       <SplashAdModal
         open={showSplashAd}
         sessionKey={splashAdKey}
         language={language}
+        popupAds={promoAds.filter((a) => a.adType === 'popup')}
+        products={products}
+        gameTopUps={gameTopUps}
         onClose={handleCloseSplashAd}
+        onSelectProduct={(productId) => {
+          const found = products.find((p) => p.id === productId);
+          if (found) setSelectedProduct(found);
+        }}
+        onSelectGame={(gm) => {
+          setSelectedGameTopUp(gm);
+          navigateTo('game-topup');
+        }}
         onViewPromotions={() => {
           setShowSplashAd(false);
           setCatalogCollection('promotion');

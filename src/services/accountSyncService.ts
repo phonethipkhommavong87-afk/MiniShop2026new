@@ -7,8 +7,11 @@ import {
   CustomerProfile,
   OrderRecord,
   Product,
+  PromoAdRecord,
+  PromoAdType,
   ShopApplicationFieldRejection,
   ShopApplicationRecord,
+  ShopType,
   StoreChatMessage,
   StoreProfile,
 } from '../types/shop';
@@ -47,6 +50,7 @@ export interface SharedStorefrontSnapshot {
   chats?: Record<string, StoreChatMessage[]>;
   vouchers?: import('../types/shop').DiscountVoucher[];
   gameTopUps?: GameTopUpItem[];
+  ads?: PromoAdRecord[];
 }
 
 export interface CustomerSessionSnapshot {
@@ -566,4 +570,101 @@ export async function fetchSupportChatSessionsFromServer(
     return null;
   }
 }
+
+// =========================================================================
+// CUSTOMER PRESENCE HEARTBEAT, BULK ACTIONS, VIDEO UPLOAD & PROMO ADS API
+// =========================================================================
+
+export async function pingCustomerPresenceOnServer(): Promise<void> {
+  try {
+    await fetch('/api/customer/presence', {
+      method: 'POST',
+      credentials: 'include',
+      headers: getCustomerAuthHeaders(true),
+      body: JSON.stringify({}),
+    });
+  } catch {
+    // non-fatal when offline
+  }
+}
+
+export async function adminBulkCustomersActionOnServer(payload: {
+  action: 'block' | 'unblock' | 'delete';
+  customerIds: string[];
+  password?: string;
+}): Promise<{ ok: boolean; affected: number }> {
+  const res = await fetch('/api/admin/customers/bulk', {
+    method: 'POST',
+    credentials: 'include',
+    headers: getAdminAuthHeaders(true),
+    body: JSON.stringify(payload),
+  });
+  return parseResponse<{ ok: boolean; affected: number }>(res);
+}
+
+export async function uploadProductVideoOnServer(payload: {
+  dataUrl: string;
+  durationSec: number;
+}): Promise<{ ok: boolean; url: string; durationSec: number }> {
+  const res = await fetch('/api/admin/upload-video', {
+    method: 'POST',
+    credentials: 'include',
+    headers: getAdminAuthHeaders(true),
+    body: JSON.stringify(payload),
+  });
+  return parseResponse<{ ok: boolean; url: string; durationSec: number }>(res);
+}
+
+export async function fetchPromoAdsFromServer(): Promise<PromoAdRecord[]> {
+  try {
+    const res = await fetch('/api/ads', {
+      method: 'GET',
+      cache: 'no-store',
+      headers: { 'Cache-Control': 'no-cache' },
+    });
+    if (!res.ok) return [];
+    const data = (await res.json().catch(() => null)) as { ads?: PromoAdRecord[] } | null;
+    return Array.isArray(data?.ads) ? data.ads : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function createPromoAdOnServer(payload: {
+  adType: PromoAdType;
+  shopType: ShopType;
+  storeId: string;
+  storeName: string;
+  storeLogoUrl?: string;
+  itemId: string;
+  itemName: string;
+  itemPrice: number;
+  originalPrice?: number;
+  discountPercent: number;
+  stock: number;
+  imageUrl: string;
+  password: string;
+}): Promise<{ ok: boolean; ad: PromoAdRecord; ads: PromoAdRecord[] }> {
+  const res = await fetch('/api/ads/create', {
+    method: 'POST',
+    credentials: 'include',
+    headers: getAdminAuthHeaders(true),
+    body: JSON.stringify(payload),
+  });
+  return parseResponse<{ ok: boolean; ad: PromoAdRecord; ads: PromoAdRecord[] }>(res);
+}
+
+export async function deletePromoAdOnServer(
+  adId: string,
+  password: string
+): Promise<{ ok: boolean; ads: PromoAdRecord[] }> {
+  const res = await fetch(`/api/ads/${encodeURIComponent(adId)}`, {
+    method: 'DELETE',
+    credentials: 'include',
+    headers: getAdminAuthHeaders(true),
+    body: JSON.stringify({ password }),
+  });
+  return parseResponse<{ ok: boolean; ads: PromoAdRecord[] }>(res);
+}
+
 

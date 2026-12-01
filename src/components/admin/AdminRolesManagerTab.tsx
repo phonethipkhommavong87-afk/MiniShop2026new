@@ -106,6 +106,16 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
   const [shopDocSelfieUrl, setShopDocSelfieUrl] = useState('');
   const [shopOwnerFaceUrl, setShopOwnerFaceUrl] = useState('');
   const [creating, setCreating] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+
+  const clearFieldError = (key: string) => {
+    setFieldErrors((prev) => {
+      if (!prev[key]) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  };
 
   // Compact row detail/document inspection modal + lightbox
   const [inspectedAccount, setInspectedAccount] = useState<ManagedAdminAccount | null>(null);
@@ -188,16 +198,41 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
     e.preventDefault();
     setError(null);
     setFeedback(null);
+
+    const nextErrors: Record<string, string> = {};
+    if (!newDisplayName.trim()) {
+      nextErrors.newDisplayName = 'ກະລຸນາປ້ອນຊື່ຜູ້ໃຊ້ງານ';
+    }
+    if (newPhone.replace(/\D/g, '').length < 6) {
+      nextErrors.newPhone = 'ກະລຸນາປ້ອນເບີໂທລະສັບໃຫ້ຖືກຕ້ອງ';
+    }
+    if (!newAdminId.trim()) {
+      nextErrors.newAdminId =
+        newRole === 'shop_owner' ? 'ກະລຸນາສຸ່ມລະຫັດຮ້ານຄ້າ' : 'ກະລຸນາປ້ອນ Admin ID';
+    }
+    if (newPassword.trim().length < 4) {
+      nextErrors.newPassword = 'ກະລຸນາປ້ອນລະຫັດຜ່ານຢ່າງໜ້ອຍ 4 ຕົວອັກສອນ';
+    }
+    if (newRole === 'shop_owner') {
+      if (!shopStoreName.trim()) {
+        nextErrors.shopStoreName = 'ກະລຸນາປ້ອນຊື່ຮ້ານຄ້າ';
+      }
+      if (shopEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(shopEmail.trim())) {
+        nextErrors.shopEmail = 'ຮູບແບບອີເມວບໍ່ຖືກຕ້ອງ';
+      }
+    }
+
+    setFieldErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) {
+      setError('ກະລຸນາປ້ອນຂໍ້ມູນໃຫ້ຄົບຖ້ວນ ແລະ ຖືກຕ້ອງໃນຊ່ອງທີ່ຂຶ້ນຂອບສີແດງ');
+      return;
+    }
+
     setCreating(true);
     try {
       const selectedBank = CUSTOMER_BANK_OPTIONS.find((b) => b.id === newBankId);
 
       if (newRole === 'shop_owner') {
-        if (!shopStoreName.trim()) {
-          setError('ກະລຸນາປ້ອນຊື່ຮ້ານຄ້າ');
-          setCreating(false);
-          return;
-        }
         const res = await adminCreateFullShopOwnerOnServer({
           shopType,
           storeName: shopStoreName.trim(),
@@ -433,6 +468,7 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
       {showCreateForm && (
         <form
           onSubmit={handleCreateAccount}
+          noValidate
           className="bg-[#F5FAFF] border border-sky-200 rounded-2xl p-5 space-y-4 shadow-xs"
         >
           <div className="flex items-center justify-between">
@@ -493,24 +529,42 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
               <label className="text-xs font-semibold text-slate-700">ຊື່ຜູ້ໃຊ້ງານ *</label>
               <input
                 type="text"
-                required
                 value={newDisplayName}
-                onChange={(e) => setNewDisplayName(e.target.value)}
+                onChange={(e) => {
+                  setNewDisplayName(e.target.value);
+                  clearFieldError('newDisplayName');
+                }}
                 placeholder="ເຊັ່ນ ທ້າວ ສົມຊາຍ (ເຈົ້າຂອງຮ້ານ)"
-                className="w-full px-3 py-2 text-xs sm:text-sm bg-white border border-sky-200 rounded-xl focus:outline-none focus:border-sky-500"
+                className={`w-full px-3 py-2 text-xs sm:text-sm bg-white border rounded-xl focus:outline-none ${
+                  fieldErrors.newDisplayName
+                    ? 'border-rose-500 ring-2 ring-rose-200 bg-rose-50/40'
+                    : 'border-sky-200 focus:border-sky-500'
+                }`}
               />
+              {fieldErrors.newDisplayName && (
+                <p className="text-[11px] font-bold text-rose-600">{fieldErrors.newDisplayName}</p>
+              )}
             </div>
 
             <div className="space-y-1">
               <label className="text-xs font-semibold text-slate-700">ເບີໂທລະສັບ *</label>
               <input
                 type="tel"
-                required
                 value={newPhone}
-                onChange={(e) => setNewPhone(e.target.value)}
+                onChange={(e) => {
+                  setNewPhone(e.target.value);
+                  clearFieldError('newPhone');
+                }}
                 placeholder="020xxxxxxxx"
-                className="w-full px-3 py-2 text-xs sm:text-sm font-mono-tabular bg-white border border-sky-200 rounded-xl focus:outline-none focus:border-sky-500"
+                className={`w-full px-3 py-2 text-xs sm:text-sm font-mono-tabular bg-white border rounded-xl focus:outline-none ${
+                  fieldErrors.newPhone
+                    ? 'border-rose-500 ring-2 ring-rose-200 bg-rose-50/40'
+                    : 'border-sky-200 focus:border-sky-500'
+                }`}
               />
+              {fieldErrors.newPhone && (
+                <p className="text-[11px] font-bold text-rose-600">{fieldErrors.newPhone}</p>
+              )}
             </div>
 
             <div className="space-y-1">
@@ -531,7 +585,9 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
                     readOnly
                     value={newAdminId}
                     placeholder={shopType === 'game_topup' ? 'GAMESHOP-0001' : 'SHOP-0001'}
-                    className="flex-1 px-3 py-2 text-xs sm:text-sm font-mono-tabular font-extrabold bg-slate-100 text-sky-950 border border-sky-200 rounded-xl cursor-not-allowed select-all"
+                    className={`flex-1 px-3 py-2 text-xs sm:text-sm font-mono-tabular font-extrabold bg-slate-100 text-sky-950 border rounded-xl cursor-not-allowed select-all ${
+                      fieldErrors.newAdminId ? 'border-rose-500 ring-2 ring-rose-200' : 'border-sky-200'
+                    }`}
                   />
                   <button
                     type="button"
@@ -545,12 +601,21 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
               ) : (
                 <input
                   type="text"
-                  required
                   value={newAdminId}
-                  onChange={(e) => setNewAdminId(e.target.value)}
+                  onChange={(e) => {
+                    setNewAdminId(e.target.value);
+                    clearFieldError('newAdminId');
+                  }}
                   placeholder="Admin-02"
-                  className="w-full px-3 py-2 text-xs sm:text-sm font-mono-tabular bg-white border border-sky-200 rounded-xl focus:outline-none focus:border-sky-500"
+                  className={`w-full px-3 py-2 text-xs sm:text-sm font-mono-tabular bg-white border rounded-xl focus:outline-none ${
+                    fieldErrors.newAdminId
+                      ? 'border-rose-500 ring-2 ring-rose-200 bg-rose-50/40'
+                      : 'border-sky-200 focus:border-sky-500'
+                  }`}
                 />
+              )}
+              {fieldErrors.newAdminId && (
+                <p className="text-[11px] font-bold text-rose-600">{fieldErrors.newAdminId}</p>
               )}
             </div>
 
@@ -559,12 +624,17 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
               <div className="relative">
                 <input
                   type={showNewPass ? 'text' : 'password'}
-                  required
-                  minLength={4}
                   value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
+                  onChange={(e) => {
+                    setNewPassword(e.target.value);
+                    clearFieldError('newPassword');
+                  }}
                   placeholder="ຢ່າງໜ້ອຍ 4 ຕົວອັກສອນ"
-                  className="w-full pl-3 pr-9 py-2 text-xs sm:text-sm font-mono-tabular bg-white border border-sky-200 rounded-xl focus:outline-none focus:border-sky-500"
+                  className={`w-full pl-3 pr-9 py-2 text-xs sm:text-sm font-mono-tabular bg-white border rounded-xl focus:outline-none ${
+                    fieldErrors.newPassword
+                      ? 'border-rose-500 ring-2 ring-rose-200 bg-rose-50/40'
+                      : 'border-sky-200 focus:border-sky-500'
+                  }`}
                 />
                 <button
                   type="button"
@@ -574,6 +644,9 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
                   {showNewPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
+              {fieldErrors.newPassword && (
+                <p className="text-[11px] font-bold text-rose-600">{fieldErrors.newPassword}</p>
+              )}
             </div>
           </div>
 
@@ -635,14 +708,23 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
                   <label className="font-bold text-slate-700">ຊື່ຮ້ານຄ້າ *</label>
                   <input
                     type="text"
-                    required
                     value={shopStoreName}
-                    onChange={(e) => setShopStoreName(e.target.value)}
+                    onChange={(e) => {
+                      setShopStoreName(e.target.value);
+                      clearFieldError('shopStoreName');
+                    }}
                     placeholder={
                       shopType === 'game_topup' ? 'ຊື່ຮ້ານເຕີມເກມ...' : 'ຊື່ຮ້ານຄ້າ...'
                     }
-                    className="w-full px-3 py-2 bg-white border border-amber-300 rounded-xl"
+                    className={`w-full px-3 py-2 bg-white border rounded-xl focus:outline-none ${
+                      fieldErrors.shopStoreName
+                        ? 'border-rose-500 ring-2 ring-rose-200 bg-rose-50/40'
+                        : 'border-amber-300'
+                    }`}
                   />
+                  {fieldErrors.shopStoreName && (
+                    <p className="text-[11px] font-bold text-rose-600">{fieldErrors.shopStoreName}</p>
+                  )}
                 </div>
                 <div className="space-y-1">
                   <label className="font-bold text-slate-700">ປະເພດສິນຄ້າ (ບໍ່ບັງຄັບ)</label>
@@ -666,10 +748,20 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
                   <input
                     type="email"
                     value={shopEmail}
-                    onChange={(e) => setShopEmail(e.target.value)}
+                    onChange={(e) => {
+                      setShopEmail(e.target.value);
+                      clearFieldError('shopEmail');
+                    }}
                     placeholder="shop@example.com"
-                    className="w-full px-3 py-2 bg-white border border-amber-300 rounded-xl"
+                    className={`w-full px-3 py-2 bg-white border rounded-xl focus:outline-none ${
+                      fieldErrors.shopEmail
+                        ? 'border-rose-500 ring-2 ring-rose-200 bg-rose-50/40'
+                        : 'border-amber-300'
+                    }`}
                   />
+                  {fieldErrors.shopEmail && (
+                    <p className="text-[11px] font-bold text-rose-600">{fieldErrors.shopEmail}</p>
+                  )}
                 </div>
                 <div className="space-y-1">
                   <label className="font-bold text-slate-700 flex items-center gap-1">

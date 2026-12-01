@@ -160,6 +160,16 @@ export const ShopRegistrationModal: React.FC<ShopRegistrationModalProps> = ({
   const [district, setDistrict] = useState('');
   const [village, setVillage] = useState('');
   const [locationConfirmed, setLocationConfirmed] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+
+  const clearFieldError = (key: string) => {
+    setFieldErrors((prev) => {
+      if (!prev[key]) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  };
 
   // Documents (Live camera OR flexible device file upload)
   const [docType, setDocType] = useState<KycDocumentType>('id_card');
@@ -317,23 +327,44 @@ export const ShopRegistrationModal: React.FC<ShopRegistrationModalProps> = ({
     }
   };
 
-  const validateBeforeSummary = (): string | null => {
-    if (!storeName.trim()) return 'ກະລຸນາປ້ອນຊື່ຮ້ານຄ້າ';
-    if (containsProfanity(storeName)) {
-      return 'ຊື່ຮ້ານມີຄຳຫຍາບຄາຍ ກະລຸນາປ່ຽນຊື່ຮ້ານໃໝ່ (ຫ້າມໃຊ້ຄຳຫຍາບ)';
+  const validateBeforeSummary = (): { firstError: string | null; errors: Record<string, string> } => {
+    const errors: Record<string, string> = {};
+    if (!storeName.trim()) {
+      errors.storeName = 'ກະລຸນາປ້ອນຊື່ຮ້ານຄ້າ';
+    } else if (containsProfanity(storeName)) {
+      errors.storeName = 'ຊື່ຮ້ານມີຄຳຫຍາບຄາຍ ກະລຸນາປ່ຽນຊື່ຮ້ານໃໝ່';
     }
-    if (!ownerFullName.trim()) return 'ກະລຸນາປ້ອນຊື່ ແລະ ນາມສະກຸນເຈົ້າຂອງຮ້ານ';
+    if (!ownerFullName.trim()) {
+      errors.ownerFullName = 'ກະລຸນາປ້ອນຊື່ ແລະ ນາມສະກຸນເຈົ້າຂອງຮ້ານ';
+    }
     if (phone.replace(/\D/g, '').length < 6) {
-      return 'ກະລຸນາປ້ອນເບີໂທລະສັບໃຫ້ຖືກຕ້ອງ';
+      errors.phone = 'ກະລຸນາປ້ອນເບີໂທລະສັບໃຫ້ຖືກຕ້ອງ (ຢ່າງໜ້ອຍ 6 ຕົວເລກ)';
     }
-    return null;
+    if (!province.trim()) {
+      errors.province = 'ກະລຸນາເລືອກແຂວງທີ່ຕັ້ງຮ້ານ';
+    }
+    if (!district.trim()) {
+      errors.district = 'ກະລຸນາເລືອກເມືອງທີ່ຕັ້ງຮ້ານ';
+    }
+    if (province && district && !village.trim()) {
+      errors.village = 'ກະລຸນາປ້ອນຊື່ບ້ານທີ່ຕັ້ງຮ້ານ';
+    }
+    if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      errors.email = 'ຮູບແບບອີເມວບໍ່ຖືກຕ້ອງ ກະລຸນາກວດສອບຄືນ';
+    }
+    const keys = Object.keys(errors);
+    return {
+      firstError: keys.length > 0 ? 'ກະລຸນາກວດສອບ ແລະ ປ້ອນຂໍ້ມູນໃຫ້ຄົບຖ້ວນໃນຊ່ອງທີ່ຂຶ້ນຂອບສີແດງ' : null,
+      errors,
+    };
   };
 
   const handleProceedToSummary = (e: React.FormEvent) => {
     e.preventDefault();
-    const err = validateBeforeSummary();
-    if (err) {
-      setFormError(err);
+    const { firstError, errors } = validateBeforeSummary();
+    setFieldErrors(errors);
+    if (firstError) {
+      setFormError(firstError);
       return;
     }
     setFormError(null);
@@ -755,7 +786,7 @@ export const ShopRegistrationModal: React.FC<ShopRegistrationModalProps> = ({
               </div>
             ) : (
               /* MAIN REGISTRATION FORM */
-              <form onSubmit={handleProceedToSummary} className="space-y-5">
+              <form onSubmit={handleProceedToSummary} noValidate className="space-y-5">
                 {isPending && (
                   <div className="p-3.5 rounded-2xl bg-amber-50 border-2 border-amber-300 text-xs text-amber-900 font-semibold flex items-start gap-2.5">
                     <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
@@ -863,20 +894,25 @@ export const ShopRegistrationModal: React.FC<ShopRegistrationModalProps> = ({
                       </label>
                       <input
                         type="text"
-                        required
                         value={storeName}
-                        onChange={(e) => setStoreName(e.target.value)}
+                        onChange={(e) => {
+                          setStoreName(e.target.value);
+                          clearFieldError('storeName');
+                        }}
                         placeholder={
                           shopType === 'game_topup'
                             ? 'ເຊັ່ນ: Lao Game TopUp Pro'
                             : 'ປ້ອນຊື່ຮ້ານຄ້າຂອງທ່ານ...'
                         }
                         className={`w-full px-3.5 py-2.5 text-sm rounded-xl border bg-white focus:outline-none ${
-                          rejectedMap.has('storeName') || containsProfanity(storeName)
-                            ? 'border-rose-400 ring-1 ring-rose-200'
+                          fieldErrors.storeName || rejectedMap.has('storeName') || containsProfanity(storeName)
+                            ? 'border-rose-500 ring-2 ring-rose-200 bg-rose-50/40'
                             : 'border-sky-200 focus:border-sky-500'
                         }`}
                       />
+                      {fieldErrors.storeName && (
+                        <p className="text-[11px] font-bold text-rose-600 mt-1">{fieldErrors.storeName}</p>
+                      )}
                       {renderFieldRejection('storeName')}
                     </div>
 
@@ -886,16 +922,21 @@ export const ShopRegistrationModal: React.FC<ShopRegistrationModalProps> = ({
                       </label>
                       <input
                         type="text"
-                        required
                         value={ownerFullName}
-                        onChange={(e) => setOwnerFullName(e.target.value)}
+                        onChange={(e) => {
+                          setOwnerFullName(e.target.value);
+                          clearFieldError('ownerFullName');
+                        }}
                         placeholder="ປ້ອນຊື່ ແລະ ນາມສະກຸນເຈົ້າຂອງຮ້ານ"
                         className={`w-full px-3.5 py-2.5 text-sm rounded-xl border bg-white focus:outline-none ${
-                          rejectedMap.has('ownerFullName')
-                            ? 'border-rose-400 ring-1 ring-rose-200'
+                          fieldErrors.ownerFullName || rejectedMap.has('ownerFullName')
+                            ? 'border-rose-500 ring-2 ring-rose-200 bg-rose-50/40'
                             : 'border-sky-200 focus:border-sky-500'
                         }`}
                       />
+                      {fieldErrors.ownerFullName && (
+                        <p className="text-[11px] font-bold text-rose-600 mt-1">{fieldErrors.ownerFullName}</p>
+                      )}
                       {renderFieldRejection('ownerFullName')}
                     </div>
 
@@ -931,17 +972,22 @@ export const ShopRegistrationModal: React.FC<ShopRegistrationModalProps> = ({
                         <Phone className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                         <input
                           type="tel"
-                          required
                           value={phone}
-                          onChange={(e) => setPhone(e.target.value)}
+                          onChange={(e) => {
+                            setPhone(e.target.value);
+                            clearFieldError('phone');
+                          }}
                           placeholder="020xxxxxxxx"
                           className={`w-full pl-9 pr-3.5 py-2.5 text-sm font-mono-tabular rounded-xl border bg-white focus:outline-none ${
-                            rejectedMap.has('phone')
-                              ? 'border-rose-400 ring-1 ring-rose-200'
+                            fieldErrors.phone || rejectedMap.has('phone')
+                              ? 'border-rose-500 ring-2 ring-rose-200 bg-rose-50/40'
                               : 'border-sky-200 focus:border-sky-500'
                           }`}
                         />
                       </div>
+                      {fieldErrors.phone && (
+                        <p className="text-[11px] font-bold text-rose-600 mt-1">{fieldErrors.phone}</p>
+                      )}
                       {renderFieldRejection('phone')}
                     </div>
                   </div>
@@ -1040,8 +1086,13 @@ export const ShopRegistrationModal: React.FC<ShopRegistrationModalProps> = ({
                           setDistrict('');
                           setVillage('');
                           setLocationConfirmed(false);
+                          clearFieldError('province');
                         }}
-                        className="w-full px-3.5 py-2.5 text-sm bg-white border border-sky-200 rounded-xl focus:outline-none focus:border-sky-500"
+                        className={`w-full px-3.5 py-2.5 text-sm bg-white border rounded-xl focus:outline-none ${
+                          fieldErrors.province
+                            ? 'border-rose-500 ring-2 ring-rose-200 bg-rose-50/40'
+                            : 'border-sky-200 focus:border-sky-500'
+                        }`}
                       >
                         <option value="">-- ເລືອກແຂວງ --</option>
                         {LAO_PROVINCE_DISTRICTS.map((p) => (
@@ -1050,6 +1101,9 @@ export const ShopRegistrationModal: React.FC<ShopRegistrationModalProps> = ({
                           </option>
                         ))}
                       </select>
+                      {fieldErrors.province && (
+                        <p className="text-[11px] font-bold text-rose-600 mt-1">{fieldErrors.province}</p>
+                      )}
                     </div>
 
                     <div>
@@ -1062,8 +1116,13 @@ export const ShopRegistrationModal: React.FC<ShopRegistrationModalProps> = ({
                         onChange={(e) => {
                           setDistrict(e.target.value);
                           setLocationConfirmed(false);
+                          clearFieldError('district');
                         }}
-                        className="w-full px-3.5 py-2.5 text-sm bg-white disabled:bg-slate-100 border border-sky-200 rounded-xl focus:outline-none focus:border-sky-500"
+                        className={`w-full px-3.5 py-2.5 text-sm bg-white disabled:bg-slate-100 border rounded-xl focus:outline-none ${
+                          fieldErrors.district
+                            ? 'border-rose-500 ring-2 ring-rose-200 bg-rose-50/40'
+                            : 'border-sky-200 focus:border-sky-500'
+                        }`}
                       >
                         <option value="">
                           {province ? '-- ເລືອກເມືອງ --' : '-- ເລືອກແຂວງກ່ອນ --'}
@@ -1074,6 +1133,9 @@ export const ShopRegistrationModal: React.FC<ShopRegistrationModalProps> = ({
                           </option>
                         ))}
                       </select>
+                      {fieldErrors.district && (
+                        <p className="text-[11px] font-bold text-rose-600 mt-1">{fieldErrors.district}</p>
+                      )}
                     </div>
                   </div>
 
@@ -1090,9 +1152,14 @@ export const ShopRegistrationModal: React.FC<ShopRegistrationModalProps> = ({
                           onChange={(e) => {
                             setVillage(e.target.value);
                             setLocationConfirmed(false);
+                            clearFieldError('village');
                           }}
                           placeholder="ປ້ອນຊື່ບ້ານທີ່ຕັ້ງຮ້ານ..."
-                          className="flex-1 px-3.5 py-2.5 text-sm bg-white border border-sky-200 rounded-xl focus:outline-none focus:border-sky-500"
+                          className={`flex-1 px-3.5 py-2.5 text-sm bg-white border rounded-xl focus:outline-none ${
+                            fieldErrors.village
+                              ? 'border-rose-500 ring-2 ring-rose-200 bg-rose-50/40'
+                              : 'border-sky-200 focus:border-sky-500'
+                          }`}
                         />
                         <button
                           type="button"
@@ -1104,6 +1171,9 @@ export const ShopRegistrationModal: React.FC<ShopRegistrationModalProps> = ({
                           <span>ບັນທຶກທີ່ຕັ້ງ</span>
                         </button>
                       </div>
+                      {fieldErrors.village && (
+                        <p className="text-[11px] font-bold text-rose-600">{fieldErrors.village}</p>
+                      )}
                       {locationConfirmed && (
                         <p className="text-xs font-bold text-emerald-700 flex items-center gap-1.5">
                           <CheckCircle2 className="w-4 h-4 shrink-0" />
@@ -1411,11 +1481,14 @@ export const ShopRegistrationModal: React.FC<ShopRegistrationModalProps> = ({
                       <input
                         type="email"
                         value={email}
-                        onChange={(e) => setEmail(e.target.value)}
+                        onChange={(e) => {
+                          setEmail(e.target.value);
+                          clearFieldError('email');
+                        }}
                         placeholder="shopname@gmail.com (ຖ້າມີ)"
                         className={`w-full pl-9 pr-10 py-2.5 text-sm rounded-xl border bg-white focus:outline-none transition-colors ${
-                          rejectedMap.has('email')
-                            ? 'border-rose-500 bg-rose-50/40 text-rose-900'
+                          fieldErrors.email || rejectedMap.has('email')
+                            ? 'border-rose-500 ring-2 ring-rose-200 bg-rose-50/40 text-rose-900'
                             : emailCheck.status === 'valid'
                             ? 'border-emerald-500 bg-emerald-50/30 text-emerald-950'
                             : 'border-sky-200 focus:border-sky-500'
@@ -1425,6 +1498,9 @@ export const ShopRegistrationModal: React.FC<ShopRegistrationModalProps> = ({
                         <CheckCircle2 className="w-4 h-4 text-emerald-600 absolute right-3 top-1/2 -translate-y-1/2" />
                       )}
                     </div>
+                    {fieldErrors.email && (
+                      <p className="text-[11px] font-bold text-rose-600 mt-1">{fieldErrors.email}</p>
+                    )}
                     {renderFieldRejection('email')}
                   </div>
                 </div>

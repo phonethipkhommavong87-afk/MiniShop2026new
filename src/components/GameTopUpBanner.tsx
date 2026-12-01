@@ -4,29 +4,38 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  CreditCard,
   Gamepad2,
   Gem,
   MessageCircle,
   Package,
+  QrCode,
+  ShieldCheck,
   Sparkles,
   Store,
+  Upload,
+  X,
   Zap,
   LayoutGrid,
 } from 'lucide-react';
-import { AppLanguage, GameTopUpPackage, StoreProfile } from '../types/shop';
+import {
+  AppLanguage,
+  BankAccountSettings,
+  GamePaymentCustomField,
+  GameTopUpPackage,
+  PromoAdRecord,
+  StoreProfile,
+} from '../types/shop';
 import { PageNavBar } from './PageNavBar';
 import { StoreLogoAvatar } from './StoreLogoAvatar';
 import {
-  BANNER_GAME_FREEFIRE_URL,
-  BANNER_GAME_MLBB_URL,
   BANNER_GAME_PUBG_MOBILE_URL,
-  BANNER_GAME_ROV_URL,
-  LOGO_GAME_FREEFIRE_URL,
-  LOGO_GAME_MLBB_URL,
-  LOGO_GAME_PUBG_MOBILE_URL,
-  LOGO_GAME_ROV_URL,
   LOGO_GAMING_CATEGORY_URL,
 } from '../data/brandLogos';
+import {
+  DEFAULT_GAME_PAYMENT_FIELDS,
+  SAMPLE_GAME_TOPUP_ITEMS,
+} from '../data/gameTopUpSamples';
 import { useCurrency } from '../context/CurrencyContext';
 
 export interface GameTopUpItem {
@@ -51,86 +60,25 @@ export interface GameTopUpItem {
   storeName?: string;
   storeLogoUrl?: string;
   packages?: GameTopUpPackage[];
+  customFields?: GamePaymentCustomField[];
+  paused?: boolean;
 }
 
-export const GAME_TOPUP_LIST: GameTopUpItem[] = [
-  {
-    id: 'pubg-mobile',
-    name: 'PUBG Mobile',
-    currencyName: 'UC (Unknown Cash)',
-    discountBadge: 'ຫຼຸດສູງສຸດ 18%',
-    headline: 'ເຕີມ UC PUBG Mobile ເປີດ Royale Pass',
-    subtitle: 'ລາຄາປະຢັດກວ່າໃນເກມ ຮອງຮັບຊຳລະຜ່ານບັນຊີຮ້ານຄ້າໄດ້ທັນທີ',
-    description:
-      'ແພັກເກັດເຕີມ 660 UC + ໂບນັດສຳລັບ PUBG Mobile ໃຊ້ແຄ່ Player ID ເຂົ້າໄວພາຍໃນ 5 ວິນາທີ ປອດໄພ 100%',
-    regularPrice: 220000,
-    promoPrice: 180000,
-    stock: 99,
-    image: BANNER_GAME_PUBG_MOBILE_URL,
-    logoUrl: LOGO_GAME_PUBG_MOBILE_URL,
-    logoBgClass: 'bg-slate-900',
-    logoImgClass: 'object-cover',
-    gradient: 'from-[#1E293B] via-[#0F766E] to-[#0284C7]',
-    accentColor: 'text-amber-200',
-  },
-  {
-    id: 'mlbb',
-    name: 'Mobile Legends: Bang Bang',
-    currencyName: 'ເພັດ (Diamonds)',
-    discountBadge: 'ຫຼຸດພິເສດ 15%',
-    headline: 'ເຕີມເພັດ MLBB Weekly Diamond Pass',
-    subtitle: 'ຮັບເພັດລາຍອາທິດຄຸ້ມກວ່າເກົ່າ ພ້ອມສິດສຸ່ມສະກິນລະດັບ Epic',
-    description:
-      'ແພັກເກັດເພັດ 250 + 25 ໂບນັດ ແລະ Weekly Diamond Pass ໃຊ້ User ID + Zone ID ເຂົ້າທັນທີ',
-    regularPrice: 115000,
-    promoPrice: 98000,
-    stock: 120,
-    image: BANNER_GAME_MLBB_URL,
-    logoUrl: LOGO_GAME_MLBB_URL,
-    logoBgClass: 'bg-slate-900',
-    logoImgClass: 'object-cover',
-    gradient: 'from-[#0C4A6E] via-[#1D4ED8] to-[#4F46E5]',
-    accentColor: 'text-sky-200',
-  },
-  {
-    id: 'freefire',
-    name: 'Free Fire',
-    currencyName: 'ເພັດ (Diamonds)',
-    discountBadge: 'ໂບນັດເພັດ +20%',
-    headline: 'ເຕີມເພັດ Free Fire ຮັບໂບນັດເພັດຟຣີທັນທີ',
-    subtitle: 'ເຕີມງ່າຍ ໃຊ້ແຄ່ UID ປອດໄພ 100% ບໍ່ຕ້ອງໃຊ້ລະຫັດຜ່ານ',
-    description:
-      'ແພັກເກັດເພັດ 520 Diamonds + ໂບນັດພິເສດ ເຕີມຜ່ານ UID ໂດຍກົງ ເຂົ້າໄວ ປອດໄພ 100%',
-    regularPrice: 130000,
-    promoPrice: 105000,
-    stock: 150,
-    image: BANNER_GAME_FREEFIRE_URL,
-    logoUrl: LOGO_GAME_FREEFIRE_URL,
-    logoBgClass: 'bg-slate-900',
-    logoImgClass: 'object-cover',
-    gradient: 'from-[#0F172A] via-[#0369A1] to-[#0284C7]',
-    accentColor: 'text-cyan-200',
-  },
-  {
-    id: 'rov',
-    name: 'RoV : Arena of Valor',
-    currencyName: 'ຄູປອງ (Vouchers)',
-    discountBadge: 'ຫຼຸດສູງສຸດ 15%',
-    headline: 'ເຕີມຄູປອງ RoV ສຸດຄຸ້ມ ໂບນັດພິເສດ',
-    subtitle: 'ເຂົ້າທັນທີພາຍໃນ 5 ວິນາທີ ພ້ອມສ່ວນຫຼຸດຄູປອງ ແລະ ສະກິນໃໝ່ລ່າສຸດ',
-    description:
-      'ແພັກເກັດ 350 ຄູປອງ (Vouchers) ສຳລັບຊື້ສະກິນ ແລະ Valor Pass ໃຊ້ OpenID ເຂົ້າໄວທັນໃຈ',
-    regularPrice: 145000,
-    promoPrice: 123000,
-    stock: 110,
-    image: BANNER_GAME_ROV_URL,
-    logoUrl: LOGO_GAME_ROV_URL,
-    logoBgClass: 'bg-black',
-    logoImgClass: 'object-contain p-1',
-    gradient: 'from-[#0F172A] via-[#1E3A8A] to-[#0284C7]',
-    accentColor: 'text-cyan-300',
-  },
-];
+const GAME_BANNER_ROTATION_MS = 15 * 60 * 1000;
+
+function seededShuffleGames<T>(arr: T[], seed: number): T[] {
+  const copy = [...arr];
+  let s = seed % 2147483647;
+  if (s <= 0) s += 2147483646;
+  for (let i = copy.length - 1; i > 0; i--) {
+    s = (s * 16807) % 2147483647;
+    const j = s % (i + 1);
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+export const GAME_TOPUP_LIST: GameTopUpItem[] = SAMPLE_GAME_TOPUP_ITEMS;
 
 const DEFAULT_GAME_BY_ID = new Map(GAME_TOPUP_LIST.map((g) => [g.id, g]));
 
@@ -199,6 +147,7 @@ interface GameTopUpBannerProps {
   language: AppLanguage;
   games?: GameTopUpItem[];
   gameTopUpStores?: StoreProfile[];
+  bannerAds?: PromoAdRecord[];
   onSelectGame: (game: GameTopUpItem) => void;
   onViewAllGames?: () => void;
 }
@@ -207,11 +156,36 @@ export const GameTopUpBanner: React.FC<GameTopUpBannerProps> = ({
   language,
   games,
   gameTopUpStores,
+  bannerAds = [],
   onSelectGame,
   onViewAllGames,
 }) => {
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  useEffect(() => {
+    const ticker = window.setInterval(() => setNowMs(Date.now()), 10_000);
+    return () => window.clearInterval(ticker);
+  }, []);
+  const rotationSlot = Math.floor(nowMs / GAME_BANNER_ROTATION_MS);
+  const minsUntilNextRotate = Math.max(
+    1,
+    Math.ceil(((rotationSlot + 1) * GAME_BANNER_ROTATION_MS - nowMs) / 60_000)
+  );
+
+  const activeGameBannerAds = useMemo(
+    () =>
+      bannerAds.filter(
+        (ad) =>
+          ad.adType === 'banner' &&
+          ad.shopType === 'game_topup' &&
+          ad.expiresAt > nowMs
+      ),
+    [bannerAds, nowMs]
+  );
+
   const gameList = useMemo(() => {
-    const baseList = games && games.length > 0 ? games : GAME_TOPUP_LIST;
+    const baseList = (games && games.length > 0 ? games : GAME_TOPUP_LIST).filter(
+      (g) => !g.paused
+    );
     const storeById = new Map((gameTopUpStores || []).map((s) => [s.id, s]));
     const enriched = baseList.map((g) => {
       const linked = g.storeId ? storeById.get(g.storeId) : undefined;
@@ -223,6 +197,42 @@ export const GameTopUpBanner: React.FC<GameTopUpBannerProps> = ({
         image: g.image || linked.bannerUrl || BANNER_GAME_PUBG_MOBILE_URL,
       };
     });
+
+    // Real-time 15-minute randomly rotated Game Top-Up Banner Ads (isolated from general stores)
+    if (activeGameBannerAds.length > 0) {
+      const shuffledAds = seededShuffleGames(activeGameBannerAds, rotationSlot * 19 + 7);
+      const adSlides: GameTopUpItem[] = shuffledAds.map((ad) => {
+        const matchedGame = enriched.find((g) => g.id === ad.itemId);
+        const linked = storeById.get(ad.storeId);
+        if (matchedGame) {
+          return {
+            ...matchedGame,
+            id: `ad-banner-${ad.id}-${matchedGame.id}`,
+            headline: ad.itemName || matchedGame.headline,
+            discountBadge: `ໂຄສະນາພິເສດ -${ad.discountPercent}%`,
+            image: ad.imageUrl || matchedGame.image,
+            storeName: ad.storeName || matchedGame.storeName,
+            storeLogoUrl: linked?.logoUrl || ad.storeLogoUrl || matchedGame.storeLogoUrl,
+          };
+        }
+        return {
+          id: `ad-banner-${ad.id}`,
+          name: ad.itemName,
+          currencyName: 'ໂປຣໂມຊັນເຕີມເກມ',
+          discountBadge: `ຫຼຸດ -${ad.discountPercent}%`,
+          headline: ad.itemName,
+          subtitle: `${ad.storeName} · ສະຕັອກ ${ad.stock}`,
+          image: ad.imageUrl || linked?.bannerUrl || BANNER_GAME_PUBG_MOBILE_URL,
+          logoUrl: linked?.logoUrl || ad.storeLogoUrl || LOGO_GAMING_CATEGORY_URL,
+          gradient: 'from-[#0F172A] via-[#1E3A8A] to-[#0284C7]',
+          accentColor: 'text-cyan-200',
+          storeId: ad.storeId,
+          storeName: ad.storeName,
+          storeLogoUrl: linked?.logoUrl || ad.storeLogoUrl,
+        };
+      });
+      return adSlides;
+    }
 
     // Also include dedicated Game Top-Up Shops that uploaded a promotional banner
     // even if they haven't created a standalone game entry yet
@@ -255,8 +265,13 @@ export const GameTopUpBanner: React.FC<GameTopUpBannerProps> = ({
         storeLogoUrl: s.logoUrl,
       }));
 
-    return [...extraStoreSlides, ...enriched];
-  }, [games, gameTopUpStores]);
+    // Rotate 10 shuffled slides every 15 minutes endlessly so customers see fresh deals
+    const combined = [...extraStoreSlides, ...enriched];
+    if (combined.length > 10) {
+      return seededShuffleGames(combined, rotationSlot * 13 + 5).slice(0, 10);
+    }
+    return combined;
+  }, [games, gameTopUpStores, activeGameBannerAds, rotationSlot]);
   const [activeIndex, setActiveIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const [dragOffset, setDragOffset] = useState(0);
@@ -352,6 +367,10 @@ export const GameTopUpBanner: React.FC<GameTopUpBannerProps> = ({
           <h2 className="font-display text-sm sm:text-base font-extrabold text-[#0A2540] truncate">
             {sectionTitle}
           </h2>
+          <span className="hidden md:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 text-[10px] font-bold text-indigo-800 font-mono-tabular shrink-0">
+            <Clock className="w-3 h-3 text-indigo-600" />
+            <span>ສຸ່ມໃໝ່ທຸກ 15 ນາທີ ({minsUntilNextRotate} ນາທີ)</span>
+          </span>
         </div>
 
         {onViewAllGames ? (
@@ -613,9 +632,18 @@ interface GameTopUpComingSoonViewProps {
   game: GameTopUpItem | null;
   games?: GameTopUpItem[];
   stores?: StoreProfile[];
+  fallbackBankSettings?: BankAccountSettings;
   language: AppLanguage;
   onSelectGame?: (game: GameTopUpItem | null) => void;
   onOpenStoreChat?: (store: StoreProfile) => void;
+  onSubmitGameTopUpOrder?: (payload: {
+    game: GameTopUpItem;
+    store?: StoreProfile;
+    pkg?: GameTopUpPackage;
+    customFields: Record<string, string>;
+    amount: number;
+    slipUrl?: string;
+  }) => void;
   onBack: () => void;
   onGoHome: () => void;
 }
@@ -624,14 +652,18 @@ export const GameTopUpComingSoonView: React.FC<GameTopUpComingSoonViewProps> = (
   game,
   games,
   stores = [],
+  fallbackBankSettings,
   language,
   onSelectGame,
   onOpenStoreChat,
+  onSubmitGameTopUpOrder,
   onBack,
   onGoHome,
 }) => {
   const { formatPrice } = useCurrency();
-  const gameList = games && games.length > 0 ? games : GAME_TOPUP_LIST;
+  const gameList = (games && games.length > 0 ? games : GAME_TOPUP_LIST).filter(
+    (g) => !g.paused
+  );
   const gameTopUpStores = useMemo(
     () => stores.filter((s) => s.shopType === 'game_topup'),
     [stores]
@@ -643,9 +675,35 @@ export const GameTopUpComingSoonView: React.FC<GameTopUpComingSoonViewProps> = (
   const [selectedPackageId, setSelectedPackageId] = useState<string | null>(null);
   const [selectedShopFilterId, setSelectedShopFilterId] = useState<string>('all');
 
+  // Dedicated 2-Step Game Top-Up Payment Modal State
+  const [payModalOpen, setPayModalOpen] = useState(false);
+  const [payStep, setPayStep] = useState<1 | 2 | 3>(1);
+  const [customFieldValues, setCustomFieldValues] = useState<Record<string, string>>({});
+  const [customFieldErrors, setCustomFieldErrors] = useState<Record<string, string>>({});
+  const [countdownSecLeft, setCountdownSecLeft] = useState<number>(15 * 60);
+  const [slipDataUrl, setSlipDataUrl] = useState<string>('');
+  const [slipError, setSlipError] = useState<string>('');
+  const slipInputRef = useRef<HTMLInputElement | null>(null);
+
   useEffect(() => {
     setSelectedPackageId(game?.packages?.[0]?.id || null);
+    setPayModalOpen(false);
+    setPayStep(1);
+    setCustomFieldValues({});
+    setCustomFieldErrors({});
+    setSlipDataUrl('');
+    setSlipError('');
   }, [game?.id]);
+
+  // Live 1-second countdown timer during Step 2 (QR Payment)
+  useEffect(() => {
+    if (!payModalOpen || payStep !== 2) return;
+    if (countdownSecLeft <= 0) return;
+    const t = window.setInterval(() => {
+      setCountdownSecLeft((prev) => Math.max(0, prev - 1));
+    }, 1000);
+    return () => window.clearInterval(t);
+  }, [payModalOpen, payStep, countdownSecLeft]);
 
   // All-games hub view when user clicks the "ເຕີມເກມ" category button (game === null)
   if (!game) {
@@ -1190,6 +1248,22 @@ export const GameTopUpComingSoonView: React.FC<GameTopUpComingSoonViewProps> = (
                 </div>
 
                 <div className="flex items-center gap-2 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const minutes =
+                        linkedStore?.gamePaymentConfig?.countdownMinutes || 15;
+                      setCountdownSecLeft(minutes * 60);
+                      setPayStep(1);
+                      setCustomFieldErrors({});
+                      setSlipError('');
+                      setPayModalOpen(true);
+                    }}
+                    className="btn-3d-emerald inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-white text-xs sm:text-sm font-extrabold cursor-pointer"
+                  >
+                    <CreditCard className="w-4 h-4" />
+                    <span>ຊຳລະເງິນ & ເຕີມເກມທັນທີ</span>
+                  </button>
                   {linkedStore && onOpenStoreChat && (
                     <button
                       type="button"
@@ -1197,7 +1271,7 @@ export const GameTopUpComingSoonView: React.FC<GameTopUpComingSoonViewProps> = (
                       className="btn-3d-blue inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-white text-xs sm:text-sm font-extrabold cursor-pointer"
                     >
                       <MessageCircle className="w-4 h-4" />
-                      <span>ສັ່ງເຕີມຜ່ານແຊັດຮ້ານ</span>
+                      <span>ແຊັດຮ້ານເຕີມເກມ</span>
                     </button>
                   )}
                   {onSelectGame && (
@@ -1216,17 +1290,35 @@ export const GameTopUpComingSoonView: React.FC<GameTopUpComingSoonViewProps> = (
           ) : (
             <div className="text-center space-y-4 py-4">
               <div className="w-16 h-16 rounded-2xl bg-sky-50 border border-sky-200 text-sky-600 mx-auto flex items-center justify-center shadow-xs">
-                <Clock className="w-8 h-8" />
+                <Zap className="w-8 h-8" />
               </div>
               <div className="space-y-1.5">
-                <p className="font-display text-2xl sm:text-3xl font-extrabold text-[#0A2540]">
-                  ໄວໆ ນີ້
+                <p className="font-display text-xl sm:text-2xl font-extrabold text-[#0A2540]">
+                  ພ້ອມໃຫ້ບໍລິການເຕີມເກມ {activeGame.name}
                 </p>
                 <p className="text-xs sm:text-sm text-[#3C5675] max-w-md mx-auto leading-relaxed">
-                  ລະບົບເຕີມເກມ {activeGame.name} ({activeGame.currencyName}) ກຳລັງກຽມເປີດໃຫ້ບໍລິການຊຳລະອັດຕະໂນມັດ ຫຼື ຕິດຕໍ່ສອບຖາມຜ່ານແຊັດຮ້ານຄ້າໄດ້ທັນທີ
+                  ກົດປຸ່ມຊຳລະເງິນເພື່ອປ້ອນ UID/Server ແລະ ສະແກນ QR Code ຊຳລະເງິນສະເພາະຮ້ານເຕີມເກມໄດ້ທັນທີ
                 </p>
               </div>
               <div className="pt-2 flex flex-wrap items-center justify-center gap-2.5">
+                {displayPrice > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const minutes =
+                        linkedStore?.gamePaymentConfig?.countdownMinutes || 15;
+                      setCountdownSecLeft(minutes * 60);
+                      setPayStep(1);
+                      setCustomFieldErrors({});
+                      setSlipError('');
+                      setPayModalOpen(true);
+                    }}
+                    className="btn-3d-emerald inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full text-white text-xs sm:text-sm font-extrabold cursor-pointer"
+                  >
+                    <CreditCard className="w-4 h-4" />
+                    <span>ຊຳລະເງິນ & ເຕີມເກມທັນທີ</span>
+                  </button>
+                )}
                 {linkedStore && onOpenStoreChat && (
                   <button
                     type="button"
@@ -1241,7 +1333,7 @@ export const GameTopUpComingSoonView: React.FC<GameTopUpComingSoonViewProps> = (
                   <button
                     type="button"
                     onClick={() => onSelectGame(null)}
-                    className="btn-3d-blue inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full text-xs sm:text-sm font-bold cursor-pointer"
+                    className="glass-capsule inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full text-xs sm:text-sm font-bold text-[#0B3B68] cursor-pointer"
                   >
                     <LayoutGrid className="w-4 h-4" />
                     <span>ເບິ່ງເກມທັງໝົດ</span>
@@ -1253,6 +1345,364 @@ export const GameTopUpComingSoonView: React.FC<GameTopUpComingSoonViewProps> = (
           )}
         </div>
       </div>
+
+      {/* ===================================================================== */}
+      {/* DEDICATED 2-STEP GAME TOP-UP PAYMENT MODAL (ISOLATED FROM STORE CART) */}
+      {/* ===================================================================== */}
+      {payModalOpen && (() => {
+        const payConfig = linkedStore?.gamePaymentConfig;
+        const fieldsToRender: GamePaymentCustomField[] =
+          (activeGame.customFields && activeGame.customFields.length > 0
+            ? activeGame.customFields
+            : payConfig?.customFields && payConfig.customFields.length > 0
+            ? payConfig.customFields
+            : DEFAULT_GAME_PAYMENT_FIELDS);
+
+        const payableAmount = selectedPkg
+          ? selectedPkg.promoPrice && selectedPkg.promoPrice > 0
+            ? selectedPkg.promoPrice
+            : selectedPkg.price
+          : displayPrice;
+
+        const bankName =
+          payConfig?.bankName || fallbackBankSettings?.bankName || 'BCEL One';
+        const accountName =
+          payConfig?.accountName ||
+          fallbackBankSettings?.accountName ||
+          linkedStore?.name ||
+          'GAME TOP-UP SHOP';
+        const accountNumber =
+          payConfig?.accountNumber ||
+          fallbackBankSettings?.accountNumber ||
+          '010-12-00-889900-001';
+        const qrImage =
+          payConfig?.qrCodeImageUrl || fallbackBankSettings?.qrCodeImageUrl || '';
+
+        const mins = Math.floor(countdownSecLeft / 60);
+        const secs = countdownSecLeft % 60;
+        const countdownFormatted = `${String(mins).padStart(2, '0')}:${String(
+          secs
+        ).padStart(2, '0')}`;
+        const isExpired = countdownSecLeft <= 0;
+
+        const handleValidateStep1 = (e: React.FormEvent) => {
+          e.preventDefault();
+          const errs: Record<string, string> = {};
+          fieldsToRender.forEach((f) => {
+            const val = (customFieldValues[f.id] || '').trim();
+            if (f.required && !val) {
+              errs[f.id] = `ກະລຸນາປ້ອນ "${f.label}" ໃຫ້ຄົບຖ້ວນ`;
+            }
+          });
+          if (Object.keys(errs).length > 0) {
+            setCustomFieldErrors(errs);
+            return;
+          }
+          setCustomFieldErrors({});
+          setCountdownSecLeft((payConfig?.countdownMinutes || 15) * 60);
+          setPayStep(2);
+        };
+
+        const handleSlipUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+          const file = e.target.files?.[0];
+          if (!file) return;
+          if (!file.type.startsWith('image/')) {
+            setSlipError('ກະລຸນາເລືອກໄຟລ໌ຮູບພາບສະລິບໂອນເງິນ');
+            return;
+          }
+          setSlipError('');
+          const reader = new FileReader();
+          reader.onload = () => {
+            if (typeof reader.result === 'string') {
+              setSlipDataUrl(reader.result);
+            }
+          };
+          reader.readAsDataURL(file);
+        };
+
+        const handleConfirmGameOrder = () => {
+          if (isExpired) {
+            setSlipError('ໝົດເວລາຊຳລະເງິນແລ້ວ ກະລຸນາກົດສ້າງລາຍການໃໝ່');
+            return;
+          }
+          const labeledValues: Record<string, string> = {};
+          fieldsToRender.forEach((f) => {
+            labeledValues[f.label] = (customFieldValues[f.id] || '').trim();
+          });
+          onSubmitGameTopUpOrder?.({
+            game: activeGame,
+            store: linkedStore,
+            pkg: selectedPkg,
+            customFields: labeledValues,
+            amount: payableAmount,
+            slipUrl: slipDataUrl || undefined,
+          });
+          setPayStep(3);
+        };
+
+        return (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 backdrop-blur-sm p-3 sm:p-4 overflow-y-auto"
+            role="dialog"
+            aria-modal="true"
+            aria-label="ລະບົບຊຳລະເງິນເຕີມເກມ"
+            onClick={() => setPayModalOpen(false)}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-lg rounded-3xl bg-white border border-sky-200 shadow-2xl overflow-hidden my-auto"
+            >
+              {/* Modal Header */}
+              <div className="px-5 py-4 bg-gradient-to-r from-[#0A2540] via-[#1E3A8A] to-[#0284C7] text-white flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-[11px] font-bold text-cyan-200">
+                    ລະບົບຊຳລະເງິນຮ້ານເຕີມເກມ (ແຍກສະເພາະ)
+                  </p>
+                  <h3 className="font-display text-base sm:text-lg font-extrabold truncate">
+                    {activeGame.name} {selectedPkg ? `· ${selectedPkg.amountLabel}` : ''}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPayModalOpen(false)}
+                  className="p-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Step Indicator */}
+              <div className="px-5 py-2.5 bg-sky-50 border-b border-sky-100 flex items-center justify-between text-xs font-bold">
+                <span className={payStep === 1 ? 'text-sky-700' : 'text-emerald-700'}>
+                  1. ປ້ອນຂໍ້ມູນໄອດີເກມ
+                </span>
+                <span className="text-slate-300">→</span>
+                <span
+                  className={
+                    payStep === 2
+                      ? 'text-sky-700'
+                      : payStep === 3
+                      ? 'text-emerald-700'
+                      : 'text-slate-400'
+                  }
+                >
+                  2. ສະແກນ QR ຊຳລະເງິນ
+                </span>
+                <span className="text-slate-300">→</span>
+                <span className={payStep === 3 ? 'text-emerald-700' : 'text-slate-400'}>
+                  3. ສຳເລັດ
+                </span>
+              </div>
+
+              {/* STEP 1: Custom Required Fields */}
+              {payStep === 1 && (
+                <form onSubmit={handleValidateStep1} noValidate className="p-5 space-y-4">
+                  <div className="p-3.5 rounded-2xl bg-indigo-50/80 border border-indigo-200 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-indigo-900 truncate">
+                        {selectedPkg ? selectedPkg.name : activeGame.name}
+                      </p>
+                      <p className="text-[11px] text-indigo-700">
+                        {selectedPkg ? selectedPkg.amountLabel : activeGame.currencyName}
+                      </p>
+                    </div>
+                    <span className="font-mono-tabular text-lg font-extrabold text-[#0369A1] shrink-0">
+                      {formatPrice(payableAmount)}
+                    </span>
+                  </div>
+
+                  <div className="space-y-3">
+                    {fieldsToRender.map((field) => {
+                      const err = customFieldErrors[field.id];
+                      return (
+                        <div key={field.id} className="space-y-1">
+                          <label className="text-xs font-bold text-[#0A2540] block">
+                            {field.label} {field.required ? '*' : '(ບໍ່ບັງຄັບ)'}
+                          </label>
+                          <input
+                            type="text"
+                            value={customFieldValues[field.id] || ''}
+                            onChange={(e) => {
+                              setCustomFieldValues((prev) => ({
+                                ...prev,
+                                [field.id]: e.target.value,
+                              }));
+                              if (err) {
+                                setCustomFieldErrors((prev) => ({
+                                  ...prev,
+                                  [field.id]: '',
+                                }));
+                              }
+                            }}
+                            placeholder={field.placeholder || `ປ້ອນ ${field.label}...`}
+                            className={`w-full px-3.5 py-2.5 text-sm bg-white border rounded-2xl focus:outline-none ${
+                              err
+                                ? 'border-rose-500 ring-2 ring-rose-200'
+                                : 'border-sky-200 focus:border-sky-500'
+                            }`}
+                          />
+                          {err && (
+                            <p className="text-[11px] font-bold text-rose-600">
+                              {err}
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div className="pt-2 flex items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setPayModalOpen(false)}
+                      className="px-4 py-2.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer"
+                    >
+                      ຍົກເລີກ
+                    </button>
+                    <button
+                      type="submit"
+                      className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full btn-3d-blue text-white text-xs sm:text-sm font-extrabold cursor-pointer"
+                    >
+                      <QrCode className="w-4 h-4" />
+                      <span>ດຳເນີນການໄປໜ້າ QR ຊຳລະເງິນ</span>
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {/* STEP 2: Dedicated QR Code + Live Countdown Timer */}
+              {payStep === 2 && (
+                <div className="p-5 space-y-4">
+                  <div
+                    className={`p-3 rounded-2xl border flex items-center justify-between gap-2 ${
+                      isExpired
+                        ? 'bg-rose-50 border-rose-300 text-rose-800'
+                        : 'bg-amber-50 border-amber-300 text-amber-900'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 text-xs font-bold">
+                      <Clock className="w-4 h-4 shrink-0" />
+                      <span>
+                        {isExpired
+                          ? 'ໝົດເວລາຊຳລະເງິນແລ້ວ'
+                          : 'ເວລາທີ່ເຫຼືອໃນການໂອນເງິນ:'}
+                      </span>
+                    </div>
+                    <span className="font-mono-tabular text-base font-extrabold">
+                      {countdownFormatted}
+                    </span>
+                  </div>
+
+                  {/* QR Code Card */}
+                  <div className="p-4 rounded-2xl bg-sky-50/70 border border-sky-200 flex flex-col items-center text-center space-y-2.5">
+                    {qrImage ? (
+                      <img
+                        src={qrImage}
+                        alt="QR ຊຳລະເງິນເຕີມເກມ"
+                        className="w-48 h-48 rounded-2xl object-contain bg-white p-2 border border-sky-200 shadow-sm"
+                      />
+                    ) : (
+                      <div className="w-44 h-44 rounded-2xl bg-white border-2 border-dashed border-sky-300 flex flex-col items-center justify-center gap-2 p-3">
+                        <QrCode className="w-20 h-20 text-[#0A2540]" />
+                        <span className="text-[11px] font-bold text-sky-700">
+                          QR ໂອນເງິນ {bankName}
+                        </span>
+                      </div>
+                    )}
+                    <div className="space-y-0.5">
+                      <p className="text-xs font-extrabold text-[#0A2540]">
+                        {bankName} · {accountName}
+                      </p>
+                      <p className="text-sm font-mono-tabular font-extrabold text-[#0369A1]">
+                        {accountNumber}
+                      </p>
+                      <p className="text-base font-mono-tabular font-extrabold text-emerald-700 pt-1">
+                        ຍອດໂອນ: {formatPrice(payableAmount)}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Optional Payment Slip Upload */}
+                  <div className="space-y-2">
+                    <input
+                      ref={slipInputRef}
+                      type="file"
+                      accept="image/*"
+                      onChange={handleSlipUpload}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => slipInputRef.current?.click()}
+                      className="w-full py-2.5 px-4 rounded-2xl border border-dashed border-sky-300 bg-white hover:bg-sky-50 text-xs font-bold text-[#0B3B68] inline-flex items-center justify-center gap-2 cursor-pointer"
+                    >
+                      <Upload className="w-4 h-4 text-sky-600" />
+                      <span>
+                        {slipDataUrl
+                          ? 'ປ່ຽນຮູບສະລິບໂອນເງິນ (ແນບແລ້ວ ✓)'
+                          : 'ແນບຮູບສະລິບໂອນເງິນ (ເພື່ອກວດສອບໄວຂຶ້ນ)'}
+                      </span>
+                    </button>
+                    {slipDataUrl && (
+                      <img
+                        src={slipDataUrl}
+                        alt="ສະລິບໂອນເງິນ"
+                        className="w-full max-h-36 object-contain rounded-xl border border-sky-200 bg-slate-50"
+                      />
+                    )}
+                    {slipError && (
+                      <p className="text-xs font-bold text-rose-600">{slipError}</p>
+                    )}
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setPayStep(1)}
+                      className="px-4 py-2.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer"
+                    >
+                      ← ແກ້ໄຂຂໍ້ມູນ
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isExpired}
+                      onClick={handleConfirmGameOrder}
+                      className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full btn-3d-emerald text-white text-xs sm:text-sm font-extrabold disabled:opacity-50 cursor-pointer"
+                    >
+                      <ShieldCheck className="w-4 h-4" />
+                      <span>ຢືນຢັນແຈ້ງຊຳລະເງິນ</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* STEP 3: Order Submitted Success */}
+              {payStep === 3 && (
+                <div className="p-6 text-center space-y-4">
+                  <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 mx-auto flex items-center justify-center">
+                    <CheckCircle2 className="w-9 h-9" />
+                  </div>
+                  <div className="space-y-1">
+                    <h4 className="font-display text-lg font-extrabold text-[#0A2540]">
+                      ສົ່ງຄຳສັ່ງເຕີມເກມສຳເລັດແລ້ວ!
+                    </h4>
+                    <p className="text-xs text-[#3C5675] leading-relaxed">
+                      ລະບົບໄດ້ສົ່ງຂໍ້ມູນການຊຳລະເງິນໄປຍັງຮ້ານເຕີມເກມແລ້ວ. ເພັດ/ຄູປອງຈະເຂົ້າໄອດີຂອງທ່ານພາຍໃນ 1-5 ນາທີ ຫຼັງກວດສອບຍອດເງິນ.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setPayModalOpen(false)}
+                    className="px-6 py-2.5 rounded-full btn-3d-blue text-white text-xs sm:text-sm font-extrabold cursor-pointer"
+                  >
+                    ຕົກລົງ
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })()}
     </section>
   );
 };

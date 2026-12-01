@@ -1,4 +1,5 @@
 import { AppLanguage, Product, StoreProfile } from '../types/shop';
+import { SAMPLE_GAME_TOPUP_STORES } from './gameTopUpSamples';
 
 export type SampleStore = StoreProfile;
 
@@ -213,8 +214,9 @@ function writeDeletedStoreIds(ids: Set<string>): void {
 export function getAllStores(): StoreProfile[] {
   const overrides = readStoreOverridesMap();
   const deletedIds = readDeletedStoreIds();
-  const baseIds = new Set(SAMPLE_STORES.map((s) => s.id));
-  const mergedBase = SAMPLE_STORES.filter((b) => !deletedIds.has(b.id)).map((base) => {
+  const baseStores = [...SAMPLE_GAME_TOPUP_STORES, ...SAMPLE_STORES];
+  const baseIds = new Set(baseStores.map((s) => s.id));
+  const mergedBase = baseStores.filter((b) => !deletedIds.has(b.id)).map((base) => {
     const custom = overrides[base.id];
     return custom
       ? {

@@ -8,7 +8,9 @@ export type RealtimeEventType =
   | 'customer_deleted'
   | 'orders_updated'
   | 'managed_admins_updated'
-  | 'chat_updated';
+  | 'chat_updated'
+  | 'ads_updated'
+  | 'presence_updated';
 
 export interface RealtimeEventPayload {
   type: RealtimeEventType;

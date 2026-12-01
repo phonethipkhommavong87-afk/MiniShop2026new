@@ -292,8 +292,31 @@ interface StoredCustomerRecord {
   kyc?: Record<string, unknown>;
   blocked?: boolean;
   blockedAt?: string;
+  lastActiveAt?: number;
+  lastDevice?: string;
   accountState: StoredCustomerState;
   updatedAt: number;
+}
+
+interface StoredPromoAdRecord {
+  id: string;
+  adType: 'banner' | 'popup';
+  shopType: 'general' | 'game_topup';
+  storeId: string;
+  storeName: string;
+  storeLogoUrl?: string;
+  itemId: string;
+  itemName: string;
+  itemPrice: number;
+  originalPrice?: number;
+  discountPercent: number;
+  stock: number;
+  imageUrl: string;
+  createdByRole: AdminAccountRole;
+  createdByName?: string;
+  createdAt: number;
+  expiresAt: number;
+  lockedUntil: number;
 }
 
 interface SharedStorefrontDb {
@@ -303,6 +326,7 @@ interface SharedStorefrontDb {
   chats?: Record<string, unknown[]>;
   vouchers?: unknown[];
   gameTopUps?: unknown[];
+  ads?: StoredPromoAdRecord[];
 }
 
 interface StoredAdminExpense {
@@ -1150,7 +1174,21 @@ function toPublicCustomerProfile(record: StoredCustomerRecord) {
     kyc: record.kyc || undefined,
     blocked: Boolean(record.blocked),
     blockedAt: record.blockedAt,
+    lastActiveAt: record.lastActiveAt,
+    lastDevice: record.lastDevice,
+    isOnline: Boolean(record.lastActiveAt && Date.now() - record.lastActiveAt < 90_000),
   };
+}
+
+function detectDeviceFromUserAgent(uaRaw: unknown): string {
+  const ua = typeof uaRaw === 'string' ? uaRaw : '';
+  if (/iphone/i.test(ua)) return 'iPhone';
+  if (/ipad/i.test(ua)) return 'iPad';
+  if (/android/i.test(ua)) return 'Android';
+  if (/macintosh|mac os x/i.test(ua)) return 'Mac (PC)';
+  if (/windows/i.test(ua)) return 'Windows (PC)';
+  if (/linux/i.test(ua)) return 'Linux (PC)';
+  return 'PC';
 }
 
 function sanitizeShortString(value: unknown, maxLen: number, fallback = ''): string {
@@ -1348,6 +1386,14 @@ async function startServer() {
     next();
   });
 
+  const videoUploadDir = path.resolve(process.cwd(), 'data', 'uploads', 'videos');
+  try {
+    fs.mkdirSync(videoUploadDir, { recursive: true });
+  } catch {
+    // ignore if already exists
+  }
+  app.use('/uploads/videos', express.static(videoUploadDir, { maxAge: '7d' }));
+
   // =========================================================================
   // REAL-TIME SSE HUB (ZERO-PII BROADCAST SIGNALS FOR INSTANT UI SYNC)
   // =========================================================================
@@ -1357,6 +1403,8 @@ async function startServer() {
     type:
       | 'storefront_updated'
       | 'game_topups_updated'
+      | 'ads_updated'
+      | 'presence_updated'
       | 'shop_application_created'
       | 'shop_applications_updated'
       | 'customers_updated'
@@ -3163,7 +3211,7 @@ async function startServer() {
 
   function sanitizeGameTopUpItemsList(rawList: unknown[]) {
     return rawList
-      .slice(0, 80)
+      .slice(0, 200)
       .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
       .map((raw, idx) => {
         const id =
@@ -3189,6 +3237,7 @@ async function startServer() {
             const amountLabel = sanitizeShortString(pkg.amountLabel, 120);
             if (!pkgName && !amountLabel) return null;
             const pPrice = Number(pkg.price);
+            const pCost = Number(pkg.costPrice);
             const pPromo = Number(pkg.promoPrice);
             const pStock = Number(pkg.stock);
             const pkgImageUrl = sanitizeSafeMediaUrl(pkg.imageUrl, 600000) || undefined;
@@ -3198,6 +3247,9 @@ async function startServer() {
                 `pkg-${Date.now()}-${pIdx}`,
               name: pkgName || amountLabel,
               amountLabel: amountLabel || pkgName,
+              ...(Number.isFinite(pCost) && pCost >= 0
+                ? { costPrice: Math.min(Math.round(pCost), 1_000_000_000) }
+                : {}),
               price:
                 Number.isFinite(pPrice) && pPrice >= 0
                   ? Math.min(Math.round(pPrice), 1_000_000_000)
@@ -3215,6 +3267,29 @@ async function startServer() {
             };
           })
           .filter((p): p is NonNullable<typeof p> => p !== null);
+
+        const rawCustomFields = Array.isArray(raw.customFields) ? raw.customFields : [];
+        const customFields = rawCustomFields
+          .slice(0, 15)
+          .filter((f): f is Record<string, unknown> => Boolean(f && typeof f === 'object'))
+          .map((f, fIdx) => {
+            const label = sanitizeShortString(f.label, 120);
+            if (!label) return null;
+            const key =
+              sanitizeShortString(f.key, 60).replace(/[^a-zA-Z0-9_-]/g, '') ||
+              `field_${fIdx + 1}`;
+            const fieldType =
+              f.fieldType === 'number' || f.fieldType === 'tel' ? f.fieldType : 'text';
+            return {
+              id: sanitizeShortString(f.id, 60) || `cf-${Date.now()}-${fIdx}`,
+              key,
+              label,
+              placeholder: sanitizeShortString(f.placeholder, 160),
+              required: f.required !== false,
+              fieldType,
+            };
+          })
+          .filter((f): f is NonNullable<typeof f> => f !== null);
 
         return {
           id,
@@ -3245,9 +3320,11 @@ async function startServer() {
             'from-[#0F172A] via-[#1E3A8A] to-[#0284C7]',
           accentColor: sanitizeShortString(raw.accentColor, 60) || 'text-cyan-200',
           isCustom: Boolean(raw.isCustom),
+          ...(raw.paused ? { paused: true } : {}),
           ...(storeId ? { storeId } : {}),
           ...(storeName ? { storeName } : {}),
           ...(storeLogoUrl ? { storeLogoUrl } : {}),
+          ...(customFields.length > 0 ? { customFields } : {}),
           ...(packages.length > 0 ? { packages } : {}),
         };
       })
@@ -3880,6 +3957,446 @@ async function startServer() {
     }
     broadcastRealtimeEvent('customer_deleted', { customerId });
     res.json({ ok: true });
+  });
+
+  // Helper to verify the currently authenticated Admin or Shop Owner's password on server
+  function verifySessionPasswordOnServer(
+    session: AdminSessionPayload,
+    rawPassword: string
+  ): boolean {
+    const cleanPassword = normalizePasswordInput(rawPassword);
+    if (!cleanPassword) return false;
+    if (session.role === 'super_admin') {
+      return verifySingleAdminPassword(cleanPassword);
+    }
+    const rec = persistentDb.managedAdmins[session.accountId];
+    if (!rec) return false;
+    const cand = hashPasswordScrypt(cleanPassword, rec.passwordSalt);
+    return timingSafeHexEqual(cand, rec.passwordHashHex);
+  }
+
+  // Real-Time Customer Presence Heartbeat (tracks online/offline + device)
+  app.post('/api/customer/presence', (req, res) => {
+    if (!verifyMutationOrigin(req)) {
+      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
+      return;
+    }
+    const customerSession = verifyCustomerToken(extractCustomerTokenFromReq(req));
+    if (!customerSession?.customerId) {
+      res.status(401).json({ error: 'ບໍ່ພົບເຊສຊັນລູກຄ້າ' });
+      return;
+    }
+    const customerId = customerSession.customerId;
+    const record = persistentDb.customers[customerId];
+    if (!record) {
+      res.status(404).json({ error: 'ບໍ່ພົບບັນຊີລູກຄ້າ' });
+      return;
+    }
+    const now = Date.now();
+    const wasOnline = Boolean(record.lastActiveAt && now - record.lastActiveAt < 90_000);
+    const detectedDevice = detectDeviceFromUserAgent(req.headers['user-agent']);
+    const deviceChanged = record.lastDevice !== detectedDevice;
+    record.lastActiveAt = now;
+    record.lastDevice = detectedDevice;
+    savePersistentDb();
+    if (!wasOnline || deviceChanged) {
+      broadcastRealtimeEvent('presence_updated', { customerId });
+    }
+    res.json({ ok: true, lastActiveAt: now, lastDevice: detectedDevice, isOnline: true });
+  });
+
+  // Bulk Customer Operations (Block / Unblock / Password-Protected Bulk Delete)
+  app.post('/api/admin/customers/bulk', (req, res) => {
+    if (!verifyMutationOrigin(req)) {
+      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
+      return;
+    }
+    const session = verifyAdminToken(extractAdminTokenFromReq(req));
+    if (!session) {
+      res.status(401).json({ error: 'ກະລຸນາເຂົ້າສູ່ລະບົບແອັດມິນກ່ອນ' });
+      return;
+    }
+    if (session.role === 'shop_owner') {
+      res.status(403).json({ error: 'ເຈົ້າຂອງຮ້ານບໍ່ມີສິດຈັດການບັນຊີລູກຄ້າ' });
+      return;
+    }
+
+    const { action, customerIds, password } = req.body as {
+      action?: unknown;
+      customerIds?: unknown;
+      password?: unknown;
+    };
+    const ids = Array.isArray(customerIds)
+      ? Array.from(
+          new Set(
+            customerIds
+              .map((v) => sanitizeShortString(v, 64))
+              .filter(Boolean)
+          )
+        ).slice(0, 200)
+      : [];
+    if (ids.length === 0) {
+      res.status(400).json({ error: 'ກະລຸນາເລືອກບັນຊີລູກຄ້າຢ່າງໜ້ອຍ 1 ລາຍການ' });
+      return;
+    }
+
+    if (action === 'delete') {
+      if (typeof password !== 'string' || !verifySessionPasswordOnServer(session, password)) {
+        res.status(401).json({ error: 'ລະຫັດຜ່ານແອັດມິນບໍ່ຖືກຕ້ອງ ກະລຸນາລອງໃໝ່' });
+        return;
+      }
+      let deletedCount = 0;
+      for (const cid of ids) {
+        const existing = persistentDb.customers[cid];
+        if (existing) {
+          if (persistentDb.blockedPhones) {
+            for (const [k, entry] of Object.entries(persistentDb.blockedPhones)) {
+              if (entry && phonesMatch(entry.phoneNormalized, existing.phoneNormalized)) {
+                delete persistentDb.blockedPhones[k];
+              }
+            }
+          }
+          delete persistentDb.customers[cid];
+          deletedCount += 1;
+        }
+      }
+      savePersistentDb();
+      broadcastRealtimeEvent('customers_updated');
+      res.json({ ok: true, affected: deletedCount });
+      return;
+    }
+
+    if (action === 'block' || action === 'unblock') {
+      const nextBlocked = action === 'block';
+      if (!persistentDb.blockedPhones) {
+        persistentDb.blockedPhones = {};
+      }
+      let affected = 0;
+      for (const cid of ids) {
+        const record = persistentDb.customers[cid];
+        if (!record) continue;
+        record.blocked = nextBlocked;
+        record.blockedAt = nextBlocked ? new Date().toLocaleString('lo-LA') : undefined;
+        record.updatedAt = Date.now();
+        if (nextBlocked) {
+          persistentDb.blockedPhones[record.phoneNormalized] = {
+            phoneNormalized: record.phoneNormalized,
+            customerId: record.customerId,
+            blockedAt: record.blockedAt || new Date().toLocaleString('lo-LA'),
+          };
+        } else {
+          for (const [k, entry] of Object.entries(persistentDb.blockedPhones)) {
+            if (entry && phonesMatch(entry.phoneNormalized, record.phoneNormalized)) {
+              delete persistentDb.blockedPhones[k];
+            }
+          }
+        }
+        affected += 1;
+      }
+      savePersistentDb();
+      broadcastRealtimeEvent('customers_updated');
+      res.json({ ok: true, affected });
+      return;
+    }
+
+    res.status(400).json({ error: 'ຄຳສັ່ງບໍ່ຖືກຕ້ອງ' });
+  });
+
+  // Product Video Upload (General Stores Only — strict MIME, size, and path confinement)
+  app.post(
+    '/api/admin/upload-video',
+    express.json({ limit: '35mb' }),
+    (req, res) => {
+      if (!verifyMutationOrigin(req)) {
+        res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
+        return;
+      }
+      const session = verifyAdminToken(extractAdminTokenFromReq(req));
+      if (!session) {
+        res.status(401).json({ error: 'ກະລຸນາເຂົ້າສູ່ລະບົບຫຼັງບ້ານກ່ອນ' });
+        return;
+      }
+      if (session.role === 'shop_owner' && session.shopType === 'game_topup') {
+        res.status(403).json({ error: 'ຮ້ານເຕີມເກມບໍ່ຮອງຮັບການອັບໂຫຼດວິດີໂອສິນຄ້າ' });
+        return;
+      }
+
+      const { dataUrl, durationSec } = req.body as {
+        dataUrl?: unknown;
+        durationSec?: unknown;
+      };
+      const dur = Number(durationSec);
+      if (!Number.isFinite(dur) || dur < 10 || dur > 20) {
+        res.status(400).json({
+          error: 'ຄວາມຍາວວິດີໂອຕ້ອງຢູ່ລະຫວ່າງ 10 ຫາ 20 ວິນາທີເທົ່ານັ້ນ (ຫ້າມເກີນ 20 ວິນາທີ)',
+        });
+        return;
+      }
+      if (typeof dataUrl !== 'string') {
+        res.status(400).json({ error: 'ຂໍ້ມູນໄຟລ໌ວິດີໂອບໍ່ຖືກຕ້ອງ' });
+        return;
+      }
+      const match = /^data:(video\/(?:mp4|webm|quicktime));base64,([A-Za-z0-9+/=]+)$/.exec(
+        dataUrl.trim()
+      );
+      if (!match) {
+        res.status(400).json({
+          error: 'ຮອງຮັບສະເພາະໄຟລ໌ວິດີໂອ MP4, WebM ຫຼື MOV ເທົ່ານັ້ນ',
+        });
+        return;
+      }
+      const mimeType = match[1];
+      const extMap: Record<string, string> = {
+        'video/mp4': 'mp4',
+        'video/webm': 'webm',
+        'video/quicktime': 'mov',
+      };
+      const ext = extMap[mimeType] || 'mp4';
+      const buffer = Buffer.from(match[2], 'base64');
+      if (buffer.length === 0 || buffer.length > 25 * 1024 * 1024) {
+        res.status(413).json({ error: 'ຂະໜາດໄຟລ໌ວິດີໂອຕ້ອງບໍ່ເກີນ 25MB' });
+        return;
+      }
+
+      const safeFileName = `vid-${Date.now()}-${crypto.randomBytes(8).toString('hex')}.${ext}`;
+      const targetPath = path.resolve(videoUploadDir, safeFileName);
+      if (!targetPath.startsWith(videoUploadDir + path.sep)) {
+        res.status(400).json({ error: 'ເສັ້ນທາງໄຟລ໌ບໍ່ຖືກຕ້ອງ' });
+        return;
+      }
+      try {
+        fs.writeFileSync(targetPath, buffer);
+        res.json({
+          ok: true,
+          url: `/uploads/videos/${safeFileName}`,
+          durationSec: Math.round(dur * 10) / 10,
+        });
+      } catch {
+        res.status(500).json({ error: 'ບໍ່ສາມາດບັນທຶກໄຟລ໌ວິດີໂອໄດ້ ກະລຸນາລອງໃໝ່' });
+      }
+    }
+  );
+
+  // =========================================================================
+  // REAL-TIME ADS & PROMOTIONS API (BANNER ADS 15-DAY LOCK + POPUP ADS)
+  // =========================================================================
+  const FIFTEEN_DAYS_MS = 15 * 24 * 60 * 60 * 1000;
+
+  app.get('/api/ads', (_req, res) => {
+    const ads = Array.isArray(persistentDb.shared.ads) ? persistentDb.shared.ads : [];
+    res.json({ ads });
+  });
+
+  app.post('/api/ads/create', (req, res) => {
+    if (!verifyMutationOrigin(req)) {
+      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
+      return;
+    }
+    const session = verifyAdminToken(extractAdminTokenFromReq(req));
+    if (!session) {
+      res.status(401).json({ error: 'ກະລຸນາເຂົ້າສູ່ລະບົບຫຼັງບ້ານກ່ອນ' });
+      return;
+    }
+
+    const body = req.body as {
+      adType?: unknown;
+      shopType?: unknown;
+      storeId?: unknown;
+      storeName?: unknown;
+      storeLogoUrl?: unknown;
+      itemId?: unknown;
+      itemName?: unknown;
+      itemPrice?: unknown;
+      originalPrice?: unknown;
+      discountPercent?: unknown;
+      stock?: unknown;
+      imageUrl?: unknown;
+      password?: unknown;
+    };
+
+    const password = typeof body.password === 'string' ? body.password : '';
+    if (!verifySessionPasswordOnServer(session, password)) {
+      res.status(401).json({
+        error: 'ລະຫັດຜ່ານຢືນຢັນບໍ່ຖືກຕ້ອງ ກະລຸນາປ້ອນລະຫັດຜ່ານຂອງທ່ານໃຫ້ຖືກຕ້ອງ',
+      });
+      return;
+    }
+
+    const adType = body.adType === 'popup' ? 'popup' : body.adType === 'banner' ? 'banner' : null;
+    if (!adType) {
+      res.status(400).json({ error: 'ປະເພດໂຄສະນາບໍ່ຖືກຕ້ອງ' });
+      return;
+    }
+
+    const requestedStoreId = sanitizeShortString(body.storeId, 80);
+    const effectiveStoreId =
+      session.role === 'shop_owner' ? session.storeId || '' : requestedStoreId;
+    if (!effectiveStoreId) {
+      res.status(400).json({ error: 'ກະລຸນາເລືອກຮ້ານຄ້າສຳລັບລົງໂຄສະນາ' });
+      return;
+    }
+    if (session.role === 'shop_owner' && requestedStoreId && requestedStoreId !== session.storeId) {
+      res.status(403).json({ error: 'ເຈົ້າຂອງຮ້ານສາມາດລົງໂຄສະນາໄດ້ສະເພາະຮ້ານຂອງຕົນເອງເທົ່ານັ້ນ' });
+      return;
+    }
+
+    const shopType: 'general' | 'game_topup' =
+      body.shopType === 'game_topup' ? 'game_topup' : 'general';
+    const itemId = sanitizeShortString(body.itemId, 100);
+    const itemName = sanitizeShortString(body.itemName, 160);
+    const storeName =
+      sanitizeShortString(body.storeName, 140) ||
+      resolveStoreNameFromShared(effectiveStoreId) ||
+      'ຮ້ານຄ້າ';
+    const storeLogoUrl = sanitizeSafeMediaUrl(body.storeLogoUrl, 500000);
+    const imageUrl = sanitizeSafeMediaUrl(body.imageUrl, 900000);
+    const itemPrice = Math.max(0, Math.round(Number(body.itemPrice) || 0));
+    const originalPrice = Math.max(0, Math.round(Number(body.originalPrice) || 0));
+    const discountPercent = Math.max(0, Math.min(99, Math.round(Number(body.discountPercent) || 0)));
+    const stock = Math.max(0, Math.round(Number(body.stock) || 0));
+
+    if (!itemId || !itemName || !imageUrl) {
+      res.status(400).json({
+        error: 'ກະລຸນາເລືອກສິນຄ້າທີ່ມີຮູບພາບຄົບຖ້ວນກ່ອນບັນທຶກໂຄສະນາ',
+      });
+      return;
+    }
+
+    const now = Date.now();
+    const existingAds: StoredPromoAdRecord[] = Array.isArray(persistentDb.shared.ads)
+      ? persistentDb.shared.ads
+      : [];
+
+    if (adType === 'banner') {
+      if (discountPercent < 30) {
+        res.status(400).json({
+          error:
+            'ສິນຄ້າທີ່ລົງໂຄສະນາແບບແບນເນີຕ້ອງມີສ່ວນຫຼຸດຕັ້ງແຕ່ 30% ຂຶ້ນໄປ ກະລຸນາໄປແກ້ໄຂສິນຄ້າກ່ອນ',
+        });
+        return;
+      }
+      if (stock < 20) {
+        res.status(400).json({
+          error:
+            'ສິນຄ້າທີ່ລົງໂຄສະນາແບບແບນເນີຕ້ອງມີສະຕັອກຕັ້ງແຕ່ 20 ຊິ້ນຂຶ້ນໄປ ກະລຸນາໄປເພີ່ມສະຕັອກກ່ອນ',
+        });
+        return;
+      }
+      const activeStoreBanners = existingAds.filter(
+        (ad) =>
+          ad.adType === 'banner' &&
+          ad.storeId === effectiveStoreId &&
+          ad.expiresAt > now
+      );
+      if (activeStoreBanners.length >= 2) {
+        res.status(400).json({
+          error:
+            'ຮ້ານຄ້ານີ້ລົງໂຄສະນາແບບແບນເນີຄົບໂຄຕ້າສູງສຸດ 2 ລາຍການແລ້ວ (ກະລຸນາລໍຖ້າໃຫ້ຄົບ 15 ມື້ກ່ອນ)',
+        });
+        return;
+      }
+      if (activeStoreBanners.some((ad) => ad.itemId === itemId)) {
+        res.status(400).json({
+          error: 'ສິນຄ້ານີ້ກຳລັງສະແດງຢູ່ໃນໂຄສະນາແບບແບນເນີແລ້ວ',
+        });
+        return;
+      }
+    } else {
+      if (discountPercent < 50) {
+        res.status(400).json({
+          error:
+            'ສິນຄ້າທີ່ລົງໂຄສະນາແບບປັອບອັບຕ້ອງມີສ່ວນຫຼຸດຕັ້ງແຕ່ 50% ຂຶ້ນໄປ ກະລຸນາໄປແກ້ໄຂສິນຄ້າກ່ອນ',
+        });
+        return;
+      }
+      if (stock < 30) {
+        res.status(400).json({
+          error:
+            'ສິນຄ້າທີ່ລົງໂຄສະນາແບບປັອບອັບຕ້ອງມີສະຕັອກຕັ້ງແຕ່ 30 ຊິ້ນຂຶ້ນໄປ ກະລຸນາໄປເພີ່ມສະຕັອກກ່ອນ',
+        });
+        return;
+      }
+      const alreadyActivePopup = existingAds.some(
+        (ad) =>
+          ad.adType === 'popup' &&
+          ad.storeId === effectiveStoreId &&
+          ad.itemId === itemId &&
+          ad.expiresAt > now
+      );
+      if (alreadyActivePopup) {
+        res.status(400).json({
+          error: 'ສິນຄ້ານີ້ກຳລັງລົງໂຄສະນາແບບປັອບອັບຢູ່ແລ້ວ',
+        });
+        return;
+      }
+    }
+
+    const expiresAt = now + FIFTEEN_DAYS_MS;
+    const newAd: StoredPromoAdRecord = {
+      id: `ad-${adType}-${Date.now()}-${crypto.randomInt(100, 999)}`,
+      adType,
+      shopType,
+      storeId: effectiveStoreId,
+      storeName,
+      ...(storeLogoUrl ? { storeLogoUrl } : {}),
+      itemId,
+      itemName,
+      itemPrice,
+      ...(originalPrice > 0 ? { originalPrice } : {}),
+      discountPercent,
+      stock,
+      imageUrl,
+      createdByRole: session.role,
+      createdByName: session.displayName || session.adminId,
+      createdAt: now,
+      expiresAt,
+      lockedUntil: expiresAt,
+    };
+
+    persistentDb.shared.ads = [newAd, ...existingAds].slice(0, 300);
+    savePersistentDb();
+    broadcastRealtimeEvent('ads_updated', { adId: newAd.id, adType });
+    res.json({ ok: true, ad: newAd, ads: persistentDb.shared.ads });
+  });
+
+  app.delete('/api/ads/:adId', (req, res) => {
+    if (!verifyMutationOrigin(req)) {
+      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
+      return;
+    }
+    const session = verifyAdminToken(extractAdminTokenFromReq(req));
+    if (!session) {
+      res.status(401).json({ error: 'ກະລຸນາເຂົ້າສູ່ລະບົບຫຼັງບ້ານກ່ອນ' });
+      return;
+    }
+    const adId = sanitizeShortString(req.params.adId, 100);
+    const existingAds: StoredPromoAdRecord[] = Array.isArray(persistentDb.shared.ads)
+      ? persistentDb.shared.ads
+      : [];
+    const target = existingAds.find((a) => a.id === adId);
+    if (!target) {
+      res.status(404).json({ error: 'ບໍ່ພົບລາຍການໂຄສະນາ' });
+      return;
+    }
+    if (session.role === 'shop_owner' && target.storeId !== session.storeId) {
+      res.status(403).json({ error: 'ບໍ່ມີສິດຈັດການໂຄສະນາຂອງຮ້ານອື່ນ' });
+      return;
+    }
+    if (target.adType === 'banner' && target.lockedUntil > Date.now()) {
+      res.status(403).json({
+        error: 'ໂຄສະນາແບບແບນເນີຖືກລັອກໄວ້ ບໍ່ສາມາດແກ້ໄຂ ຫຼື ຍົກເລີກໄດ້ຈົນກວ່າຈະຄົບກຳນົດ 15 ມື້',
+      });
+      return;
+    }
+    const { password } = (req.body || {}) as { password?: unknown };
+    if (typeof password !== 'string' || !verifySessionPasswordOnServer(session, password)) {
+      res.status(401).json({ error: 'ລະຫັດຜ່ານຢືນຢັນບໍ່ຖືກຕ້ອງ' });
+      return;
+    }
+    persistentDb.shared.ads = existingAds.filter((a) => a.id !== adId);
+    savePersistentDb();
+    broadcastRealtimeEvent('ads_updated');
+    res.json({ ok: true, ads: persistentDb.shared.ads });
   });
 
   app.post('/api/admin/customers/:customerId/reset-password', (req, res) => {

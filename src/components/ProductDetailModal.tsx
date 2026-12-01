@@ -450,7 +450,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
             <div className="lg:col-span-6 bg-gradient-to-b from-[#EFF8FE] to-[#F7FBFF] p-4 sm:p-6 flex flex-col gap-3.5 border-b lg:border-b-0 lg:border-r border-sky-100">
               <div
                 className={
-                  product.reviewVideo
+                  product.videoUrl || product.reviewVideo
                     ? 'grid grid-cols-1 sm:grid-cols-2 gap-3 items-start'
                     : 'w-full'
                 }
@@ -610,8 +610,29 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                   )}
                 </div>
 
+                {/* Uploaded Product Video (General Store, 10-20s) */}
+                {product.videoUrl && (
+                  <div className="space-y-1.5">
+                    <div className="relative rounded-2xl overflow-hidden bg-slate-950 border border-sky-200 shadow-sm">
+                      <video
+                        src={product.videoUrl}
+                        controls
+                        playsInline
+                        preload="metadata"
+                        className="w-full max-h-[300px] object-contain bg-black"
+                      />
+                      <span className="absolute top-2 left-2 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-950/75 text-cyan-200 text-[10px] font-bold border border-cyan-400/30">
+                        <Video className="w-3 h-3" />
+                        <span>
+                          ວິດີໂອສິນຄ້າ ({product.videoDurationSec || 15} ວິນາທີ)
+                        </span>
+                      </span>
+                    </div>
+                  </div>
+                )}
+
                 {/* AI Product Review Video beside Product Image */}
-                {product.reviewVideo && (
+                {!product.videoUrl && product.reviewVideo && (
                   <div className="space-y-1.5">
                     <ProductReviewVideoPlayer
                       video={product.reviewVideo}

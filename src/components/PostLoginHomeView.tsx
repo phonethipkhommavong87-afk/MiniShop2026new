@@ -17,6 +17,7 @@ import {
   ProductCategory,
   ProductSize,
   ProductVariant,
+  PromoAdRecord,
   StoreProfile,
 } from '../types/shop';
 import { CATEGORIES } from '../data/products';
@@ -151,6 +152,8 @@ interface PostLoginHomeViewProps {
   products: Product[];
   stores: StoreProfile[];
   gameTopUps?: GameTopUpItem[];
+  generalBannerAds?: PromoAdRecord[];
+  gameBannerAds?: PromoAdRecord[];
   language: AppLanguage;
   couponClaimed: boolean;
   couponUsed: boolean;
@@ -179,6 +182,8 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
   products,
   stores,
   gameTopUps,
+  generalBannerAds = [],
+  gameBannerAds = [],
   language,
   couponClaimed,
   couponUsed,
@@ -286,18 +291,65 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
     return interleaveEligibleByCategory(candidates);
   }, [products, stores, language, todayKey]);
 
-  const isAuto30Mode = eligible30Pool.length > 0;
+  // Active General Store Banner Ads (strictly isolated from Game Top-Up banners)
+  const activeGeneralBannerAds = useMemo(
+    () =>
+      generalBannerAds.filter(
+        (ad) =>
+          ad.adType === 'banner' &&
+          ad.shopType === 'general' &&
+          ad.expiresAt > nowMs
+      ),
+    [generalBannerAds, nowMs]
+  );
+
+  const isAuto30Mode =
+    activeGeneralBannerAds.length > 0 || eligible30Pool.length > 0;
 
   const promoSlides = useMemo(() => {
+    // 1. Prioritize real-time published General Store Banner Ads (randomly rotated every 15m endlessly)
+    if (activeGeneralBannerAds.length > 0) {
+      const shuffled = [...activeGeneralBannerAds];
+      let seed = (rotationSlotIndex * 37 + 11) % 2147483647;
+      if (seed <= 0) seed += 2147483646;
+      for (let i = shuffled.length - 1; i > 0; i--) {
+        seed = (seed * 16807) % 2147483647;
+        const j = seed % (i + 1);
+        [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+      }
+      return shuffled.slice(0, MAX_SLIDES_PER_WINDOW).map((ad, idx) => {
+        const matchedProduct =
+          products.find((p) => p.id === ad.itemId) || products[0];
+        return {
+          id: `general-banner-ad-${rotationSlotIndex}-${ad.id}`,
+          badge: `ໂຄສະນາຮ້ານຄ້າ · ${ad.storeName}`,
+          title: ad.itemName,
+          subtitle: matchedProduct
+            ? `${formatPrice(matchedProduct.price)} · ສະຕັອກ ${ad.stock} ຊິ້ນ`
+            : `${formatPrice(ad.itemPrice)} · ສະຕັອກ ${ad.stock} ຊິ້ນ`,
+          gradient: SLIDE_GRADIENTS[idx % SLIDE_GRADIENTS.length],
+          product: matchedProduct,
+          customBannerImageUrl: ad.imageUrl,
+          effectiveDiscount: ad.discountPercent,
+          isCouponSlide: false,
+        };
+      });
+    }
+
     if (eligible30Pool.length > 0) {
       const total = eligible30Pool.length;
       const batchSize = Math.min(MAX_SLIDES_PER_WINDOW, total);
-      const startIdx = (rotationSlotIndex * MAX_SLIDES_PER_WINDOW) % total;
-
-      const selectedBatch: EligiblePromoCandidate[] = [];
-      for (let i = 0; i < batchSize; i++) {
-        selectedBatch.push(eligible30Pool[(startIdx + i) % total]);
+      // Randomize endlessly every 15 minutes
+      const shuffledPool = [...eligible30Pool];
+      let seed = (rotationSlotIndex * 29 + 17) % 2147483647;
+      if (seed <= 0) seed += 2147483646;
+      for (let i = shuffledPool.length - 1; i > 0; i--) {
+        seed = (seed * 16807) % 2147483647;
+        const j = seed % (i + 1);
+        [shuffledPool[i], shuffledPool[j]] = [shuffledPool[j], shuffledPool[i]];
       }
+
+      const selectedBatch = shuffledPool.slice(0, batchSize);
 
       return selectedBatch.map((entry, idx) => {
         const catLabel = getLocalizedCategoryLabel(
@@ -314,6 +366,7 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
           }`,
           gradient: SLIDE_GRADIENTS[idx % SLIDE_GRADIENTS.length],
           product: entry.product,
+          customBannerImageUrl: entry.product.bannerImageUrl,
           effectiveDiscount: entry.effectiveDiscount,
           isCouponSlide: false,
         };
@@ -362,7 +415,7 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
         isCouponSlide: false,
       },
     ];
-  }, [eligible30Pool, rotationSlotIndex, products, language, t, formatPrice]);
+  }, [activeGeneralBannerAds, eligible30Pool, rotationSlotIndex, products, language, t, formatPrice]);
 
   const safeActiveSlide =
     promoSlides.length > 0 ? activeSlide % promoSlides.length : 0;
@@ -486,6 +539,7 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
     );
     const seen = new Set<string>();
     const base = products.filter((p) => {
+      if (p.paused) return false;
       if (seen.has(p.id)) return false;
       seen.add(p.id);
       if (
@@ -766,14 +820,22 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onSelectProduct(slide.product!)}
-                    className="relative w-24 h-24 sm:w-40 sm:h-40 rounded-2xl bg-white/95 p-1.5 shadow-lg shrink-0 overflow-hidden hover:scale-[1.02] transition-transform"
+                    className="relative w-24 h-24 sm:w-40 sm:h-40 rounded-2xl bg-white/95 p-1.5 shadow-lg shrink-0 overflow-hidden hover:scale-[1.02] transition-transform cursor-pointer"
                     aria-label={getLocalizedProductName(slide.product, language)}
                   >
-                    <ProductMediaBox
-                      product={slide.product}
-                      language={language}
-                      className="h-full rounded-xl"
-                    />
+                    {'customBannerImageUrl' in slide && slide.customBannerImageUrl ? (
+                      <img
+                        src={slide.customBannerImageUrl}
+                        alt={slide.title}
+                        className="w-full h-full object-cover rounded-xl"
+                      />
+                    ) : (
+                      <ProductMediaBox
+                        product={slide.product}
+                        language={language}
+                        className="h-full rounded-xl"
+                      />
+                    )}
                   </button>
                 )}
               </div>
@@ -876,6 +938,7 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
         language={language}
         games={gameTopUps}
         gameTopUpStores={(stores || []).filter((s) => s.shopType === 'game_topup')}
+        bannerAds={gameBannerAds}
         onSelectGame={onSelectGameTopUp}
         onViewAllGames={onOpenGameTopUpHub}
       />
@@ -954,10 +1017,15 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
                       language={language}
                       className="aspect-square rounded-2xl border border-white/80 shadow-inner"
                     />
-                    {product.reviewVideo && (
+                    {(product.videoUrl || product.reviewVideo) && (
                       <span className="absolute bottom-2 right-2 z-10 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-slate-950/75 text-cyan-300 text-[10px] font-bold backdrop-blur-xs">
                         <Video className="w-3 h-3" />
-                        <span>{product.reviewVideo.durationSec}s</span>
+                        <span>
+                          {product.videoDurationSec ||
+                            product.reviewVideo?.durationSec ||
+                            15}
+                          s
+                        </span>
                       </span>
                     )}
                   </div>

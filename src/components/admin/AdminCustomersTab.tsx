@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Ban,
@@ -11,12 +11,15 @@ import {
   Eye,
   KeyRound,
   MapPin,
+  Monitor,
   Phone,
   Plus,
   Save,
   Search,
   ShieldCheck,
   ShoppingBag,
+  Smartphone,
+  Tablet,
   Trash2,
   Unlock,
   Upload,
@@ -41,6 +44,30 @@ import { LOGO_KYC_URL } from '../../data/brandLogos';
 import { CUSTOMER_BANK_OPTIONS } from '../BankLogos';
 import { compressImageFileToDataUrl } from '../../utils/safeImage';
 import { ImageLightboxModal } from '../ImageLightboxModal';
+import { AdminPasswordConfirmModal } from './AdminPasswordConfirmModal';
+import { adminBulkCustomersActionOnServer } from '../../services/accountSyncService';
+
+function formatOfflineDurationLao(lastActiveAt: number | undefined, nowTs: number): string {
+  if (!lastActiveAt || !Number.isFinite(lastActiveAt)) {
+    return 'ຍັງບໍ່ມີຂໍ້ມູນອອນລາຍ';
+  }
+  const diffMs = Math.max(0, nowTs - lastActiveAt);
+  const totalMinutes = Math.floor(diffMs / 60_000);
+  if (totalMinutes < 2) return 'ອອຟລາຍຫາກໍອອກ';
+  const days = Math.floor(totalMinutes / (60 * 24));
+  const hours = Math.floor((totalMinutes % (60 * 24)) / 60);
+  const mins = totalMinutes % 60;
+  if (days > 0) return `ອອຟລາຍ ${days} ມື້ ${hours} ຊົ່ວໂມງກ່ອນ`;
+  if (hours > 0) return `ອອຟລາຍ ${hours} ຊົ່ວໂມງ ${mins} ນາທີກ່ອນ`;
+  return `ອອຟລາຍ ${mins} ນາທີກ່ອນ`;
+}
+
+function renderDeviceIcon(device?: string) {
+  const d = (device || '').toLowerCase();
+  if (d.includes('ipad')) return <Tablet className="w-3 h-3 shrink-0" />;
+  if (d.includes('iphone') || d.includes('android')) return <Smartphone className="w-3 h-3 shrink-0" />;
+  return <Monitor className="w-3 h-3 shrink-0" />;
+}
 
 interface SheetCustomerRow {
   customerId: string;
@@ -89,6 +116,7 @@ interface AdminCustomersTabProps {
   ) => Promise<void>;
   onToggleBlockCustomer?: (customerId: string, blocked: boolean) => Promise<void>;
   onDeleteCustomer?: (customerId: string) => Promise<void>;
+  onCustomersBulkUpdated?: () => void;
 }
 
 export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
@@ -105,10 +133,15 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
   onAdminUpdateCustomer,
   onToggleBlockCustomer,
   onDeleteCustomer,
+  onCustomersBulkUpdated,
 }) => {
   const t = ADMIN_I18N[language] || ADMIN_I18N.lo;
   const { formatPrice } = useCurrency();
   const [query, setQuery] = useState('');
+  const [nowTs, setNowTs] = useState<number>(() => Date.now());
+  const [selectedCustomerIds, setSelectedCustomerIds] = useState<string[]>([]);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkDeleteConfirmOpen, setBulkDeleteConfirmOpen] = useState(false);
   const [resetTargetId, setResetTargetId] = useState<string | null>(null);
   const [newPassDraft, setNewPassDraft] = useState('');
   const [resetSuccessId, setResetSuccessId] = useState<string | null>(null);
@@ -119,6 +152,11 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
   const [rejectReasonError, setRejectReasonError] = useState('');
   const [zoomPhotoUrl, setZoomPhotoUrl] = useState<string | null>(null);
   const [inspectedCustomerId, setInspectedCustomerId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowTs(Date.now()), 15_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   // Admin Create New Customer modal state
   const createAvatarInputRef = useRef<HTMLInputElement | null>(null);
@@ -795,11 +833,104 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
         </div>
       ) : (
         <div className="bg-white border border-sky-200 rounded-2xl overflow-hidden shadow-xs">
+          {/* Bulk Action Toolbar */}
+          {selectedCustomerIds.length > 0 && (
+            <div className="px-4 py-3 bg-sky-900 text-white flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2 text-xs font-extrabold">
+                <CheckCircle2 className="w-4 h-4 text-cyan-300" />
+                <span>ເລືອກແລ້ວ {selectedCustomerIds.length} ບັນຊີລູກຄ້າ</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={bulkBusy}
+                  onClick={async () => {
+                    setBulkBusy(true);
+                    try {
+                      await adminBulkCustomersActionOnServer({
+                        action: 'block',
+                        customerIds: selectedCustomerIds,
+                      });
+                      setCustomerActionBanner(`ບລັອກບັນຊີລູກຄ້າ ${selectedCustomerIds.length} ລາຍການແລ້ວ`);
+                      setSelectedCustomerIds([]);
+                      onCustomersBulkUpdated?.();
+                    } finally {
+                      setBulkBusy(false);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                >
+                  <Ban className="w-3.5 h-3.5" />
+                  <span>ບລັອກທັງໝົດ</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={bulkBusy}
+                  onClick={async () => {
+                    setBulkBusy(true);
+                    try {
+                      await adminBulkCustomersActionOnServer({
+                        action: 'unblock',
+                        customerIds: selectedCustomerIds,
+                      });
+                      setCustomerActionBanner(`ປົດບລັອກບັນຊີລູກຄ້າ ${selectedCustomerIds.length} ລາຍການແລ້ວ`);
+                      setSelectedCustomerIds([]);
+                      onCustomersBulkUpdated?.();
+                    } finally {
+                      setBulkBusy(false);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                >
+                  <Unlock className="w-3.5 h-3.5" />
+                  <span>ປົດບລັອກທັງໝົດ</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={bulkBusy}
+                  onClick={() => setBulkDeleteConfirmOpen(true)}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold cursor-pointer disabled:opacity-50"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>ລຶບຫຼາຍລາຍການ ({selectedCustomerIds.length})</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedCustomerIds([])}
+                  className="px-2.5 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold cursor-pointer"
+                >
+                  ຍົກເລີກເລືອກ
+                </button>
+              </div>
+            </div>
+          )}
+
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[860px] text-left text-xs border-collapse">
+            <table className="w-full min-w-[980px] text-left text-xs border-collapse">
               <thead className="bg-[#F2F9FE] text-sky-950 border-b border-sky-200">
                 <tr>
+                  <th className="px-3 py-3 w-10">
+                    <label className="inline-flex items-center gap-1.5 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={
+                          filteredCustomers.length > 0 &&
+                          filteredCustomers.every((c) => selectedCustomerIds.includes(c.customerId))
+                        }
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            setSelectedCustomerIds(filteredCustomers.map((c) => c.customerId));
+                          } else {
+                            setSelectedCustomerIds([]);
+                          }
+                        }}
+                        aria-label="ເລືອກທັງໝົດ"
+                        className="w-4 h-4 rounded border-sky-300 text-sky-600 focus:ring-sky-500 cursor-pointer"
+                      />
+                    </label>
+                  </th>
                   <th className="px-3.5 py-3 font-bold whitespace-nowrap">ລູກຄ້າ</th>
+                  <th className="px-3.5 py-3 font-bold whitespace-nowrap">ສະຖານະອອນລາຍ / ອຸປະກອນ</th>
                   <th className="px-3.5 py-3 font-bold whitespace-nowrap">ລະຫັດ ID</th>
                   <th className="px-3.5 py-3 font-bold whitespace-nowrap">ເບີໂທ</th>
                   <th className="px-3.5 py-3 font-bold whitespace-nowrap">ສະຖານະ KYC</th>
@@ -815,12 +946,36 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                     totalSpent: 0,
                   };
                   const banks = customer.bankAccounts || [];
+                  const isChecked = selectedCustomerIds.includes(customer.customerId);
+                  const isCustomerOnline = Boolean(
+                    customer.isOnline ||
+                      (customer.lastActiveAt && nowTs - customer.lastActiveAt < 90_000)
+                  );
                   return (
                     <tr
                       key={customer.customerId}
                       onClick={() => setInspectedCustomerId(customer.customerId)}
-                      className="hover:bg-sky-50/70 transition-colors cursor-pointer"
+                      className={`transition-colors cursor-pointer ${
+                        isChecked ? 'bg-sky-50/90' : 'hover:bg-sky-50/70'
+                      }`}
                     >
+                      <td
+                        className="px-3 py-2.5"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          onChange={(e) => {
+                            setSelectedCustomerIds((prev) =>
+                              e.target.checked
+                                ? Array.from(new Set([...prev, customer.customerId]))
+                                : prev.filter((id) => id !== customer.customerId)
+                            );
+                          }}
+                          className="w-4 h-4 rounded border-sky-300 text-sky-600 focus:ring-sky-500 cursor-pointer"
+                        />
+                      </td>
                       <td className="px-3.5 py-2.5 whitespace-nowrap">
                         <div className="flex items-center gap-2.5">
                           <div className="w-8 h-8 rounded-xl border border-sky-200 bg-sky-50 overflow-hidden flex items-center justify-center shrink-0">
@@ -859,6 +1014,27 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                             <p className="text-[10px] text-slate-400 font-mono-tabular">
                               {customer.registeredAt || '-'}
                             </p>
+                          </div>
+                        </div>
+                      </td>
+
+                      {/* Real-time Online / Offline Status + Device */}
+                      <td className="px-3.5 py-2.5 whitespace-nowrap">
+                        <div className="space-y-1">
+                          {isCustomerOnline ? (
+                            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-extrabold">
+                              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                              <span>ອອນລາຍ</span>
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-slate-600 text-[10px] font-semibold">
+                              <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
+                              <span>{formatOfflineDurationLao(customer.lastActiveAt, nowTs)}</span>
+                            </span>
+                          )}
+                          <div className="flex items-center gap-1 text-[10px] text-slate-500 font-semibold">
+                            {renderDeviceIcon(customer.lastDevice)}
+                            <span>{customer.lastDevice || 'PC / ມືຖື'}</span>
                           </div>
                         </div>
                       </td>
@@ -2237,75 +2413,45 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
         </div>
       )}
 
-      {/* Dedicated Independent Non-Freezing Delete Customer Confirmation Modal */}
-      {deleteModalCustomer && (
-        <div
-          className="fixed inset-0 z-[70] bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
-          onClick={() => {
-            if (busyCustomerActionId !== deleteModalCustomer.customerId) {
-              setDeleteModalCustomer(null);
-              setDeleteError(null);
-            }
-          }}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-3xl border border-rose-200 max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4"
-          >
-            <div className="flex items-start gap-3">
-              <div className="w-11 h-11 rounded-2xl bg-rose-100 text-rose-700 flex items-center justify-center shrink-0">
-                <Trash2 className="w-5 h-5" />
-              </div>
-              <div className="min-w-0 flex-1 space-y-1">
-                <h4 className="font-display text-base font-extrabold text-slate-900">
-                  ຢືນຢັນການລຶບບັນຊີລູກຄ້າ?
-                </h4>
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  ທ່ານກຳລັງຈະລຶບບັນຊີ{' '}
-                  <strong className="text-slate-900">
-                    {deleteModalCustomer.fullName}
-                  </strong>{' '}
-                  ({deleteModalCustomer.customerId} · {deleteModalCustomer.phone})
-                  ອອກຈາກລະບົບ. ຫຼັງລຶບແລ້ວ ເບີໂທນີ້ສາມາດສະໝັກສະມາຊິກໃໝ່ໄດ້ປົກກະຕິ.
-                </p>
-              </div>
-            </div>
+      {/* Admin Password Confirmation Before Single Customer Delete */}
+      <AdminPasswordConfirmModal
+        isOpen={deleteModalCustomer !== null}
+        title="ຢືນຢັນລະຫັດຜ່ານແອັດມິນກ່ອນລຶບບັນຊີລູກຄ້າ"
+        description={
+          deleteModalCustomer
+            ? `ທ່ານກຳລັງຈະລຶບບັນຊີ "${deleteModalCustomer.fullName}" (${deleteModalCustomer.customerId} · ${deleteModalCustomer.phone}) ອອກຈາກລະບົບ. ກະລຸນາປ້ອນລະຫັດຜ່ານແອັດມິນເພື່ອຢືນຢັນ.`
+            : ''
+        }
+        confirmLabel="ຢືນຢັນລຶບບັນຊີລູກຄ້າ"
+        onVerified={async () => {
+          if (deleteModalCustomer) {
+            await handleConfirmDelete(deleteModalCustomer);
+          }
+        }}
+        onClose={() => {
+          setDeleteModalCustomer(null);
+          setDeleteError(null);
+        }}
+      />
 
-            {deleteError && (
-              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-700">
-                {deleteError}
-              </div>
-            )}
-
-            <div className="flex items-center justify-end gap-2 pt-1">
-              <button
-                type="button"
-                disabled={busyCustomerActionId === deleteModalCustomer.customerId}
-                onClick={() => {
-                  setDeleteModalCustomer(null);
-                  setDeleteError(null);
-                }}
-                className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer disabled:opacity-50"
-              >
-                ຍົກເລີກ
-              </button>
-              <button
-                type="button"
-                disabled={busyCustomerActionId === deleteModalCustomer.customerId}
-                onClick={() => void handleConfirmDelete(deleteModalCustomer)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold cursor-pointer disabled:opacity-50"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>
-                  {busyCustomerActionId === deleteModalCustomer.customerId
-                    ? 'ກຳລັງລຶບ...'
-                    : 'ຢືນຢັນລຶບບັນຊີ'}
-                </span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Admin Password Confirmation Before Bulk Delete Customers */}
+      <AdminPasswordConfirmModal
+        isOpen={bulkDeleteConfirmOpen}
+        title={`ຢືນຢັນລຶບບັນຊີລູກຄ້າ ${selectedCustomerIds.length} ລາຍການ`}
+        description={`ທ່ານກຳລັງຈະລຶບບັນຊີລູກຄ້າທີ່ເລືອກທັງໝົດ ${selectedCustomerIds.length} ລາຍການ. ກະລຸນາປ້ອນລະຫັດຜ່ານແອັດມິນເພື່ອຢືນຢັນຄວາມປອດໄພ.`}
+        confirmLabel={`ຢືນຢັນລຶບ ${selectedCustomerIds.length} ລາຍການ`}
+        customSubmitWithPassword={async (password) => {
+          const res = await adminBulkCustomersActionOnServer({
+            action: 'delete',
+            customerIds: selectedCustomerIds,
+            password,
+          });
+          setCustomerActionBanner(`ລຶບບັນຊີລູກຄ້າ ${res.affected} ລາຍການສຳເລັດແລ້ວ`);
+          setSelectedCustomerIds([]);
+          onCustomersBulkUpdated?.();
+        }}
+        onClose={() => setBulkDeleteConfirmOpen(false)}
+      />
 
       {/* Full-Screen Zoomable Photo Lightbox */}
       <ImageLightboxModal

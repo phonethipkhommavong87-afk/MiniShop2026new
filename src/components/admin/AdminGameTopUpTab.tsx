@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
+  Clock,
+  CreditCard,
   Edit3,
   Gamepad2,
   Gem,
@@ -8,6 +10,7 @@ import {
   Lock,
   Package,
   Plus,
+  QrCode,
   RefreshCw,
   Save,
   Sparkles,
@@ -18,6 +21,7 @@ import {
 } from 'lucide-react';
 import {
   AppLanguage,
+  GamePaymentCustomField,
   GameTopUpPackage,
   StoreProfile,
 } from '../../types/shop';
@@ -26,6 +30,8 @@ import { LOGO_GAMING_CATEGORY_URL } from '../../data/brandLogos';
 import { useCurrency } from '../../context/CurrencyContext';
 import { fetchGeneratedShopCode } from '../../services/adminAuthService';
 import { StoreLogoAvatar } from '../StoreLogoAvatar';
+import { DEFAULT_GAME_PAYMENT_FIELDS } from '../../data/gameTopUpSamples';
+import { AdminPasswordConfirmModal } from './AdminPasswordConfirmModal';
 
 interface AdminGameTopUpTabProps {
   language: AppLanguage;
@@ -147,9 +153,6 @@ export const AdminGameTopUpTab: React.FC<AdminGameTopUpTabProps> = ({
     type: 'success' | 'error';
     message: string;
   } | null>(null);
-  const [pendingDeleteShopId, setPendingDeleteShopId] = useState<string | null>(
-    null
-  );
 
   const shopLogoInputRef = useRef<HTMLInputElement | null>(null);
   const shopBannerInputRef = useRef<HTMLInputElement | null>(null);
@@ -185,6 +188,29 @@ export const AdminGameTopUpTab: React.FC<AdminGameTopUpTabProps> = ({
     }
   }, [isShopOwnerView, scopedStoreId, stores]);
 
+  // Dedicated Game Top-Up Payment & Custom Fields Configurator per Game Shop
+  const [payBankName, setPayBankName] = useState('BCEL One');
+  const [payAccountName, setPayAccountName] = useState('');
+  const [payAccountNumber, setPayAccountNumber] = useState('');
+  const [payQrUrl, setPayQrUrl] = useState('');
+  const [payCountdownMinutes, setPayCountdownMinutes] = useState('15');
+  const [payCustomFields, setPayCustomFields] = useState<GamePaymentCustomField[]>(
+    DEFAULT_GAME_PAYMENT_FIELDS
+  );
+  const [newFieldLabel, setNewFieldLabel] = useState('');
+  const [newFieldPlaceholder, setNewFieldPlaceholder] = useState('');
+  const [newFieldRequired, setNewFieldRequired] = useState(true);
+  const [selectedGameIdsBulk, setSelectedGameIdsBulk] = useState<string[]>([]);
+  const [passwordModalConfig, setPasswordModalConfig] = useState<{
+    title: string;
+    description: string;
+    confirmLabel: string;
+    onConfirmed: () => void;
+  } | null>(null);
+  const [shopFieldErrors, setShopFieldErrors] = useState<Record<string, string>>({});
+  const [gameFieldErrors, setGameFieldErrors] = useState<Record<string, string>>({});
+  const payQrInputRef = useRef<HTMLInputElement | null>(null);
+
   const resetShopForm = () => {
     if (isShopOwnerView) return;
     setEditingShopId(null);
@@ -192,6 +218,13 @@ export const AdminGameTopUpTab: React.FC<AdminGameTopUpTabProps> = ({
     setShopCity('ນະຄອນຫຼວງວຽງຈັນ');
     setShopLogoUrl('');
     setShopBannerUrl('');
+    setPayBankName('BCEL One');
+    setPayAccountName('');
+    setPayAccountNumber('');
+    setPayQrUrl('');
+    setPayCountdownMinutes('15');
+    setPayCustomFields(DEFAULT_GAME_PAYMENT_FIELDS);
+    setShopFieldErrors({});
     setShopFeedback(null);
     void loadAutoShopCode();
   };
@@ -203,6 +236,18 @@ export const AdminGameTopUpTab: React.FC<AdminGameTopUpTabProps> = ({
     setShopCity(shop.city?.lo || 'ນະຄອນຫຼວງວຽງຈັນ');
     setShopLogoUrl(shop.logoUrl || '');
     setShopBannerUrl(shop.bannerUrl || '');
+    const cfg = shop.gamePaymentConfig;
+    setPayBankName(cfg?.bankName || 'BCEL One');
+    setPayAccountName(cfg?.accountName || '');
+    setPayAccountNumber(cfg?.accountNumber || '');
+    setPayQrUrl(cfg?.qrCodeImageUrl || '');
+    setPayCountdownMinutes(String(cfg?.countdownMinutes || 15));
+    setPayCustomFields(
+      cfg?.customFields && cfg.customFields.length > 0
+        ? cfg.customFields
+        : DEFAULT_GAME_PAYMENT_FIELDS
+    );
+    setShopFieldErrors({});
     setShopFeedback(null);
   };
 
@@ -249,12 +294,14 @@ export const AdminGameTopUpTab: React.FC<AdminGameTopUpTabProps> = ({
 
     const trimmedName = shopName.trim();
     if (!trimmedName) {
+      setShopFieldErrors({ shopName: 'ກະລຸນາປ້ອນຊື່ຮ້ານເຕີມເກມ' });
       setShopFeedback({
         type: 'error',
         message: 'ກະລຸນາປ້ອນຊື່ຮ້ານເຕີມເກມ',
       });
       return;
     }
+    setShopFieldErrors({});
 
     const existing = editingShopId
       ? stores.find((s) => s.id === editingShopId)
@@ -277,6 +324,17 @@ export const AdminGameTopUpTab: React.FC<AdminGameTopUpTabProps> = ({
         zh: cityLabel,
       },
       promotion: existing?.promotion,
+      gamePaymentConfig: {
+        bankId: existing?.gamePaymentConfig?.bankId || 'bcel_one',
+        bankName: payBankName.trim() || 'BCEL One',
+        accountName: payAccountName.trim() || trimmedName.toUpperCase(),
+        accountNumber: payAccountNumber.replace(/[^0-9\s-]/g, '').trim(),
+        qrCodeImageUrl: payQrUrl.trim(),
+        countdownMinutes: Math.max(3, Math.min(60, Number(payCountdownMinutes) || 15)),
+        customFields:
+          payCustomFields.length > 0 ? payCustomFields : DEFAULT_GAME_PAYMENT_FIELDS,
+        updatedAt: new Date().toLocaleString('lo-LA'),
+      },
       isCustom: true,
     };
 
@@ -285,7 +343,7 @@ export const AdminGameTopUpTab: React.FC<AdminGameTopUpTabProps> = ({
     setShopFeedback({
       type: 'success',
       message: existing
-        ? `ອັບເດດຮ້ານເຕີມເກມ "${trimmedName}" (${finalShopCode}) ຮຽບຮ້ອຍແລ້ວ`
+        ? `ອັບເດດຮ້ານເຕີມເກມ & ການຕັ້ງຄ່າຊຳລະເງິນ "${trimmedName}" (${finalShopCode}) ຮຽບຮ້ອຍແລ້ວ`
         : `ສ້າງຮ້ານເຕີມເກມ "${trimmedName}" (${finalShopCode}) ສຳເລັດແລ້ວ`,
     });
     if (!isShopOwnerView) {
@@ -313,11 +371,11 @@ export const AdminGameTopUpTab: React.FC<AdminGameTopUpTabProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [isProcessingImg, setIsProcessingImg] = useState(false);
-  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
 
   // New Package inline inputs
   const [pkgName, setPkgName] = useState('');
   const [pkgAmount, setPkgAmount] = useState('');
+  const [pkgCostPrice, setPkgCostPrice] = useState('');
   const [pkgPrice, setPkgPrice] = useState('');
   const [pkgPromoPrice, setPkgPromoPrice] = useState('');
   const [pkgPromoDetails, setPkgPromoDetails] = useState('');
@@ -354,10 +412,12 @@ export const AdminGameTopUpTab: React.FC<AdminGameTopUpTabProps> = ({
     setPackages([]);
     setPkgName('');
     setPkgAmount('');
+    setPkgCostPrice('');
     setPkgPrice('');
     setPkgPromoPrice('');
     setPkgPromoDetails('');
     setPkgImageUrl('');
+    setGameFieldErrors({});
     setErrorMsg(null);
   };
 
@@ -458,6 +518,7 @@ export const AdminGameTopUpTab: React.FC<AdminGameTopUpTabProps> = ({
     setErrorMsg(null);
     const trimmedPkgName = pkgName.trim();
     const trimmedAmount = pkgAmount.trim();
+    const costNum = Math.max(0, Math.round(Number(pkgCostPrice) || 0));
     const priceNum = Math.max(0, Math.round(Number(pkgPrice) || 0));
     const promoNum = Math.max(0, Math.round(Number(pkgPromoPrice) || 0));
 
@@ -474,6 +535,7 @@ export const AdminGameTopUpTab: React.FC<AdminGameTopUpTabProps> = ({
       id: `pkg_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
       name: trimmedPkgName || trimmedAmount,
       amountLabel: trimmedAmount || trimmedPkgName,
+      costPrice: costNum > 0 ? costNum : undefined,
       price: priceNum > 0 ? priceNum : promoNum,
       promoPrice:
         promoNum > 0 && promoNum < (priceNum > 0 ? priceNum : promoNum)
@@ -486,6 +548,7 @@ export const AdminGameTopUpTab: React.FC<AdminGameTopUpTabProps> = ({
     setPackages((prev) => [...prev, newPkg]);
     setPkgName('');
     setPkgAmount('');
+    setPkgCostPrice('');
     setPkgPrice('');
     setPkgPromoPrice('');
     setPkgPromoDetails('');
@@ -525,21 +588,26 @@ export const AdminGameTopUpTab: React.FC<AdminGameTopUpTabProps> = ({
     const promoPriceNum = Math.max(0, Math.round(Number(promoPrice) || 0));
     const stockNum = Math.max(0, Math.round(Number(stock) || 0));
 
+    const nextErrors: Record<string, string> = {};
     if (!trimmedName) {
-      setErrorMsg('ກະລຸນາປ້ອນຊື່ເກມ ຫຼື ຊື່ສິນຄ້າເຕີມເກມ');
-      return;
+      nextErrors.name = 'ກະລຸນາປ້ອນຊື່ເກມ ຫຼື ຊື່ສິນຄ້າເຕີມເກມ';
     }
 
     const effectiveBanner =
       bannerUrl.trim() || linkedStore?.bannerUrl || logoUrl.trim();
     if (!effectiveBanner) {
-      setErrorMsg('ກະລຸນາອັບໂຫຼດຮູບພາບສິນຄ້າ ຫຼື ພາບພື້ນຫຼັງແບນເນີ');
-      return;
+      nextErrors.bannerUrl = 'ກະລຸນາອັບໂຫຼດຮູບພາບສິນຄ້າ ຫຼື ພາບພື້ນຫຼັງແບນເນີ';
     }
     if (regPriceNum <= 0 && promoPriceNum <= 0) {
-      setErrorMsg('ກະລຸນາປ້ອນລາຄາ ຫຼື ເພີ່ມຢ່າງໜ້ອຍ 1 ແພັກເກັດ');
+      nextErrors.regularPrice = 'ກະລຸນາປ້ອນລາຄາ ຫຼື ເພີ່ມຢ່າງໜ້ອຍ 1 ແພັກເກັດ';
+    }
+
+    if (Object.keys(nextErrors).length > 0) {
+      setGameFieldErrors(nextErrors);
+      setErrorMsg('ກະລຸນາກວດສອບຂໍ້ມູນທີ່ຂອບສີແດງໃຫ້ຄົບຖ້ວນ');
       return;
     }
+    setGameFieldErrors({});
 
     const effectiveReg = regPriceNum > 0 ? regPriceNum : promoPriceNum;
     const effectivePromo =
@@ -681,7 +749,7 @@ export const AdminGameTopUpTab: React.FC<AdminGameTopUpTabProps> = ({
             </div>
           )}
 
-          <form onSubmit={handleSaveGameShop} className="space-y-4">
+          <form onSubmit={handleSaveGameShop} noValidate className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {/* Auto-generated Read-Only Shop ID */}
               <div className="space-y-1.5">
@@ -720,10 +788,24 @@ export const AdminGameTopUpTab: React.FC<AdminGameTopUpTabProps> = ({
                 <input
                   type="text"
                   value={shopName}
-                  onChange={(e) => setShopName(e.target.value)}
+                  onChange={(e) => {
+                    setShopName(e.target.value);
+                    if (shopFieldErrors.shopName) {
+                      setShopFieldErrors((prev) => ({ ...prev, shopName: '' }));
+                    }
+                  }}
                   placeholder="ເຊັ່ນ: Vientiane Game Top-Up VIP"
-                  className="w-full px-3.5 py-2.5 text-sm bg-white border border-sky-200 rounded-2xl focus:outline-none focus:border-sky-500"
+                  className={`w-full px-3.5 py-2.5 text-sm bg-white border rounded-2xl focus:outline-none ${
+                    shopFieldErrors.shopName
+                      ? 'border-rose-500 ring-2 ring-rose-200'
+                      : 'border-sky-200 focus:border-sky-500'
+                  }`}
                 />
+                {shopFieldErrors.shopName && (
+                  <p className="text-[11px] font-bold text-rose-600">
+                    {shopFieldErrors.shopName}
+                  </p>
+                )}
               </div>
 
               {/* Shop City */}
@@ -838,6 +920,198 @@ export const AdminGameTopUpTab: React.FC<AdminGameTopUpTabProps> = ({
               </div>
             </div>
 
+            {/* Dedicated Game Top-Up Payment & Custom Required Fields Configurator */}
+            <div className="p-4 rounded-2xl bg-gradient-to-br from-indigo-50/80 to-sky-50/70 border border-indigo-200 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs sm:text-sm font-extrabold text-indigo-950 flex items-center gap-1.5">
+                  <CreditCard className="w-4 h-4 text-indigo-600" />
+                  <span>ລະບົບຊຳລະເງິນ & ຊ່ອງຂໍ້ມູນບັງຄັບກ່ອນຊຳລະ (ສະເພາະຮ້ານເຕີມເກມ)</span>
+                </p>
+                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-700 bg-white px-2.5 py-0.5 rounded-full border border-indigo-200">
+                  <Clock className="w-3 h-3" />
+                  <span>ນັບຖອຍຫຼັງ QR {payCountdownMinutes || 15} ນາທີ</span>
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700">ຊື່ທະນາຄານຮັບເງິນ</label>
+                  <input
+                    type="text"
+                    value={payBankName}
+                    onChange={(e) => setPayBankName(e.target.value)}
+                    placeholder="BCEL One / LDB / JDB"
+                    className="w-full px-3 py-2 bg-white border border-indigo-200 rounded-xl"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700">ຊື່ບັນຊີຮັບເງິນ</label>
+                  <input
+                    type="text"
+                    value={payAccountName}
+                    onChange={(e) => setPayAccountName(e.target.value)}
+                    placeholder="ຊື່ບັນຊີຮ້ານເຕີມເກມ..."
+                    className="w-full px-3 py-2 bg-white border border-indigo-200 rounded-xl"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700">ເລກບັນຊີ</label>
+                  <input
+                    type="text"
+                    value={payAccountNumber}
+                    onChange={(e) => setPayAccountNumber(e.target.value)}
+                    placeholder="01012000..."
+                    className="w-full px-3 py-2 bg-white border border-indigo-200 rounded-xl font-mono-tabular"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700">ເວລານັບຖອຍຫຼັງ QR (ນາທີ)</label>
+                  <input
+                    type="number"
+                    min={3}
+                    max={60}
+                    value={payCountdownMinutes}
+                    onChange={(e) => setPayCountdownMinutes(e.target.value)}
+                    className="w-full px-3 py-2 bg-white border border-indigo-200 rounded-xl font-mono-tabular"
+                  />
+                </div>
+              </div>
+
+              {/* Dedicated QR Code Upload */}
+              <div className="flex flex-wrap items-center gap-3 p-3 rounded-xl bg-white border border-indigo-100">
+                <div className="w-16 h-16 rounded-xl bg-slate-100 border border-indigo-200 overflow-hidden flex items-center justify-center shrink-0">
+                  {payQrUrl ? (
+                    <img src={payQrUrl} alt="QR Code" className="w-full h-full object-contain" />
+                  ) : (
+                    <QrCode className="w-7 h-7 text-indigo-400" />
+                  )}
+                </div>
+                <div className="flex-1 min-w-[200px] space-y-1.5">
+                  <p className="text-xs font-bold text-slate-800">
+                    ຮູບ QR Code ຮັບເງິນສະເພາະຮ້ານເຕີມເກມນີ້ (ສະແດງຫຼັງລູກຄ້າກອກຂໍ້ມູນຄົບ)
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      ref={payQrInputRef}
+                      type="file"
+                      accept="image/*"
+                      onChange={async (e) => {
+                        const f = e.target.files?.[0];
+                        e.target.value = '';
+                        if (!f) return;
+                        try {
+                          setPayQrUrl(await compressImageFile(f, 700, 700, 0.88));
+                        } catch {
+                          // ignore
+                        }
+                      }}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => payQrInputRef.current?.click()}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-xs font-bold text-indigo-800 cursor-pointer"
+                    >
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>{payQrUrl ? 'ປ່ຽນຮູບ QR Code' : 'ອັບໂຫຼດຮູບ QR Code'}</span>
+                    </button>
+                    {payQrUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setPayQrUrl('')}
+                        className="text-xs font-bold text-rose-600 hover:underline cursor-pointer"
+                      >
+                        ລຶບ QR
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Custom Required Fields Builder */}
+              <div className="space-y-2.5 pt-2 border-t border-indigo-100">
+                <p className="text-xs font-extrabold text-indigo-950">
+                  ຕັ້ງຄ່າຊ່ອງຂໍ້ມູນທີ່ລູກຄ້າຕ້ອງກອກກ່ອນຊຳລະເງິນ (ເຊັ່ນ: UID, Server, Zone ID, ເບີໂທ)
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {payCustomFields.map((fld) => (
+                    <div
+                      key={fld.id}
+                      className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white border border-indigo-200 text-xs"
+                    >
+                      <span className="font-bold text-slate-900">{fld.label}</span>
+                      <span
+                        className={`text-[10px] px-1.5 py-0.5 rounded font-bold ${
+                          fld.required
+                            ? 'bg-rose-100 text-rose-700'
+                            : 'bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        {fld.required ? 'ບັງຄັບ' : 'ບໍ່ບັງຄັບ'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPayCustomFields((prev) => prev.filter((x) => x.id !== fld.id))
+                        }
+                        className="text-slate-400 hover:text-rose-600 cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs">
+                  <input
+                    type="text"
+                    value={newFieldLabel}
+                    onChange={(e) => setNewFieldLabel(e.target.value)}
+                    placeholder="ຊື່ຊ່ອງຂໍ້ມູນ ເຊັ່ນ: Zone ID, Server..."
+                    className="px-3 py-2 bg-white border border-indigo-200 rounded-xl"
+                  />
+                  <input
+                    type="text"
+                    value={newFieldPlaceholder}
+                    onChange={(e) => setNewFieldPlaceholder(e.target.value)}
+                    placeholder="ຕົວຢ່າງການປ້ອນ..."
+                    className="px-3 py-2 bg-white border border-indigo-200 rounded-xl"
+                  />
+                  <label className="inline-flex items-center gap-2 px-3 py-2 bg-white border border-indigo-200 rounded-xl font-bold text-slate-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={newFieldRequired}
+                      onChange={(e) => setNewFieldRequired(e.target.checked)}
+                      className="w-4 h-4 rounded text-indigo-600"
+                    />
+                    <span>ບັງຄັບໃຫ້ກອກ</span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!newFieldLabel.trim()) return;
+                      const key = `f_${Date.now().toString(36)}`;
+                      setPayCustomFields((prev) => [
+                        ...prev,
+                        {
+                          id: `cf-${Date.now()}`,
+                          key,
+                          label: newFieldLabel.trim(),
+                          placeholder: newFieldPlaceholder.trim() || `ປ້ອນ ${newFieldLabel.trim()}...`,
+                          required: newFieldRequired,
+                          fieldType: 'text',
+                        },
+                      ]);
+                      setNewFieldLabel('');
+                      setNewFieldPlaceholder('');
+                    }}
+                    className="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold cursor-pointer"
+                  >
+                    + ເພີ່ມຊ່ອງຂໍ້ມູນ
+                  </button>
+                </div>
+              </div>
+            </div>
+
             <div className="flex justify-end">
               <button
                 type="submit"
@@ -847,7 +1121,7 @@ export const AdminGameTopUpTab: React.FC<AdminGameTopUpTabProps> = ({
                 <Save className="w-4 h-4" />
                 <span>
                   {editingShopId || isShopOwnerView
-                    ? 'ບັນທຶກຂໍ້ມູນຮ້ານເຕີມເກມ'
+                    ? 'ບັນທຶກຂໍ້ມູນຮ້ານເຕີມເກມ & ການຊຳລະ'
                     : 'ສ້າງຮ້ານເຕີມເກມໃໝ່'}
                 </span>
               </button>
@@ -898,38 +1172,26 @@ export const AdminGameTopUpTab: React.FC<AdminGameTopUpTabProps> = ({
                         <span>ແກ້ໄຂຮ້ານ</span>
                       </button>
 
-                      {onDeleteStore &&
-                        (pendingDeleteShopId === shop.id ? (
-                          <div className="flex items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() => {
+                      {onDeleteStore && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPasswordModalConfig({
+                              title: 'ຢືນຢັນລະຫັດຜ່ານແອັດມິນກ່ອນລຶບຮ້ານເຕີມເກມ',
+                              description: `ທ່ານກຳລັງຈະລຶບຮ້ານເຕີມເກມ "${shop.name}" (${shop.shopCode || shop.id}) ອອກຈາກລະບົບ. ກະລຸນາປ້ອນລະຫັດຜ່ານແອັດມິນເພື່ອຢືນຢັນ.`,
+                              confirmLabel: 'ຢືນຢັນລຶບຮ້ານເຕີມເກມ',
+                              onConfirmed: () => {
                                 onDeleteStore(shop.id);
                                 if (editingShopId === shop.id) resetShopForm();
-                                setPendingDeleteShopId(null);
-                              }}
-                              className="px-2.5 py-1.5 rounded-xl bg-rose-600 text-white text-xs font-bold cursor-pointer"
-                            >
-                              ຢືນຢັນລຶບ
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setPendingDeleteShopId(null)}
-                              className="px-2 py-1.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer"
-                            >
-                              ຍົກເລີກ
-                            </button>
-                          </div>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => setPendingDeleteShopId(shop.id)}
-                            className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                            <span>ລຶບ</span>
-                          </button>
-                        ))}
+                              },
+                            });
+                          }}
+                          className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>ລຶບ</span>
+                        </button>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -944,6 +1206,7 @@ export const AdminGameTopUpTab: React.FC<AdminGameTopUpTabProps> = ({
       {/* ================================================================= */}
       <form
         onSubmit={handleSubmit}
+        noValidate
         className="glass-panel rounded-3xl p-5 sm:p-6 space-y-5"
       >
         <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-sky-100">
@@ -1014,10 +1277,24 @@ export const AdminGameTopUpTab: React.FC<AdminGameTopUpTabProps> = ({
             <input
               type="text"
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => {
+                setName(e.target.value);
+                if (gameFieldErrors.name) {
+                  setGameFieldErrors((prev) => ({ ...prev, name: '' }));
+                }
+              }}
               placeholder="ເຊັ່ນ: PUBG Mobile, Free Fire, RoV, MLBB..."
-              className="w-full px-3.5 py-2.5 text-sm bg-white border border-sky-200 rounded-2xl focus:outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-200"
+              className={`w-full px-3.5 py-2.5 text-sm bg-white border rounded-2xl focus:outline-none ${
+                gameFieldErrors.name
+                  ? 'border-rose-500 ring-2 ring-rose-200'
+                  : 'border-sky-200 focus:border-sky-500 focus:ring-2 focus:ring-sky-200'
+              }`}
             />
+            {gameFieldErrors.name && (
+              <p className="text-[11px] font-bold text-rose-600">
+                {gameFieldErrors.name}
+              </p>
+            )}
           </div>
 
           {/* Field 1: Diamonds / Vouchers per price */}
@@ -1154,10 +1431,24 @@ export const AdminGameTopUpTab: React.FC<AdminGameTopUpTabProps> = ({
               min={0}
               step={1000}
               value={regularPrice}
-              onChange={(e) => setRegularPrice(e.target.value)}
+              onChange={(e) => {
+                setRegularPrice(e.target.value);
+                if (gameFieldErrors.regularPrice) {
+                  setGameFieldErrors((prev) => ({ ...prev, regularPrice: '' }));
+                }
+              }}
               placeholder="ເຊັ່ນ: 220000"
-              className="w-full px-3.5 py-2.5 text-sm font-mono-tabular bg-white border border-sky-200 rounded-2xl focus:outline-none focus:border-sky-500"
+              className={`w-full px-3.5 py-2.5 text-sm font-mono-tabular bg-white border rounded-2xl focus:outline-none ${
+                gameFieldErrors.regularPrice
+                  ? 'border-rose-500 ring-2 ring-rose-200'
+                  : 'border-sky-200 focus:border-sky-500'
+              }`}
             />
+            {gameFieldErrors.regularPrice && (
+              <p className="text-[11px] font-bold text-rose-600">
+                {gameFieldErrors.regularPrice}
+              </p>
+            )}
           </div>
 
           <div className="space-y-1.5">
@@ -1226,9 +1517,18 @@ export const AdminGameTopUpTab: React.FC<AdminGameTopUpTabProps> = ({
               type="number"
               min={0}
               step={1000}
+              value={pkgCostPrice}
+              onChange={(e) => setPkgCostPrice(e.target.value)}
+              placeholder="ລາຄາທຶນ (ກີບ)"
+              className="px-3 py-2 text-xs font-mono-tabular bg-amber-50/40 border border-amber-300 rounded-xl"
+            />
+            <input
+              type="number"
+              min={0}
+              step={1000}
               value={pkgPrice}
               onChange={(e) => setPkgPrice(e.target.value)}
-              placeholder="ລາຄາປົກກະຕິ (ກີບ)"
+              placeholder="ລາຄາຂາຍປົກກະຕິ (ກີບ)"
               className="px-3 py-2 text-xs font-mono-tabular bg-white border border-sky-200 rounded-xl"
             />
             <input
@@ -1355,11 +1655,57 @@ export const AdminGameTopUpTab: React.FC<AdminGameTopUpTabProps> = ({
         </div>
       </form>
 
-      {/* Existing Game Top-Up Items List */}
+      {/* Existing Game Top-Up Items List with Bulk Select All & Password-Protected Delete */}
       <div className="space-y-3">
-        <h4 className="font-display text-base font-extrabold text-[#0A2540]">
-          ລາຍການເກມ & ແພັກເກັດເຕີມເງິນທັງໝົດ ({visibleGameTopUps.length})
-        </h4>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h4 className="font-display text-base font-extrabold text-[#0A2540]">
+            ລາຍການເກມ & ແພັກເກັດເຕີມເງິນທັງໝົດ ({visibleGameTopUps.length})
+          </h4>
+          {visibleGameTopUps.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-sky-50 border border-sky-200 text-xs font-bold text-sky-900 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={
+                    visibleGameTopUps.length > 0 &&
+                    visibleGameTopUps.every((g) => selectedGameIdsBulk.includes(g.id))
+                  }
+                  onChange={(e) => {
+                    if (e.target.checked) {
+                      setSelectedGameIdsBulk(visibleGameTopUps.map((g) => g.id));
+                    } else {
+                      setSelectedGameIdsBulk([]);
+                    }
+                  }}
+                  className="w-4 h-4 rounded border-sky-300 text-sky-600 cursor-pointer"
+                />
+                <span>ເລືອກທັງໝົດ ({selectedGameIdsBulk.length})</span>
+              </label>
+              {selectedGameIdsBulk.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const ids = [...selectedGameIdsBulk];
+                    setPasswordModalConfig({
+                      title: `ຢືນຢັນລຶບລາຍການເຕີມເກມ ${ids.length} ລາຍການ`,
+                      description: `ທ່ານກຳລັງຈະລຶບລາຍການເຕີມເກມທີ່ເລືອກ ${ids.length} ລາຍການ. ກະລຸນາປ້ອນລະຫັດຜ່ານເພື່ອຢືນຢັນ.`,
+                      confirmLabel: `ຢືນຢັນລຶບ ${ids.length} ລາຍການ`,
+                      onConfirmed: () => {
+                        ids.forEach((id) => onDeleteGameTopUp(id));
+                        setSelectedGameIdsBulk([]);
+                        setSuccessMsg(`ລຶບລາຍການເຕີມເກມ ${ids.length} ລາຍການແລ້ວ`);
+                      },
+                    });
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>ລຶບຫຼາຍລາຍການ ({selectedGameIdsBulk.length})</span>
+                </button>
+              )}
+            </div>
+          )}
+        </div>
 
         {visibleGameTopUps.length === 0 ? (
           <div className="glass-card rounded-3xl p-8 text-center text-xs text-[#3C5675]">
@@ -1377,11 +1723,14 @@ export const AdminGameTopUpTab: React.FC<AdminGameTopUpTabProps> = ({
                 typeof game.promoPrice === 'number' && game.promoPrice > 0
                   ? game.promoPrice
                   : game.regularPrice || 0;
+              const isBulkChecked = selectedGameIdsBulk.includes(game.id);
 
               return (
                 <div
                   key={game.id}
-                  className="glass-card rounded-3xl overflow-hidden flex flex-col justify-between"
+                  className={`glass-card rounded-3xl overflow-hidden flex flex-col justify-between ${
+                    isBulkChecked ? 'ring-2 ring-sky-500' : ''
+                  }`}
                 >
                   <div>
                     <div
@@ -1394,12 +1743,26 @@ export const AdminGameTopUpTab: React.FC<AdminGameTopUpTabProps> = ({
                       />
                       <div className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/20 to-transparent" />
                       <div className="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-2 flex-wrap">
-                        {game.discountBadge && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-400 text-slate-950 px-2.5 py-0.5 text-[10px] font-extrabold">
-                            <Sparkles className="w-3 h-3" />
-                            <span>{game.discountBadge}</span>
-                          </span>
-                        )}
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="checkbox"
+                            checked={isBulkChecked}
+                            onChange={(e) => {
+                              setSelectedGameIdsBulk((prev) =>
+                                e.target.checked
+                                  ? Array.from(new Set([...prev, game.id]))
+                                  : prev.filter((id) => id !== game.id)
+                              );
+                            }}
+                            className="w-4 h-4 rounded border-white/80 text-sky-600 bg-white cursor-pointer"
+                          />
+                          {game.discountBadge && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-amber-400 text-slate-950 px-2.5 py-0.5 text-[10px] font-extrabold">
+                              <Sparkles className="w-3 h-3" />
+                              <span>{game.discountBadge}</span>
+                            </span>
+                          )}
+                        </div>
                         {game.packages && game.packages.length > 0 && (
                           <span className="inline-flex items-center gap-1 rounded-full bg-slate-950/75 text-cyan-200 px-2.5 py-0.5 text-[10px] font-bold">
                             <Gem className="w-3 h-3" />
@@ -1476,37 +1839,27 @@ export const AdminGameTopUpTab: React.FC<AdminGameTopUpTabProps> = ({
                       <span>ແກ້ໄຂ</span>
                     </button>
 
-                    {pendingDeleteId === game.id ? (
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => {
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPasswordModalConfig({
+                          title: 'ຢືນຢັນລະຫັດຜ່ານກ່ອນລຶບລາຍການເຕີມເກມ',
+                          description: `ທ່ານກຳລັງຈະລຶບລາຍການເຕີມເກມ "${game.name}" ອອກຈາກລະບົບ. ກະລຸນາປ້ອນລະຫັດຜ່ານເພື່ອຢືນຢັນ.`,
+                          confirmLabel: 'ຢືນຢັນລຶບລາຍການ',
+                          onConfirmed: () => {
                             onDeleteGameTopUp(game.id);
+                            setSelectedGameIdsBulk((prev) =>
+                              prev.filter((id) => id !== game.id)
+                            );
                             if (editingId === game.id) resetForm();
-                            setPendingDeleteId(null);
-                          }}
-                          className="px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer"
-                        >
-                          ຢືນຢັນລຶບ
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setPendingDeleteId(null)}
-                          className="px-2.5 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer"
-                        >
-                          ຍົກເລີກ
-                        </button>
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setPendingDeleteId(game.id)}
-                        className="inline-flex items-center justify-center gap-1 px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs font-bold cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        <span>ລຶບ</span>
-                      </button>
-                    )}
+                          },
+                        });
+                      }}
+                      className="inline-flex items-center justify-center gap-1 px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs font-bold cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>ລຶບ</span>
+                    </button>
                   </div>
                 </div>
               );
@@ -1514,6 +1867,18 @@ export const AdminGameTopUpTab: React.FC<AdminGameTopUpTabProps> = ({
           </div>
         )}
       </div>
+
+      {/* Admin Password Confirmation Modal */}
+      <AdminPasswordConfirmModal
+        isOpen={passwordModalConfig !== null}
+        title={passwordModalConfig?.title}
+        description={passwordModalConfig?.description}
+        confirmLabel={passwordModalConfig?.confirmLabel}
+        onVerified={() => {
+          passwordModalConfig?.onConfirmed();
+        }}
+        onClose={() => setPasswordModalConfig(null)}
+      />
     </div>
   );
 };

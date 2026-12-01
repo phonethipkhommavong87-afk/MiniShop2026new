@@ -10,6 +10,7 @@ import {
   Landmark,
   LogOut,
   Mail,
+  Megaphone,
   MessageSquare,
   RefreshCw,
   ShieldCheck,
@@ -30,6 +31,7 @@ import {
   OrderRecord,
   OrderTrackingStatus,
   Product,
+  PromoAdRecord,
   SavedBankAccount,
   ShopApplicationFieldRejection,
   ShopApplicationRecord,
@@ -53,6 +55,7 @@ import { AdminChatCenterTab } from './admin/AdminChatCenterTab';
 import { AdminRolesManagerTab } from './admin/AdminRolesManagerTab';
 import { AdminShopApplicationsTab } from './admin/AdminShopApplicationsTab';
 import { AdminGameTopUpTab } from './admin/AdminGameTopUpTab';
+import { AdminAdsManagerTab } from './admin/AdminAdsManagerTab';
 import { GameTopUpItem } from './GameTopUpBanner';
 import { getStoreIdForProduct } from '../data/storeReviews';
 import {
@@ -66,6 +69,7 @@ import {
   LOGO_GAMING_CATEGORY_URL,
   LOGO_VOUCHER_URL,
 } from '../data/brandLogos';
+import { useCurrency } from '../context/CurrencyContext';
 
 type AdminTabId =
   | 'orders'
@@ -75,6 +79,7 @@ type AdminTabId =
   | 'payments'
   | 'vouchers'
   | 'game_topup'
+  | 'ads'
   | 'chats'
   | 'admins'
   | 'workspace';
@@ -102,8 +107,12 @@ interface AdminBackendSectionProps {
   gameTopUps?: GameTopUpItem[];
   onSaveGameTopUp?: (game: GameTopUpItem) => void;
   onDeleteGameTopUp?: (gameId: string) => void;
+  // Ads & Promotions
+  promoAds?: PromoAdRecord[];
+  onPromoAdsChange?: (ads: PromoAdRecord[]) => void;
   // Customers
   registeredCustomers: CustomerProfile[];
+  onCustomersBulkUpdated?: () => void;
   onResetCustomerPassword: (customerId: string, newPassword: string) => void;
   onAdminUpdateCustomerKyc?: (
     customerId: string,
@@ -215,7 +224,10 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
   gameTopUps = [],
   onSaveGameTopUp,
   onDeleteGameTopUp,
+  promoAds = [],
+  onPromoAdsChange,
   registeredCustomers,
+  onCustomersBulkUpdated,
   onResetCustomerPassword,
   onAdminUpdateCustomerKyc,
   onApproveCustomerKyc,
@@ -262,6 +274,7 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
   workspaceFeedback,
 }) => {
   const t = ADMIN_I18N[language] || ADMIN_I18N.lo;
+  const { formatPrice } = useCurrency();
 
   // Super Admin Impersonation ("Login as Shop Owner") state
   const [impersonatingOwner, setImpersonatingOwner] =
@@ -366,8 +379,8 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
   useEffect(() => {
     if (!isEffectiveShopOwner) return;
     const allowed: AdminTabId[] = isGameTopUpShopOwner
-      ? ['orders', 'game_topup', 'payments', 'chats']
-      : ['orders', 'stores', 'payments', 'chats'];
+      ? ['orders', 'game_topup', 'ads', 'payments', 'chats']
+      : ['orders', 'stores', 'ads', 'payments', 'chats'];
     if (!allowed.includes(activeTab)) {
       setActiveTab(isGameTopUpShopOwner ? 'game_topup' : 'orders');
     }
@@ -509,6 +522,13 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
         />
       ),
       shopOwnerAllowed: isGameTopUpShopOwner,
+    },
+    {
+      id: 'ads',
+      label: 'ຈັດການໂຄສະນາ & ໂປຣໂມຊັນ',
+      count: promoAds.filter((a) => a.expiresAt > Date.now()).length,
+      icon: <Megaphone className="w-3.5 h-3.5 shrink-0" />,
+      shopOwnerAllowed: true,
     },
     {
       id: 'chats',
@@ -936,7 +956,7 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
           />
         )}
 
-        {/* TAB 2: Store Create/Delete/Search + Products (General Shops ONLY; Game Top-Up shops isolated to game_topup tab) */}
+        {/* TAB 2: Store Create/Delete/Search + Products (General Shops + Dedicated Add Game Shop Button) */}
         {activeTab === 'stores' && !isGameTopUpShopOwner && (
           <AdminStoreManagerTab
             language={language}
@@ -947,6 +967,7 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
             onSaveProductEdit={onSaveProductEdit}
             onAddProductToStore={onAddProductToStore}
             onDeleteProduct={onDeleteProduct}
+            onSaveGameTopUp={onSaveGameTopUp}
             isShopOwnerView={isEffectiveShopOwner}
             scopedStoreId={effectiveStoreId}
           />
@@ -983,6 +1004,7 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
             onAdminUpdateCustomer={onAdminUpdateCustomer}
             onToggleBlockCustomer={onToggleBlockCustomer}
             onDeleteCustomer={onDeleteCustomer}
+            onCustomersBulkUpdated={onCustomersBulkUpdated}
           />
         )}
 
@@ -1041,6 +1063,27 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
               scopedStoreId={effectiveStoreId}
             />
           )}
+
+        {/* TAB 5C: Real-Time Ads & Promotions Manager (Admin + General & Game Top-Up Shop Owners) */}
+        {activeTab === 'ads' && (
+          <AdminAdsManagerTab
+            stores={stores}
+            products={products}
+            gameTopUps={gameTopUps}
+            promoAds={promoAds}
+            onPromoAdsChange={(nextAds) => onPromoAdsChange?.(nextAds)}
+            currentRole={isEffectiveShopOwner ? 'shop_owner' : adminRole}
+            lockedStoreId={effectiveStoreId}
+            lockedShopType={
+              isGameTopUpShopOwner
+                ? 'game_topup'
+                : isEffectiveShopOwner
+                ? 'general'
+                : undefined
+            }
+            formatPrice={formatPrice}
+          />
+        )}
 
         {/* TAB 6: Live Support & Store Chat Center (Scoped for Shop Owner) */}
         {activeTab === 'chats' && (

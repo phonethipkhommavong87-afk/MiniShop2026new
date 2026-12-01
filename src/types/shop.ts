@@ -79,6 +79,10 @@ export interface Product {
   promotion: string;
   image: string;
   extraImages?: string[];
+  bannerImageUrl?: string;
+  videoUrl?: string;
+  videoDurationSec?: number;
+  paused?: boolean;
   storeId?: string;
   description: string;
   specs: string;
@@ -103,11 +107,32 @@ export interface GameTopUpPackage {
   id: string;
   name: string;
   amountLabel: string;
+  costPrice?: number;
   price: number;
   promoPrice?: number;
   promoDetails?: string;
   imageUrl?: string;
   stock?: number;
+}
+
+export interface GamePaymentCustomField {
+  id: string;
+  key: string;
+  label: string;
+  placeholder?: string;
+  required: boolean;
+  fieldType?: 'text' | 'number' | 'tel';
+}
+
+export interface GameTopUpPaymentConfig {
+  bankId?: CustomerBankId;
+  bankName: string;
+  accountName: string;
+  accountNumber: string;
+  qrCodeImageUrl: string;
+  countdownMinutes?: number;
+  customFields: GamePaymentCustomField[];
+  updatedAt?: string;
 }
 
 export interface StoreProfile {
@@ -119,6 +144,8 @@ export interface StoreProfile {
   shopType?: ShopType;
   shopCode?: string;
   promotion?: StorePromotion;
+  paused?: boolean;
+  gamePaymentConfig?: GameTopUpPaymentConfig;
   isCustom?: boolean;
 }
 
@@ -333,6 +360,9 @@ export interface CustomerProfile {
   kyc?: CustomerKycData;
   blocked?: boolean;
   blockedAt?: string;
+  lastActiveAt?: number;
+  lastDevice?: string;
+  isOnline?: boolean;
 }
 
 export interface OrderRecord {
@@ -401,6 +431,17 @@ export interface OrderRecord {
   trackingStatus: OrderTrackingStatus;
   syncedToSheet?: boolean;
   gmailAlertSent?: boolean;
+  orderType?: 'general' | 'game_topup';
+  gameTopUpMeta?: {
+    storeId?: string;
+    storeName?: string;
+    gameId: string;
+    gameName: string;
+    packageId?: string;
+    packageName: string;
+    amountLabel?: string;
+    customFields: Record<string, string>;
+  };
 }
 
 export type AppNotificationType =
@@ -585,3 +626,27 @@ export interface WorkspaceConfig {
   spreadsheetUrl: string;
   notifyEmail: string;
 }
+
+export type PromoAdType = 'banner' | 'popup';
+
+export interface PromoAdRecord {
+  id: string;
+  adType: PromoAdType;
+  shopType: ShopType;
+  storeId: string;
+  storeName: string;
+  storeLogoUrl?: string;
+  itemId: string;
+  itemName: string;
+  itemPrice: number;
+  originalPrice?: number;
+  discountPercent: number;
+  stock: number;
+  imageUrl: string;
+  createdByRole: AdminRole;
+  createdByName?: string;
+  createdAt: number;
+  expiresAt: number;
+  lockedUntil: number;
+}
+
