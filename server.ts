@@ -21,7 +21,11 @@ const CUSTOMER_SESSION_TTL_SECONDS = 3 * 24 * 60 * 60;
 const CUSTOMER_MAX_FAILED_ATTEMPTS = 8;
 const CUSTOMER_LOCKOUT_WINDOW_MS = 10 * 60 * 1000;
 
-const DB_DIR = path.resolve(__dirname, 'data');
+const IS_VERCEL_SERVERLESS = Boolean(process.env.VERCEL);
+const BUNDLED_DB_FILE = path.resolve(__dirname, 'data', 'minishop-db.json');
+const DB_DIR = IS_VERCEL_SERVERLESS
+  ? path.join('/tmp', 'minishop-data')
+  : path.resolve(__dirname, 'data');
 const DB_FILE = path.join(DB_DIR, 'minishop-db.json');
 
 function getCleanEnv(name: string): string {
@@ -466,10 +470,15 @@ function createEmptyDb(): PersistentMiniShopDb {
 
 function loadPersistentDb(): PersistentMiniShopDb {
   try {
-    if (!fs.existsSync(DB_FILE)) {
+    const sourceFile = fs.existsSync(DB_FILE)
+      ? DB_FILE
+      : IS_VERCEL_SERVERLESS && fs.existsSync(BUNDLED_DB_FILE)
+      ? BUNDLED_DB_FILE
+      : null;
+    if (!sourceFile) {
       return createEmptyDb();
     }
-    const raw = fs.readFileSync(DB_FILE, 'utf8');
+    const raw = fs.readFileSync(sourceFile, 'utf8');
     const parsed = JSON.parse(raw) as Partial<PersistentMiniShopDb>;
     return {
       adminSessionSecret:
@@ -526,18 +535,34 @@ function savePersistentDb(): void {
     fs.writeFileSync(tmpPath, JSON.stringify(persistentDb), 'utf8');
     fs.renameSync(tmpPath, DB_FILE);
   } catch (err) {
-    console.error('Failed to persist Mini Shop DB:', err);
+    if (!IS_VERCEL_SERVERLESS) {
+      console.error('Failed to persist Mini Shop DB:', err);
+    }
   }
 }
 
+const SERVERLESS_STABLE_FALLBACK_SECRET = crypto
+  .createHash('sha256')
+  .update(
+    `minishop-session-v1:${DEFAULT_SINGLE_ADMIN_PASS_DIGEST}:${FIREBASE_PROJECT_ID}:${getCleanEnv('ADMIN_PASSWORD')}`
+  )
+  .digest('hex');
+
 if (!persistentDb.adminSessionSecret) {
-  persistentDb.adminSessionSecret = crypto.randomBytes(32).toString('hex');
+  persistentDb.adminSessionSecret = IS_VERCEL_SERVERLESS
+    ? SERVERLESS_STABLE_FALLBACK_SECRET
+    : crypto.randomBytes(32).toString('hex');
 }
 // Persist cleanup of any legacy non-whitelisted admins & ensure stable signing secret across restarts
-savePersistentDb();
+if (!IS_VERCEL_SERVERLESS) {
+  savePersistentDb();
+}
 
 const ADMIN_SESSION_SECRET =
-  getCleanEnv('ADMIN_SESSION_SECRET') || persistentDb.adminSessionSecret;
+  getCleanEnv('ADMIN_SESSION_SECRET') ||
+  (IS_VERCEL_SERVERLESS
+    ? SERVERLESS_STABLE_FALLBACK_SECRET
+    : persistentDb.adminSessionSecret);
 
 let claimedAdminRecord: ClaimedAdminRecord | null = null;
 const adminFailedAttempts = new Map<string, { count: number; resetAt: number }>();
@@ -1013,6 +1038,8 @@ function getAllowedHostnames(req: express.Request): Set<string> {
   addHost(req.headers['x-forwarded-host']);
   addHost(req.headers.host);
   addHost(process.env.APP_URL);
+  addHost(process.env.VERCEL_URL);
+  addHost(process.env.VERCEL_PROJECT_PRODUCTION_URL);
   return allowed;
 }
 
@@ -1537,7 +1564,7 @@ function sanitizeSharedForViewer(
   };
 }
 
-async function startServer() {
+export function createApiApp(): express.Express {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', true);
@@ -1671,6 +1698,13 @@ async function startServer() {
   }
 
   app.get('/api/realtime/events', (req, res) => {
+    if (IS_VERCEL_SERVERLESS) {
+      res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache, no-transform');
+      res.write(`retry: 15000\ndata: ${JSON.stringify({ type: 'connected', ts: Date.now() })}\n\n`);
+      res.end();
+      return;
+    }
     const ip = getClientIp(req);
     const activeForIp = realtimeSseCountByIp.get(ip) || 0;
     if (activeForIp >= MAX_SSE_CONNECTIONS_PER_IP) {
@@ -6198,6 +6232,12 @@ async function startServer() {
     res.status(404).json({ error: 'ບໍ່ພົບເສັ້ນທາງ API ທີ່ຮ້ອງຂໍ' });
   });
 
+  return app;
+}
+
+async function startServer() {
+  const app = createApiApp();
+
   // Always expose uploaded public/assets and src/assets reliably across dev & production
   const publicAssetsDir = path.resolve(__dirname, 'public', 'assets');
   const srcAssetsDir = path.resolve(__dirname, 'src', 'assets');
@@ -6218,7 +6258,10 @@ async function startServer() {
   }
 
   if (process.env.NODE_ENV !== 'production') {
-    const { createServer: createViteServer } = await import('vite');
+    const vitePkg = 'vite';
+    const { createServer: createViteServer } = (await import(
+      /* @vite-ignore */ vitePkg
+    )) as typeof import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
@@ -6264,4 +6307,6 @@ async function startServer() {
   });
 }
 
-startServer();
+if (!IS_VERCEL_SERVERLESS) {
+  void startServer();
+}
