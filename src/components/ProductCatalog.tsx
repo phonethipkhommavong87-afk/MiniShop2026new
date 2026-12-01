@@ -11,6 +11,7 @@ import {
   ProductCategory,
   ProductSize,
   ProductVariant,
+  StoreProfile,
 } from '../types/shop';
 import {
   TRANSLATIONS,
@@ -27,10 +28,14 @@ import {
 import { RedDiscountBadge } from './RedDiscountBadge';
 import { ProductMediaBox } from './ProductMediaBox';
 import { PageNavBar } from './PageNavBar';
+import { StoreLogoAvatar } from './StoreLogoAvatar';
 import { useCurrency } from '../context/CurrencyContext';
 
 interface ProductCatalogProps {
   products: Product[];
+  stores?: StoreProfile[];
+  selectedStore?: StoreProfile | null;
+  onClearStore?: () => void;
   language: AppLanguage;
   onBack: () => void;
   onGoHome?: () => void;
@@ -58,6 +63,9 @@ const PAGE_SIZE = 20;
 
 export const ProductCatalog: React.FC<ProductCatalogProps> = ({
   products,
+  stores,
+  selectedStore,
+  onClearStore,
   language,
   onBack,
   onGoHome,
@@ -98,7 +106,7 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
 
   useEffect(() => {
     setVisibleCount(PAGE_SIZE);
-  }, [selectedCategory, selectedCollection, searchQuery]);
+  }, [selectedCategory, selectedCollection, searchQuery, selectedStore]);
 
   const dynamicCategories = useMemo(() => {
     const list: Array<{ id: ProductCategory; label: string }> = [...CATEGORIES];
@@ -147,7 +155,9 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
         (selectedCollection === 'promotion' &&
           ((product.discountPercent || 0) > 0 || product.isBuyOneGetOne));
 
-      const storeMeta = getProductStoreMeta(product, language);
+      const storeMeta = getProductStoreMeta(product, language, stores);
+      const matchesStore =
+        !selectedStore || storeMeta.store.id === selectedStore.id;
       const matchesSearch =
         !q ||
         product.name.toLowerCase().includes(q) ||
@@ -166,9 +176,9 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
         computeFuzzyMatchScore(q, product.categoryLabel || '') >= 35 ||
         computeFuzzyMatchScore(q, localizedCat) >= 35;
 
-      return matchesCategory && matchesCollection && matchesSearch;
+      return matchesStore && matchesCategory && matchesCollection && matchesSearch;
     });
-  }, [products, selectedCategory, selectedCollection, searchQuery, language]);
+  }, [products, stores, selectedStore, selectedCategory, selectedCollection, searchQuery, language]);
 
   const displayedProducts = filteredProducts.slice(0, visibleCount);
   const hasMore = visibleCount < filteredProducts.length;
@@ -221,6 +231,48 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
             />
           </div>
         </div>
+
+        {/* Dedicated Storefront Header Banner when viewing all products of a specific store */}
+        {selectedStore && (
+          <div className="glass-panel rounded-3xl p-4 sm:p-5 mb-6 flex flex-wrap items-center justify-between gap-4 border-sky-200">
+            <div className="flex items-center gap-3.5 min-w-0">
+              <StoreLogoAvatar store={selectedStore} size="lg" />
+              <div className="min-w-0 space-y-0.5">
+                <p className="text-[11px] font-bold text-[#0369A1]">
+                  ສິນຄ້າທັງໝົດໃນຮ້ານ
+                </p>
+                <h3 className="font-display text-lg sm:text-xl font-extrabold text-[#0A2540] truncate">
+                  {selectedStore.name}
+                </h3>
+                <p className="text-xs text-[#3C5675] font-medium flex flex-wrap items-center gap-2">
+                  <span>{selectedStore.city[language]}</span>
+                  <span>·</span>
+                  <span className="font-mono-tabular font-bold text-[#0369A1]">
+                    {filteredProducts.length} {t.itemsUnit}
+                  </span>
+                  {selectedStore.promotion?.title && (
+                    <>
+                      <span>·</span>
+                      <span className="text-rose-600 font-semibold">
+                        {selectedStore.promotion.title}
+                      </span>
+                    </>
+                  )}
+                </p>
+              </div>
+            </div>
+
+            {onClearStore && (
+              <button
+                type="button"
+                onClick={onClearStore}
+                className="glass-capsule px-4 py-2 rounded-full text-xs font-bold text-[#0B3B68] hover:text-[#0284C7] whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                ເບິ່ງສິນຄ້າທຸກຮ້ານ
+              </button>
+            )}
+          </div>
+        )}
 
         {/* 4 Featured Collection Tabs */}
         <div
@@ -312,7 +364,7 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
                 const isOutOfStock = product.stock <= 0;
                 const defaultSize = product.sizes?.[1] || product.sizes?.[0];
                 const localizedName = getLocalizedProductName(product, language);
-                const storeMeta = getProductStoreMeta(product, language);
+                const storeMeta = getProductStoreMeta(product, language, stores);
 
                 return (
                   <article

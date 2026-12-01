@@ -178,8 +178,10 @@ import { StoreCreditView } from './components/StoreCreditView';
 import { VouchersView, isVoucherValidNow } from './components/VouchersView';
 import { KycVerificationView } from './components/KycVerificationView';
 import {
+  GAME_TOPUP_LIST,
   GameTopUpComingSoonView,
   GameTopUpItem,
+  normalizeGameTopUpList,
 } from './components/GameTopUpBanner';
 import { StoreChatModal } from './components/StoreChatModal';
 import { SideMenuDrawer, DrawerSection } from './components/SideMenuDrawer';
@@ -233,6 +235,7 @@ const STORAGE_KEYS = {
   DAILY_PROMO_DATE: 'minishop_daily_promo_date_v1',
   ADMIN_EXPENSES: 'minishop_admin_expenses_v1',
   VOUCHERS: 'minishop_vouchers_v1',
+  GAME_TOPUPS: 'minishop_game_topups_v2',
 };
 
 const OWNER_ADMIN_ID = 'Admin-2005';
@@ -544,6 +547,7 @@ export default function App() {
   const [catalogCategory, setCatalogCategory] = useState<ProductCategory>('all');
   const [catalogCollection, setCatalogCollection] = useState<CollectionFilter>('all');
   const [catalogSearchQuery, setCatalogSearchQuery] = useState('');
+  const [catalogStoreFilter, setCatalogStoreFilter] = useState<StoreProfile | null>(null);
   const [isScanModalOpen, setIsScanModalOpen] = useState(false);
   const [welcomeCouponClaimed, setWelcomeCouponClaimed] = useState<boolean>(false);
 
@@ -605,6 +609,11 @@ export default function App() {
     return [...custom, ...merged];
   });
   const [vouchers, setVouchers] = useState<DiscountVoucher[]>([]);
+  const [gameTopUps, setGameTopUps] = useState<GameTopUpItem[]>(() =>
+    normalizeGameTopUpList(
+      readStorage<GameTopUpItem[]>(STORAGE_KEYS.GAME_TOPUPS, GAME_TOPUP_LIST)
+    )
+  );
   const [selectedGameTopUp, setSelectedGameTopUp] =
     useState<GameTopUpItem | null>(null);
   const [activeStoreChat, setActiveStoreChat] = useState<{
@@ -842,6 +851,10 @@ export default function App() {
     safeWriteStorage(STORAGE_KEYS.LANGUAGE, language, 1024);
   }, [language]);
 
+  useEffect(() => {
+    safeWriteStorage(STORAGE_KEYS.GAME_TOPUPS, gameTopUps, 900_000);
+  }, [gameTopUps]);
+
   const notificationsRef = useRef<AppNotification[]>(notifications);
   const ordersRef = useRef<OrderRecord[]>(orders);
   const registeredCustomersRef = useRef<CustomerProfile[]>(registeredCustomers);
@@ -852,10 +865,15 @@ export default function App() {
   const productsRef = useRef<Product[]>(products);
   const adminAuthenticatedRef = useRef<boolean>(adminSession.authenticated);
   const vouchersRef = useRef<DiscountVoucher[]>(vouchers);
+  const gameTopUpsRef = useRef<GameTopUpItem[]>(gameTopUps);
 
   useEffect(() => {
     vouchersRef.current = vouchers;
   }, [vouchers]);
+
+  useEffect(() => {
+    gameTopUpsRef.current = gameTopUps;
+  }, [gameTopUps]);
 
   useEffect(() => {
     notificationsRef.current = notifications;
@@ -908,6 +926,9 @@ export default function App() {
       }
       if (Array.isArray(shared.vouchers) && shared.vouchers.length > 0) {
         setVouchers(shared.vouchers);
+      }
+      if (Array.isArray(shared.gameTopUps) && shared.gameTopUps.length > 0) {
+        setGameTopUps(normalizeGameTopUpList(shared.gameTopUps));
       }
     },
     []
@@ -1086,6 +1107,7 @@ export default function App() {
         | 'expenses_updated'
         | 'customer_kyc_updated'
         | 'vouchers_updated'
+        | 'game_topups_updated'
         | 'customer_blocked'
         | 'shop_applications_updated';
       orders?: OrderRecord[];
@@ -1097,6 +1119,7 @@ export default function App() {
       bankAccounts?: SavedBankAccount[];
       notification?: AppNotification;
       vouchers?: DiscountVoucher[];
+      gameTopUps?: GameTopUpItem[];
       blocked?: boolean;
       shopApplications?: ShopApplicationRecord[];
       stores?: StoreProfile[];
@@ -1832,6 +1855,7 @@ export default function App() {
             bankAccounts?: SavedBankAccount[];
             notification?: AppNotification;
             vouchers?: DiscountVoucher[];
+            gameTopUps?: GameTopUpItem[];
             blocked?: boolean;
             shopApplications?: ShopApplicationRecord[];
             stores?: StoreProfile[];
@@ -1876,6 +1900,11 @@ export default function App() {
             Array.isArray(msg.vouchers)
           ) {
             setVouchers(msg.vouchers);
+          } else if (
+            msg?.type === 'game_topups_updated' &&
+            Array.isArray(msg.gameTopUps)
+          ) {
+            setGameTopUps(normalizeGameTopUpList(msg.gameTopUps));
           } else if (msg?.type === 'shop_applications_updated') {
             if (Array.isArray(msg.shopApplications)) {
               setShopApplications(msg.shopApplications);
@@ -2808,6 +2837,37 @@ export default function App() {
       showToast('ລຶບບັດສ່ວນຫຼຸດຮຽບຮ້ອຍແລ້ວ');
     },
     [broadcastLiveUpdate, showToast]
+  );
+
+  const handleSaveGameTopUp = useCallback(
+    (game: GameTopUpItem) => {
+      const exists = gameTopUpsRef.current.some((g) => g.id === game.id);
+      const nextGames = exists
+        ? gameTopUpsRef.current.map((g) => (g.id === game.id ? game : g))
+        : [game, ...gameTopUpsRef.current];
+      setGameTopUps(nextGames);
+      if (selectedGameTopUp?.id === game.id) {
+        setSelectedGameTopUp(game);
+      }
+      void syncAdminStorefrontToServer({ gameTopUps: nextGames });
+      broadcastLiveUpdate({ type: 'game_topups_updated', gameTopUps: nextGames });
+      showToast(`ບັນທຶກຂໍ້ມູນເກມ ${game.name} ຮຽບຮ້ອຍແລ້ວ`);
+    },
+    [broadcastLiveUpdate, selectedGameTopUp, showToast]
+  );
+
+  const handleDeleteGameTopUp = useCallback(
+    (gameId: string) => {
+      const nextGames = gameTopUpsRef.current.filter((g) => g.id !== gameId);
+      setGameTopUps(nextGames);
+      if (selectedGameTopUp?.id === gameId) {
+        setSelectedGameTopUp(null);
+      }
+      void syncAdminStorefrontToServer({ gameTopUps: nextGames });
+      broadcastLiveUpdate({ type: 'game_topups_updated', gameTopUps: nextGames });
+      showToast('ລຶບລາຍການເຕີມເກມຮຽບຮ້ອຍແລ້ວ');
+    },
+    [broadcastLiveUpdate, selectedGameTopUp, showToast]
   );
 
   const handleMarkOrderOutOfStockRefund = useCallback(
@@ -6300,7 +6360,12 @@ export default function App() {
         cartPulseKey={cartPulseKey}
         language={language}
         activeView={activeView}
-        onNavigateView={(view) => navigateTo(view)}
+        onNavigateView={(view) => {
+          if (view === 'categories') {
+            setCatalogStoreFilter(null);
+          }
+          navigateTo(view);
+        }}
         onOpenDrawer={() => setIsDrawerOpen(true)}
         onGoHome={() => navigateTo('home')}
         onGoBack={handleGoBack}
@@ -6352,13 +6417,15 @@ export default function App() {
             if (typeof overrideQuery === 'string') {
               setCatalogSearchQuery(overrideQuery);
             }
+            setCatalogStoreFilter(null);
             setCatalogCategory('all');
             setCatalogCollection('all');
             navigateTo('categories');
           }}
           onSelectProduct={(p) => setSelectedProduct(p)}
           onSelectStore={(store) => {
-            setCatalogSearchQuery(store.name);
+            setCatalogStoreFilter(store);
+            setCatalogSearchQuery('');
             setCatalogCategory('all');
             setCatalogCollection('all');
             navigateTo('categories');
@@ -6372,20 +6439,27 @@ export default function App() {
           <PostLoginHomeView
             products={products}
             stores={stores}
+            gameTopUps={gameTopUps}
             language={language}
             couponClaimed={welcomeCouponClaimed}
             couponUsed={couponUsed}
             onClaimCoupon={handleClaimCoupon}
             onSelectCollectionShortcut={(col) => {
+              setCatalogStoreFilter(null);
               setCatalogCollection(col);
               setCatalogCategory('all');
               navigateTo('categories');
+            }}
+            onOpenGameTopUpHub={() => {
+              setSelectedGameTopUp(null);
+              navigateTo('game-topup');
             }}
             onSelectGameTopUp={(game) => {
               setSelectedGameTopUp(game);
               navigateTo('game-topup');
             }}
             onViewAllProducts={() => {
+              setCatalogStoreFilter(null);
               setCatalogCollection('all');
               setCatalogCategory('all');
               setCatalogSearchQuery('');
@@ -6405,6 +6479,9 @@ export default function App() {
           <div className="pb-12">
             <ProductCatalog
               products={products}
+              stores={stores}
+              selectedStore={catalogStoreFilter}
+              onClearStore={() => setCatalogStoreFilter(null)}
               language={language}
               onBack={handleGoBack}
               onGoHome={() => navigateTo('home')}
@@ -6464,6 +6541,8 @@ export default function App() {
         {activeView === 'game-topup' && (
           <GameTopUpComingSoonView
             game={selectedGameTopUp}
+            games={gameTopUps}
+            onSelectGame={(nextGame) => setSelectedGameTopUp(nextGame)}
             language={language}
             onBack={handleGoBack}
             onGoHome={() => navigateTo('home')}
@@ -6659,6 +6738,9 @@ export default function App() {
               vouchers={vouchers}
               onSaveVoucher={handleSaveVoucher}
               onDeleteVoucher={handleDeleteVoucher}
+              gameTopUps={gameTopUps}
+              onSaveGameTopUp={handleSaveGameTopUp}
+              onDeleteGameTopUp={handleDeleteGameTopUp}
               registeredCustomers={registeredCustomers}
               onResetCustomerPassword={handleResetCustomerPassword}
               onAdminUpdateCustomerKyc={handleAdminUpdateCustomerKyc}
@@ -6757,6 +6839,14 @@ export default function App() {
         onOpenStoreChat={(store, product) =>
           setActiveStoreChat({ store, product })
         }
+        onViewStoreProducts={(store) => {
+          setSelectedProduct(null);
+          setCatalogStoreFilter(store);
+          setCatalogSearchQuery('');
+          setCatalogCategory('all');
+          setCatalogCollection('all');
+          navigateTo('categories');
+        }}
         onAddToCart={(p, v, qty, size, rect, brand, customOpts, customDelta) =>
           addToCart(p, v, qty, size, rect, false, brand, customOpts, customDelta)
         }

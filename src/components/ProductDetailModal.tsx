@@ -15,6 +15,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ZoomIn,
+  Store,
 } from 'lucide-react';
 import { CreditCardCheckIcon, GradientSendIcon } from './ChatAndPayIcons';
 import {
@@ -55,6 +56,7 @@ interface ProductDetailModalProps {
   onClose: () => void;
   onGoHome: () => void;
   onSelectProduct: (product: Product) => void;
+  onViewStoreProducts?: (store: StoreProfile) => void;
   onOpenStoreChat?: (store: StoreProfile, product: Product) => void;
   onAddToCart: (
     product: Product,
@@ -102,6 +104,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   onClose,
   onGoHome,
   onSelectProduct,
+  onViewStoreProducts,
   onOpenStoreChat,
   onAddToCart,
   onBuyNow,
@@ -226,6 +229,13 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
     sameStoreOthers.forEach((p) => pushProductImages(p, false));
 
     return slides;
+  }, [product, storeMeta, allProducts, language, stores]);
+
+  const storeProductCount = useMemo(() => {
+    if (!product || !storeMeta) return 0;
+    return allProducts.filter(
+      (p) => getProductStoreMeta(p, language, stores).store.id === storeMeta.store.id
+    ).length;
   }, [product, storeMeta, allProducts, language, stores]);
 
   // Ordered similar products pool (same category first, then other products)
@@ -655,23 +665,43 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
             {/* Right Details & Buy Actions */}
             <div className="lg:col-span-6 p-5 sm:p-6 flex flex-col justify-between gap-5">
               <div className="space-y-4">
-                {/* Store Header with Unique Realistic Logo */}
-                <div className="px-3.5 py-2.5 rounded-2xl bg-gradient-to-r from-sky-50/90 to-cyan-50/50 border border-sky-100 space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2.5 min-w-0">
+                {/* Store Header with Unique Realistic Logo + View All Store Products Button */}
+                <div className="px-3.5 py-2.5 rounded-2xl bg-gradient-to-r from-sky-50/90 to-cyan-50/50 border border-sky-100 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
                       <StoreLogoAvatar store={storeMeta.store} size="md" />
                       <div className="min-w-0">
-                        <p className="text-[10px] font-semibold text-sky-700 leading-none">
-                          {t.storeLabel}
-                        </p>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <p className="text-[10px] font-semibold text-sky-700 leading-none">
+                            {t.storeLabel}
+                          </p>
+                          <span className="text-[10px] text-slate-400">·</span>
+                          <span className="text-[10px] font-medium text-slate-500 truncate">
+                            {storeMeta.store.city[language]}
+                          </span>
+                        </div>
                         <p className="text-xs sm:text-sm font-bold text-slate-900 truncate mt-0.5">
                           {storeMeta.storeName}
                         </p>
                       </div>
                     </div>
-                    <span className="text-[11px] font-medium text-slate-500 whitespace-nowrap shrink-0">
-                      {storeMeta.store.city[language]}
-                    </span>
+                    {onViewStoreProducts && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const targetStore = storeMeta.store;
+                          onClose();
+                          onViewStoreProducts(targetStore);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full btn-3d-blue text-white text-[11px] font-bold whitespace-nowrap shrink-0 cursor-pointer active:scale-[0.98] transition-transform"
+                      >
+                        <Store className="w-3.5 h-3.5 shrink-0" />
+                        <span>
+                          ເບິ່ງສິນຄ້າທັງໝົດໃນຮ້ານ
+                          {storeProductCount > 0 ? ` (${storeProductCount})` : ''}
+                        </span>
+                      </button>
+                    )}
                   </div>
                   {storeMeta.store.promotion?.title && (
                     <p className="text-[11px] font-semibold text-rose-700 flex flex-wrap items-center gap-1.5 pt-1 border-t border-sky-100">

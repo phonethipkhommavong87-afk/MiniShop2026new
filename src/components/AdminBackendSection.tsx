@@ -51,6 +51,8 @@ import { AdminVouchersTab } from './admin/AdminVouchersTab';
 import { AdminChatCenterTab } from './admin/AdminChatCenterTab';
 import { AdminRolesManagerTab } from './admin/AdminRolesManagerTab';
 import { AdminShopApplicationsTab } from './admin/AdminShopApplicationsTab';
+import { AdminGameTopUpTab } from './admin/AdminGameTopUpTab';
+import { GameTopUpItem } from './GameTopUpBanner';
 import { getStoreIdForProduct } from '../data/storeReviews';
 import {
   readSupportSessions,
@@ -59,7 +61,10 @@ import {
 } from '../services/supportChatService';
 import { auth } from '../services/firebaseAuth';
 import { isAppAdminUser } from '../services/firebaseDb';
-import { LOGO_VOUCHER_URL } from '../data/brandLogos';
+import {
+  LOGO_GAMING_CATEGORY_URL,
+  LOGO_VOUCHER_URL,
+} from '../data/brandLogos';
 
 type AdminTabId =
   | 'orders'
@@ -68,6 +73,7 @@ type AdminTabId =
   | 'customers'
   | 'payments'
   | 'vouchers'
+  | 'game_topup'
   | 'chats'
   | 'admins'
   | 'workspace';
@@ -90,6 +96,10 @@ interface AdminBackendSectionProps {
   vouchers: DiscountVoucher[];
   onSaveVoucher: (voucher: DiscountVoucher) => void;
   onDeleteVoucher: (voucherId: string) => void;
+  // Game Top-Up
+  gameTopUps?: GameTopUpItem[];
+  onSaveGameTopUp?: (game: GameTopUpItem) => void;
+  onDeleteGameTopUp?: (gameId: string) => void;
   // Customers
   registeredCustomers: CustomerProfile[];
   onResetCustomerPassword: (customerId: string, newPassword: string) => void;
@@ -199,6 +209,9 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
   vouchers,
   onSaveVoucher,
   onDeleteVoucher,
+  gameTopUps = [],
+  onSaveGameTopUp,
+  onDeleteGameTopUp,
   registeredCustomers,
   onResetCustomerPassword,
   onAdminUpdateCustomerKyc,
@@ -454,6 +467,19 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
         <img
           src={LOGO_VOUCHER_URL}
           alt="ບັດສ່ວນຫຼຸດ"
+          className="w-4 h-4 rounded-sm bg-white p-0.5 object-contain shrink-0"
+        />
+      ),
+      shopOwnerAllowed: false,
+    },
+    {
+      id: 'game_topup',
+      label: 'ຈັດການເຕີມເກມ',
+      count: gameTopUps.length,
+      icon: (
+        <img
+          src={LOGO_GAMING_CATEGORY_URL}
+          alt="ຈັດການເຕີມເກມ"
           className="w-4 h-4 rounded-sm bg-white p-0.5 object-contain shrink-0"
         />
       ),
@@ -972,6 +998,19 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
             onDeleteVoucher={onDeleteVoucher}
           />
         )}
+
+        {/* TAB 5B: Game Top-Up Packages & Banner Management (Admin ONLY) */}
+        {activeTab === 'game_topup' &&
+          !isEffectiveShopOwner &&
+          onSaveGameTopUp &&
+          onDeleteGameTopUp && (
+            <AdminGameTopUpTab
+              language={language}
+              gameTopUps={gameTopUps}
+              onSaveGameTopUp={onSaveGameTopUp}
+              onDeleteGameTopUp={onDeleteGameTopUp}
+            />
+          )}
 
         {/* TAB 6: Live Support & Store Chat Center (Scoped for Shop Owner) */}
         {activeTab === 'chats' && (

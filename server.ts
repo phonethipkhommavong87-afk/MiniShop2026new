@@ -302,6 +302,7 @@ interface SharedStorefrontDb {
   bankSettings?: Record<string, unknown>;
   chats?: Record<string, unknown[]>;
   vouchers?: unknown[];
+  gameTopUps?: unknown[];
 }
 
 interface StoredAdminExpense {
@@ -3037,6 +3038,55 @@ async function startServer() {
     }
     if (Array.isArray(body.vouchers)) {
       persistentDb.shared.vouchers = body.vouchers.slice(0, 300);
+    }
+    if (Array.isArray(body.gameTopUps)) {
+      const sanitizedGames = body.gameTopUps
+        .slice(0, 60)
+        .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+        .map((raw, idx) => {
+          const id =
+            sanitizeShortString(raw.id, 80).replace(/[^a-zA-Z0-9_-]/g, '') ||
+            `game-${Date.now()}-${idx}`;
+          const name = sanitizeShortString(raw.name, 120);
+          if (!name) return null;
+          const regularPriceNum = Number(raw.regularPrice);
+          const promoPriceNum = Number(raw.promoPrice);
+          const stockNum = Number(raw.stock);
+          const image = sanitizeSafeMediaUrl(raw.image, 900000);
+          const logoUrl = sanitizeSafeMediaUrl(raw.logoUrl, 500000);
+          return {
+            id,
+            name,
+            currencyName: sanitizeShortString(raw.currencyName, 80) || 'ເພັດ / ຄູປອງ',
+            discountBadge: sanitizeShortString(raw.discountBadge, 60) || 'ໂປຣໂມຊັນ',
+            headline: sanitizeShortString(raw.headline, 160) || `ເຕີມເກມ ${name}`,
+            subtitle: sanitizeShortString(raw.subtitle, 220),
+            description: sanitizeShortString(raw.description, 600),
+            regularPrice:
+              Number.isFinite(regularPriceNum) && regularPriceNum >= 0
+                ? Math.min(Math.round(regularPriceNum), 1_000_000_000)
+                : 0,
+            promoPrice:
+              Number.isFinite(promoPriceNum) && promoPriceNum >= 0
+                ? Math.min(Math.round(promoPriceNum), 1_000_000_000)
+                : 0,
+            stock:
+              Number.isFinite(stockNum) && stockNum >= 0
+                ? Math.min(Math.round(stockNum), 1_000_000)
+                : 0,
+            image: image || '/assets/aistudio/images_2c6022ae.jpg',
+            ...(logoUrl ? { logoUrl } : {}),
+            logoBgClass: sanitizeShortString(raw.logoBgClass, 60) || 'bg-slate-900',
+            logoImgClass: sanitizeShortString(raw.logoImgClass, 60) || 'object-cover',
+            gradient:
+              sanitizeShortString(raw.gradient, 100) ||
+              'from-[#0F172A] via-[#1E3A8A] to-[#0284C7]',
+            accentColor: sanitizeShortString(raw.accentColor, 60) || 'text-cyan-200',
+            isCustom: Boolean(raw.isCustom),
+          };
+        })
+        .filter((item): item is NonNullable<typeof item> => item !== null);
+      persistentDb.shared.gameTopUps = sanitizedGames;
     }
     savePersistentDb();
     res.json({ ok: true, shared: persistentDb.shared });

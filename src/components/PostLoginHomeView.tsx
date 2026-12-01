@@ -35,6 +35,7 @@ import { RedDiscountBadge } from './RedDiscountBadge';
 import { ProductMediaBox } from './ProductMediaBox';
 import { StoreLogoAvatar } from './StoreLogoAvatar';
 import { GameTopUpBanner, GameTopUpItem } from './GameTopUpBanner';
+import { LOGO_GAMING_CATEGORY_URL } from '../data/brandLogos';
 import { getProductStoreMeta } from '../data/storeReviews';
 import { useCurrency } from '../context/CurrencyContext';
 
@@ -149,12 +150,14 @@ function interleaveEligibleByCategory(
 interface PostLoginHomeViewProps {
   products: Product[];
   stores: StoreProfile[];
+  gameTopUps?: GameTopUpItem[];
   language: AppLanguage;
   couponClaimed: boolean;
   couponUsed: boolean;
   onClaimCoupon: () => void;
   onSelectCollectionShortcut: (collection: CollectionFilter) => void;
   onSelectGameTopUp: (game: GameTopUpItem) => void;
+  onOpenGameTopUpHub?: () => void;
   onViewAllProducts: () => void;
   onSelectProduct: (product: Product) => void;
   onQuickAdd: (
@@ -175,12 +178,14 @@ interface PostLoginHomeViewProps {
 export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
   products,
   stores,
+  gameTopUps,
   language,
   couponClaimed,
   couponUsed,
   onClaimCoupon,
   onSelectCollectionShortcut,
   onSelectGameTopUp,
+  onOpenGameTopUpHub,
   onViewAllProducts,
   onSelectProduct,
   onQuickAdd,
@@ -539,6 +544,21 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
               </button>
             ))}
 
+            {onOpenGameTopUpHub && (
+              <button
+                type="button"
+                onClick={onOpenGameTopUpHub}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-indigo-50/90 hover:bg-indigo-100 border border-indigo-200 text-[11px] sm:text-xs font-bold text-indigo-950 whitespace-nowrap shrink-0 transition-colors"
+              >
+                <img
+                  src={LOGO_GAMING_CATEGORY_URL}
+                  alt="ເຕີມເກມ"
+                  className="w-4 h-4 object-contain shrink-0"
+                />
+                <span>ເຕີມເກມ</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
@@ -816,9 +836,9 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
         )}
       </section>
 
-      {/* 4 Featured Collection Shortcuts */}
+      {/* 5 Featured Collection & Game Top-Up Shortcuts */}
       <section aria-label={t.colPromo}>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-4">
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 sm:gap-4">
           {shortcuts.map(({ id, label, accentBg, Logo }) => (
             <button
               key={id}
@@ -832,13 +852,31 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
               </span>
             </button>
           ))}
+
+          {/* 5th Category Shortcut: Game Top-Up ("ເຕີມເກມ") */}
+          <button
+            type="button"
+            onClick={() => onOpenGameTopUpHub?.()}
+            className="col-span-2 sm:col-span-1 glass-card rounded-3xl py-3.5 px-3 sm:py-4 sm:px-4 flex flex-col items-center justify-center gap-1.5 hover:-translate-y-0.5 hover:bg-indigo-50/60 hover:border-indigo-300 transition-all duration-200 min-h-[96px] cursor-pointer"
+          >
+            <img
+              src={LOGO_GAMING_CATEGORY_URL}
+              alt="ເຕີມເກມ"
+              className="w-12 h-12 sm:w-14 sm:h-14 object-contain drop-shadow-[0_6px_12px_rgba(37,99,235,0.28)] transition-transform duration-200 hover:scale-105"
+            />
+            <span className="text-xs sm:text-sm font-extrabold text-[#0A2540] whitespace-nowrap">
+              ເຕີມເກມ
+            </span>
+          </button>
         </div>
       </section>
 
-      {/* Category 2.6: Separate Game Top-Up Promo Banner (2s auto-slide + swipe) */}
+      {/* Category 2.6: Separate Game Top-Up Promo Banner */}
       <GameTopUpBanner
         language={language}
+        games={gameTopUps}
         onSelectGame={onSelectGameTopUp}
+        onViewAllGames={onOpenGameTopUpHub}
       />
 
       {/* Home Product Feed (Unique Store Logos, Halved Prices, 50 New Everyday Products, Video Badges) */}

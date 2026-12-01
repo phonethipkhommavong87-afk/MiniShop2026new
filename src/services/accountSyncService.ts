@@ -14,6 +14,7 @@ import {
 } from '../types/shop';
 
 import { getAdminAuthHeaders } from './adminAuthService';
+import type { GameTopUpItem } from '../components/GameTopUpBanner';
 
 // In-memory customer session token fallback for mobile browsers / in-app webviews that restrict cookies
 // (Never stored in localStorage or sessionStorage)
@@ -45,6 +46,7 @@ export interface SharedStorefrontSnapshot {
   bankSettings?: BankAccountSettings;
   chats?: Record<string, StoreChatMessage[]>;
   vouchers?: import('../types/shop').DiscountVoucher[];
+  gameTopUps?: GameTopUpItem[];
 }
 
 export interface CustomerSessionSnapshot {
