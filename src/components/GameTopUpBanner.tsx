@@ -433,19 +433,27 @@ export const GameTopUpBanner: React.FC<GameTopUpBannerProps> = ({
             transform: `translateX(calc(-${safeIndex * 100}% + ${dragOffset}px))`,
           }}
         >
-          {gameList.map((game) => (
+          {gameList.map((game) => {
+            const safeGameBg = typeof game.image === 'string' ? game.image.trim() : '';
+            const safeGameLogo = typeof game.logoUrl === 'string' ? game.logoUrl.trim() : '';
+            const safeStoreLogo =
+              typeof game.storeLogoUrl === 'string' ? game.storeLogoUrl.trim() : '';
+            const safeThumbSrc = safeGameLogo || safeGameBg;
+            return (
             <div
               key={game.id}
               className={`w-full shrink-0 min-h-[195px] sm:min-h-[245px] lg:min-h-[275px] bg-gradient-to-r ${game.gradient} text-white relative overflow-hidden flex items-center`}
             >
               {/* Responsive Cover Game Background Image (no stretching or clipping distortion) */}
-              <img
-                src={game.image}
-                alt={game.name}
-                loading="lazy"
-                decoding="async"
-                className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none"
-              />
+              {safeGameBg && (
+                <img
+                  src={safeGameBg}
+                  alt={game.name}
+                  loading="lazy"
+                  decoding="async"
+                  className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none"
+                />
+              )}
               {/* Crisp readable overlay keeping vivid game artwork visible on right */}
               <div className="absolute inset-0 bg-gradient-to-r from-slate-950/85 via-slate-950/50 to-slate-950/20 pointer-events-none" />
               <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-slate-950/65 to-transparent pointer-events-none" />
@@ -454,9 +462,9 @@ export const GameTopUpBanner: React.FC<GameTopUpBannerProps> = ({
                 <div className="space-y-2 max-w-xl min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="inline-flex items-center gap-1.5 rounded-lg bg-slate-950/55 border border-white/25 px-2.5 py-0.5 text-[11px] font-bold text-white shadow-xs">
-                      {game.logoUrl ? (
+                      {safeGameLogo ? (
                         <img
-                          src={game.logoUrl}
+                          src={safeGameLogo}
                           alt={game.name}
                           className={`w-4 h-4 rounded-sm shrink-0 ${game.logoBgClass || 'bg-slate-900'} ${game.logoImgClass || 'object-cover'}`}
                         />
@@ -467,9 +475,9 @@ export const GameTopUpBanner: React.FC<GameTopUpBannerProps> = ({
                     </span>
                     {game.storeName && (
                       <span className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-500/25 border border-cyan-300/45 px-2.5 py-0.5 text-[11px] font-bold text-cyan-100 shadow-xs">
-                        {game.storeLogoUrl ? (
+                        {safeStoreLogo ? (
                           <img
-                            src={game.storeLogoUrl}
+                            src={safeStoreLogo}
                             alt={game.storeName}
                             className="w-4 h-4 rounded-full object-cover shrink-0 border border-white/60"
                           />
@@ -513,26 +521,33 @@ export const GameTopUpBanner: React.FC<GameTopUpBannerProps> = ({
                   type="button"
                   onClick={() => onSelectGame(game)}
                   className={`relative w-20 h-20 sm:w-28 sm:h-28 rounded-2xl overflow-hidden border-2 border-white/60 shadow-2xl shrink-0 hover:scale-[1.03] transition-transform cursor-pointer ${
-                    game.logoUrl ? game.logoBgClass || 'bg-slate-900' : 'bg-slate-900'
+                    safeGameLogo ? game.logoBgClass || 'bg-slate-900' : 'bg-slate-900'
                   }`}
                   aria-label={game.name}
                 >
-                  <img
-                    src={game.logoUrl || game.image}
-                    alt={game.name}
-                    loading="lazy"
-                    decoding="async"
-                    className={`w-full h-full ${
-                      game.logoUrl ? game.logoImgClass || 'object-cover' : 'object-cover'
-                    }`}
-                  />
+                  {safeThumbSrc ? (
+                    <img
+                      src={safeThumbSrc}
+                      alt={game.name}
+                      loading="lazy"
+                      decoding="async"
+                      className={`w-full h-full ${
+                        safeGameLogo ? game.logoImgClass || 'object-cover' : 'object-cover'
+                      }`}
+                    />
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center text-cyan-300">
+                      <Gamepad2 className="w-8 h-8" />
+                    </div>
+                  )}
                   <span className="absolute bottom-1 right-1 bg-slate-950/85 text-cyan-300 text-[9px] sm:text-[10px] font-bold px-1.5 py-0.5 rounded-md">
                     {ctaLabel}
                   </span>
                 </button>
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
 
         {/* Left / Right arrows on desktop */}
@@ -590,14 +605,14 @@ export const GameTopUpBanner: React.FC<GameTopUpBannerProps> = ({
             className="glass-card flex items-center justify-between gap-2 px-2.5 py-2 rounded-2xl hover:border-sky-300 transition-all text-left cursor-pointer"
           >
             <div className="flex items-center gap-2 min-w-0">
-              {game.logoUrl ? (
+              {game.logoUrl?.trim() ? (
                 <div
                   className={`w-9 h-9 rounded-xl overflow-hidden border border-sky-100 shrink-0 shadow-2xs ${
                     game.logoBgClass || 'bg-slate-900'
                   }`}
                 >
                   <img
-                    src={game.logoUrl}
+                    src={game.logoUrl.trim()}
                     alt={game.name}
                     loading="lazy"
                     decoding="async"
@@ -767,9 +782,9 @@ export const GameTopUpComingSoonView: React.FC<GameTopUpComingSoonViewProps> = (
                     }`}
                   >
                     <div className="relative h-28 bg-gradient-to-r from-[#0F172A] via-[#1E3A8A] to-[#0284C7] overflow-hidden">
-                      {shop.bannerUrl && (
+                      {shop.bannerUrl?.trim() && (
                         <img
-                          src={shop.bannerUrl}
+                          src={shop.bannerUrl.trim()}
                           alt={shop.name}
                           className="w-full h-full object-cover object-center"
                         />
@@ -845,7 +860,7 @@ export const GameTopUpComingSoonView: React.FC<GameTopUpComingSoonViewProps> = (
                   {/* Responsive Cover Banner Header */}
                   <div className={`relative aspect-[16/9] w-full overflow-hidden bg-gradient-to-r ${item.gradient}`}>
                     <img
-                      src={item.image || linkedStore?.bannerUrl || BANNER_GAME_PUBG_MOBILE_URL}
+                      src={item.image?.trim() || linkedStore?.bannerUrl?.trim() || BANNER_GAME_PUBG_MOBILE_URL}
                       alt={item.name}
                       loading="lazy"
                       decoding="async"
@@ -874,9 +889,9 @@ export const GameTopUpComingSoonView: React.FC<GameTopUpComingSoonViewProps> = (
                           item.logoBgClass || 'bg-slate-900'
                         }`}
                       >
-                        {item.logoUrl ? (
+                        {item.logoUrl?.trim() ? (
                           <img
-                            src={item.logoUrl}
+                            src={item.logoUrl.trim()}
                             alt={item.name}
                             className={`w-full h-full ${item.logoImgClass || 'object-cover'}`}
                           />
@@ -903,9 +918,9 @@ export const GameTopUpComingSoonView: React.FC<GameTopUpComingSoonViewProps> = (
                       <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-sky-50/90 border border-sky-100">
                         {linkedStore ? (
                           <StoreLogoAvatar store={linkedStore} size="sm" />
-                        ) : item.storeLogoUrl ? (
+                        ) : item.storeLogoUrl?.trim() ? (
                           <img
-                            src={item.storeLogoUrl}
+                            src={item.storeLogoUrl.trim()}
                             alt={item.storeName}
                             className="w-6 h-6 rounded-lg object-cover border border-sky-200 shrink-0"
                           />
@@ -1006,14 +1021,14 @@ export const GameTopUpComingSoonView: React.FC<GameTopUpComingSoonViewProps> = (
     <section className="w-full max-w-none px-4 sm:px-6 lg:px-8 xl:px-10 pt-5 pb-16 min-h-[75vh] space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          {activeGame.logoUrl ? (
+          {activeGame.logoUrl?.trim() ? (
             <div
               className={`w-11 h-11 rounded-xl overflow-hidden border border-sky-200 shadow-sm shrink-0 ${
                 activeGame.logoBgClass || 'bg-slate-900'
               }`}
             >
               <img
-                src={activeGame.logoUrl}
+                src={activeGame.logoUrl.trim()}
                 alt={activeGame.name}
                 className={`w-full h-full ${activeGame.logoImgClass || 'object-cover'}`}
               />
@@ -1087,7 +1102,7 @@ export const GameTopUpComingSoonView: React.FC<GameTopUpComingSoonViewProps> = (
       <div className="glass-panel rounded-3xl overflow-hidden">
         <div className={`relative h-48 sm:h-64 lg:h-72 bg-gradient-to-r ${activeGame.gradient}`}>
           <img
-            src={activeGame.image || linkedStore?.bannerUrl || BANNER_GAME_PUBG_MOBILE_URL}
+            src={activeGame.image?.trim() || linkedStore?.bannerUrl?.trim() || BANNER_GAME_PUBG_MOBILE_URL}
             alt={activeGame.name}
             className="w-full h-full object-cover object-center"
           />
@@ -1119,14 +1134,14 @@ export const GameTopUpComingSoonView: React.FC<GameTopUpComingSoonViewProps> = (
                 </div>
               )}
             </div>
-            {activeGame.logoUrl && (
+            {activeGame.logoUrl?.trim() && (
               <div
                 className={`w-16 h-16 sm:w-20 sm:h-20 rounded-2xl overflow-hidden border-2 border-white/60 shadow-xl shrink-0 ${
                   activeGame.logoBgClass || 'bg-slate-900'
                 }`}
               >
                 <img
-                  src={activeGame.logoUrl}
+                  src={activeGame.logoUrl.trim()}
                   alt={activeGame.name}
                   className={`w-full h-full ${activeGame.logoImgClass || 'object-cover'}`}
                 />
@@ -1185,9 +1200,9 @@ export const GameTopUpComingSoonView: React.FC<GameTopUpComingSoonViewProps> = (
                     >
                       <div className="flex items-start gap-3">
                         <div className="w-14 h-14 rounded-xl bg-slate-900 border border-sky-200 overflow-hidden shrink-0 flex items-center justify-center">
-                          {pkg.imageUrl ? (
+                          {pkg.imageUrl?.trim() ? (
                             <img
-                              src={pkg.imageUrl}
+                              src={pkg.imageUrl.trim()}
                               alt={pkg.name}
                               className="w-full h-full object-cover"
                             />

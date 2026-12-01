@@ -61,12 +61,14 @@ const FlyingParticle: React.FC<{ item: FlyingCartItem }> = ({ item }) => {
       }}
       className="fixed z-[80] pointer-events-none w-14 h-14 rounded-2xl bg-white border-2 border-sky-500 shadow-2xl shadow-sky-400/30 p-1 flex items-center justify-center"
     >
-      <img
-        src={item.image}
-        alt=""
-        referrerPolicy="no-referrer"
-        className="w-full h-full object-contain rounded-xl"
-      />
+      {item.image?.trim() ? (
+        <img
+          src={item.image.trim()}
+          alt=""
+          referrerPolicy="no-referrer"
+          className="w-full h-full object-contain rounded-xl"
+        />
+      ) : null}
       <span className="absolute -top-2 -right-2 w-5 h-5 rounded-full bg-gradient-to-br from-rose-500 to-orange-500 text-white text-[10px] font-bold flex items-center justify-center shadow-xs">
         +1
       </span>

@@ -1040,11 +1040,15 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
 
                           {/* Universal Admin-Bound Official LAO QR Code Image */}
                           <div className="mx-auto w-56 h-56 bg-white p-3 rounded-2xl border-2 border-sky-200 shadow-sm flex items-center justify-center">
-                            <img
-                              src={adminReceivingBank.qrImageUrl}
-                              alt="Official Store Payment QR Code"
-                              className="w-full h-full object-contain rounded-lg"
-                            />
+                            {adminReceivingBank.qrImageUrl?.trim() ? (
+                              <img
+                                src={adminReceivingBank.qrImageUrl.trim()}
+                                alt="Official Store Payment QR Code"
+                                className="w-full h-full object-contain rounded-lg"
+                              />
+                            ) : (
+                              <QrCode className="w-16 h-16 text-sky-400" />
+                            )}
                           </div>
 
                           {/* Exact Amount & Admin Linked Receiving Account Details */}
@@ -1395,12 +1399,14 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
                           onClick={() => toggleSelectItem(key)}
                           className="w-14 h-14 sm:w-16 sm:h-16 rounded-lg bg-[#F4F9FD] border border-sky-100 p-1 flex items-center justify-center shrink-0 cursor-pointer"
                         >
-                          <img
-                            src={item.product.image}
-                            alt={getLocalizedProductName(item.product, language)}
-                            referrerPolicy="no-referrer"
-                            className="w-full h-full object-contain"
-                          />
+                          {item.product.image?.trim() ? (
+                            <img
+                              src={item.product.image.trim()}
+                              alt={getLocalizedProductName(item.product, language)}
+                              referrerPolicy="no-referrer"
+                              className="w-full h-full object-contain"
+                            />
+                          ) : null}
                         </div>
 
                         {/* Full Product Title & Metadata (No Truncation) */}

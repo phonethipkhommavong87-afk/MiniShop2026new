@@ -60,7 +60,11 @@ export const ProductVisualPreview: React.FC<ProductVisualPreviewProps> = ({
   const [imgError, setImgError] = useState(false);
   const t = TRANSLATIONS[language];
 
-  const activeSrc = variant.image || image;
+  const activeSrc = (
+    (typeof variant.image === 'string' && variant.image.trim()) ||
+    (typeof image === 'string' && image.trim()) ||
+    ''
+  );
   const scaleFactor = selectedSize?.scaleFactor ?? 1;
   const sizeBoxClass = resolveSizeBoxClass(scaleFactor);
   const svgColorFilter = resolveColorFilter(variant);
@@ -76,7 +80,7 @@ export const ProductVisualPreview: React.FC<ProductVisualPreviewProps> = ({
         className="absolute inset-3 rounded-xl border border-dashed border-sky-200/70 pointer-events-none"
       />
 
-      {!imgError ? (
+      {!imgError && activeSrc ? (
         <div className="w-full h-full flex items-center justify-center p-4 pb-12">
           {/* Explicit size container so S / M / L visibly changes product dimensions */}
           <div

@@ -11,6 +11,7 @@ import {
   Layers,
   Lock,
   Minus,
+  Package,
   Palette,
   PauseCircle,
   PlayCircle,
@@ -1974,21 +1975,27 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                     {t.productPhotosTitle}
                   </p>
                   <div className="flex flex-wrap items-center gap-3">
-                    <div className="w-16 h-16 rounded-xl border border-sky-200 bg-white overflow-hidden p-1 shrink-0">
-                      <img
-                        src={newProdImage}
-                        alt={t.mainPhotoAlt}
-                        referrerPolicy="no-referrer"
-                        className="w-full h-full object-contain"
-                      />
+                    <div className="w-16 h-16 rounded-xl border border-sky-200 bg-white overflow-hidden p-1 shrink-0 flex items-center justify-center">
+                      {newProdImage?.trim() ? (
+                        <img
+                          src={newProdImage.trim()}
+                          alt={t.mainPhotoAlt}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-contain"
+                        />
+                      ) : (
+                        <Package className="w-6 h-6 text-slate-300" />
+                      )}
                     </div>
-                    {newProdExtraImages.map((img, idx) => (
+                    {newProdExtraImages
+                      .filter((img) => typeof img === 'string' && img.trim())
+                      .map((img, idx) => (
                       <div
                         key={`new-extra-${idx}`}
                         className="relative w-16 h-16 rounded-xl border border-sky-200 bg-white overflow-hidden p-1 shrink-0"
                       >
                         <img
-                          src={img}
+                          src={img.trim()}
                           alt={`${t.extraPhotoAlt} ${idx + 1}`}
                           referrerPolicy="no-referrer"
                           className="w-full h-full object-contain"
@@ -2312,13 +2319,17 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                             }}
                             className="w-4 h-4 rounded border-sky-300 text-sky-600 shrink-0 cursor-pointer"
                           />
-                          <div className="w-14 h-14 rounded-xl border border-slate-200 bg-slate-50 p-1 overflow-hidden shrink-0">
-                            <img
-                              src={product.image}
-                              alt={displayName}
-                              referrerPolicy="no-referrer"
-                              className="w-full h-full object-contain"
-                            />
+                          <div className="w-14 h-14 rounded-xl border border-slate-200 bg-slate-50 p-1 overflow-hidden shrink-0 flex items-center justify-center">
+                            {product.image?.trim() ? (
+                              <img
+                                src={product.image.trim()}
+                                alt={displayName}
+                                referrerPolicy="no-referrer"
+                                className="w-full h-full object-contain"
+                              />
+                            ) : (
+                              <Package className="w-5 h-5 text-slate-300" />
+                            )}
                           </div>
                           <div className="min-w-0">
                             <div className="flex items-center gap-2 text-[11px] text-slate-500 flex-wrap">
@@ -2635,25 +2646,31 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                               {t.managePhotosTitle}
                             </p>
                             <div className="flex flex-wrap items-center gap-2.5">
-                              <div className="relative w-16 h-16 rounded-xl border-2 border-sky-400 bg-white p-1 overflow-hidden">
-                                <img
-                                  src={productDraft.image}
-                                  alt={t.mainPhotoAlt}
-                                  referrerPolicy="no-referrer"
-                                  className="w-full h-full object-contain"
-                                />
+                              <div className="relative w-16 h-16 rounded-xl border-2 border-sky-400 bg-white p-1 overflow-hidden flex items-center justify-center">
+                                {productDraft.image?.trim() ? (
+                                  <img
+                                    src={productDraft.image.trim()}
+                                    alt={t.mainPhotoAlt}
+                                    referrerPolicy="no-referrer"
+                                    className="w-full h-full object-contain"
+                                  />
+                                ) : (
+                                  <Package className="w-6 h-6 text-slate-300" />
+                                )}
                                 <span className="absolute bottom-0 inset-x-0 bg-sky-900/80 text-white text-[9px] text-center py-0.5">
                                   {t.mainPhotoTag}
                                 </span>
                               </div>
 
-                              {(productDraft.extraImages || []).map((imgUrl, idx) => (
+                              {(productDraft.extraImages || [])
+                                .filter((u) => typeof u === 'string' && u.trim())
+                                .map((imgUrl, idx) => (
                                 <div
                                   key={`extra-${idx}`}
                                   className="relative w-16 h-16 rounded-xl border border-slate-200 bg-white p-1 overflow-hidden"
                                 >
                                   <img
-                                    src={imgUrl}
+                                    src={imgUrl.trim()}
                                     alt={`${t.extraPhotoAlt} ${idx + 1}`}
                                     referrerPolicy="no-referrer"
                                     className="w-full h-full object-contain"

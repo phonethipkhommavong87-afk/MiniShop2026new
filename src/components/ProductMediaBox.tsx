@@ -20,9 +20,14 @@ export const ProductMediaBox: React.FC<ProductMediaBoxProps> = ({
   const [showZoom, setShowZoom] = useState(false);
   const t = TRANSLATIONS[language];
 
+  const safeImage =
+    typeof product.image === 'string' ? product.image.trim() : '';
+
   const lightboxImages: LightboxImageItem[] = [
-    product.image,
-    ...(product.extraImages || []),
+    safeImage,
+    ...(product.extraImages || []).map((u) =>
+      typeof u === 'string' ? u.trim() : ''
+    ),
   ]
     .filter(Boolean)
     .map((url, idx) => ({
@@ -50,7 +55,7 @@ export const ProductMediaBox: React.FC<ProductMediaBoxProps> = ({
         </div>
 
         {/* 1-Tap Full-Screen Zoom Button across all stores & menus */}
-        {!imgError && product.image && (
+        {!imgError && safeImage && (
           <button
             type="button"
             onClick={(e) => {
@@ -65,11 +70,11 @@ export const ProductMediaBox: React.FC<ProductMediaBoxProps> = ({
           </button>
         )}
 
-        {imgError ? (
+        {imgError || !safeImage ? (
           <div className="w-full h-full flex flex-col items-center justify-center p-4 bg-[#EEF4F8] text-slate-400">
             <Package className="w-8 h-8 mb-1.5" />
             <span className="text-[11px] font-medium text-center line-clamp-1">
-              {product.nameEn}
+              {product.nameEn || product.name}
             </span>
           </div>
         ) : product.isBuyOneGetOne ? (
@@ -77,7 +82,7 @@ export const ProductMediaBox: React.FC<ProductMediaBoxProps> = ({
           <div className="w-full h-full relative bg-[#F8FBFE] flex items-center justify-center p-2">
             <div className="relative w-full h-full flex items-center justify-center">
               <img
-                src={product.image}
+                src={safeImage}
                 alt={`${product.name} (1)`}
                 loading="lazy"
                 decoding="async"
@@ -86,7 +91,7 @@ export const ProductMediaBox: React.FC<ProductMediaBoxProps> = ({
                 className="w-[54%] h-[76%] object-contain -translate-x-[16%] -rotate-3 drop-shadow-sm transition-transform duration-300 group-hover:scale-[1.03]"
               />
               <img
-                src={product.image}
+                src={safeImage}
                 alt={`${product.name} (2)`}
                 loading="lazy"
                 decoding="async"
@@ -101,7 +106,7 @@ export const ProductMediaBox: React.FC<ProductMediaBoxProps> = ({
           </div>
         ) : (
           <img
-            src={product.image}
+            src={safeImage}
             alt={product.name}
             loading="lazy"
             decoding="async"

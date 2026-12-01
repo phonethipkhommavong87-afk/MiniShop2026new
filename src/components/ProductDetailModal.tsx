@@ -611,11 +611,11 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                 </div>
 
                 {/* Uploaded Product Video (General Store, 10-20s) */}
-                {product.videoUrl && (
+                {typeof product.videoUrl === 'string' && product.videoUrl.trim() && (
                   <div className="space-y-1.5">
                     <div className="relative rounded-2xl overflow-hidden bg-slate-950 border border-sky-200 shadow-sm">
                       <video
-                        src={product.videoUrl}
+                        src={product.videoUrl.trim()}
                         controls
                         playsInline
                         preload="metadata"
@@ -664,12 +664,14 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                             : 'border-sky-100 hover:border-sky-300 opacity-80 hover:opacity-100'
                         }`}
                       >
-                        <img
-                          src={slide.url}
-                          alt={slide.caption}
-                          referrerPolicy="no-referrer"
-                          className="w-full h-full object-contain"
-                        />
+                        {slide.url?.trim() ? (
+                          <img
+                            src={slide.url.trim()}
+                            alt={slide.caption}
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-contain"
+                          />
+                        ) : null}
                       </button>
                     );
                   })}
@@ -1293,11 +1295,18 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
               {infiniteSimilarList.map(({ product: simProd, renderKey }) => {
                 const simStore = getProductStoreMeta(simProd, language, stores);
                 return (
-                  <button
+                  <div
                     key={renderKey}
-                    type="button"
+                    role="button"
+                    tabIndex={0}
                     onClick={() => handleOpenSimilar(simProd)}
-                    className="group text-left bg-[#FAFDFF] hover:bg-white border border-sky-100 hover:border-sky-300 rounded-2xl p-2.5 space-y-2 shadow-xs hover:shadow-md transition-all flex flex-col justify-between"
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        handleOpenSimilar(simProd);
+                      }
+                    }}
+                    className="group text-left bg-[#FAFDFF] hover:bg-white border border-sky-100 hover:border-sky-300 rounded-2xl p-2.5 space-y-2 shadow-xs hover:shadow-md transition-all flex flex-col justify-between cursor-pointer focus-visible:outline-2 focus-visible:outline-sky-500"
                   >
                     <div className="space-y-2 w-full">
                       <ProductMediaBox
@@ -1324,7 +1333,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                         {simStore.rating.toFixed(1)}
                       </span>
                     </div>
-                  </button>
+                  </div>
                 );
               })}
             </div>

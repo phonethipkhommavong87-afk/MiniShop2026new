@@ -302,7 +302,7 @@ export const SplashAdModal: React.FC<SplashAdModalProps> = ({
               >
                 <div className="relative aspect-[4/3] w-full bg-slate-900 overflow-hidden">
                   <img
-                    src={item.imageUrl}
+                    src={item.imageUrl?.trim() || HERO_BANNER_URL}
                     alt={item.title}
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                   />

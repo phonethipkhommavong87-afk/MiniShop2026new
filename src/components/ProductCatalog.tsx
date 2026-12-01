@@ -383,9 +383,16 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
                     key={product.id}
                     className="product-card-opt group glass-card rounded-3xl overflow-hidden flex flex-col transition-transform duration-200 hover:-translate-y-0.5"
                   >
-                    <button
-                      type="button"
+                    <div
+                      role="button"
+                      tabIndex={0}
                       onClick={() => onSelectProduct(product)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          onSelectProduct(product);
+                        }
+                      }}
                       className="text-left focus-visible:outline-2 focus-visible:outline-sky-600 w-full cursor-pointer"
                     >
                       <ProductMediaBox
@@ -393,7 +400,7 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
                         language={language}
                         className="aspect-[4/3] border-b border-white/75"
                       />
-                    </button>
+                    </div>
 
                     <div className="p-5 flex-1 flex flex-col justify-between gap-4">
                       <div className="space-y-2">

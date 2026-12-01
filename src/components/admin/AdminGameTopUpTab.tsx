@@ -1736,11 +1736,13 @@ export const AdminGameTopUpTab: React.FC<AdminGameTopUpTabProps> = ({
                     <div
                       className={`relative aspect-[16/9] w-full overflow-hidden bg-gradient-to-r ${game.gradient}`}
                     >
-                      <img
-                        src={game.image}
-                        alt={game.name}
-                        className="w-full h-full object-cover object-center"
-                      />
+                      {game.image?.trim() && (
+                        <img
+                          src={game.image.trim()}
+                          alt={game.name}
+                          className="w-full h-full object-cover object-center"
+                        />
+                      )}
                       <div className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/20 to-transparent" />
                       <div className="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-2 flex-wrap">
                         <div className="flex items-center gap-1.5">

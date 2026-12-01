@@ -817,15 +817,24 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
                 </div>
 
                 {slide.product && (
-                  <button
-                    type="button"
+                  <div
+                    role="button"
+                    tabIndex={0}
                     onClick={() => onSelectProduct(slide.product!)}
-                    className="relative w-24 h-24 sm:w-40 sm:h-40 rounded-2xl bg-white/95 p-1.5 shadow-lg shrink-0 overflow-hidden hover:scale-[1.02] transition-transform cursor-pointer"
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onSelectProduct(slide.product!);
+                      }
+                    }}
+                    className="relative w-24 h-24 sm:w-40 sm:h-40 rounded-2xl bg-white/95 p-1.5 shadow-lg shrink-0 overflow-hidden hover:scale-[1.02] transition-transform cursor-pointer focus-visible:outline-2 focus-visible:outline-white"
                     aria-label={getLocalizedProductName(slide.product, language)}
                   >
-                    {'customBannerImageUrl' in slide && slide.customBannerImageUrl ? (
+                    {'customBannerImageUrl' in slide &&
+                    typeof slide.customBannerImageUrl === 'string' &&
+                    slide.customBannerImageUrl.trim() ? (
                       <img
-                        src={slide.customBannerImageUrl}
+                        src={slide.customBannerImageUrl.trim()}
                         alt={slide.title}
                         className="w-full h-full object-cover rounded-xl"
                       />
@@ -836,7 +845,7 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
                         className="h-full rounded-xl"
                       />
                     )}
-                  </button>
+                  </div>
                 )}
               </div>
             </div>
@@ -1006,10 +1015,17 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
                 key={product.id}
                 className="product-card-opt group glass-card rounded-3xl p-2.5 sm:p-3 flex flex-col justify-between gap-2.5 hover:-translate-y-0.5 transition-transform duration-200"
               >
-                <button
-                  type="button"
+                <div
+                  role="button"
+                  tabIndex={0}
                   onClick={() => onSelectProduct(product)}
-                  className="text-left space-y-2 w-full cursor-pointer"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onSelectProduct(product);
+                    }
+                  }}
+                  className="text-left space-y-2 w-full cursor-pointer focus-visible:outline-2 focus-visible:outline-sky-500 rounded-2xl"
                 >
                   <div className="relative">
                     <ProductMediaBox
@@ -1066,7 +1082,7 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
                       {product.sizes?.length || 3} {t.sizesUnit}
                     </span>
                   </div>
-                </button>
+                </div>
 
                 <div className="space-y-2 w-full pt-2 border-t border-white/75">
                   <div className="min-w-0 space-y-0.5">
