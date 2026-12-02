@@ -6818,26 +6818,27 @@ export default function App() {
     return (
       <div className="w-full min-h-screen flex flex-col bg-transparent text-[#0B2239] relative">
         <AmbientGlassBackground />
-        <main className="w-full flex-1 px-4 sm:px-6 lg:px-8 py-6">
-          <div className="max-w-7xl mx-auto space-y-4">
-            <div className="glass-panel rounded-3xl p-4 flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <p className="font-display text-base font-extrabold text-[#0A2540]">
-                  Mini Shop · ໂໝດແອັດມິນຫຼັກ (Auto-Login ຈາກ Gmail)
-                </p>
-                <p className="text-xs text-[#3C5675]">
-                  ID: {adminSession.adminId || OWNER_ADMIN_ID} · ໂທ {adminSession.phone || '02097315462'}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={handleLogoutAdminMode}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white btn-3d-red rounded-full cursor-pointer"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-                <span>ອອກຈາກແອັດມິນ</span>
-              </button>
+        <header className="sticky top-0 z-30 w-full h-16 bg-gradient-to-r from-white/86 via-[#EDF6FF]/86 to-[#DCF0FF]/86 backdrop-blur-2xl border-b border-white/90 shadow-[0_8px_28px_-10px_rgba(10,52,99,0.18)]">
+          <div className="w-full h-full px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="font-display text-sm sm:text-base font-extrabold text-[#0A2540] truncate">
+                Mini Shop · ໂໝດແອັດມິນຫຼັກ
+              </p>
+              <p className="text-[11px] sm:text-xs text-[#3C5675] truncate">
+                ID: {adminSession.adminId || OWNER_ADMIN_ID} · ໂທ {adminSession.phone || '02097315462'}
+              </p>
             </div>
+            <button
+              type="button"
+              onClick={handleLogoutAdminMode}
+              className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 text-xs font-bold text-white btn-3d-red rounded-full shrink-0 cursor-pointer"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>ອອກຈາກແອັດມິນ</span>
+            </button>
+          </div>
+        </header>
+        <main className="relative z-10 flex-1 glass-surface-scope">
             <AdminBackendSection
               language={language}
               adminDisplayName={adminSession.displayName || adminSession.adminId || OWNER_ADMIN_ID}
@@ -6928,7 +6929,6 @@ export default function App() {
               initialFocusOrderId={emailDeepLink?.orderId}
               shippingNotifyByOrder={shippingNotifyByOrder}
             />
-          </div>
         </main>
         {activeReceiptOrder && (
           <StoreReceiptModal
