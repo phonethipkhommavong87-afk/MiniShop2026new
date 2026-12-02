@@ -16,14 +16,21 @@ import {
   Trash2,
   Truck,
   User,
+  Wallet,
 } from 'lucide-react';
-import { AppLanguage, CustomerProfile, SavedAddress } from '../types/shop';
+import {
+  AppLanguage,
+  CustomerProfile,
+  SavedAddress,
+  SavedBankAccount,
+} from '../types/shop';
 import { AVATAR_FRAME_OPTIONS } from '../data/avatarFrames';
 import { getCarrierInfoByNameOrId } from '../data/laoShipping';
 import { TRANSLATIONS } from '../i18n/translations';
 import { BackReturnButton } from './BackReturnButton';
 import { PageNavBar } from './PageNavBar';
 import { ShippingLocationSelector } from './ShippingLocationSelector';
+import { PaymentWalletSection } from './PaymentWalletSection';
 import { useCurrency } from '../context/CurrencyContext';
 import { LOGO_KYC_URL, LOGO_STORE_CREDIT_URL } from '../data/brandLogos';
 import {
@@ -50,6 +57,8 @@ interface CustomerProfileSectionProps {
   onUpdatePhone: (newPhone: string) => void;
   onAddAddress: (address: Omit<SavedAddress, 'id'>) => void;
   onDeleteAddress: (addressId: string) => void;
+  onAddBankAccount?: (account: Omit<SavedBankAccount, 'id' | 'createdAt'>) => void;
+  onDeleteBankAccount?: (accountId: string) => void;
   isAdminAccount?: boolean;
   onSwitchToAdminMode?: () => void;
 }
@@ -109,6 +118,8 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
   onUpdatePhone,
   onAddAddress,
   onDeleteAddress,
+  onAddBankAccount,
+  onDeleteBankAccount,
   isAdminAccount,
   onSwitchToAdminMode,
 }) => {
@@ -126,10 +137,10 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
     ? PRIMARY_ADMIN_MEMBER_ID
     : currentCustomer?.customerId || '';
 
-  // Unified "ແກ້ໄຂໂປຣໄຟລ໌" modal state
+  // Unified "ແກ້ໄຂໂປຣໄຟລ໌" modal state (includes Address & Wallet/Payment Methods)
   const [showEditProfileModal, setShowEditProfileModal] = useState(false);
   const [editProfileTab, setEditProfileTab] = useState<
-    'menu' | 'name' | 'phone' | 'avatar' | 'frame'
+    'menu' | 'name' | 'phone' | 'avatar' | 'frame' | 'address' | 'wallet'
   >('menu');
   const [draftAvatarPreview, setDraftAvatarPreview] = useState<string | null>(
     null
@@ -150,7 +161,7 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
   const [newPhoneInput, setNewPhoneInput] = useState('');
   const [phoneError, setPhoneError] = useState<string | null>(null);
 
-  // Delivery location toggle (HAL / Anousith -> Province -> District -> Branch)
+  // Delivery location toggle inside Edit Profile -> Address
   const [showAddForm, setShowAddForm] = useState(false);
 
   const handleAvatarFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -172,7 +183,14 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
   };
 
   const handleOpenUnifiedEditModal = (
-    initialTab: 'menu' | 'name' | 'phone' | 'avatar' | 'frame' = 'menu'
+    initialTab:
+      | 'menu'
+      | 'name'
+      | 'phone'
+      | 'avatar'
+      | 'frame'
+      | 'address'
+      | 'wallet' = 'menu'
   ) => {
     if (!currentCustomer) return;
     const { first, last } = splitFullName(currentCustomer.fullName);
@@ -185,6 +203,7 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
     setPasswordVerified(false);
     setNewPhoneInput('');
     setPhoneError(null);
+    setShowAddForm(false);
     setShowLargeAvatar(false);
     setEditProfileTab(initialTab);
     setShowEditProfileModal(true);
@@ -423,10 +442,10 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                       <button
                         type="button"
                         onClick={() => handleOpenUnifiedEditModal('menu')}
-                        className="btn-3d-blue inline-flex items-center gap-1.5 min-h-[38px] px-4 py-1.5 text-xs font-extrabold rounded-full transition-all active:scale-[0.97] cursor-pointer"
+                        className="btn-3d-blue inline-flex items-center gap-1.5 min-h-[40px] px-4.5 py-2 text-xs font-extrabold rounded-full transition-all active:scale-[0.97] cursor-pointer"
                       >
                         <Edit3 className="w-3.5 h-3.5 shrink-0" />
-                        <span>ແກ້ໄຂໂປຣໄຟລ໌</span>
+                        <span>ແກ້ໄຂໂປຣໄຟລ໌ & ຕັ້ງຄ່າ</span>
                       </button>
                       <span className="text-[11px] font-medium text-[#476A8F]">
                         ແຕະຮູບເພື່ອຂະຫຍາຍໃຫຍ່
@@ -436,146 +455,38 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-                {currentCustomer.addresses.length < MAX_SAVED_ADDRESSES ? (
-                  <button
-                    type="button"
-                    onClick={() => setShowAddForm((prev) => !prev)}
-                    className="btn-3d-red inline-flex items-center gap-1.5 min-h-[40px] px-4 py-2 text-xs font-extrabold rounded-full transition-all active:scale-[0.97] cursor-pointer"
-                  >
-                    <Plus className="w-3.5 h-3.5 stroke-[2.8]" />
-                    <span>
-                      {t.addAddressBtn} ({currentCustomer.addresses.length}/
-                      {MAX_SAVED_ADDRESSES})
-                    </span>
-                  </button>
-                ) : (
-                  <span className="text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-3 py-1.5 rounded-xl font-mono-tabular">
-                    {language === 'th'
-                      ? `ครบสูงสุด ${MAX_SAVED_ADDRESSES}/${MAX_SAVED_ADDRESSES} ที่ตั้ง`
-                      : language === 'en'
-                      ? `Max ${MAX_SAVED_ADDRESSES}/${MAX_SAVED_ADDRESSES} locations`
-                      : language === 'zh'
-                      ? `已达上限 ${MAX_SAVED_ADDRESSES}/${MAX_SAVED_ADDRESSES}`
-                      : `ຄົບສູງສຸດ ${MAX_SAVED_ADDRESSES}/${MAX_SAVED_ADDRESSES} ທີ່ຕັ້ງ`}
+              {/* Clean Quick-Settings Chips (Jump straight into Address or Wallet inside Edit Profile) */}
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => handleOpenUnifiedEditModal('address')}
+                  className="glass-capsule inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-bold text-[#0B3B68] hover:text-[#0284C7] transition-all cursor-pointer"
+                >
+                  <MapPin className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                  <span>
+                    ທີ່ຕັ້ງ ({currentCustomer.addresses.length}/{MAX_SAVED_ADDRESSES})
                   </span>
-                )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleOpenUnifiedEditModal('wallet')}
+                  className="glass-capsule inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-bold text-[#0B3B68] hover:text-[#0284C7] transition-all cursor-pointer"
+                >
+                  <Wallet className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                  <span>
+                    ກະເປົາເງິນ ({(currentCustomer.bankAccounts || []).length}/1)
+                  </span>
+                </button>
               </div>
             </div>
 
-            {currentCustomer.addresses.length >= MAX_SAVED_ADDRESSES && (
-              <div className="px-4 py-3 rounded-xl bg-amber-50 border border-amber-200 text-xs font-medium text-amber-900">
-                {language === 'th'
-                  ? 'เพิ่มที่ตั้งจัดส่งได้สูงสุด 3 ที่ตั้งเท่านั้น — หากต้องการเพิ่มหรือแก้ไขที่ตั้งใหม่ กรุณาลบที่ตั้งที่ไม่ได้ใช้ออกก่อน'
-                  : language === 'en'
-                  ? 'Maximum 3 delivery locations allowed — to add or change a location, please delete an unused one first.'
-                  : language === 'zh'
-                  ? '最多只能添加 3 个收货地址 — 如需新增或修改，请先删除未使用的地址。'
-                  : 'ເພີ່ມທີ່ຕັ້ງຈັດສົ່ງໄດ້ສູງສຸດ 3 ທີ່ຕັ້ງເທົ່ານັ້ນ — ຫາກຕ້ອງການເພີ່ມ ຫຼື ແກ້ໄຂ ກະລຸນາລຶບທີ່ຕັ້ງທີ່ບໍ່ໄດ້ໃຊ້ອອກກ່ອນ'}
-              </div>
-            )}
-
-            {/* Profile edits are unified inside the ແກ້ໄຂໂປຣໄຟລ໌ modal */}
-
-            {/* Add Shipping Location Form (Red Theme: Carrier -> Province -> District -> Branch -> Confirm) */}
-            {showAddForm && currentCustomer.addresses.length < MAX_SAVED_ADDRESSES && (
-              <ShippingLocationSelector
-                language={language}
-                confirmButtonLabel={t.saveLocationBtn}
-                onCancel={() => setShowAddForm(false)}
-                onConfirm={(sel) => {
-                  if (currentCustomer.addresses.length >= MAX_SAVED_ADDRESSES) {
-                    setShowAddForm(false);
-                    return;
-                  }
-                  onAddAddress({
-                    label: `${sel.province}${sel.district ? ` · ${sel.district}` : ''}`,
-                    carrierId: sel.carrierId,
-                    province: sel.province,
-                    village: '',
-                    district: sel.district,
-                    branchName: sel.branchName,
-                    addressDetail: sel.branchName,
-                    shippingBranch: sel.shippingBranch,
-                  });
-                  setShowAddForm(false);
-                }}
-              />
-            )}
-
-            {/* Saved Shipping Cards (HAL / Anousith Logo + Province + District + Branch) */}
-            {currentCustomer.addresses.length === 0 ? (
-              <div className="p-6 rounded-xl bg-red-50/40 border border-red-100 text-center text-sm text-slate-500">
-                {t.emptyLocationsHint}
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {currentCustomer.addresses.map((addr) => {
-                  const carrierInfo = getCarrierInfoByNameOrId(
-                    addr.carrierId,
-                    addr.shippingBranch
-                  );
-                  const branchDisplay = addr.branchName || addr.addressDetail || '';
-
-                  return (
-                    <div
-                      key={addr.id}
-                      className="glass-card p-4 rounded-2xl flex flex-col justify-between gap-3 transition-all"
-                    >
-                      <div className="flex items-start justify-between gap-2.5">
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          {carrierInfo ? (
-                            <img
-                              src={carrierInfo.logoUrl}
-                              alt={carrierInfo.labels[language]}
-                              className="w-10 h-10 rounded-xl bg-white p-1 border border-white shadow-[0_4px_12px_-3px_rgba(225,29,72,0.22)] object-contain shrink-0"
-                            />
-                          ) : (
-                            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-white to-rose-100 border border-white text-rose-600 shadow-xs flex items-center justify-center shrink-0">
-                              <Truck className="w-4 h-4" />
-                            </div>
-                          )}
-                          <div className="min-w-0">
-                            <p className="text-xs font-extrabold text-[#0A2540] truncate">
-                              {carrierInfo ? carrierInfo.labels[language] : addr.shippingBranch}
-                            </p>
-                            <p className="text-xs font-semibold text-slate-700 truncate flex items-center gap-1 mt-0.5">
-                              <MapPin className="w-3 h-3 text-rose-500 shrink-0" />
-                              <span>
-                                {addr.province}
-                                {addr.district ? ` · ${addr.district}` : ''}
-                              </span>
-                            </p>
-                          </div>
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={() => onDeleteAddress(addr.id)}
-                          className="btn-3d-red w-7 h-7 rounded-full flex items-center justify-center shrink-0 transition-all active:scale-95 cursor-pointer"
-                          aria-label="Delete"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-
-                      {branchDisplay && (
-                        <p className="text-xs font-semibold text-rose-800 bg-white/75 border border-rose-200/70 px-3 py-1.5 rounded-xl truncate">
-                          {t.branchNameLabel}: {branchDisplay}
-                        </p>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-            {/* Store Credit (ຍອດສະສົມ) + My Vouchers Glass Medallion Cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-4 border-t border-white/80">
+            {/* Modern Bento Menu Grid for Core Customer Account Services */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               {onOpenStoreCredit && (
                 <button
                   type="button"
                   onClick={onOpenStoreCredit}
-                  className="group glass-card p-4 rounded-2xl flex items-center justify-between gap-3 text-left transition-all hover:-translate-y-0.5 active:scale-[0.99] cursor-pointer"
+                  className="group glass-card p-4 sm:p-5 rounded-2xl flex items-center justify-between gap-3 text-left transition-all hover:-translate-y-0.5 hover:border-emerald-300 active:scale-[0.99] cursor-pointer"
                 >
                   <div className="flex items-center gap-3.5 min-w-0">
                     <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-white via-[#E6FAEE] to-[#BDF2D3] border border-white p-1.5 flex items-center justify-center shrink-0 shadow-[0_8px_18px_-4px_rgba(16,185,129,0.38),inset_0_1.5px_2px_rgba(255,255,255,0.98)] overflow-hidden">
@@ -586,8 +497,10 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                       />
                     </div>
                     <div className="min-w-0">
-                      <p className="text-xs font-extrabold text-[#0A2540]">ຍອດສະສົມ</p>
-                      <p className="font-mono-tabular text-base font-extrabold text-emerald-700 truncate">
+                      <p className="text-xs font-extrabold text-[#0A2540]">
+                        ຍອດສະສົມ (Store Credit)
+                      </p>
+                      <p className="font-mono-tabular text-base sm:text-lg font-extrabold text-emerald-700 truncate">
                         {formatPrice(currentCustomer.storeCreditBalance || 0)}
                       </p>
                     </div>
@@ -600,7 +513,7 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                 <button
                   type="button"
                   onClick={onOpenVouchers}
-                  className="group glass-card p-4 rounded-2xl flex items-center justify-between gap-3 text-left transition-all hover:-translate-y-0.5 active:scale-[0.99] cursor-pointer"
+                  className="group glass-card p-4 sm:p-5 rounded-2xl flex items-center justify-between gap-3 text-left transition-all hover:-translate-y-0.5 hover:border-rose-300 active:scale-[0.99] cursor-pointer"
                 >
                   <div className="flex items-center gap-3.5 min-w-0">
                     <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-white via-[#FFECEB] to-[#FFD0CB] border border-white p-1.5 flex items-center justify-center shrink-0 shadow-[0_8px_18px_-4px_rgba(244,63,94,0.38),inset_0_1.5px_2px_rgba(255,255,255,0.98)] overflow-hidden">
@@ -614,7 +527,7 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                       <p className="text-xs font-extrabold text-[#0A2540]">
                         ບັດສ່ວນຫຼຸດຂອງຂ້ອຍ
                       </p>
-                      <p className="font-mono-tabular text-base font-extrabold text-rose-600 truncate">
+                      <p className="font-mono-tabular text-base sm:text-lg font-extrabold text-rose-600 truncate">
                         {(currentCustomer.savedVoucherCodes || []).length} ໃບ
                       </p>
                     </div>
@@ -622,6 +535,73 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                   <ChevronRight className="w-4 h-4 text-rose-500 group-hover:translate-x-0.5 transition-transform shrink-0" />
                 </button>
               )}
+
+              {onOpenKyc && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (isKycVerified) {
+                      handleOpenUnifiedEditModal('menu');
+                      return;
+                    }
+                    onOpenKyc();
+                  }}
+                  className="group glass-card p-4 sm:p-5 rounded-2xl flex items-center justify-between gap-3 text-left transition-all hover:-translate-y-0.5 hover:border-sky-300 active:scale-[0.99] cursor-pointer"
+                >
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <div className="relative w-12 h-12 rounded-2xl bg-gradient-to-br from-white via-[#EAF6FF] to-[#C6E4FF] border border-white p-1.5 flex items-center justify-center shrink-0 shadow-[0_8px_18px_-4px_rgba(2,132,199,0.3)] overflow-hidden">
+                      <img
+                        src={LOGO_KYC_URL}
+                        alt="ຢືນຢັນຕົວຕົນ"
+                        className="w-full h-full object-contain"
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-extrabold text-[#0A2540]">
+                        ຢືນຢັນຕົວຕົນ (KYC)
+                      </p>
+                      <p
+                        className={`text-xs font-bold truncate mt-0.5 ${
+                          isKycVerified
+                            ? 'text-emerald-700'
+                            : currentCustomer.kyc?.status === 'pending'
+                            ? 'text-amber-700'
+                            : 'text-rose-600'
+                        }`}
+                      >
+                        {isKycVerified
+                          ? 'ຢືນຢັນຕົວຕົນສຳເລັດແລ້ວ'
+                          : currentCustomer.kyc?.status === 'pending'
+                          ? 'ລໍຖ້າແອັດມິນກວດສອບ'
+                          : 'ກົດເພື່ອຢືນຢັນຕົວຕົນ'}
+                      </p>
+                    </div>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-sky-600 group-hover:translate-x-0.5 transition-transform shrink-0" />
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => handleOpenUnifiedEditModal('menu')}
+                className="group glass-card p-4 sm:p-5 rounded-2xl flex items-center justify-between gap-3 text-left transition-all hover:-translate-y-0.5 hover:border-indigo-300 active:scale-[0.99] cursor-pointer"
+              >
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-white via-[#EEF2FF] to-[#C7D2FE] border border-white flex items-center justify-center text-indigo-700 shrink-0 shadow-[0_8px_18px_-4px_rgba(79,70,229,0.28)]">
+                    <Wallet className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-extrabold text-[#0A2540]">
+                      ທີ່ຢູ່ຈັດສົ່ງ & ບັນຊີທະນາຄານ
+                    </p>
+                    <p className="text-xs font-semibold text-indigo-700 truncate mt-0.5">
+                      {currentCustomer.addresses.length}/{MAX_SAVED_ADDRESSES} ທີ່ຕັ້ງ ·{' '}
+                      {(currentCustomer.bankAccounts || []).length}/1 ບັນຊີ
+                    </p>
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-indigo-600 group-hover:translate-x-0.5 transition-transform shrink-0" />
+              </button>
             </div>
           </div>
         )}
@@ -644,13 +624,7 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
                   <p className="font-display text-sm sm:text-base font-extrabold text-white truncate">
-                    {language === 'th'
-                      ? 'เข้าสู่ระบบแอดมิน (Admin Panel)'
-                      : language === 'en'
-                      ? 'Admin & Shop Owner Login'
-                      : language === 'zh'
-                      ? '管理员 / 店主登录 (Admin Panel)'
-                      : 'ເຂົ້າສູ່ລະບົບຫຼັງບ້ານ (ແອັດມິນ / ເຈົ້າຂອງຮ້ານ)'}
+                    ເຂົ້າສູ່ລະບົບຫຼັງບ້ານ (ແອັດມິນ / ເຈົ້າຂອງຮ້ານ)
                   </p>
                   {isAdmin && (
                     <span className="px-2 py-0.5 rounded-md bg-white/20 text-[10px] font-bold font-mono-tabular shrink-0">
@@ -659,13 +633,7 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                   )}
                 </div>
                 <p className="text-xs text-sky-100 mt-0.5 line-clamp-1">
-                  {language === 'th'
-                    ? 'สำหรับแอดมินหลักเท่านั้น — ยืนยันตัวตนด้วยเบอร์โทร, Admin ID และรหัสผ่าน (จำสถานะ 7 วัน)'
-                    : language === 'en'
-                    ? 'For Admin & Shop Owners — verify with Phone, Admin ID & Password (7-day session)'
-                    : language === 'zh'
-                    ? '仅限管理员与店主 — 使用手机号、Admin ID 与密码登录（7 天免重复登录）'
-                    : 'ສຳລັບແອັດມິນ ແລະ ເຈົ້າຂອງຮ້ານ — ຢືນຢັນດ້ວຍເບີໂທ, Admin ID ແລະ ລະຫັດຜ່ານ (ຈື່ສະຖານະ 7 ວັນ)'}
+                  ສຳລັບແອັດມິນ ແລະ ເຈົ້າຂອງຮ້ານ — ຢືນຢັນດ້ວຍເບີໂທ, Admin ID ແລະ ລະຫັດຜ່ານ (ຈື່ສະຖານະ 7 ວັນ)
                 </p>
               </div>
             </div>
@@ -773,7 +741,7 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
         </div>
       )}
 
-      {/* Unified "ແກ້ໄຂໂປຣໄຟລ໌" Modal (Name, Phone, Avatar, Frame) */}
+      {/* Unified "ແກ້ໄຂໂປຣໄຟລ໌" Modal (Name, Phone, Avatar, Frame, Address, Wallet) */}
       {showEditProfileModal && currentCustomer && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-[#0C4A6E]/60 backdrop-blur-xs p-4"
@@ -784,24 +752,36 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md bg-white border border-sky-200 rounded-3xl shadow-2xl overflow-hidden max-h-[92vh] flex flex-col"
+            className={`w-full ${
+              editProfileTab === 'address' || editProfileTab === 'wallet'
+                ? 'max-w-xl'
+                : 'max-w-md'
+            } bg-white border border-sky-200 rounded-3xl shadow-2xl overflow-hidden max-h-[92vh] flex flex-col transition-all`}
           >
             <div className="px-5 py-4 border-b border-sky-100 flex items-center justify-between gap-3 bg-[#F6FBFE] shrink-0">
               <div className="min-w-0">
                 <h3 className="font-display text-base font-bold text-sky-950 truncate">
                   {editProfileTab === 'menu'
-                    ? 'ແກ້ໄຂໂປຣໄຟລ໌'
+                    ? 'ແກ້ໄຂໂປຣໄຟລ໌ & ຕັ້ງຄ່າ'
                     : editProfileTab === 'name'
                     ? 'ແກ້ໄຂຊື່-ນາມສະກຸນ'
                     : editProfileTab === 'phone'
                     ? 'ປ່ຽນເບີໂທລະສັບ'
                     : editProfileTab === 'avatar'
                     ? 'ປ່ຽນຮູບໂປຣໄຟລ໌'
+                    : editProfileTab === 'address'
+                    ? 'ທີ່ຢູ່ / ທີ່ຕັ້ງຈັດສົ່ງ'
+                    : editProfileTab === 'wallet'
+                    ? 'ກະເປົາເງິນ & ບັນຊີຮັບຊຳລະເງິນ'
                     : 'ປ່ຽນກອບຮູບໂປຣໄຟລ໌'}
                 </h3>
                 <p className="text-[11px] text-slate-500 truncate">
                   {editProfileTab === 'menu'
-                    ? 'ເລືອກລາຍການທີ່ຕ້ອງການແກ້ໄຂ'
+                    ? 'ເລືອກລາຍການທີ່ຕ້ອງການແກ້ໄຂ ຫຼື ຕັ້ງຄ່າ'
+                    : editProfileTab === 'address'
+                    ? 'ຈັດການສາຂາຂົນສົ່ງ HAL / ອະນຸສິດ ທີ່ບັນທຶກໄວ້'
+                    : editProfileTab === 'wallet'
+                    ? 'ຈັດການບັນຊີທະນາຄານຮັບຊຳລະເງິນຂອງທ່ານ'
                     : 'ກວດສອບຂໍ້ມູນແລ້ວກົດ ຢືນຢັນ'}
                 </p>
               </div>
@@ -812,6 +792,7 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                   if (editProfileTab === 'phone' && phoneStep === 'new-phone') {
                     setPhoneStep('password');
                   } else if (editProfileTab !== 'menu') {
+                    setShowAddForm(false);
                     setEditProfileTab('menu');
                   } else {
                     setShowEditProfileModal(false);
@@ -1002,7 +983,56 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                     <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
                   </button>
 
-                  {/* 5. Identity Verification (ຢືນຢັນຕົວຕົນ KYC) — consolidated inside ແກ້ໄຂໂປຣໄຟລ໌ */}
+                  {/* 5. Shipping Addresses (ທີ່ຢູ່ / ທີ່ຕັ້ງຈັດສົ່ງ) */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowAddForm(false);
+                      setEditProfileTab('address');
+                    }}
+                    className="w-full p-3.5 rounded-2xl border border-rose-100 hover:border-rose-400 hover:bg-rose-50/50 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="w-10 h-10 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center shrink-0">
+                        <MapPin className="w-4 h-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-slate-900">
+                          ທີ່ຢູ່ / ທີ່ຕັ້ງຈັດສົ່ງ
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          ບັນທຶກແລ້ວ {currentCustomer.addresses.length}/{MAX_SAVED_ADDRESSES} ທີ່ຕັ້ງ (HAL / ອະນຸສິດ)
+                        </p>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                  </button>
+
+                  {/* 6. Wallet & Payment Methods (ກະເປົາເງິນ & ບັນຊີຮັບຊຳລະເງິນ) */}
+                  {onAddBankAccount && onDeleteBankAccount && (
+                    <button
+                      type="button"
+                      onClick={() => setEditProfileTab('wallet')}
+                      className="w-full p-3.5 rounded-2xl border border-indigo-100 hover:border-indigo-400 hover:bg-indigo-50/50 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className="w-10 h-10 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0">
+                          <Wallet className="w-4 h-4" />
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold text-slate-900">
+                            ກະເປົາເງິນ & ບັນຊີຮັບຊຳລະເງິນ
+                          </p>
+                          <p className="text-xs text-slate-500">
+                            ຜູກແລ້ວ {(currentCustomer.bankAccounts || []).length}/1 ບັນຊີທະນາຄານ
+                          </p>
+                        </div>
+                      </div>
+                      <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                    </button>
+                  )}
+
+                  {/* 7. Identity Verification (ຢືນຢັນຕົວຕົນ KYC) — consolidated inside ແກ້ໄຂໂປຣໄຟລ໌ */}
                   {onOpenKyc && (() => {
                     const kycStatus = currentCustomer.kyc?.status;
                     const isKycPending = kycStatus === 'pending';
@@ -1087,6 +1117,138 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                   })()}
                 </div>
               )}
+
+              {editProfileTab === 'address' && (
+                <div className="space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-bold text-slate-700">
+                      ທີ່ຕັ້ງຈັດສົ່ງທີ່ບັນທຶກໄວ້ ({currentCustomer.addresses.length}/
+                      {MAX_SAVED_ADDRESSES})
+                    </p>
+                    {currentCustomer.addresses.length < MAX_SAVED_ADDRESSES ? (
+                      <button
+                        type="button"
+                        onClick={() => setShowAddForm((prev) => !prev)}
+                        className="btn-3d-red inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-extrabold rounded-full transition-all active:scale-[0.97] cursor-pointer"
+                      >
+                        <Plus className="w-3.5 h-3.5 stroke-[2.8]" />
+                        <span>{showAddForm ? 'ປິດຟອມເພີ່ມ' : 'ເພີ່ມທີ່ຕັ້ງໃໝ່'}</span>
+                      </button>
+                    ) : (
+                      <span className="text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-full">
+                        ຄົບສູງສຸດ {MAX_SAVED_ADDRESSES}/{MAX_SAVED_ADDRESSES} ທີ່ຕັ້ງ
+                      </span>
+                    )}
+                  </div>
+
+                  {currentCustomer.addresses.length >= MAX_SAVED_ADDRESSES && (
+                    <div className="px-3.5 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs font-medium text-amber-900">
+                      ເພີ່ມທີ່ຕັ້ງຈັດສົ່ງໄດ້ສູງສຸດ 3 ທີ່ຕັ້ງເທົ່ານັ້ນ — ຫາກຕ້ອງການເພີ່ມໃໝ່ ກະລຸນາລຶບທີ່ຕັ້ງທີ່ບໍ່ໄດ້ໃຊ້ອອກກ່ອນ
+                    </div>
+                  )}
+
+                  {showAddForm && currentCustomer.addresses.length < MAX_SAVED_ADDRESSES && (
+                    <ShippingLocationSelector
+                      language={language}
+                      confirmButtonLabel={t.saveLocationBtn}
+                      onCancel={() => setShowAddForm(false)}
+                      onConfirm={(sel) => {
+                        if (currentCustomer.addresses.length >= MAX_SAVED_ADDRESSES) {
+                          setShowAddForm(false);
+                          return;
+                        }
+                        onAddAddress({
+                          label: `${sel.province}${sel.district ? ` · ${sel.district}` : ''}`,
+                          carrierId: sel.carrierId,
+                          province: sel.province,
+                          village: '',
+                          district: sel.district,
+                          branchName: sel.branchName,
+                          addressDetail: sel.branchName,
+                          shippingBranch: sel.shippingBranch,
+                        });
+                        setShowAddForm(false);
+                      }}
+                    />
+                  )}
+
+                  {currentCustomer.addresses.length === 0 ? (
+                    <div className="p-6 rounded-2xl bg-rose-50/50 border border-rose-100 text-center text-xs font-medium text-slate-500">
+                      ຍັງບໍ່ມີທີ່ຕັ້ງຈັດສົ່ງທີ່ບັນທຶກໄວ້ ກະລຸນາກົດ &ldquo;ເພີ່ມທີ່ຕັ້ງໃໝ່&rdquo;
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {currentCustomer.addresses.map((addr) => {
+                        const carrierInfo = getCarrierInfoByNameOrId(
+                          addr.carrierId,
+                          addr.shippingBranch
+                        );
+                        const branchDisplay = addr.branchName || addr.addressDetail || '';
+                        return (
+                          <div
+                            key={addr.id}
+                            className="p-3.5 rounded-2xl bg-[#F8FBFF] border border-sky-200/80 space-y-2"
+                          >
+                            <div className="flex items-start justify-between gap-2.5">
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                {carrierInfo ? (
+                                  <img
+                                    src={carrierInfo.logoUrl}
+                                    alt={carrierInfo.labels.lo}
+                                    className="w-10 h-10 rounded-xl bg-white p-1 border border-slate-200 object-contain shrink-0"
+                                  />
+                                ) : (
+                                  <div className="w-10 h-10 rounded-xl bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center shrink-0">
+                                    <Truck className="w-4 h-4" />
+                                  </div>
+                                )}
+                                <div className="min-w-0">
+                                  <p className="text-xs font-extrabold text-[#0A2540] truncate">
+                                    {carrierInfo ? carrierInfo.labels.lo : addr.shippingBranch}
+                                  </p>
+                                  <p className="text-xs font-semibold text-slate-600 truncate flex items-center gap-1 mt-0.5">
+                                    <MapPin className="w-3 h-3 text-rose-500 shrink-0" />
+                                    <span>
+                                      {addr.province}
+                                      {addr.district ? ` · ${addr.district}` : ''}
+                                    </span>
+                                  </p>
+                                </div>
+                              </div>
+
+                              <button
+                                type="button"
+                                onClick={() => onDeleteAddress(addr.id)}
+                                className="btn-3d-red w-7 h-7 rounded-full flex items-center justify-center shrink-0 transition-all active:scale-95 cursor-pointer"
+                                aria-label="ລຶບທີ່ຕັ້ງ"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                            {branchDisplay && (
+                              <p className="text-xs font-semibold text-rose-800 bg-white border border-rose-200/70 px-3 py-1.5 rounded-xl truncate">
+                                ສາຂາ: {branchDisplay}
+                              </p>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {editProfileTab === 'wallet' &&
+                onAddBankAccount &&
+                onDeleteBankAccount && (
+                  <PaymentWalletSection
+                    embedded
+                    currentCustomer={currentCustomer}
+                    language={language}
+                    onAddBankAccount={onAddBankAccount}
+                    onDeleteBankAccount={onDeleteBankAccount}
+                  />
+                )}
 
               {editProfileTab === 'name' && (
                 <form onSubmit={handleSaveName} className="space-y-4">

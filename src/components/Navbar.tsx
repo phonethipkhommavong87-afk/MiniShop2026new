@@ -1,5 +1,5 @@
 import React from 'react';
-import { Menu } from 'lucide-react';
+import { Menu, RefreshCw } from 'lucide-react';
 import { AppLanguage } from '../types/shop';
 import { TRANSLATIONS } from '../i18n/translations';
 import { BackReturnButton } from './BackReturnButton';
@@ -24,6 +24,8 @@ interface NavbarProps {
   onGoHome: () => void;
   onGoBack: () => void;
   onOpenCart: () => void;
+  onRefresh?: () => void;
+  isRefreshing?: boolean;
   customerName?: string;
 }
 
@@ -39,6 +41,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   onGoHome,
   onGoBack,
   onOpenCart,
+  onRefresh,
+  isRefreshing = false,
   customerName,
 }) => {
   const t = TRANSLATIONS[language];
@@ -149,8 +153,8 @@ export const Navbar: React.FC<NavbarProps> = ({
           </nav>
         )}
 
-        {/* Right: Frosted Glass Return Capsule + 3D Glossy Shopping Bag */}
-        <div className="flex items-center gap-2.5 shrink-0">
+        {/* Right: Frosted Glass Return Capsule + 3D Glossy Shopping Bag + Top-Right Refresh Button */}
+        <div className="flex items-center gap-2 shrink-0">
           <BackReturnButton
             compact
             onClick={onGoBack}
@@ -189,6 +193,21 @@ export const Navbar: React.FC<NavbarProps> = ({
               />
             )}
           </button>
+
+          {onRefresh && (
+            <button
+              type="button"
+              onClick={onRefresh}
+              disabled={isRefreshing}
+              title="ໂຫຼດຂໍ້ມູນໃໝ່"
+              aria-label="ໂຫຼດຂໍ້ມູນໃໝ່"
+              className="w-10 h-10 rounded-full bg-gradient-to-br from-white via-[#EEF7FF] to-[#D4EAFF] hover:from-white hover:to-[#C0E2FF] border border-white ring-1 ring-sky-200/80 shadow-[0_6px_16px_-4px_rgba(2,132,199,0.34),inset_0_1.5px_2px_rgba(255,255,255,1)] flex items-center justify-center text-[#0369A1] transition-all active:scale-[0.95] disabled:opacity-70 shrink-0 focus-visible:outline-2 focus-visible:outline-sky-600 cursor-pointer"
+            >
+              <RefreshCw
+                className={`w-4 h-4 stroke-[2.5] ${isRefreshing ? 'animate-spin' : ''}`}
+              />
+            </button>
+          )}
         </div>
       </div>
     </header>

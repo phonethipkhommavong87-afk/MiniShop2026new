@@ -6312,6 +6312,12 @@ export function createApiApp(): express.Express {
     const isShopApp = params.eventType === 'shop_application';
     const isKyc = params.eventType === 'kyc_submitted';
     const isSupport = params.eventType === 'support_contact';
+    const isPaymentApproved = params.eventType === 'payment_approved';
+    const isPaymentRejected = params.eventType === 'payment_rejected';
+    const isOrderStageUpdated = params.eventType === 'order_stage_updated';
+    const isOrderReceived = params.eventType === 'order_received';
+    const isKycApproved = params.eventType === 'kyc_approved';
+    const isKycRejected = params.eventType === 'kyc_rejected';
     const formattedTotal =
       typeof params.total === 'number' && params.total > 0
         ? `₭${Math.round(params.total).toLocaleString('en-US')}`
@@ -6326,6 +6332,18 @@ export function createApiApp(): express.Express {
       ? 'ຄຳຂໍຢືນຢັນຕົວຕົນ (KYC) ໃໝ່'
       : isSupport
       ? 'ຂໍ້ຄວາມຕິດຕໍ່ຈາກລູກຄ້າ (ສູນບໍລິການ)'
+      : isPaymentApproved
+      ? 'ອະນຸມັດການຊຳລະເງິນສຳເລັດແລ້ວ'
+      : isPaymentRejected
+      ? 'ປະຕິເສດການຊຳລະເງິນ'
+      : isOrderStageUpdated
+      ? 'ອັບເດດສະຖານະການຈັດສົ່ງອໍເດີ້'
+      : isOrderReceived
+      ? 'ລູກຄ້າຢືນຢັນໄດ້ຮັບສິນຄ້າແລ້ວ'
+      : isKycApproved
+      ? 'ອະນຸມັດເອກະສານຢືນຢັນຕົວຕົນ (KYC) ແລ້ວ'
+      : isKycRejected
+      ? 'ປະຕິເສດເອກະສານຢືນຢັນຕົວຕົນ (KYC)'
       : params.subject;
 
     const fourDetailsHtml = isPaymentEvent
@@ -7142,23 +7160,26 @@ export function createApiApp(): express.Express {
       eventType === 'qr_payment_opened' || eventType === 'qr_payment_game_topup';
     const isShopAppEvent = eventType === 'shop_application';
     const isKycEvent = eventType === 'kyc_submitted';
+    const isKycStatusEvent =
+      eventType === 'kyc_approved' || eventType === 'kyc_rejected';
     const isSupportEvent = eventType === 'support_contact';
 
     const entityType: EmailEntityType = isShopAppEvent
       ? 'shop_application'
-      : isKycEvent
+      : isKycEvent || isKycStatusEvent
       ? 'kyc'
       : isSupportEvent
       ? 'support'
       : 'order';
 
-    const targetTab = isKycEvent
-      ? 'customers'
-      : isShopAppEvent
-      ? 'shop_apps'
-      : isSupportEvent
-      ? 'chats'
-      : 'orders';
+    const targetTab =
+      isKycEvent || isKycStatusEvent
+        ? 'customers'
+        : isShopAppEvent
+        ? 'shop_apps'
+        : isSupportEvent
+        ? 'chats'
+        : 'orders';
 
     const targetEntityId = isShopAppEvent
       ? applicationId || orderId || customerPhone || 'SHOP_APP'

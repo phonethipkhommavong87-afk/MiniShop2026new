@@ -1,5 +1,5 @@
 import React, { useMemo, useState, useEffect } from 'react';
-import { Search, ShoppingCart, Package, Store, Star } from 'lucide-react';
+import { Search, ShoppingCart, Package, Store, Star, Share2, X } from 'lucide-react';
 import { CreditCardCheckIcon } from './ChatAndPayIcons';
 import { CATEGORIES, FEATURED_COLLECTIONS } from '../data/products';
 import { getProductStoreMeta } from '../data/storeReviews';
@@ -36,6 +36,7 @@ interface ProductCatalogProps {
   stores?: StoreProfile[];
   selectedStore?: StoreProfile | null;
   onClearStore?: () => void;
+  onShareStore?: (store: StoreProfile) => void;
   language: AppLanguage;
   onBack: () => void;
   onGoHome?: () => void;
@@ -66,6 +67,7 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
   stores,
   selectedStore,
   onClearStore,
+  onShareStore,
   language,
   onBack,
   onGoHome,
@@ -251,13 +253,13 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
               <StoreLogoAvatar store={selectedStore} size="lg" />
               <div className="min-w-0 space-y-0.5">
                 <p className="text-[11px] font-bold text-[#0369A1]">
-                  ສິນຄ້າທັງໝົດໃນຮ້ານ
+                  ໂປຣໄຟລ໌ຮ້ານຄ້າ · ສິນຄ້າທັງໝົດໃນຮ້ານ
                 </p>
                 <h3 className="font-display text-lg sm:text-xl font-extrabold text-[#0A2540] truncate">
                   {selectedStore.name}
                 </h3>
                 <p className="text-xs text-[#3C5675] font-medium flex flex-wrap items-center gap-2">
-                  <span>{selectedStore.city[language]}</span>
+                  <span>{selectedStore.city[language] || selectedStore.city.lo}</span>
                   <span>·</span>
                   <span className="font-mono-tabular font-bold text-[#0369A1]">
                     {filteredProducts.length} {t.itemsUnit}
@@ -274,15 +276,28 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
               </div>
             </div>
 
-            {onClearStore && (
-              <button
-                type="button"
-                onClick={onClearStore}
-                className="glass-capsule px-4 py-2 rounded-full text-xs font-bold text-[#0B3B68] hover:text-[#0284C7] whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                ເບິ່ງສິນຄ້າທຸກຮ້ານ
-              </button>
-            )}
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {onShareStore && (
+                <button
+                  type="button"
+                  onClick={() => onShareStore(selectedStore)}
+                  className="btn-3d-blue inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-extrabold whitespace-nowrap cursor-pointer"
+                >
+                  <Share2 className="w-3.5 h-3.5" />
+                  <span>ແຊຣ໌ຮ້ານຄ້າ</span>
+                </button>
+              )}
+              {onClearStore && (
+                <button
+                  type="button"
+                  onClick={onClearStore}
+                  className="glass-capsule inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold text-[#0B3B68] hover:text-rose-600 whitespace-nowrap cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  <span>ປິດ / ເບິ່ງຮ້ານອື່ນ</span>
+                </button>
+              )}
+            </div>
           </div>
         )}
 

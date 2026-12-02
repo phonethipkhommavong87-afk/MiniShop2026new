@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { User } from 'firebase/auth';
-import { ArrowLeft, LogOut, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, LogOut, RefreshCw, ShieldCheck } from 'lucide-react';
 import {
   AdminExpenseRecord,
   AppLanguage,
@@ -41,7 +41,11 @@ import {
   setNotificationSoundEnabled,
   unlockNotificationAudio,
 } from './utils/iphoneSound';
-import { DEFAULT_PRODUCTS, REMOVED_SAMPLE_PRODUCT_IDS } from './data/products';
+import {
+  DEFAULT_PRODUCTS,
+  REMOVED_SAMPLE_PRODUCT_IDS,
+  STORE_LOGO_URL,
+} from './data/products';
 import {
   applyRemoteStores,
   deleteStoreProfile,
@@ -136,7 +140,9 @@ import {
   type CustomerShippingNotifyResult,
 } from './services/accountSyncService';
 import {
+  notifyKycStatusChangedWebhook,
   notifyKycSubmittedWebhook,
+  notifyOrderStatusChangedWebhook,
   notifyShopApplicationWebhook,
 } from './services/gmailWebhookService';
 import {
@@ -200,7 +206,6 @@ import { SideMenuDrawer, DrawerSection } from './components/SideMenuDrawer';
 import { ShopRegistrationModal } from './components/ShopRegistrationModal';
 import { AmbientGlassBackground } from './components/AmbientGlassBackground';
 import { ProductColorFiltersSvg } from './components/ProductColorFiltersSvg';
-import { PaymentWalletSection } from './components/PaymentWalletSection';
 import { SplashAdModal } from './components/SplashAdModal';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { FlyToCartOverlay, FlyingCartItem } from './components/FlyToCartOverlay';
@@ -539,10 +544,51 @@ function buildTermsAcceptedKeys(
   return keys;
 }
 
+const PENDING_SHARED_STORE_KEY = 'minishop_pending_store_id';
+
+function getOrderProgressRank(order: OrderRecord): number {
+  if (order.fulfillmentStage === 'delivered' || order.deliveredAt) return 6;
+  if (order.fulfillmentStage === 'shipping') return 5;
+  if (order.fulfillmentStage === 'packing') return 4;
+  if (order.fulfillmentStage === 'paid' || order.paymentStatus === 'ຈ່າຍແລ້ວ') return 3;
+  if (order.fulfillmentStage === 'cancelled' || order.paymentStatus === 'ຍົກເລີກແລ້ວ') return 2;
+  if (order.paymentApprovalState === 'rejected' || order.paymentRejectedAt) return 1;
+  return 0;
+}
+
+function getKycProgressRank(status?: CustomerKycData['status']): number {
+  if (status === 'verified') return 3;
+  if (status === 'rejected') return 2;
+  if (status === 'pending') return 1;
+  return 0;
+}
+
 export default function App() {
   // Auth Gate Modal, Admin Login Modal, Mandatory Post-Login Terms Gate & 3-Second Promo Splash Ad State
   const [showAuthGate, setShowAuthGate] = useState(false);
   const [isRestoringSession, setIsRestoringSession] = useState(true);
+  // Branded Splash Screen with Store Logo shown cleanly on initial load / browser reload (Item 4)
+  const [showBootSplash, setShowBootSplash] = useState(true);
+  const [isRefreshingPage, setIsRefreshingPage] = useState(false);
+  // Shared Store Link (/store/:storeId) deep-link state (Item 2)
+  const [pendingSharedStoreId, setPendingSharedStoreId] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    try {
+      const pathMatch = window.location.pathname.match(/^\/store\/([^/?#]+)/i);
+      const queryStore = new URLSearchParams(window.location.search).get('store');
+      const rawId = pathMatch?.[1]
+        ? decodeURIComponent(pathMatch[1]).trim()
+        : queryStore?.trim() || '';
+      if (rawId) {
+        window.sessionStorage.setItem(PENDING_SHARED_STORE_KEY, rawId);
+        return rawId;
+      }
+      const saved = window.sessionStorage.getItem(PENDING_SHARED_STORE_KEY);
+      return saved ? saved.trim() : null;
+    } catch {
+      return null;
+    }
+  });
   const [authGateMode, setAuthGateMode] = useState<'choice' | 'login' | 'register'>('choice');
   const [adminSession, setAdminSession] = useState<AdminSessionState>({
     authenticated: false,
@@ -1288,20 +1334,31 @@ export default function App() {
       setRegisteredCustomers((prev) => {
         const exists = prev.some((c) => c.customerId === mergedRemoteProfile.customerId);
         if (exists) {
-          return prev.map((c) =>
-            c.customerId === mergedRemoteProfile.customerId
-              ? {
-                  ...c,
-                  ...mergedRemoteProfile,
-                  termsAccepted: Boolean(
-                    c.termsAccepted === true || mergedRemoteProfile.termsAccepted === true
-                  ),
-                  termsAcceptedAt:
-                    mergedRemoteProfile.termsAcceptedAt || c.termsAcceptedAt,
-                  password: mergedRemoteProfile.password || c.password || '',
-                }
-              : c
-          );
+          return prev.map((c) => {
+            if (c.customerId !== mergedRemoteProfile.customerId) return c;
+            const localKycRank = getKycProgressRank(c.kyc?.status);
+            const remoteKycRank = getKycProgressRank(mergedRemoteProfile.kyc?.status);
+            const resolvedKyc =
+              remoteKycRank >= localKycRank
+                ? mergedRemoteProfile.kyc || c.kyc
+                : c.kyc;
+            return {
+              ...c,
+              ...mergedRemoteProfile,
+              kyc: resolvedKyc,
+              bankAccounts:
+                mergedRemoteProfile.bankAccounts &&
+                mergedRemoteProfile.bankAccounts.length > 0
+                  ? mergedRemoteProfile.bankAccounts
+                  : c.bankAccounts,
+              termsAccepted: Boolean(
+                c.termsAccepted === true || mergedRemoteProfile.termsAccepted === true
+              ),
+              termsAcceptedAt:
+                mergedRemoteProfile.termsAcceptedAt || c.termsAcceptedAt,
+              password: mergedRemoteProfile.password || c.password || '',
+            };
+          });
         }
         return [mergedRemoteProfile, ...prev];
       });
@@ -1336,24 +1393,53 @@ export default function App() {
         ) {
           setLanguage(st.language === 'th' ? 'lo' : st.language);
         }
-        if (Array.isArray(st.notifications)) {
-          setNotifications(st.notifications);
+        if (Array.isArray(st.notifications) && st.notifications.length > 0) {
+          setNotifications((prev) => {
+            const byId = new Map<string, AppNotification>();
+            prev.forEach((n) => byId.set(n.id, n));
+            st.notifications!.forEach((n) => byId.set(n.id, n));
+            return Array.from(byId.values())
+              .sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0))
+              .slice(0, 50);
+          });
         }
       }
 
-      if (Array.isArray(snapshot.orders)) {
-        if (options?.isExplicitLogin || !adminAuthenticatedRef.current) {
-          setOrders(snapshot.orders);
-        } else {
-          setOrders((prev) => {
-            const byId = new Map<string, OrderRecord>();
-            prev.forEach((o) => byId.set(o.orderId, o));
-            snapshot.orders!.forEach((o) => byId.set(o.orderId, o));
-            return Array.from(byId.values()).sort(
-              (a, b) => (b.orderTimestamp || 0) - (a.orderTimestamp || 0)
-            );
+      if (Array.isArray(snapshot.orders) && snapshot.orders.length > 0) {
+        setOrders((prev) => {
+          const byId = new Map<string, OrderRecord>();
+          prev.forEach((o) => byId.set(o.orderId, o));
+          snapshot.orders!.forEach((remoteOrder) => {
+            const existing = byId.get(remoteOrder.orderId);
+            if (!existing) {
+              byId.set(remoteOrder.orderId, remoteOrder);
+              return;
+            }
+            const existingRank = getOrderProgressRank(existing);
+            const remoteRank = getOrderProgressRank(remoteOrder);
+            if (remoteRank >= existingRank) {
+              byId.set(remoteOrder.orderId, {
+                ...existing,
+                ...remoteOrder,
+                shippingBillImageUrl:
+                  remoteOrder.shippingBillImageUrl || existing.shippingBillImageUrl,
+                packingProofImageUrl:
+                  remoteOrder.packingProofImageUrl || existing.packingProofImageUrl,
+                deliveryProofImageUrl:
+                  remoteOrder.deliveryProofImageUrl || existing.deliveryProofImageUrl,
+              });
+            }
           });
-        }
+          const merged = Array.from(byId.values()).sort(
+            (a, b) => (b.orderTimestamp || 0) - (a.orderTimestamp || 0)
+          );
+          try {
+            if (JSON.stringify(merged) === JSON.stringify(prev)) return prev;
+          } catch {
+            // fall through
+          }
+          return merged;
+        });
       }
 
       if (Array.isArray(snapshot.shopApplications)) {
@@ -1655,7 +1741,7 @@ export default function App() {
 
     void pullFromServer(true);
     const pollDelayMs =
-      adminSession.authenticated || Boolean(pendingPaymentOrderId) ? 6000 : 15000;
+      adminSession.authenticated || Boolean(pendingPaymentOrderId) ? 3500 : 4500;
     const pollInterval = window.setInterval(() => {
       if (document.visibilityState !== 'visible') return;
       void pullFromServer(false);
@@ -1679,6 +1765,58 @@ export default function App() {
     pendingPaymentOrderId,
     hydrateAdminFullSnapshot,
     hydrateCustomerSessionSnapshot,
+  ]);
+
+  // Branded Splash Screen with Store Logo on initial load / reload (Item 4)
+  useEffect(() => {
+    const minVisibleTimer = window.setTimeout(() => {
+      if (!isRestoringSession || currentCustomerIdRef.current) {
+        setShowBootSplash(false);
+      }
+    }, 600);
+    const maxVisibleTimer = window.setTimeout(() => {
+      setShowBootSplash(false);
+    }, 1600);
+    return () => {
+      window.clearTimeout(minVisibleTimer);
+      window.clearTimeout(maxVisibleTimer);
+    };
+  }, [isRestoringSession]);
+
+  // Shared Store Link (/store/:storeId) enforcement & auto-redirect after login/register (Item 2)
+  useEffect(() => {
+    if (!pendingSharedStoreId) return;
+    if (!currentCustomer) {
+      if (!isRestoringSession && !adminSession.authenticated) {
+        setAuthGateMode('choice');
+        setShowAuthGate(true);
+      }
+      return;
+    }
+    const targetLower = pendingSharedStoreId.toLowerCase();
+    const matchedStore = stores.find(
+      (s) =>
+        s.id.toLowerCase() === targetLower ||
+        (s.shopCode && s.shopCode.toLowerCase() === targetLower)
+    );
+    if (!matchedStore) return;
+
+    setCatalogStoreFilter(matchedStore);
+    setActiveView('categories');
+    setShowAuthGate(false);
+    setPendingSharedStoreId(null);
+    try {
+      window.sessionStorage.removeItem(PENDING_SHARED_STORE_KEY);
+    } catch {
+      // ignore storage issues
+    }
+    setToastMessage(`ກຳລັງເປີດໂປຣໄຟລ໌ຮ້ານ "${matchedStore.name}"`);
+  }, [
+    pendingSharedStoreId,
+    currentCustomer,
+    isRestoringSession,
+    adminSession.authenticated,
+    stores,
   ]);
 
   // Immediately pull all customers, orders & expenses from server when Admin Mode authenticates
@@ -2274,6 +2412,108 @@ export default function App() {
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
   }, []);
+
+  // Item 5: In-place soft Refresh for the current page ONLY — never redirects to home and never logs out
+  const handleSoftRefreshCurrentPage = useCallback(async () => {
+    if (isRefreshingPage) return;
+    setIsRefreshingPage(true);
+    const startedAt = Date.now();
+    try {
+      const tasks: Array<Promise<unknown>> = [
+        fetchPublicStorefrontSnapshot()
+          .then((shared) => {
+            if (shared) applySharedStorefrontSnapshot(shared);
+          })
+          .catch(() => {}),
+        fetchPromoAdsFromServer()
+          .then((freshAds) => setPromoAds(freshAds))
+          .catch(() => {}),
+      ];
+
+      if (currentCustomerIdRef.current || hasServerCustomerSessionRef.current) {
+        tasks.push(
+          fetchCustomerSessionSnapshot()
+            .then((snap) => {
+              if (snap.authenticated) {
+                hydrateCustomerSessionSnapshot(snap, {
+                  isExplicitLogin: false,
+                  isBackgroundPoll: true,
+                });
+              }
+            })
+            .catch(() => {})
+        );
+        tasks.push(hydrateSupportSessionsFromServer('customer').catch(() => {}));
+      }
+
+      if (adminAuthenticatedRef.current) {
+        tasks.push(hydrateAdminFullSnapshot().catch(() => {}));
+        tasks.push(hydrateSupportSessionsFromServer('admin').catch(() => {}));
+      }
+
+      await Promise.all(tasks);
+      showToast('ໂຫຼດຂໍ້ມູນໜ້າປັດຈຸບັນໃໝ່ສຳເລັດແລ້ວ');
+    } finally {
+      const elapsed = Date.now() - startedAt;
+      const waitMore = Math.max(0, 450 - elapsed);
+      window.setTimeout(() => {
+        setIsRefreshingPage(false);
+      }, waitMore);
+    }
+  }, [
+    isRefreshingPage,
+    applySharedStorefrontSnapshot,
+    hydrateCustomerSessionSnapshot,
+    hydrateAdminFullSnapshot,
+    showToast,
+  ]);
+
+  // Item 2: Copy / share dedicated store profile URL (/store/:storeId) in Lao
+  const handleShareStoreLink = useCallback(
+    (store: StoreProfile) => {
+      const shareUrl = `${window.location.origin}/store/${encodeURIComponent(store.id)}`;
+      const copyFallback = () => {
+        const ta = document.createElement('textarea');
+        ta.value = shareUrl;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+        } catch {
+          // ignore clipboard failure
+        }
+        document.body.removeChild(ta);
+      };
+
+      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+        navigator
+          .share({
+            title: `${store.name} — Mini Shop`,
+            text: `ເຂົ້າຊົມສິນຄ້າຮ້ານ ${store.name} ໄດ້ທີ່ Mini Shop`,
+            url: shareUrl,
+          })
+          .catch(() => {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(shareUrl).catch(copyFallback);
+            } else {
+              copyFallback();
+            }
+          });
+      } else if (
+        typeof navigator !== 'undefined' &&
+        navigator.clipboard &&
+        navigator.clipboard.writeText
+      ) {
+        navigator.clipboard.writeText(shareUrl).catch(copyFallback);
+      } else {
+        copyFallback();
+      }
+      showToast(`ຄັດລອກລິ້ງແຊຣ໌ຮ້ານ "${store.name}" ແລ້ວ!`);
+    },
+    [showToast]
+  );
 
   useEffect(() => {
     if (!toastMessage) return;
@@ -2906,9 +3146,60 @@ export default function App() {
 
       if (updatedOrder) {
         void syncAdminOrderToServer(updatedOrder);
-        if (isAppAdminUser(firebaseUserRef.current)) {
-          saveOrderToCloud(firebaseUserRef.current!.uid, updatedOrder).catch(() => {});
+        if (firebaseUserRef.current) {
+          saveOrderToCloud(firebaseUserRef.current.uid, updatedOrder).catch(() => {});
         }
+        const matchedCustomerForNotif = registeredCustomersRef.current.find(
+          (c) => c.customerId === updatedOrder.customerId
+        );
+        const nowTs = Date.now();
+        const approveNotif: AppNotification = {
+          id: `ORDER-PAID-${orderId}-${nowTs}`,
+          groupKey: `order-paid-${orderId}`,
+          type: 'order_status',
+          title: {
+            th: `ອະນຸມັດການຊຳລະເງິນແລ້ວ #${orderId}`,
+            lo: `ອະນຸມັດການຊຳລະເງິນແລ້ວ #${orderId}`,
+            en: `Payment Approved #${orderId}`,
+            zh: `支付已审核通过 #${orderId}`,
+          },
+          body: {
+            th: 'ແອັດມິນຢືນຢັນການຊຳລະເງິນຂອງທ່ານແລ້ວ ກຳລັງກຽມຈັດສົ່ງສິນຄ້າ',
+            lo: 'ແອັດມິນຢືນຢັນການຊຳລະເງິນຂອງທ່ານແລ້ວ ກຳລັງກຽມຈັດສົ່ງສິນຄ້າ',
+            en: 'Admin confirmed your payment. Your order is now being prepared.',
+            zh: '管理员已确认您的付款，正在为您准备商品。',
+          },
+          createdAt: nowTs,
+          updatedAt: nowTs,
+          timeLabel: paidAt,
+          read: false,
+          count: 1,
+          unreadCount: 1,
+          target: { kind: 'cart_tab', tab: 'packing', orderId },
+        };
+        void adminUpdateCustomerOnServer(updatedOrder.customerId, {
+          notification: approveNotif,
+        }).catch(() => {});
+        if (firebaseUserRef.current) {
+          void pushNotificationToCustomerCloud(
+            matchedCustomerForNotif?.firebaseUid,
+            updatedOrder.customerId,
+            approveNotif
+          ).catch(() => {});
+        }
+        void notifyOrderStatusChangedWebhook({
+          eventType: 'payment_approved',
+          orderId: updatedOrder.orderId,
+          customerName: updatedOrder.customerName,
+          customerId: updatedOrder.customerId,
+          customerPhone: updatedOrder.customerPhone,
+          itemsSummary: updatedOrder.itemsSummary,
+          total: updatedOrder.total,
+          statusLabelLao: 'ຊຳລະເງິນສຳເລັດ · ກຳລັງກຽມອໍເດີ້',
+          shippingBranch: updatedOrder.shippingBranch,
+          paymentMethodLabel: updatedOrder.paymentMethodLabel,
+        });
+
         // Ensure approved order using a voucher is recorded in voucher tracking
         if (updatedOrder.voucherCodeUsed) {
           const usedCodeLower = updatedOrder.voucherCodeUsed.toLowerCase();
@@ -3020,9 +3311,59 @@ export default function App() {
       });
       if (updatedOrder) {
         void syncAdminOrderToServer(updatedOrder);
-        if (isAppAdminUser(firebaseUserRef.current)) {
-          saveOrderToCloud(firebaseUserRef.current!.uid, updatedOrder).catch(() => {});
+        if (firebaseUserRef.current) {
+          saveOrderToCloud(firebaseUserRef.current.uid, updatedOrder).catch(() => {});
         }
+        const matchedCustomerForNotif = registeredCustomersRef.current.find(
+          (c) => c.customerId === updatedOrder.customerId
+        );
+        const nowTs = Date.now();
+        const rejectNotif: AppNotification = {
+          id: `ORDER-REJECTED-${orderId}-${nowTs}`,
+          groupKey: `order-rejected-${orderId}`,
+          type: 'order_status',
+          title: {
+            th: `ປະຕິເສດການຊຳລະເງິນ #${orderId}`,
+            lo: `ປະຕິເສດການຊຳລະເງິນ #${orderId}`,
+            en: `Payment Rejected #${orderId}`,
+            zh: `支付被拒绝 #${orderId}`,
+          },
+          body: {
+            th: 'ແອັດມິນກວດສອບແລ້ວຍັງບໍ່ພົບຍອດໂອນ ກະລຸນາກວດສອບ ແລະ ສົ່ງຫຼັກຖານໃໝ່',
+            lo: 'ແອັດມິນກວດສອບແລ້ວຍັງບໍ່ພົບຍອດໂອນ ກະລຸນາກວດສອບ ແລະ ສົ່ງຫຼັກຖານໃໝ່',
+            en: 'Admin could not verify your payment. Please check and try again.',
+            zh: '管理员未能核实您的付款，请核对后重新提交。',
+          },
+          createdAt: nowTs,
+          updatedAt: nowTs,
+          timeLabel: rejectedAt,
+          read: false,
+          count: 1,
+          unreadCount: 1,
+          target: { kind: 'cart_tab', tab: 'payment', orderId },
+        };
+        void adminUpdateCustomerOnServer(updatedOrder.customerId, {
+          notification: rejectNotif,
+        }).catch(() => {});
+        if (firebaseUserRef.current) {
+          void pushNotificationToCustomerCloud(
+            matchedCustomerForNotif?.firebaseUid,
+            updatedOrder.customerId,
+            rejectNotif
+          ).catch(() => {});
+        }
+        void notifyOrderStatusChangedWebhook({
+          eventType: 'payment_rejected',
+          orderId: updatedOrder.orderId,
+          customerName: updatedOrder.customerName,
+          customerId: updatedOrder.customerId,
+          customerPhone: updatedOrder.customerPhone,
+          itemsSummary: updatedOrder.itemsSummary,
+          total: updatedOrder.total,
+          statusLabelLao: 'ປະຕິເສດການຊຳລະເງິນ (ລໍຖ້າລູກຄ້າກວດສອບໃໝ່)',
+          shippingBranch: updatedOrder.shippingBranch,
+          paymentMethodLabel: updatedOrder.paymentMethodLabel,
+        });
       }
       showToast(
         (ADMIN_I18N[language] || ADMIN_I18N.lo).toastPaymentRejected(orderId)
@@ -3146,6 +3487,32 @@ export default function App() {
       });
 
       void syncAdminOrderToServer(updatedOrder);
+      if (firebaseUserRef.current) {
+        saveOrderToCloud(firebaseUserRef.current.uid, updatedOrder).catch(() => {});
+      }
+      const stageStatusLabelLao: Record<
+        'paid' | 'packing' | 'shipping' | 'delivered' | 'cancelled',
+        string
+      > = {
+        paid: 'ຊຳລະເງິນສຳເລັດ · ຮ້ານຄ້າຮັບອໍເດີ້ແລ້ວ',
+        packing: 'ກຳລັງແພັກສິນຄ້າ',
+        shipping: 'ກຳລັງຈັດສົ່ງສິນຄ້າ',
+        delivered: 'ສົ່ງສິນຄ້າສຳເລັດແລ້ວ',
+        cancelled: 'ຍົກເລີກອໍເດີ້ແລ້ວ',
+      };
+      void notifyOrderStatusChangedWebhook({
+        eventType: 'order_stage_updated',
+        orderId: updatedOrder.orderId,
+        customerName: updatedOrder.customerName,
+        customerId: updatedOrder.customerId,
+        customerPhone: updatedOrder.customerPhone,
+        itemsSummary: updatedOrder.itemsSummary,
+        total: updatedOrder.total,
+        statusLabelLao: stageStatusLabelLao[stage],
+        shippingBranch: updatedOrder.shippingBranch,
+        paymentMethodLabel: updatedOrder.paymentMethodLabel,
+        note,
+      });
 
       // Trigger automatic text-only Lao shipping notification from 02097315462 to customer's registered phone
       // once payment is approved, shipping bill is uploaded, and status is updated to "shipping"
@@ -3718,15 +4085,22 @@ export default function App() {
         notification: approveNotification,
       });
 
-      if (isAppAdminUser(firebaseUserRef.current)) {
+      if (firebaseUserRef.current) {
         void adminUpdateCustomerKycInCloud(
           targetUid,
           customerId,
           approvedKyc,
           lockedBanks,
           approveNotification
-        );
+        ).catch(() => {});
       }
+
+      void notifyKycStatusChangedWebhook({
+        status: 'approved',
+        customerId,
+        customerName: approvedFullName,
+        phone: targetCustomer.phone,
+      });
 
       showToast(
         `ອະນຸມັດການຢືນຢັນຕົວຕົນ (KYC) ຂອງ ${customerId} ແລະ ສົ່ງແຈ້ງເຕືອນລູກຄ້າແລ້ວ`
@@ -3798,15 +4172,23 @@ export default function App() {
         notification: rejectNotification,
       });
 
-      if (isAppAdminUser(firebaseUserRef.current)) {
+      if (firebaseUserRef.current) {
         void adminUpdateCustomerKycInCloud(
           targetUid,
           customerId,
           rejectedKyc,
           undefined,
           rejectNotification
-        );
+        ).catch(() => {});
       }
+
+      void notifyKycStatusChangedWebhook({
+        status: 'rejected',
+        customerId,
+        customerName: targetCustomer.kyc.fullName || targetCustomer.fullName,
+        phone: targetCustomer.phone,
+        reason: cleanReason,
+      });
 
       showToast(
         `ປະຕິເສດ KYC ຂອງ ${customerId} ແລະ ສົ່ງເຫດຜົນເຂົ້າກ່ອງແຈ້ງເຕືອນລູກຄ້າແລ້ວ`
@@ -6613,23 +6995,37 @@ export default function App() {
             deliveredAt,
           }
         : null;
-      setOrders((prev) =>
-        prev.map((order) =>
+      setOrders((prev) => {
+        const next = prev.map((order) =>
           order.orderId === orderId && updatedOrder ? updatedOrder : order
-        )
-      );
+        );
+        broadcastLiveUpdate({ type: 'orders_updated', orders: next });
+        return next;
+      });
       if (updatedOrder) {
         if (hasServerCustomerSessionRef.current) {
           void upsertCustomerOrderOnServer(updatedOrder);
         }
-        if (isEligibleFirebaseCustomer(firebaseUserRef.current) && firebaseUserRef.current) {
+        if (firebaseUserRef.current) {
           saveOrderToCloud(firebaseUserRef.current.uid, updatedOrder).catch(() => {});
         }
+        void notifyOrderStatusChangedWebhook({
+          eventType: 'order_received',
+          orderId: updatedOrder.orderId,
+          customerName: updatedOrder.customerName,
+          customerId: updatedOrder.customerId,
+          customerPhone: updatedOrder.customerPhone,
+          itemsSummary: updatedOrder.itemsSummary,
+          total: updatedOrder.total,
+          statusLabelLao: 'ລູກຄ້າຢືນຢັນໄດ້ຮັບສິນຄ້າແລ້ວ',
+          shippingBranch: updatedOrder.shippingBranch,
+          paymentMethodLabel: updatedOrder.paymentMethodLabel,
+        });
       }
       setCartHubTab('history');
       showToast(`ຢືນຢັນໄດ້ຮັບສິນຄ້າ #${orderId} ແລ້ວ! ໃຫ້ຄະແນນດາວ ແລະ ຣີວິວໄດ້ເລີຍ`);
     },
-    [showToast]
+    [broadcastLiveUpdate, showToast]
   );
 
   const handleSubmitOrderReview = useCallback(
@@ -7400,13 +7796,34 @@ export default function App() {
     return null;
   })();
 
-  // Wait briefly during initial session restoration on mobile before rendering the login gate
-  if (!currentCustomer && isRestoringSession) {
+  // Item 4: Branded Splash Screen with Store Logo shown on app load / page reload
+  if (showBootSplash || (!currentCustomer && isRestoringSession)) {
     return (
-      <div className="min-h-screen w-full flex flex-col items-center justify-center p-6 bg-gradient-to-br from-[#F4FAFF] via-[#E5F2FF] to-[#CFE4FF] text-[#0A2540]">
-        <div className="w-12 h-12 rounded-2xl border-4 border-sky-200 border-t-sky-600 animate-spin mb-4" />
-        <p className="font-display text-base font-bold text-[#0A2540]">Mini Shop</p>
-        <p className="text-xs text-[#3B6086] mt-1">ກຳລັງກວດສອບການເຂົ້າສູ່ລະບົບ...</p>
+      <div
+        role="status"
+        aria-live="polite"
+        className="fixed inset-0 z-50 min-h-screen w-full flex flex-col items-center justify-center p-6 bg-gradient-to-br from-[#F4FAFF] via-[#E5F2FF] to-[#CFE4FF] text-[#0A2540]"
+      >
+        <div className="relative flex items-center justify-center mb-5">
+          <span
+            aria-hidden="true"
+            className="absolute w-28 h-28 rounded-full border-4 border-sky-200/80 border-t-sky-600 animate-spin"
+          />
+          <div className="relative w-22 h-22 rounded-full p-1 bg-white shadow-[0_12px_32px_-8px_rgba(2,132,199,0.45)] border-2 border-sky-100 overflow-hidden flex items-center justify-center">
+            <img
+              src={STORE_LOGO_URL}
+              alt="Mini Shop Logo"
+              referrerPolicy="no-referrer"
+              className="w-full h-full rounded-full object-cover"
+            />
+          </div>
+        </div>
+        <p className="font-display text-xl font-extrabold tracking-tight text-[#0A2540]">
+          Mini Shop
+        </p>
+        <p className="text-xs font-semibold text-[#0369A1] mt-1.5">
+          ກຳລັງໂຫຼດຂໍ້ມູນຮ້ານຄ້າ...
+        </p>
       </div>
     );
   }
@@ -7429,14 +7846,28 @@ export default function App() {
                 ID: {adminSession.adminId || OWNER_ADMIN_ID} · ໂທ {adminSession.phone || '02097315462'}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={handleLogoutAdminMode}
-              className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 text-xs font-bold text-white btn-3d-red rounded-full shrink-0 cursor-pointer"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              <span>ອອກຈາກແອັດມິນ</span>
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={handleLogoutAdminMode}
+                className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 text-xs font-bold text-white btn-3d-red rounded-full shrink-0 cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>ອອກຈາກແອັດມິນ</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleSoftRefreshCurrentPage()}
+                disabled={isRefreshingPage}
+                title="ໂຫຼດຂໍ້ມູນໃໝ່"
+                aria-label="ໂຫຼດຂໍ້ມູນໃໝ່"
+                className="w-9 h-9 rounded-full bg-gradient-to-br from-white via-[#EEF7FF] to-[#D4EAFF] hover:from-white hover:to-[#C0E2FF] border border-white ring-1 ring-sky-200/80 shadow-[0_6px_16px_-4px_rgba(2,132,199,0.34)] flex items-center justify-center text-[#0369A1] transition-all active:scale-[0.95] disabled:opacity-70 shrink-0 cursor-pointer"
+              >
+                <RefreshCw
+                  className={`w-4 h-4 stroke-[2.5] ${isRefreshingPage ? 'animate-spin' : ''}`}
+                />
+              </button>
+            </div>
           </div>
         </header>
         <main className="relative z-10 flex-1 glass-surface-scope">
@@ -7554,6 +7985,14 @@ export default function App() {
   // STRICT AUTH GATE: Unauthenticated visitors see Contact Channels + Login/Register + Direct Admin Login
   // Unauthenticated users strictly see the Customer Login / Register Gate ONLY (Admin entry lives exclusively inside Profile)
   if (!currentCustomer) {
+    const sharedStoreForBanner = pendingSharedStoreId
+      ? stores.find(
+          (s) =>
+            s.id.toLowerCase() === pendingSharedStoreId.toLowerCase() ||
+            (s.shopCode &&
+              s.shopCode.toLowerCase() === pendingSharedStoreId.toLowerCase())
+        )?.name || pendingSharedStoreId
+      : null;
     return (
       <>
         <UnauthGateView
@@ -7568,6 +8007,9 @@ export default function App() {
           onGoogleCustomerSignIn={handleGoogleCustomerSignIn}
           onCopyContact={handleCopyContact}
           supportEmail={workspaceConfig.notifyEmail || googleUser?.email || undefined}
+          onRefresh={() => void handleSoftRefreshCurrentPage()}
+          isRefreshing={isRefreshingPage}
+          sharedStoreBannerName={sharedStoreForBanner}
         />
 
         <AuthGateModal
@@ -7654,6 +8096,9 @@ export default function App() {
         onNavigateView={(view) => {
           if (view === 'categories') {
             setCatalogStoreFilter(null);
+            if (window.location.pathname.startsWith('/store/')) {
+              window.history.replaceState({}, '', '/');
+            }
           }
           navigateTo(view);
         }}
@@ -7666,6 +8111,8 @@ export default function App() {
           setCartInitialStep('cart');
           setIsCartOpen(true);
         }}
+        onRefresh={() => void handleSoftRefreshCurrentPage()}
+        isRefreshing={isRefreshingPage}
         customerName={currentCustomer.fullName}
       />
 
@@ -7778,10 +8225,31 @@ export default function App() {
               products={products}
               stores={stores}
               selectedStore={catalogStoreFilter}
-              onClearStore={() => setCatalogStoreFilter(null)}
+              onClearStore={() => {
+                setCatalogStoreFilter(null);
+                if (window.location.pathname.startsWith('/store/')) {
+                  window.history.replaceState({}, '', '/');
+                }
+              }}
+              onShareStore={handleShareStoreLink}
               language={language}
-              onBack={handleGoBack}
-              onGoHome={() => navigateTo('home')}
+              onBack={() => {
+                if (catalogStoreFilter) {
+                  setCatalogStoreFilter(null);
+                  if (window.location.pathname.startsWith('/store/')) {
+                    window.history.replaceState({}, '', '/');
+                  }
+                  return;
+                }
+                handleGoBack();
+              }}
+              onGoHome={() => {
+                setCatalogStoreFilter(null);
+                if (window.location.pathname.startsWith('/store/')) {
+                  window.history.replaceState({}, '', '/');
+                }
+                navigateTo('home');
+              }}
               selectedCategory={catalogCategory}
               onSelectCategory={setCatalogCategory}
               selectedCollection={catalogCollection}
@@ -8006,14 +8474,9 @@ export default function App() {
                   addAddressToCustomer(currentCustomer.customerId, addr);
                 }}
                 onDeleteAddress={deleteCustomerAddress}
-                onSwitchToAdminMode={handleRequestSwitchToAdminMode}
-              />
-
-              <PaymentWalletSection
-                currentCustomer={currentCustomer}
-                language={language}
                 onAddBankAccount={handleAddCustomerBankAccount}
                 onDeleteBankAccount={handleDeleteCustomerBankAccount}
+                onSwitchToAdminMode={handleRequestSwitchToAdminMode}
               />
             </div>
           );

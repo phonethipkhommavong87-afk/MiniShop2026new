@@ -196,3 +196,93 @@ export function notifyKycSubmittedWebhook(params: {
     }
   );
 }
+
+export function notifyOrderStatusChangedWebhook(params: {
+  eventType:
+    | 'payment_approved'
+    | 'payment_rejected'
+    | 'order_stage_updated'
+    | 'order_received';
+  orderId: string;
+  customerName: string;
+  customerId?: string;
+  customerPhone: string;
+  itemsSummary: string;
+  total: number;
+  statusLabelLao: string;
+  shippingBranch?: string;
+  paymentMethodLabel?: string;
+  note?: string;
+}): Promise<boolean> {
+  const timeStr = new Date().toLocaleString('lo-LA');
+  const formattedTotal = `₭${Math.round(params.total || 0).toLocaleString('en-US')}`;
+  const icon =
+    params.eventType === 'payment_approved' || params.eventType === 'order_received'
+      ? '✅'
+      : params.eventType === 'payment_rejected'
+      ? '❌'
+      : '📦';
+  const subjectPrefix =
+    params.eventType === 'payment_approved'
+      ? `${icon} [Mini Shop] ອະນຸມັດການຊຳລະເງິນແລ້ວ #${params.orderId}`
+      : params.eventType === 'payment_rejected'
+      ? `${icon} [Mini Shop] ປະຕິເສດການຊຳລະເງິນ #${params.orderId}`
+      : params.eventType === 'order_received'
+      ? `${icon} [Mini Shop] ລູກຄ້າຢືນຢັນໄດ້ຮັບສິນຄ້າແລ້ວ #${params.orderId}`
+      : `${icon} [Mini Shop] ອັບເດດສະຖານະອໍເດີ້ #${params.orderId} — ${params.statusLabelLao}`;
+
+  const lines = [
+    `${subjectPrefix}`,
+    `ສະຖານະໃໝ່: ${params.statusLabelLao}`,
+    `ລູກຄ້າ: ${params.customerName} (${params.customerId || '-'}) · ໂທ ${params.customerPhone}`,
+    `ລາຍການສິນຄ້າ: ${params.itemsSummary}`,
+    `ຍອດເງິນ: ${formattedTotal}${params.paymentMethodLabel ? ` · ${params.paymentMethodLabel}` : ''}`,
+    ...(params.shippingBranch ? [`ການຈັດສົ່ງ: ${params.shippingBranch}`] : []),
+    ...(params.note ? [`ໝາຍເຫດ: ${params.note}`] : []),
+    `ເວລາ: ${timeStr}`,
+  ];
+
+  return sendGmailWebhookNotification(subjectPrefix, lines.join('\n'), {
+    eventType: params.eventType,
+    orderId: params.orderId,
+    customerId: params.customerId,
+    customerName: params.customerName,
+    customerPhone: params.customerPhone,
+    itemsSummary: params.itemsSummary,
+    shippingBranch: params.shippingBranch,
+    paymentMethodLabel: params.paymentMethodLabel,
+    total: params.total,
+    paymentStatus: params.statusLabelLao,
+    timestamp: timeStr,
+  });
+}
+
+export function notifyKycStatusChangedWebhook(params: {
+  status: 'approved' | 'rejected';
+  customerId: string;
+  customerName: string;
+  phone: string;
+  reason?: string;
+}): Promise<boolean> {
+  const timeStr = new Date().toLocaleString('lo-LA');
+  const isApproved = params.status === 'approved';
+  const subject = isApproved
+    ? `✅ [Mini Shop] ອະນຸມັດເອກະສານ KYC ສຳເລັດ — ${params.customerName} (${params.customerId})`
+    : `❌ [Mini Shop] ປະຕິເສດເອກະສານ KYC — ${params.customerName} (${params.customerId})`;
+  const lines = [
+    subject,
+    `ລູກຄ້າ: ${params.customerName} (${params.customerId})`,
+    `ເບີໂທ: ${params.phone}`,
+    `ສະຖານະໃໝ່: ${isApproved ? 'ຢືນຢັນຕົວຕົນສຳເລັດແລ້ວ' : 'ປະຕິເສດ — ໃຫ້ລູກຄ້າແກ້ໄຂໃໝ່'}`,
+    ...(params.reason ? [`ເຫດຜົນ: ${params.reason}`] : []),
+    `ເວລາ: ${timeStr}`,
+  ];
+  return sendGmailWebhookNotification(subject, lines.join('\n'), {
+    eventType: isApproved ? 'kyc_approved' : 'kyc_rejected',
+    customerId: params.customerId,
+    customerName: params.customerName,
+    customerPhone: params.phone,
+    paymentStatus: isApproved ? 'ຢືນຢັນສຳເລັດ' : 'ຖືກປະຕິເສດ',
+    timestamp: timeStr,
+  });
+}

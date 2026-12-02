@@ -1,5 +1,14 @@
 import React from 'react';
-import { Lock, LogIn, UserPlus, ShoppingBag, ShieldCheck, CheckCircle2 } from 'lucide-react';
+import {
+  Lock,
+  LogIn,
+  UserPlus,
+  ShoppingBag,
+  ShieldCheck,
+  CheckCircle2,
+  RefreshCw,
+  Store,
+} from 'lucide-react';
 import { STORE_LOGO_URL } from '../data/products';
 import { AmbientGlassBackground } from './AmbientGlassBackground';
 
@@ -9,17 +18,23 @@ interface UnauthGateViewProps {
   onGoogleCustomerSignIn?: () => Promise<void>;
   onCopyContact?: (label: string, value: string) => void;
   supportEmail?: string;
+  onRefresh?: () => void;
+  isRefreshing?: boolean;
+  sharedStoreBannerName?: string | null;
 }
 
 export const UnauthGateView: React.FC<UnauthGateViewProps> = ({
   onOpenLogin,
   onOpenRegister,
+  onRefresh,
+  isRefreshing = false,
+  sharedStoreBannerName,
 }) => {
   return (
     <div className="w-full min-h-screen flex flex-col bg-transparent text-[#0B2239] relative">
       <AmbientGlassBackground />
 
-      {/* Restricted Glass Top Bar: Customer Brand + Member Auth Actions Only */}
+      {/* Restricted Glass Top Bar: Customer Brand + Member Auth Actions + Top-Right Refresh */}
       <header className="sticky top-0 z-30 w-full bg-gradient-to-r from-white/82 via-[#EDF6FF]/82 to-[#DCF0FF]/82 backdrop-blur-2xl border-b border-white/90 shadow-[0_8px_28px_-10px_rgba(10,52,99,0.2)]">
         <div className="w-full max-w-none px-4 sm:px-6 lg:px-8 xl:px-10 h-16 flex items-center justify-between gap-2 sm:gap-4">
           <div className="flex items-center gap-2.5 whitespace-nowrap shrink-0">
@@ -53,6 +68,20 @@ export const UnauthGateView: React.FC<UnauthGateViewProps> = ({
               <UserPlus className="w-4 h-4 text-[#0284C7] shrink-0" />
               <span className="hidden xs:inline sm:inline">ລົງທະບຽນ</span>
             </button>
+            {onRefresh && (
+              <button
+                type="button"
+                onClick={onRefresh}
+                disabled={isRefreshing}
+                title="ໂຫຼດຂໍ້ມູນໃໝ່"
+                aria-label="ໂຫຼດຂໍ້ມູນໃໝ່"
+                className="w-9 h-9 rounded-full bg-gradient-to-br from-white via-[#EEF7FF] to-[#D4EAFF] hover:from-white hover:to-[#C0E2FF] border border-white ring-1 ring-sky-200/80 shadow-[0_6px_16px_-4px_rgba(2,132,199,0.34)] flex items-center justify-center text-[#0369A1] transition-all active:scale-[0.95] disabled:opacity-70 shrink-0 cursor-pointer"
+              >
+                <RefreshCw
+                  className={`w-4 h-4 stroke-[2.5] ${isRefreshing ? 'animate-spin' : ''}`}
+                />
+              </button>
+            )}
           </div>
         </div>
       </header>
@@ -60,6 +89,21 @@ export const UnauthGateView: React.FC<UnauthGateViewProps> = ({
       {/* Main Content: Glassmorphism Member Login/Register Gate + Lao Notice Card */}
       <main className="relative z-10 flex-1 py-8 sm:py-10 lg:py-12 flex items-center glass-surface-scope">
         <div className="w-full max-w-none px-4 sm:px-6 lg:px-8 xl:px-12">
+          {sharedStoreBannerName && (
+            <div className="mb-5 p-4 rounded-2xl bg-gradient-to-r from-sky-600 to-indigo-600 text-white shadow-lg flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
+                <Store className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-sky-100">
+                  ລິ້ງແຊຣ໌ໂປຣໄຟລ໌ຮ້ານຄ້າ
+                </p>
+                <p className="text-sm font-extrabold leading-snug">
+                  ກະລຸນາເຂົ້າສູ່ລະບົບ ຫຼື ລົງທະບຽນກ່ອນ ເພື່ອເຂົ້າຊົມຮ້ານ &ldquo;{sharedStoreBannerName}&rdquo; ທັນທີ
+                </p>
+              </div>
+            </div>
+          )}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 xl:gap-8 items-stretch">
             {/* Left: Member Access Gate */}
             <section className="lg:col-span-5 glass-panel rounded-3xl p-6 sm:p-8 space-y-6">

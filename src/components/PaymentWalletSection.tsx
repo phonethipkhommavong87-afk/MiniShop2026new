@@ -27,6 +27,7 @@ interface PaymentWalletSectionProps {
   language: AppLanguage;
   onAddBankAccount: (account: Omit<SavedBankAccount, 'id' | 'createdAt'>) => void;
   onDeleteBankAccount: (accountId: string) => void;
+  embedded?: boolean;
 }
 
 const DIGIT_REGEX = /[0-9\u0ED0-\u0ED9\u0E50-\u0E59]/;
@@ -38,6 +39,7 @@ export const PaymentWalletSection: React.FC<PaymentWalletSectionProps> = ({
   language,
   onAddBankAccount,
   onDeleteBankAccount,
+  embedded = false,
 }) => {
   const t = TRANSLATIONS[language];
   const savedAccounts = currentCustomer.bankAccounts || [];
@@ -124,11 +126,27 @@ export const PaymentWalletSection: React.FC<PaymentWalletSectionProps> = ({
   return (
     <section
       aria-label={t.walletTitle}
-      className="w-full max-w-none px-4 sm:px-6 lg:px-8 xl:px-10 pt-6 space-y-6"
+      className={
+        embedded
+          ? 'w-full space-y-4'
+          : 'w-full max-w-none px-4 sm:px-6 lg:px-8 xl:px-10 pt-6 space-y-6'
+      }
     >
-      <div className="glass-panel rounded-3xl p-6 sm:p-8 space-y-6">
+      <div
+        className={
+          embedded
+            ? 'space-y-4'
+            : 'glass-panel rounded-3xl p-6 sm:p-8 space-y-6'
+        }
+      >
         {/* Section Header with Wallet Logo */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-white/80">
+        <div
+          className={
+            embedded
+              ? 'flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-sky-100'
+              : 'flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-white/80'
+          }
+        >
           <div className="flex items-center gap-3.5 min-w-0">
             <WalletLogo className="w-12 h-12 shrink-0 drop-shadow-[0_6px_14px_rgba(2,132,199,0.28)]" />
             <div className="min-w-0">

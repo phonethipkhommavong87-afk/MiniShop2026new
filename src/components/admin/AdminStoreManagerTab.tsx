@@ -1647,6 +1647,42 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                 <button
                   type="button"
                   onClick={() => {
+                    const shareUrl = `${window.location.origin}/store/${encodeURIComponent(
+                      selectedStore.id
+                    )}`;
+                    const copyFallback = () => {
+                      const ta = document.createElement('textarea');
+                      ta.value = shareUrl;
+                      ta.style.position = 'fixed';
+                      ta.style.opacity = '0';
+                      document.body.appendChild(ta);
+                      ta.select();
+                      try {
+                        document.execCommand('copy');
+                      } catch {
+                        // ignore
+                      }
+                      document.body.removeChild(ta);
+                    };
+                    if (navigator.clipboard && navigator.clipboard.writeText) {
+                      navigator.clipboard.writeText(shareUrl).catch(copyFallback);
+                    } else {
+                      copyFallback();
+                    }
+                    setStoreFeedback(
+                      `ຄັດລອກລິ້ງແຊຣ໌ຮ້ານ "${selectedStore.name}" ແລ້ວ: ${shareUrl}`
+                    );
+                    window.setTimeout(() => setStoreFeedback(null), 4500);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-indigo-800 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  <Upload className="w-3.5 h-3.5 rotate-45" />
+                  <span>ແຊຣ໌ລິ້ງຮ້ານຄ້າ</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
                     setQuickRenameValue(selectedStore.name);
                     setIsQuickRenamingStore((v) => !v);
                   }}
