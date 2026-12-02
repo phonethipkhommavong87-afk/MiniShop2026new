@@ -57,6 +57,7 @@ import {
   getPresetDateRange,
   GoogleSheetsExportPayload,
 } from './FinanceReportFullscreenModal';
+import { MonthlyFinanceStackedChart } from './MonthlyFinanceStackedChart';
 
 export const DEFAULT_ADMIN_QR_IMAGE =
   '/assets/aistudio/WhatsApp_Image_2026-11-28_at_08.01.45_043ab09f.jpeg';
@@ -893,6 +894,16 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
             </p>
           </div>
         </div>
+
+        {/* 12-Month 3-Color Stacked Bar Chart (Admin, Store, and Game Top-Up) + Monthly Export to Google Sheets */}
+        <MonthlyFinanceStackedChart
+          orders={orders}
+          adminExpenses={adminExpenses}
+          products={products}
+          storeName={scopedStoreName}
+          isShopOwnerView={isShopOwnerView}
+          onExportToGoogleSheets={onExportFinanceReportToGoogleSheets}
+        />
 
         {/* Record Admin Expense Form */}
         <form

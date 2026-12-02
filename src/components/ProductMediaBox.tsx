@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Package, ZoomIn } from 'lucide-react';
+import { Heart, Package, ZoomIn } from 'lucide-react';
 import { AppLanguage, Product } from '../types/shop';
 import { TRANSLATIONS, getLocalizedProductName } from '../i18n/translations';
+import { useWishlist } from '../context/WishlistContext';
 import { RedDiscountBadge } from './RedDiscountBadge';
 import { ImageLightboxModal, LightboxImageItem } from './ImageLightboxModal';
 
@@ -18,6 +19,8 @@ export const ProductMediaBox: React.FC<ProductMediaBoxProps> = ({
 }) => {
   const [imgError, setImgError] = useState(false);
   const [showZoom, setShowZoom] = useState(false);
+  const { isWishlisted, toggleWishlist } = useWishlist();
+  const saved = isWishlisted(product.id);
   const t = TRANSLATIONS[language];
 
   const safeImage =
@@ -43,7 +46,7 @@ export const ProductMediaBox: React.FC<ProductMediaBoxProps> = ({
         className={`relative w-full overflow-hidden bg-white ${className}`}
       >
         {/* Top-Left Promo Badges: Red Discount & Buy 1 Get 1 */}
-        <div className="absolute top-2.5 left-2.5 z-20 flex flex-wrap items-center gap-1.5 pointer-events-none">
+        <div className="absolute top-2 left-2 z-20 flex flex-wrap items-center gap-1.5 pointer-events-none max-w-[46%]">
           {product.discountPercent && product.discountPercent > 0 && (
             <RedDiscountBadge discountPercent={product.discountPercent} />
           )}
@@ -54,7 +57,33 @@ export const ProductMediaBox: React.FC<ProductMediaBoxProps> = ({
           )}
         </div>
 
-        {/* 1-Tap Full-Screen Zoom Button across all stores & menus */}
+        {/* Top-Right Wishlist / Favorite Heart Button with Lao Label */}
+        <button
+          type="button"
+          data-wishlist-btn={product.id}
+          onClick={(e) => {
+            e.stopPropagation();
+            toggleWishlist(product);
+          }}
+          aria-label={saved ? 'ບັນທຶກເປັນລາຍການທີ່ມັກແລ້ວ' : 'ບັນທຶກເປັນລາຍການທີ່ມັກ'}
+          title={saved ? 'ບັນທຶກເປັນລາຍການທີ່ມັກແລ້ວ' : 'ບັນທຶກເປັນລາຍການທີ່ມັກ'}
+          className={`absolute top-2 right-2 z-20 inline-flex items-center gap-1 px-2 py-1 rounded-full text-[9px] sm:text-[10px] font-extrabold border shadow-xs md:backdrop-blur-xs transition-all active:scale-95 cursor-pointer max-w-[68%] ${
+            saved
+              ? 'bg-rose-600 text-white border-rose-400 shadow-rose-500/30'
+              : 'bg-white/92 hover:bg-rose-50 text-slate-800 hover:text-rose-700 border-white/90'
+          }`}
+        >
+          <Heart
+            className={`w-3 h-3 shrink-0 ${
+              saved ? 'fill-white text-white' : 'text-rose-500'
+            }`}
+          />
+          <span className="truncate">
+            {saved ? 'ບັນທຶກແລ້ວ' : 'ບັນທຶກເປັນລາຍການທີ່ມັກ'}
+          </span>
+        </button>
+
+        {/* 1-Tap Full-Screen Zoom Button (Bottom-Left so Top-Right stays dedicated to Wishlist Heart) */}
         {!imgError && safeImage && (
           <button
             type="button"
@@ -62,9 +91,9 @@ export const ProductMediaBox: React.FC<ProductMediaBoxProps> = ({
               e.stopPropagation();
               setShowZoom(true);
             }}
-            aria-label="Zoom product image"
-            title={language === 'th' ? 'คลิกดูรูปใหญ่และซูม' : 'ຄລິກເບິ່ງຮູບໃຫຍ່ ແລະ ຊູມ'}
-            className="absolute top-2 right-2 z-20 w-7 h-7 rounded-full bg-slate-900/60 hover:bg-sky-600 text-white flex items-center justify-center md:backdrop-blur-xs opacity-90 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition-opacity shadow-xs cursor-zoom-in"
+            aria-label="ຂະຫຍາຍຮູບສິນຄ້າ"
+            title="ຄລິກເບິ່ງຮູບໃຫຍ່ ແລະ ຊູມ"
+            className="absolute bottom-2 left-2 z-20 w-7 h-7 rounded-full bg-slate-900/60 hover:bg-sky-600 text-white flex items-center justify-center md:backdrop-blur-xs opacity-90 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition-opacity shadow-xs cursor-zoom-in"
           >
             <ZoomIn className="w-3.5 h-3.5" />
           </button>

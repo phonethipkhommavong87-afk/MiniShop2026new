@@ -58,6 +58,7 @@ interface ProductCatalogProps {
     variant: ProductVariant,
     selectedSize?: ProductSize
   ) => void;
+  cartQuantityByProductId?: Record<string, number>;
 }
 
 const PAGE_SIZE = 20;
@@ -80,6 +81,7 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
   onSelectProduct,
   onQuickAdd,
   onBuyNow,
+  cartQuantityByProductId = {},
 }) => {
   const { formatPrice } = useCurrency();
   const [internalCategory, setInternalCategory] = useState<ProductCategory>('all');
@@ -512,36 +514,51 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
                       </div>
 
                       <div className="pt-3 border-t border-white/75 grid grid-cols-2 gap-2.5">
-                        <button
-                          type="button"
-                          disabled={isOutOfStock}
-                          onClick={(e) => {
-                            if (
-                              product.productType === 'grouped' &&
-                              product.groupedItems &&
-                              product.groupedItems.length > 0
-                            ) {
-                              onSelectProduct(product);
-                              return;
-                            }
-                            onQuickAdd(
-                              product,
-                              product.variants[0],
-                              defaultSize,
-                              e.currentTarget.getBoundingClientRect()
-                            );
-                          }}
-                          className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-bold text-[#0B3B68] glass-capsule disabled:opacity-50 rounded-xl whitespace-nowrap cursor-pointer"
-                        >
-                          <ShoppingCart className="w-3.5 h-3.5 shrink-0 text-[#0284C7]" />
-                          <span>
-                            {product.productType === 'grouped' &&
-                            product.groupedItems &&
-                            product.groupedItems.length > 0
-                              ? 'ເລືອກສິນຄ້າໃນກຸ່ມ'
-                              : t.addToCartBtn}
-                          </span>
-                        </button>
+                        {(() => {
+                          const inCartQty = cartQuantityByProductId[product.id] || 0;
+                          const isGrouped =
+                            product.productType === 'grouped' &&
+                            Boolean(product.groupedItems && product.groupedItems.length > 0);
+                          return (
+                            <button
+                              type="button"
+                              data-catalog-add-cart={product.id}
+                              disabled={isOutOfStock}
+                              onClick={(e) => {
+                                if (isGrouped) {
+                                  onSelectProduct(product);
+                                  return;
+                                }
+                                onQuickAdd(
+                                  product,
+                                  product.variants[0],
+                                  defaultSize,
+                                  e.currentTarget.getBoundingClientRect()
+                                );
+                              }}
+                              className={`inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-bold disabled:opacity-50 rounded-xl whitespace-nowrap cursor-pointer transition-all active:scale-95 ${
+                                inCartQty > 0
+                                  ? 'bg-slate-950 hover:bg-slate-900 text-white border border-slate-800 shadow-sm'
+                                  : 'text-[#0B3B68] glass-capsule'
+                              }`}
+                            >
+                              <ShoppingCart
+                                className={`w-3.5 h-3.5 shrink-0 ${
+                                  inCartQty > 0 ? 'text-white' : 'text-[#0284C7]'
+                                }`}
+                              />
+                              <span>
+                                {isGrouped
+                                  ? inCartQty > 0
+                                    ? `ຢູ່ໃນກະຕ່າ (${inCartQty})`
+                                    : 'ເລືອກສິນຄ້າໃນກຸ່ມ'
+                                  : inCartQty > 0
+                                  ? `ຢູ່ໃນກະຕ່າ (${inCartQty})`
+                                  : t.addToCartBtn}
+                              </span>
+                            </button>
+                          );
+                        })()}
 
                         <button
                           type="button"

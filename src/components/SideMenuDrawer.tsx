@@ -4,12 +4,16 @@ import {
   ChevronRight,
   CornerUpLeft,
   Check,
+  Heart,
+  Settings,
 } from 'lucide-react';
 import { AppLanguage } from '../types/shop';
-import { LANGUAGE_OPTIONS, TRANSLATIONS } from '../i18n/translations';
+import { TRANSLATIONS } from '../i18n/translations';
 import { useCurrency } from '../context/CurrencyContext';
+import { useWishlist } from '../context/WishlistContext';
 
 export type DrawerSection =
+  | 'wishlist'
   | 'profile'
   | 'credit'
   | 'vouchers'
@@ -18,6 +22,7 @@ export type DrawerSection =
   | 'support'
   | 'language'
   | 'terms'
+  | 'settings'
   | 'shop_registration';
 
 interface SideMenuDrawerProps {
@@ -25,14 +30,15 @@ interface SideMenuDrawerProps {
   onClose: () => void;
   language: AppLanguage;
   onSelectSection: (section: DrawerSection) => void;
-  onSwitchAccount: () => void;
-  onLogout: () => void;
+  onSwitchAccount?: () => void;
+  onLogout?: () => void;
   customerName?: string;
   customerPhone?: string;
   customerAvatarUrl?: string;
   customerAvatarFrameColor?: string;
   storeCreditBalance?: number;
   savedVoucherCount?: number;
+  wishlistCount?: number;
   isKycVerified?: boolean;
   notificationCount?: number;
   shopApplicationStatus?: 'pending' | 'rejected' | 'approved' | null;
@@ -533,32 +539,24 @@ export const SideMenuDrawer: React.FC<SideMenuDrawerProps> = ({
   onClose,
   language,
   onSelectSection,
-  onSwitchAccount,
-  onLogout,
   customerName,
   customerPhone,
   customerAvatarUrl,
   customerAvatarFrameColor,
   storeCreditBalance = 0,
   savedVoucherCount = 0,
+  wishlistCount = 0,
   isKycVerified = false,
   notificationCount = 0,
   shopApplicationStatus = null,
 }) => {
-  const { currency, currencyOption, formatPrice } = useCurrency();
+  const { formatPrice } = useCurrency();
+  const { wishlistCount: ctxWishlistCount } = useWishlist();
+  const resolvedWishlistCount = wishlistCount || ctxWishlistCount;
 
   if (!open) return null;
 
   const t = TRANSLATIONS[language];
-  const currentLangOption = LANGUAGE_OPTIONS.find((l) => l.code === language);
-  const langShortCode =
-    language === 'lo'
-      ? 'LA'
-      : language === 'th'
-      ? 'TH'
-      : language === 'en'
-      ? 'EN'
-      : 'ZH';
 
   return (
     <div
@@ -569,6 +567,7 @@ export const SideMenuDrawer: React.FC<SideMenuDrawerProps> = ({
       onClick={onClose}
     >
       <aside
+        data-side-drawer="true"
         onClick={(e) => e.stopPropagation()}
         className="animate-drawer-slide relative w-[78vw] min-w-[292px] max-w-[368px] h-full rounded-r-[28px] bg-gradient-to-br from-white/97 via-[#EAF5FF]/96 to-[#D4E8FF]/95 md:from-white/95 md:via-[#EAF5FF]/92 md:to-[#D4E8FF]/90 backdrop-blur-md md:backdrop-blur-2xl border-r-[1.5px] border-white/85 shadow-[16px_0_48px_-8px_rgba(4,28,62,0.48),inset_0_1px_1px_rgba(255,255,255,0.95)] flex flex-col justify-between overflow-hidden touch-auto"
       >
@@ -577,14 +576,10 @@ export const SideMenuDrawer: React.FC<SideMenuDrawerProps> = ({
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 overflow-hidden"
         >
-          {/* Soft top-right azure glow orb */}
           <div className="hidden sm:block absolute -top-12 -right-12 w-56 h-56 rounded-full bg-gradient-to-br from-[#38BDF8]/35 via-[#3B82F6]/25 to-transparent blur-2xl" />
-          {/* Soft mid-left icy glow */}
           <div className="hidden sm:block absolute top-[36%] -left-16 w-48 h-48 rounded-full bg-gradient-to-tr from-[#60A5FA]/20 via-[#BAE6FD]/25 to-transparent blur-2xl" />
-          {/* Soft bottom-right deep navy-blue luminous haze */}
           <div className="hidden sm:block absolute -bottom-16 -right-10 w-64 h-64 rounded-full bg-gradient-to-tl from-[#1D4ED8]/24 via-[#0EA5E9]/18 to-transparent blur-3xl" />
 
-          {/* Flowing translucent curved ribbons */}
           <svg
             viewBox="0 0 360 780"
             preserveAspectRatio="none"
@@ -642,7 +637,6 @@ export const SideMenuDrawer: React.FC<SideMenuDrawerProps> = ({
             />
           </svg>
 
-          {/* Subtle inner right light-catching highlight edge */}
           <div className="absolute inset-y-0 right-0 w-[1.5px] bg-gradient-to-b from-white via-sky-200/70 to-white/60" />
         </div>
 
@@ -654,7 +648,6 @@ export const SideMenuDrawer: React.FC<SideMenuDrawerProps> = ({
               {t.menuDrawerTitle}
             </p>
 
-            {/* Redesigned Glassy Capsule Return Button */}
             <button
               type="button"
               onClick={onClose}
@@ -668,10 +661,8 @@ export const SideMenuDrawer: React.FC<SideMenuDrawerProps> = ({
           {/* User Profile Glass Header Card */}
           {customerName && (
             <div className="px-4 py-4 border-b border-sky-200/55 bg-white/65 md:bg-white/45 md:backdrop-blur-md flex items-center gap-3.5">
-              {/* Animated Luminous Avatar Frame + Glowing Green Status Dot */}
               <div className="relative shrink-0">
                 <div className="relative p-[2.5px] rounded-2xl overflow-hidden shadow-[0_8px_20px_-6px_rgba(2,132,199,0.45)]">
-                  {/* Animated subtle conic luminous halo */}
                   <span
                     aria-hidden="true"
                     className="animate-avatar-halo pointer-events-none absolute -inset-3 bg-[conic-gradient(from_0deg,#38BDF8,#2563EB,#93C5FD,#10B981,#38BDF8)] opacity-85"
@@ -703,7 +694,6 @@ export const SideMenuDrawer: React.FC<SideMenuDrawerProps> = ({
                   </div>
                 </div>
 
-                {/* Glowing Green Online / Verification Dot */}
                 <span
                   title={isKycVerified ? 'ຢືນຢັນສຳເລັດ' : 'ຍັງບໍ່ຢືນຢັນຕົວຕົນ'}
                   className={`absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full border-[2.5px] border-white ${
@@ -737,7 +727,35 @@ export const SideMenuDrawer: React.FC<SideMenuDrawerProps> = ({
 
           {/* Interactive 3D & Glassmorphism Navigation List */}
           <nav className="px-3 py-3 space-y-1.5" aria-label={t.menuDrawerTitle}>
-            {/* 1. Profile (ໂປຣໄຟລ໌) */}
+            {/* TOP ITEM: ລາຍການທີ່ມັກ (Wishlist / Favorite) */}
+            <button
+              type="button"
+              data-drawer-item="wishlist"
+              onClick={() => {
+                onClose();
+                onSelectSection('wishlist');
+              }}
+              className="group w-full min-h-[54px] px-3 py-2 rounded-2xl border border-rose-200/70 bg-rose-50/55 hover:border-rose-300 hover:bg-white/85 hover:shadow-[0_8px_22px_-8px_rgba(244,63,94,0.28)] active:scale-[0.985] flex items-center justify-between gap-2.5 text-left transition-all duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-rose-500"
+            >
+              <span className="flex items-center gap-3 min-w-0">
+                <IconMedallion tone="rose">
+                  <Heart className="w-5 h-5 fill-rose-500 text-rose-600 drop-shadow-[0_2px_4px_rgba(244,63,94,0.45)]" />
+                </IconMedallion>
+                <span className="text-[13.5px] sm:text-sm font-extrabold text-[#0D2847] group-hover:text-rose-700 truncate transition-colors">
+                  ລາຍການທີ່ມັກ
+                </span>
+              </span>
+              <span className="flex items-center gap-2 shrink-0">
+                {resolvedWishlistCount > 0 && (
+                  <span className="min-w-[24px] h-6 px-1.5 rounded-full bg-gradient-to-b from-[#FB7185] via-[#F43F5E] to-[#E11D48] text-white text-[11px] font-extrabold font-mono-tabular flex items-center justify-center border border-white/70 shadow-[0_4px_12px_-1px_rgba(244,63,94,0.65)]">
+                    {resolvedWishlistCount}
+                  </span>
+                )}
+                <ChevronRight className="w-4 h-4 text-rose-400 group-hover:text-rose-600 group-hover:translate-x-0.5 transition-all" />
+              </span>
+            </button>
+
+            {/* 2. Profile (ໂປຣໄຟລ໌) */}
             <button
               type="button"
               onClick={() => {
@@ -757,7 +775,7 @@ export const SideMenuDrawer: React.FC<SideMenuDrawerProps> = ({
               <ChevronRight className="w-4 h-4 text-sky-400/90 group-hover:text-sky-600 group-hover:translate-x-0.5 transition-all shrink-0" />
             </button>
 
-            {/* 2. Store Credit (ຍອດສະສົມ) */}
+            {/* 3. Store Credit (ຍອດສະສົມ) */}
             <button
               type="button"
               onClick={() => {
@@ -784,7 +802,7 @@ export const SideMenuDrawer: React.FC<SideMenuDrawerProps> = ({
               </span>
             </button>
 
-            {/* 3. Discount Vouchers (ບັດສ່ວນຫຼຸດ) */}
+            {/* 4. Discount Vouchers (ບັດສ່ວນຫຼຸດ) */}
             <button
               type="button"
               onClick={() => {
@@ -811,7 +829,7 @@ export const SideMenuDrawer: React.FC<SideMenuDrawerProps> = ({
               </span>
             </button>
 
-            {/* 4. Notifications (ການແຈ້ງເຕືອນ) */}
+            {/* 5. Notifications (ການແຈ້ງເຕືອນ) */}
             <button
               type="button"
               onClick={() => {
@@ -838,7 +856,7 @@ export const SideMenuDrawer: React.FC<SideMenuDrawerProps> = ({
               </span>
             </button>
 
-            {/* 5. Contact Service (ຕິດຕໍ່ສູນບໍລິການ) */}
+            {/* 6. Contact Service (ຕິດຕໍ່ສູນບໍລິການ) */}
             <button
               type="button"
               onClick={() => {
@@ -856,40 +874,6 @@ export const SideMenuDrawer: React.FC<SideMenuDrawerProps> = ({
                 </span>
               </span>
               <ChevronRight className="w-4 h-4 text-sky-400/90 group-hover:text-sky-600 group-hover:translate-x-0.5 transition-all shrink-0" />
-            </button>
-
-            {/* 6. Language & Currency (ປ່ຽນພາສາ ແລະ ສະກຸນເງິນ) */}
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                onSelectSection('language');
-              }}
-              className="group w-full min-h-[54px] px-3 py-2 rounded-2xl border border-transparent hover:border-white/90 hover:bg-white/75 hover:shadow-[0_8px_22px_-8px_rgba(14,116,214,0.28)] active:scale-[0.985] flex items-center justify-between gap-2 text-left transition-all duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-sky-600"
-            >
-              <span className="flex items-center gap-3 min-w-0">
-                <IconMedallion tone="blue">
-                  <Globe3DIcon />
-                </IconMedallion>
-                <span className="text-[13.5px] sm:text-sm font-bold text-[#0D2847] group-hover:text-[#0369A1] truncate transition-colors">
-                  {t.menuChangeLanguage}
-                </span>
-              </span>
-              <span className="flex items-center gap-1.5 shrink-0">
-                {/* Glassy Capsule Badges for LA & ₭ LAK */}
-                <span className="inline-flex items-center p-0.5 rounded-full bg-white/80 border border-white ring-1 ring-sky-200/75 shadow-[0_4px_12px_-3px_rgba(14,116,214,0.24),inset_0_1px_1px_rgba(255,255,255,0.95)]">
-                  <span
-                    title={currentLangOption?.nativeLabel}
-                    className="px-2 py-0.5 rounded-full bg-gradient-to-b from-[#E0F2FE] to-[#BAE6FD] text-[#0369A1] text-[10px] font-extrabold tracking-wide whitespace-nowrap"
-                  >
-                    {langShortCode}
-                  </span>
-                  <span className="px-2 py-0.5 text-[#0F2C4C] font-mono-tabular text-[10px] font-bold whitespace-nowrap">
-                    {currencyOption.symbol} {currency}
-                  </span>
-                </span>
-                <ChevronRight className="w-4 h-4 text-sky-400/90 group-hover:text-sky-600 group-hover:translate-x-0.5 transition-all shrink-0" />
-              </span>
             </button>
 
             {/* 7. Terms of Service (ເງື່ອນໄຂການໃຫ້ບໍລິການ) */}
@@ -912,7 +896,7 @@ export const SideMenuDrawer: React.FC<SideMenuDrawerProps> = ({
               <ChevronRight className="w-4 h-4 text-sky-400/90 group-hover:text-sky-600 group-hover:translate-x-0.5 transition-all shrink-0" />
             </button>
 
-            {/* 8. Featured Bottom Capsule CTA: Shop Registration (ສະໝັກຮ້ານຄ້າ) */}
+            {/* 8. Featured Capsule CTA: Shop Registration (ສະໝັກຮ້ານຄ້າ) */}
             <div className="pt-2 pb-1">
               <button
                 type="button"
@@ -922,7 +906,6 @@ export const SideMenuDrawer: React.FC<SideMenuDrawerProps> = ({
                 }}
                 className="group relative w-full min-h-[60px] px-3.5 py-2.5 rounded-[22px] bg-gradient-to-r from-[#CBE8FF]/85 via-[#E7F4FF]/92 to-[#C5E3FF]/85 hover:from-[#BFE2FF]/95 hover:via-[#EEF7FF] hover:to-[#B8DDFF]/95 active:scale-[0.985] border-[1.5px] border-[#60A5FA]/80 ring-1 ring-white/90 shadow-[0_12px_26px_-8px_rgba(2,132,199,0.42),inset_0_1.5px_2px_rgba(255,255,255,0.98)] flex items-center justify-between gap-2.5 text-left transition-all duration-200 overflow-hidden cursor-pointer focus-visible:outline-2 focus-visible:outline-sky-600"
               >
-                {/* Top specular glass sheen */}
                 <span
                   aria-hidden="true"
                   className="pointer-events-none absolute inset-x-3 top-0.5 h-5 rounded-full bg-gradient-to-b from-white/75 to-transparent"
@@ -960,46 +943,31 @@ export const SideMenuDrawer: React.FC<SideMenuDrawerProps> = ({
               </button>
             </div>
 
-            {/* Secondary Account Actions */}
-            <div className="mt-2 pt-2.5 border-t border-white/80 space-y-2">
-              {/* Switch Account (ການສະຫຼັບບັນຊີ) */}
+            {/* BOTTOM ITEM: ການຕັ້ງຄ່າ (Settings — contains Theme Mode, Language/Currency, Switch Account, Logout) */}
+            <div className="mt-2 pt-2.5 border-t border-white/80">
               <button
                 type="button"
+                data-drawer-item="settings"
                 onClick={() => {
                   onClose();
-                  onSwitchAccount();
+                  onSelectSection('settings');
                 }}
-                className="group w-full min-h-[54px] px-3 py-2 rounded-2xl border border-transparent hover:border-white/90 hover:bg-white/75 hover:shadow-[0_8px_22px_-8px_rgba(37,99,235,0.26)] active:scale-[0.985] flex items-center justify-between gap-2.5 text-left transition-all duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-sky-600"
+                className="group w-full min-h-[56px] px-3 py-2 rounded-2xl bg-white/75 hover:bg-white border border-sky-200/80 hover:border-sky-300 shadow-[0_6px_18px_-8px_rgba(14,116,214,0.28)] active:scale-[0.985] flex items-center justify-between gap-2.5 text-left transition-all duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-sky-600"
               >
                 <span className="flex items-center gap-3 min-w-0">
-                  <IconMedallion tone="blue">
-                    <Swap3DIcon />
+                  <IconMedallion tone="indigo">
+                    <Settings className="w-5 h-5 text-indigo-600 drop-shadow-[0_2px_4px_rgba(79,70,229,0.35)]" />
                   </IconMedallion>
-                  <span className="text-[13.5px] sm:text-sm font-bold text-[#0D2847] group-hover:text-[#0369A1] truncate transition-colors">
-                    {t.menuSwitchAccount}
-                  </span>
+                  <div className="min-w-0">
+                    <span className="block text-[13.5px] sm:text-sm font-extrabold text-[#0D2847] group-hover:text-indigo-700 truncate transition-colors">
+                      ການຕັ້ງຄ່າ
+                    </span>
+                    <span className="block text-[10px] text-slate-500 truncate">
+                      ໂໝດໜ້າຈໍ · ພາສາ · ສະຫຼັບບັນຊີ · ອອກຈາກລະບົບ
+                    </span>
+                  </div>
                 </span>
-                <ChevronRight className="w-4 h-4 text-sky-400/90 group-hover:text-sky-600 group-hover:translate-x-0.5 transition-all shrink-0" />
-              </button>
-
-              {/* Logout (ອອກຈາກລະບົບ) — Glossy Red Button */}
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onLogout();
-                }}
-                className="group w-full min-h-[54px] px-3 py-2 rounded-2xl bg-gradient-to-r from-[#FFE8EC]/90 via-[#FFF2F4]/92 to-[#FFDCE2]/85 hover:from-[#FFD9E0] hover:to-[#FFCCD6] border border-rose-200/95 ring-1 ring-white/85 shadow-[0_8px_20px_-8px_rgba(225,29,72,0.34),inset_0_1px_1px_rgba(255,255,255,0.95)] active:scale-[0.985] flex items-center justify-between gap-2.5 text-left transition-all duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-rose-500"
-              >
-                <span className="flex items-center gap-3 min-w-0">
-                  <IconMedallion tone="rose">
-                    <Logout3DIcon />
-                  </IconMedallion>
-                  <span className="text-[13.5px] sm:text-sm font-extrabold text-rose-700 group-hover:text-rose-800 truncate transition-colors">
-                    {t.menuLogout}
-                  </span>
-                </span>
-                <ChevronRight className="w-4 h-4 text-rose-400 group-hover:text-rose-600 group-hover:translate-x-0.5 transition-all shrink-0" />
+                <ChevronRight className="w-4 h-4 text-indigo-400 group-hover:text-indigo-600 group-hover:translate-x-0.5 transition-all shrink-0" />
               </button>
             </div>
           </nav>

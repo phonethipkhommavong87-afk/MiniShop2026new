@@ -176,6 +176,7 @@ interface PostLoginHomeViewProps {
     selectedSize?: ProductSize,
     selectedBrand?: string
   ) => void;
+  cartQuantityByProductId?: Record<string, number>;
 }
 
 export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
@@ -195,6 +196,7 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
   onSelectProduct,
   onQuickAdd,
   onBuyNow,
+  cartQuantityByProductId = {},
 }) => {
   const [activeSlide, setActiveSlide] = useState(0);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
@@ -1110,23 +1112,48 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
                   </div>
 
                   <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      disabled={isOutOfStock}
-                      onClick={(e) =>
-                        onQuickAdd(
-                          product,
-                          product.variants[0],
-                          defaultSize,
-                          e.currentTarget.getBoundingClientRect(),
-                          product.brandOptions?.[0]
-                        )
-                      }
-                      aria-label={`${t.addToCartBtn} ${localizedName}`}
-                      className="w-9 h-9 rounded-xl glass-capsule text-[#0284C7] disabled:opacity-40 flex items-center justify-center shrink-0 cursor-pointer"
-                    >
-                      <ShoppingCart className="w-4 h-4" />
-                    </button>
+                    {(() => {
+                      const inCartQty = cartQuantityByProductId[product.id] || 0;
+                      const isGrouped =
+                        product.productType === 'grouped' &&
+                        Boolean(product.groupedItems && product.groupedItems.length > 0);
+                      return (
+                        <button
+                          type="button"
+                          data-home-add-cart={product.id}
+                          disabled={isOutOfStock}
+                          onClick={(e) => {
+                            if (isGrouped) {
+                              onSelectProduct(product);
+                              return;
+                            }
+                            onQuickAdd(
+                              product,
+                              product.variants[0],
+                              defaultSize,
+                              e.currentTarget.getBoundingClientRect(),
+                              product.brandOptions?.[0]
+                            );
+                          }}
+                          aria-label={`${t.addToCartBtn} ${localizedName}`}
+                          className={`relative h-9 rounded-xl disabled:opacity-40 flex items-center justify-center shrink-0 cursor-pointer transition-all active:scale-95 ${
+                            inCartQty > 0
+                              ? 'px-2.5 gap-1 bg-slate-950 hover:bg-slate-900 text-white border border-slate-800 shadow-sm'
+                              : 'w-9 glass-capsule text-[#0284C7]'
+                          }`}
+                        >
+                          <ShoppingCart className="w-4 h-4 shrink-0" />
+                          {inCartQty > 0 && (
+                            <span
+                              data-cart-qty-badge={product.id}
+                              className="text-[11px] font-mono-tabular font-extrabold leading-none"
+                            >
+                              {inCartQty}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })()}
 
                     <button
                       type="button"

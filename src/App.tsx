@@ -217,11 +217,16 @@ import {
 } from './components/PaymentAcceptModal';
 import { PostLoginTermsModal } from './components/PostLoginTermsModal';
 import { LanguageCurrencyView } from './components/LanguageCurrencyView';
+import { WishlistView } from './components/WishlistView';
+import { SettingsView, AppThemeMode } from './components/SettingsView';
+import { SwipeableToast } from './components/SwipeableToast';
+import { WishlistProvider } from './context/WishlistContext';
 import { DEFAULT_ADMIN_QR_IMAGE } from './components/admin/AdminPaymentsTab';
 import { sanitizeImageUrl } from './utils/safeImage';
 
 type PostLoginView =
   | 'home'
+  | 'wishlist'
   | 'categories'
   | 'profile'
   | 'credit'
@@ -232,6 +237,7 @@ type PostLoginView =
   | 'notifications'
   | 'support'
   | 'language'
+  | 'settings'
   | 'terms';
 
 const STORAGE_KEYS = {
@@ -618,6 +624,28 @@ export default function App() {
   const [termsSessionKey, setTermsSessionKey] = useState(0);
   const [showSplashAd, setShowSplashAd] = useState(false);
   const [splashAdKey, setSplashAdKey] = useState(0);
+
+  // Dark Mode / Light Mode state persisted locally (Item 5)
+  const [themeMode, setThemeMode] = useState<AppThemeMode>(() => {
+    try {
+      return localStorage.getItem('minishop_theme_mode_v1') === 'dark'
+        ? 'dark'
+        : 'light';
+    } catch {
+      return 'light';
+    }
+  });
+
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.setAttribute('data-theme', themeMode);
+    }
+    try {
+      localStorage.setItem('minishop_theme_mode_v1', themeMode);
+    } catch {
+      // ignore storage errors
+    }
+  }, [themeMode]);
 
   // Language & Post-login Navigation & Coupon State
   const [language, setLanguage] = useState<AppLanguage>(() => {
@@ -7699,6 +7727,27 @@ export default function App() {
   };
 
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
+  const cartQuantityByProductId = cart.reduce<Record<string, number>>((acc, item) => {
+    const pid = item.product.id;
+    acc[pid] = (acc[pid] || 0) + item.quantity;
+    return acc;
+  }, {});
+  const handleConfirmThemeMode = (mode: AppThemeMode) => {
+    setThemeMode(mode);
+    if (typeof document !== 'undefined') {
+      document.documentElement.setAttribute('data-theme', mode);
+    }
+    try {
+      localStorage.setItem('minishop_theme_mode_v1', mode);
+    } catch {
+      // ignore storage errors
+    }
+    showToast(
+      mode === 'dark'
+        ? 'ປ່ຽນເປັນໂໝດມືດຮຽບຮ້ອຍແລ້ວ'
+        : 'ປ່ຽນເປັນໂໝດສະຫວ່າງຮຽບຮ້ອຍແລ້ວ'
+    );
+  };
   const activeOrderCount = orders.filter((order) => {
     const st = resolveOrderStage(order);
     return st !== 'delivered' && st !== 'cancelled';
@@ -7970,13 +8019,12 @@ export default function App() {
           />
         )}
         {toastMessage && (
-          <div
-            role="status"
-            aria-live="polite"
-            className="fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl bg-sky-950 text-white text-sm font-medium shadow-lg border border-sky-800"
+          <SwipeableToast
+            onDismiss={() => setToastMessage(null)}
+            className="fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl bg-sky-950 text-white text-sm font-medium shadow-lg border border-sky-800 max-w-sm"
           >
             {toastMessage}
-          </div>
+          </SwipeableToast>
         )}
       </div>
     );
@@ -8027,13 +8075,12 @@ export default function App() {
         />
 
         {toastMessage && (
-          <div
-            role="status"
-            aria-live="polite"
-            className="fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl bg-sky-950 text-white text-sm font-medium shadow-lg border border-sky-800"
+          <SwipeableToast
+            onDismiss={() => setToastMessage(null)}
+            className="fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl bg-sky-950 text-white text-sm font-medium shadow-lg border border-sky-800 max-w-sm"
           >
             {toastMessage}
-          </div>
+          </SwipeableToast>
         )}
       </>
     );
@@ -8046,6 +8093,10 @@ export default function App() {
   );
 
   return (
+    <WishlistProvider
+      customerKey={currentCustomer.customerId || currentCustomer.phone}
+      onNotify={showToast}
+    >
     <div className="w-full min-h-screen flex flex-col bg-transparent text-[#0B2239] relative">
       {/* Site-wide 3D Glassmorphism Fluid Gradient & Flowing Curves Backdrop */}
       <AmbientGlassBackground />
@@ -8053,36 +8104,42 @@ export default function App() {
       {/* Global SVG Filters to Recolor Product Objects Only (Keep Studio White Crisp) */}
       <ProductColorFiltersSvg />
 
-      {/* iPhone-style Top Notification Banner (Click to Jump Straight to Destination) */}
+      {/* iPhone-style Top Notification Banner (Swipe Up / Left / Right to Dismiss Visually Without Deleting) */}
       {bannerNotification && (
         <div className="fixed top-3 left-1/2 -translate-x-1/2 z-[90] w-[calc(100%-1.5rem)] max-w-md animate-cart-pop">
-          <button
-            type="button"
-            onClick={() => handleOpenNotification(bannerNotification)}
-            className="w-full text-left px-3.5 py-2.5 rounded-2xl bg-slate-900/95 text-white backdrop-blur-md shadow-2xl border border-white/15 flex items-center gap-3 hover:bg-slate-900 transition-colors"
+          <SwipeableToast
+            onDismiss={() => setBannerNotification(null)}
+            showCloseButton={true}
+            className="px-3 py-2 rounded-2xl bg-slate-900/95 text-white backdrop-blur-md shadow-2xl border border-white/15"
           >
-            <div className="relative w-9 h-9 rounded-xl bg-sky-500 text-white flex items-center justify-center shrink-0 font-bold text-sm">
-              <span>🔔</span>
-              {bannerNotification.count > 1 && (
-                <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold font-mono-tabular flex items-center justify-center border border-slate-900">
-                  {bannerNotification.count}
-                </span>
-              )}
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-xs font-bold text-white truncate">
-                  {bannerNotification.title[language]}
-                </p>
-                <span className="text-[10px] text-slate-400 font-mono-tabular shrink-0">
-                  {bannerNotification.timeLabel}
-                </span>
+            <button
+              type="button"
+              onClick={() => handleOpenNotification(bannerNotification)}
+              className="w-full text-left flex items-center gap-3 hover:opacity-95 transition-opacity cursor-pointer"
+            >
+              <div className="relative w-9 h-9 rounded-xl bg-sky-500 text-white flex items-center justify-center shrink-0 font-bold text-sm">
+                <span>🔔</span>
+                {bannerNotification.count > 1 && (
+                  <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold font-mono-tabular flex items-center justify-center border border-slate-900">
+                    {bannerNotification.count}
+                  </span>
+                )}
               </div>
-              <p className="text-[11px] text-slate-300 line-clamp-1 mt-0.5">
-                {bannerNotification.body[language]}
-              </p>
-            </div>
-          </button>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-bold text-white truncate">
+                    {bannerNotification.title[language]}
+                  </p>
+                  <span className="text-[10px] text-slate-400 font-mono-tabular shrink-0">
+                    {bannerNotification.timeLabel}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-300 line-clamp-1 mt-0.5">
+                  {bannerNotification.body[language]}
+                </p>
+              </div>
+            </button>
+          </SwipeableToast>
         </div>
       )}
 
@@ -8210,6 +8267,7 @@ export default function App() {
               navigateTo('categories');
             }}
             onSelectProduct={(p) => setSelectedProduct(p)}
+            cartQuantityByProductId={cartQuantityByProductId}
             onQuickAdd={(p, v, size, rect, brand) =>
               addToCart(p, v, 1, size, rect, false, brand)
             }
@@ -8256,6 +8314,7 @@ export default function App() {
               onSelectCollection={setCatalogCollection}
               searchQuery={catalogSearchQuery}
               onSearchChange={setCatalogSearchQuery}
+              cartQuantityByProductId={cartQuantityByProductId}
               onSelectProduct={(p) => setSelectedProduct(p)}
               onQuickAdd={(p, v, size, rect) => addToCart(p, v, 1, size, rect)}
               onBuyNow={(p, v, size) => handleBuyNow(p, v, 1, size)}
@@ -8422,6 +8481,40 @@ export default function App() {
             onBack={handleGoBack}
             onGoHome={() => navigateTo('home')}
             onStoreChatReply={handleStoreChatReply}
+          />
+        )}
+
+        {activeView === 'wishlist' && (
+          <WishlistView
+            products={products}
+            stores={stores}
+            language={language}
+            cartQuantityByProductId={cartQuantityByProductId}
+            onSelectProduct={(p) => setSelectedProduct(p)}
+            onQuickAdd={(p, v, size, rect, brand) =>
+              addToCart(p, v, 1, size, rect, false, brand)
+            }
+            onOpenCart={() => {
+              setCartFocusItemKey(null);
+              setCartHubTab('cart');
+              setCartInitialStep('cart');
+              setIsCartOpen(true);
+            }}
+            onBack={handleGoBack}
+            onGoHome={() => navigateTo('home')}
+          />
+        )}
+
+        {activeView === 'settings' && (
+          <SettingsView
+            language={language}
+            themeMode={themeMode}
+            onConfirmThemeMode={handleConfirmThemeMode}
+            onOpenLanguageCurrency={() => navigateTo('language')}
+            onSwitchAccount={handleSwitchAccount}
+            onLogout={handleLogoutCustomer}
+            onBack={handleGoBack}
+            onGoHome={() => navigateTo('home')}
           />
         )}
 
@@ -8696,6 +8789,7 @@ export default function App() {
         allProducts={products}
         stores={stores}
         language={language}
+        cartQuantityByProductId={cartQuantityByProductId}
         currentCustomerName={currentCustomer.fullName}
         onClose={() => setSelectedProduct(null)}
         onGoHome={() => {
@@ -8949,14 +9043,14 @@ export default function App() {
       <FlyToCartOverlay items={flyingCartItems} />
 
       {toastMessage && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl bg-sky-950 text-white text-sm font-medium shadow-lg border border-sky-800"
+        <SwipeableToast
+          onDismiss={() => setToastMessage(null)}
+          className="fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl bg-sky-950 text-white text-sm font-medium shadow-lg border border-sky-800 max-w-sm"
         >
           {toastMessage}
-        </div>
+        </SwipeableToast>
       )}
     </div>
+    </WishlistProvider>
   );
 }

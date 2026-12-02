@@ -17,6 +17,7 @@ import {
   ZoomIn,
   Store,
   Layers,
+  Heart,
 } from 'lucide-react';
 import { CreditCardCheckIcon, GradientSendIcon } from './ChatAndPayIcons';
 import {
@@ -48,6 +49,7 @@ import {
   SYSTEM_FEE_PER_ITEM,
 } from '../data/pricing';
 import { useCurrency } from '../context/CurrencyContext';
+import { useWishlist } from '../context/WishlistContext';
 
 interface ProductDetailModalProps {
   product: Product | null;
@@ -55,6 +57,7 @@ interface ProductDetailModalProps {
   stores?: StoreProfile[];
   language: AppLanguage;
   currentCustomerName?: string;
+  cartQuantityByProductId?: Record<string, number>;
   onClose: () => void;
   onGoHome: () => void;
   onSelectProduct: (product: Product) => void;
@@ -103,6 +106,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   stores,
   language,
   currentCustomerName,
+  cartQuantityByProductId = {},
   onClose,
   onGoHome,
   onSelectProduct,
@@ -112,6 +116,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   onBuyNow,
   onProductReviewPosted,
 }) => {
+  const { isWishlisted, toggleWishlist } = useWishlist();
   const [selectedVariantId, setSelectedVariantId] = useState<string>('');
   const [selectedSizeId, setSelectedSizeId] = useState<string>('');
   const [selectedBrand, setSelectedBrand] = useState<string>('');
@@ -122,6 +127,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   const [activeSlideIndex, setActiveSlideIndex] = useState<number>(0);
   const [isLightboxOpen, setIsLightboxOpen] = useState<boolean>(false);
   const [quantity, setQuantity] = useState<number>(1);
+  const [justAddedNotice, setJustAddedNotice] = useState<boolean>(false);
   const [historyStack, setHistoryStack] = useState<Product[]>([]);
   const [similarCount, setSimilarCount] = useState<number>(8);
   const [userReviewsMap, setUserReviewsMap] = useState<
@@ -613,8 +619,36 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                       )}
                     </div>
 
-                    {/* Top-right slide counter & zoom trigger */}
-                    <div className="absolute top-2.5 right-2.5 z-20 flex items-center gap-1.5">
+                    {/* Top-right wishlist heart, slide counter & zoom trigger */}
+                    <div className="absolute top-2.5 right-2.5 z-20 flex items-center gap-1.5 flex-wrap justify-end">
+                      {(() => {
+                        const saved = isWishlisted(product.id);
+                        return (
+                          <button
+                            type="button"
+                            data-pdp-wishlist-btn={product.id}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggleWishlist(product);
+                            }}
+                            aria-label={saved ? 'ບັນທຶກເປັນລາຍການທີ່ມັກແລ້ວ' : 'ບັນທຶກເປັນລາຍການທີ່ມັກ'}
+                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-extrabold border shadow-xs backdrop-blur-xs transition-all active:scale-95 cursor-pointer ${
+                              saved
+                                ? 'bg-rose-600 text-white border-rose-400'
+                                : 'bg-white/92 hover:bg-rose-50 text-slate-800 hover:text-rose-700 border-white/90'
+                            }`}
+                          >
+                            <Heart
+                              className={`w-3.5 h-3.5 shrink-0 ${
+                                saved ? 'fill-white text-white' : 'text-rose-500'
+                              }`}
+                            />
+                            <span>
+                              {saved ? 'ບັນທຶກແລ້ວ' : 'ບັນທຶກເປັນລາຍການທີ່ມັກ'}
+                            </span>
+                          </button>
+                        );
+                      })()}
                       {storeGallerySlides.length > 1 && (
                         <span className="px-2.5 py-1 rounded-full bg-slate-900/65 text-white text-[11px] font-mono-tabular font-bold backdrop-blur-xs">
                           {safeSlideIndex + 1} / {storeGallerySlides.length}
@@ -626,7 +660,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                           e.stopPropagation();
                           setIsLightboxOpen(true);
                         }}
-                        aria-label="Zoom image full screen"
+                        aria-label="ຂະຫຍາຍຮູບເຕັມຈໍ"
                         className="w-8 h-8 rounded-full bg-slate-900/65 hover:bg-sky-600 text-white flex items-center justify-center backdrop-blur-xs transition-colors"
                       >
                         <ZoomIn className="w-4 h-4" />
@@ -1224,66 +1258,92 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                 </div>
               </div>
 
-              <div className="flex flex-col sm:flex-row gap-2.5 pt-3 border-t border-sky-100">
-                <button
-                  type="button"
-                  disabled={isOutOfStock}
-                  onClick={(e) => {
-                    onAddToCart(
-                      effectiveProductForCart,
-                      effectiveVariant,
-                      quantity,
-                      effectiveSize,
-                      e.currentTarget.getBoundingClientRect(),
-                      effectiveBrand,
-                      !isSimpleProduct &&
-                        !isGroupedProduct &&
-                        Object.keys(resolvedCustomOptions).length > 0
-                        ? resolvedCustomOptions
-                        : undefined,
-                      !isSimpleProduct &&
-                        !isGroupedProduct &&
-                        customOptionsPriceDelta > 0
-                        ? customOptionsPriceDelta
-                        : undefined
+              <div className="space-y-2 pt-3 border-t border-sky-100">
+                {justAddedNotice && (
+                  <p className="text-xs font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-1.5 flex items-center gap-1.5">
+                    <Check className="w-3.5 h-3.5 shrink-0" />
+                    <span>
+                      ເພີ່ມສິນຄ້າໃສ່ກະຕ່າແລ້ວ — ທ່ານສາມາດເລືອກຊື້ຕໍ່ໄດ້ເລີຍ
+                    </span>
+                  </p>
+                )}
+                <div className="flex flex-col sm:flex-row gap-2.5">
+                  {(() => {
+                    const inCartQty = cartQuantityByProductId[product.id] || 0;
+                    return (
+                      <button
+                        type="button"
+                        data-pdp-add-cart={product.id}
+                        disabled={isOutOfStock}
+                        onClick={(e) => {
+                          onAddToCart(
+                            effectiveProductForCart,
+                            effectiveVariant,
+                            quantity,
+                            effectiveSize,
+                            e.currentTarget.getBoundingClientRect(),
+                            effectiveBrand,
+                            !isSimpleProduct &&
+                              !isGroupedProduct &&
+                              Object.keys(resolvedCustomOptions).length > 0
+                              ? resolvedCustomOptions
+                              : undefined,
+                            !isSimpleProduct &&
+                              !isGroupedProduct &&
+                              customOptionsPriceDelta > 0
+                              ? customOptionsPriceDelta
+                              : undefined
+                          );
+                          // Keep modal open (prevent page reset) so customer can continue selecting smoothly
+                          setJustAddedNotice(true);
+                          window.setTimeout(() => setJustAddedNotice(false), 2600);
+                        }}
+                        className={`flex-1 inline-flex items-center justify-center gap-2 px-4 py-3 text-sm font-bold border disabled:opacity-50 rounded-xl transition-all whitespace-nowrap cursor-pointer active:scale-[0.98] ${
+                          inCartQty > 0
+                            ? 'bg-slate-950 hover:bg-slate-900 text-white border-slate-900 shadow-sm'
+                            : 'text-sky-800 bg-sky-50 hover:bg-sky-100 border-sky-200'
+                        }`}
+                      >
+                        <ShoppingCart className="w-4 h-4 shrink-0" />
+                        <span>
+                          {inCartQty > 0
+                            ? `ຢູ່ໃນກະຕ່າ (${inCartQty}) · + ເພີ່ມອີກ`
+                            : t.addToCartBtn}
+                        </span>
+                      </button>
                     );
-                    onClose();
-                  }}
-                  className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-3 text-sm font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 disabled:opacity-50 rounded-xl transition-colors whitespace-nowrap"
-                >
-                  <ShoppingCart className="w-4 h-4 shrink-0" />
-                  <span>{t.addToCartBtn}</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={isOutOfStock}
-                  onClick={() => {
-                    onBuyNow(
-                      effectiveProductForCart,
-                      effectiveVariant,
-                      quantity,
-                      effectiveSize,
-                      effectiveBrand,
-                      !isSimpleProduct &&
-                        !isGroupedProduct &&
-                        Object.keys(resolvedCustomOptions).length > 0
-                        ? resolvedCustomOptions
-                        : undefined,
-                      !isSimpleProduct &&
-                        !isGroupedProduct &&
-                        customOptionsPriceDelta > 0
-                        ? customOptionsPriceDelta
-                        : undefined
-                    );
-                    onClose();
-                  }}
-                  className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-3 text-sm font-bold text-white bg-gradient-to-r from-sky-600 to-cyan-500 hover:from-sky-700 hover:to-cyan-600 disabled:opacity-50 rounded-xl shadow-xs transition-all whitespace-nowrap"
-                >
-                  <CreditCardCheckIcon className="w-5 h-5 shrink-0" />
-                  <span>
-                    {t.buyNowBtn} · {formatPrice(estimatedGrandTotal)}
-                  </span>
-                </button>
+                  })()}
+                  <button
+                    type="button"
+                    disabled={isOutOfStock}
+                    onClick={() => {
+                      onBuyNow(
+                        effectiveProductForCart,
+                        effectiveVariant,
+                        quantity,
+                        effectiveSize,
+                        effectiveBrand,
+                        !isSimpleProduct &&
+                          !isGroupedProduct &&
+                          Object.keys(resolvedCustomOptions).length > 0
+                          ? resolvedCustomOptions
+                          : undefined,
+                        !isSimpleProduct &&
+                          !isGroupedProduct &&
+                          customOptionsPriceDelta > 0
+                          ? customOptionsPriceDelta
+                          : undefined
+                      );
+                      onClose();
+                    }}
+                    className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-3 text-sm font-bold text-white bg-gradient-to-r from-sky-600 to-cyan-500 hover:from-sky-700 hover:to-cyan-600 disabled:opacity-50 rounded-xl shadow-xs transition-all whitespace-nowrap cursor-pointer"
+                  >
+                    <CreditCardCheckIcon className="w-5 h-5 shrink-0" />
+                    <span>
+                      {t.buyNowBtn} · {formatPrice(estimatedGrandTotal)}
+                    </span>
+                  </button>
+                </div>
               </div>
             </div>
           </div>

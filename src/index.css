@@ -103,6 +103,73 @@
 body {
   background: linear-gradient(145deg, #f4faff 0%, #e5f2ff 50%, #cfe4ff 100%);
   color: #0b2239;
+  transition: background-color 220ms ease, color 220ms ease;
+}
+
+/* Global Dark Mode Theme ([data-theme="dark"] on html element) */
+html[data-theme="dark"] body {
+  background: linear-gradient(145deg, #07101f 0%, #0b172b 52%, #111c33 100%) !important;
+  color: #e2e8f0 !important;
+}
+
+html[data-theme="dark"] .glass-panel,
+html[data-theme="dark"] .glass-card,
+html[data-theme="dark"] .glass-surface-scope > div > div.bg-white,
+html[data-theme="dark"] .glass-surface-scope .bg-white.rounded-2xl,
+html[data-theme="dark"] .glass-surface-scope .bg-white.rounded-3xl {
+  background: linear-gradient(155deg, rgba(15, 23, 42, 0.92) 0%, rgba(23, 37, 64, 0.88) 100%) !important;
+  border-color: rgba(56, 189, 248, 0.22) !important;
+  color: #e2e8f0 !important;
+  box-shadow: 0 14px 32px -12px rgba(0, 0, 0, 0.65) !important;
+}
+
+html[data-theme="dark"] .glass-capsule {
+  background: linear-gradient(180deg, rgba(30, 41, 59, 0.94) 0%, rgba(15, 23, 42, 0.92) 100%) !important;
+  border-color: rgba(56, 189, 248, 0.35) !important;
+  color: #e2e8f0 !important;
+}
+
+html[data-theme="dark"] .bg-white,
+html[data-theme="dark"] .bg-white\/95,
+html[data-theme="dark"] .bg-white\/90,
+html[data-theme="dark"] .bg-white\/85,
+html[data-theme="dark"] .bg-white\/80,
+html[data-theme="dark"] .bg-white\/75,
+html[data-theme="dark"] .bg-\[\#F8FCFF\],
+html[data-theme="dark"] .bg-\[\#F6FBFE\],
+html[data-theme="dark"] .bg-\[\#FAFDFF\] {
+  background-color: #0f172a !important;
+  border-color: rgba(51, 65, 85, 0.85) !important;
+}
+
+html[data-theme="dark"] .text-\[\#0A2540\],
+html[data-theme="dark"] .text-\[\#0B2239\],
+html[data-theme="dark"] .text-\[\#0D2847\],
+html[data-theme="dark"] .text-\[\#0B3B68\],
+html[data-theme="dark"] .text-slate-900,
+html[data-theme="dark"] .text-slate-800,
+html[data-theme="dark"] .text-sky-950,
+html[data-theme="dark"] .text-sky-900 {
+  color: #f1f5f9 !important;
+}
+
+html[data-theme="dark"] .text-slate-700,
+html[data-theme="dark"] .text-slate-600,
+html[data-theme="dark"] .text-slate-500 {
+  color: #94a3b8 !important;
+}
+
+html[data-theme="dark"] input,
+html[data-theme="dark"] select,
+html[data-theme="dark"] textarea {
+  background-color: #1e293b !important;
+  color: #f8fafc !important;
+  border-color: #334155 !important;
+}
+
+html[data-theme="dark"] aside[data-side-drawer="true"] {
+  background: linear-gradient(155deg, rgba(15, 23, 42, 0.98) 0%, rgba(17, 24, 39, 0.97) 100%) !important;
+  border-right-color: rgba(56, 189, 248, 0.25) !important;
 }
 
 @layer components {
