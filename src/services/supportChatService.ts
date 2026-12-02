@@ -463,7 +463,7 @@ export async function askSupportAiReply(params: {
   recentOrders?: OrderRecord[];
 }): Promise<string> {
   try {
-    const res = await fetch('/api/support-chat/ai-reply', {
+    const res = await fetch('/api/gemini', {
       method: 'POST',
       credentials: 'include',
       headers: {
@@ -471,6 +471,7 @@ export async function askSupportAiReply(params: {
         'X-Requested-With': 'XMLHttpRequest',
       },
       body: JSON.stringify({
+        action: 'support-chat',
         message: params.message,
         language: params.language,
         customerName: params.customerName || 'ລູກຄ້າ',

@@ -133,7 +133,7 @@ export const ProductImageScanModal: React.FC<ProductImageScanModalProps> = ({
       const { base64, mimeType, previewUrl: url } = await fileToResizedBase64(file);
       setPreviewUrl(url);
 
-      const response = await fetch('/api/scan-product', {
+      const response = await fetch('/api/gemini', {
         method: 'POST',
         credentials: 'include',
         headers: {
@@ -141,6 +141,7 @@ export const ProductImageScanModal: React.FC<ProductImageScanModalProps> = ({
           'X-Requested-With': 'XMLHttpRequest',
         },
         body: JSON.stringify({
+          action: 'scan-product',
           imageBase64: base64,
           mimeType,
           products: products.map((p) => ({

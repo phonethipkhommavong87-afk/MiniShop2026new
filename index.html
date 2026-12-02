@@ -4,6 +4,10 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#E5F2FF" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Mini Shop" />
+    <link rel="manifest" href="/manifest.json" />
     <link rel="icon" type="image/png" href="/assets/aistudio/IMG_6175_8e7a3a83.png" />
     <link rel="apple-touch-icon" href="/assets/aistudio/IMG_6175_8e7a3a83.png" />
     <title>Mini Shop — ຮ້ານຄ້າອອນລາຍສິນຄ້າໄລຟ໌ສະໄຕລ໌ໂທນສີຟ້າອ່ອນ</title>
@@ -16,6 +20,13 @@
   <body class="bg-[#F6FBFE] text-[#0F172A] antialiased selection:bg-[#BAE6FD] selection:text-[#0C4A6E]">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
+    <script>
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', function () {
+          navigator.serviceWorker.register('/service-worker.js').catch(function () {});
+        });
+      }
+    </script>
   </body>
 </html>
 
