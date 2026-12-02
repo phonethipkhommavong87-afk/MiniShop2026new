@@ -241,23 +241,33 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
   }, [homeCategory]);
 
   useEffect(() => {
+    let rafId: number | null = null;
     const handleScroll = () => {
-      const currentY = window.scrollY;
-      const lastY = lastScrollYRef.current;
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        const currentY = window.scrollY;
+        const lastY = lastScrollYRef.current;
 
-      if (currentY <= 300) {
-        setShowScrollUpMenu(false);
-      } else if (currentY < lastY - 6 && currentY > 360) {
-        setShowScrollUpMenu(true);
-      } else if (currentY > lastY + 12) {
-        setShowScrollUpMenu(false);
-      }
+        if (currentY <= 320) {
+          setShowScrollUpMenu((prev) => (prev ? false : prev));
+        } else if (currentY < lastY - 28 && currentY > 380) {
+          setShowScrollUpMenu((prev) => (prev ? prev : true));
+        } else if (currentY > lastY + 28) {
+          setShowScrollUpMenu((prev) => (prev ? false : prev));
+        }
 
-      lastScrollYRef.current = currentY;
+        if (Math.abs(currentY - lastY) >= 20 || currentY <= 320) {
+          lastScrollYRef.current = currentY;
+        }
+      });
     };
 
     window.addEventListener('scroll', handleScroll, { passive: true });
-    return () => window.removeEventListener('scroll', handleScroll);
+    return () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      window.removeEventListener('scroll', handleScroll);
+    };
   }, []);
 
   const eligible30Pool = useMemo(() => {
@@ -712,26 +722,26 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
         )}
 
         <div
-          className={`flex ${
+          className={`flex will-change-transform ${
             isDragging
               ? 'transition-none'
               : 'transition-transform duration-500 ease-out'
           }`}
           style={{
-            transform: `translateX(calc(-${safeActiveSlide * 100}% + ${dragOffsetPx}px))`,
+            transform: `translate3d(calc(-${safeActiveSlide * 100}% + ${dragOffsetPx}px), 0, 0)`,
           }}
         >
           {promoSlides.map((slide) => (
             <div
               key={slide.id}
-              className={`w-full shrink-0 bg-gradient-to-br ${slide.gradient} p-5 pb-9 sm:p-8 sm:pb-10 text-white relative overflow-hidden`}
+              className={`w-full shrink-0 h-[275px] sm:h-[310px] flex items-center bg-gradient-to-br ${slide.gradient} px-5 py-6 pb-9 sm:px-8 sm:py-8 sm:pb-10 text-white relative overflow-hidden`}
             >
               <div
                 aria-hidden="true"
                 className="pointer-events-none absolute -right-10 -bottom-12 w-48 h-48 rounded-full bg-white/15 blur-xl"
               />
 
-              <div className="relative z-10 flex items-center justify-between gap-4 sm:gap-8 pt-3 sm:pt-1">
+              <div className="relative z-10 w-full flex items-center justify-between gap-4 sm:gap-8">
                 <div className="space-y-2.5 sm:space-y-3 flex-1 min-w-0">
                   <div className="inline-flex items-center gap-2 flex-wrap">
                     <span className="rounded-lg bg-white/20 backdrop-blur-xs px-3 py-1 text-[11px] sm:text-xs font-medium text-white max-w-full truncate">
@@ -888,16 +898,12 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
                     type="button"
                     onClick={() => setActiveSlide(idx)}
                     aria-label={`Slide ${idx + 1}`}
-                    className={`rounded-full transition-all ${
-                      compact ? 'h-1.5' : 'h-2'
+                    className={`rounded-full transition-colors ${
+                      compact ? 'h-1.5 w-3' : 'h-2 w-4'
                     } ${
                       isActive
-                        ? compact
-                          ? 'w-5 bg-white'
-                          : 'w-6 bg-white'
-                        : compact
-                        ? 'w-1.5 bg-white/50 hover:bg-white/80'
-                        : 'w-2 bg-white/50 hover:bg-white/80'
+                        ? 'bg-white'
+                        : 'bg-white/40 hover:bg-white/75'
                     }`}
                   />
                 );

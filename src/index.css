@@ -8,9 +8,10 @@
   }
 
   html {
-    scroll-behavior: smooth;
     font-family: var(--font-sans);
     -webkit-tap-highlight-color: transparent;
+    overflow-x: clip;
+    overflow-anchor: auto;
   }
 
   button,
@@ -34,8 +35,7 @@
 }
 
 .product-card-opt {
-  content-visibility: auto;
-  contain-intrinsic-size: 280px 360px;
+  contain: layout style;
 }
 
 .tabular-nums {

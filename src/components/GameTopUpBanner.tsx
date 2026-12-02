@@ -425,13 +425,13 @@ export const GameTopUpBanner: React.FC<GameTopUpBannerProps> = ({
         className="relative rounded-3xl overflow-hidden shadow-[0_18px_40px_-14px_rgba(7,37,79,0.42)] border border-white/80 select-none touch-pan-y cursor-grab active:cursor-grabbing"
       >
         <div
-          className={`flex ${
+          className={`flex will-change-transform ${
             isDragging
               ? 'transition-none'
               : 'transition-transform duration-500 ease-out'
           }`}
           style={{
-            transform: `translateX(calc(-${safeIndex * 100}% + ${dragOffset}px))`,
+            transform: `translate3d(calc(-${safeIndex * 100}% + ${dragOffset}px), 0, 0)`,
           }}
         >
           {gameList.map((game) => {
@@ -443,7 +443,7 @@ export const GameTopUpBanner: React.FC<GameTopUpBannerProps> = ({
             return (
             <div
               key={game.id}
-              className={`w-full shrink-0 min-h-[195px] sm:min-h-[245px] lg:min-h-[275px] bg-gradient-to-r ${game.gradient} text-white relative overflow-hidden flex items-center`}
+              className={`w-full shrink-0 h-[230px] sm:h-[260px] lg:h-[285px] bg-gradient-to-r ${game.gradient} text-white relative overflow-hidden flex items-center`}
             >
               {/* Responsive Cover Game Background Image (no stretching or clipping distortion) */}
               {safeGameBg && (
@@ -578,7 +578,7 @@ export const GameTopUpBanner: React.FC<GameTopUpBannerProps> = ({
               <ChevronRight className="w-4 h-4" />
             </button>
 
-            {/* Slide dots */}
+            {/* Slide dots (fixed width to avoid layout reflow on slide change) */}
             <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 flex items-center gap-1.5 z-20">
               {gameList.map((game, idx) => (
                 <button
@@ -586,8 +586,10 @@ export const GameTopUpBanner: React.FC<GameTopUpBannerProps> = ({
                   type="button"
                   onClick={() => setActiveIndex(idx)}
                   aria-label={game.name}
-                  className={`h-1.5 rounded-full transition-all cursor-pointer ${
-                    idx === safeIndex ? 'w-6 bg-cyan-300' : 'w-1.5 bg-white/55 hover:bg-white/85'
+                  className={`h-1.5 w-3.5 rounded-full transition-colors cursor-pointer ${
+                    idx === safeIndex
+                      ? 'bg-cyan-300 opacity-100'
+                      : 'bg-white/40 hover:bg-white/75'
                   }`}
                 />
               ))}

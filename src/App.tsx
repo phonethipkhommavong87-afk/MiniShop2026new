@@ -1042,12 +1042,28 @@ export default function App() {
     adminAuthenticatedRef.current = adminSession.authenticated;
   }, [adminSession.authenticated]);
 
+  const sharedSnapshotDigestRef = useRef<Record<string, string>>({});
+
   const applySharedStorefrontSnapshot = useCallback(
     (shared?: SharedStorefrontSnapshot) => {
       if (!shared) return;
+      const digests = sharedSnapshotDigestRef.current;
+      const shouldUpdate = (key: string, value: unknown): boolean => {
+        try {
+          const next = JSON.stringify(value);
+          if (digests[key] === next) return false;
+          digests[key] = next;
+          return true;
+        } catch {
+          return true;
+        }
+      };
+
       if (Array.isArray(shared.stores) && shared.stores.length > 0) {
         const mergedStores = applyRemoteStores(shared.stores);
-        setStores(mergedStores);
+        if (shouldUpdate('stores', mergedStores)) {
+          setStores(mergedStores);
+        }
       }
       if (Array.isArray(shared.products) && shared.products.length > 0) {
         const defaultById = new Map(DEFAULT_PRODUCTS.map((p) => [p.id, p]));
@@ -1064,19 +1080,31 @@ export default function App() {
             }
             return p;
           });
-        setProducts(cleanedRemote);
+        if (shouldUpdate('products', cleanedRemote)) {
+          setProducts(cleanedRemote);
+        }
       }
       if (shared.bankSettings) {
-        setBankSettings(normalizeBankSettings(shared.bankSettings));
+        const normalizedBank = normalizeBankSettings(shared.bankSettings);
+        if (shouldUpdate('bankSettings', normalizedBank)) {
+          setBankSettings(normalizedBank);
+        }
       }
       if (Array.isArray(shared.vouchers) && shared.vouchers.length > 0) {
-        setVouchers(shared.vouchers);
+        if (shouldUpdate('vouchers', shared.vouchers)) {
+          setVouchers(shared.vouchers);
+        }
       }
       if (Array.isArray(shared.gameTopUps) && shared.gameTopUps.length > 0) {
-        setGameTopUps(normalizeGameTopUpList(shared.gameTopUps));
+        const normalizedGames = normalizeGameTopUpList(shared.gameTopUps);
+        if (shouldUpdate('gameTopUps', normalizedGames)) {
+          setGameTopUps(normalizedGames);
+        }
       }
       if (Array.isArray(shared.ads)) {
-        setPromoAds(shared.ads);
+        if (shouldUpdate('ads', shared.ads)) {
+          setPromoAds(shared.ads);
+        }
       }
     },
     []
@@ -1449,8 +1477,9 @@ export default function App() {
 
     void pullFromServer(true);
     const pollDelayMs =
-      adminSession.authenticated || Boolean(pendingPaymentOrderId) ? 2000 : 8000;
+      adminSession.authenticated || Boolean(pendingPaymentOrderId) ? 6000 : 15000;
     const pollInterval = window.setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
       void pullFromServer(false);
     }, pollDelayMs);
     const onFocusOrVisible = () => {
@@ -4065,17 +4094,18 @@ export default function App() {
   }, [refreshSheetData, workspaceConfig.spreadsheetId]);
 
   // Restore 7-day server-verified Admin Mode session on load (strict single-admin whitelist + Gmail Magic Link auto-login)
+  const initialEmailDeepLinkRef = useRef(emailDeepLink);
   useEffect(() => {
     fetchAdminSession().then((session) => {
       const valid = isValidWhitelistedAdminSession(session);
       setAdminSession(valid ? session : { authenticated: false });
-      if (valid && emailDeepLink) {
+      if (valid && initialEmailDeepLinkRef.current) {
         setActiveView('admin');
         setIsRestoringSession(false);
         void hydrateAdminFullSnapshot().catch(() => {});
       }
     });
-  }, [emailDeepLink, hydrateAdminFullSnapshot]);
+  }, [hydrateAdminFullSnapshot]);
 
   // Execute One-Click Approve / Reject / View deep-link from Gmail once Admin session & orders are ready
   useEffect(() => {

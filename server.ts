@@ -1720,7 +1720,13 @@ export function createApiApp(): express.Express {
     if (IS_VERCEL_SERVERLESS) {
       res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
       res.setHeader('Cache-Control', 'no-cache, no-transform');
-      res.write(`retry: 15000\ndata: ${JSON.stringify({ type: 'connected', ts: Date.now() })}\n\n`);
+      res.write(
+        `retry: 60000\ndata: ${JSON.stringify({
+          type: 'connected',
+          serverless: true,
+          ts: Date.now(),
+        })}\n\n`
+      );
       res.end();
       return;
     }

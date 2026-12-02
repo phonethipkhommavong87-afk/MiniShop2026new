@@ -15,6 +15,7 @@ export type RealtimeEventType =
 export interface RealtimeEventPayload {
   type: RealtimeEventType;
   ts: number;
+  serverless?: boolean;
   storeName?: string;
   shopType?: 'general' | 'game_topup';
   applicationId?: string;
@@ -29,6 +30,7 @@ const listeners = new Set<RealtimeListener>();
 let eventSource: EventSource | null = null;
 let reconnectTimer: number | null = null;
 let reconnectDelayMs = 1500;
+let sseDisabledByServerless = false;
 
 function clearReconnectTimer(): void {
   if (reconnectTimer !== null && typeof window !== 'undefined') {
@@ -51,7 +53,7 @@ function ensureConnection(): void {
   if (typeof window === 'undefined' || typeof EventSource === 'undefined') {
     return;
   }
-  if (listeners.size === 0) return;
+  if (sseDisabledByServerless || listeners.size === 0) return;
   if (eventSource && eventSource.readyState !== EventSource.CLOSED) {
     return;
   }
@@ -69,6 +71,20 @@ function ensureConnection(): void {
       if (!evt.data) return;
       try {
         const parsed = JSON.parse(evt.data) as RealtimeEventPayload;
+        if (parsed && parsed.serverless) {
+          // On Vercel serverless, SSE closes immediately; polling handles live sync cleanly.
+          sseDisabledByServerless = true;
+          clearReconnectTimer();
+          try {
+            es.close();
+          } catch {
+            // ignore close error
+          }
+          if (eventSource === es) {
+            eventSource = null;
+          }
+          return;
+        }
         if (parsed && typeof parsed.type === 'string') {
           dispatchEvent(parsed);
         }
@@ -86,10 +102,11 @@ function ensureConnection(): void {
       if (eventSource === es) {
         eventSource = null;
       }
+      if (sseDisabledByServerless) return;
       if (listeners.size > 0) {
         clearReconnectTimer();
         const delay = reconnectDelayMs;
-        reconnectDelayMs = Math.min(reconnectDelayMs * 1.7, 15000);
+        reconnectDelayMs = Math.min(reconnectDelayMs * 1.7, 30000);
         reconnectTimer = window.setTimeout(() => {
           reconnectTimer = null;
           ensureConnection();
