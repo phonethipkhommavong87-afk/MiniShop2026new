@@ -489,7 +489,7 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
     {
       id: 'stores',
       label: isEffectiveShopOwner ? 'ຈັດການຮ້ານຄ້າ & ສິນຄ້າຂອງຂ້ອຍ' : t.tabStores,
-      count: isEffectiveShopOwner ? visibleProducts.length : generalStores.length,
+      count: isEffectiveShopOwner ? visibleProducts.length : stores.length,
       icon: <Store className="w-3.5 h-3.5 shrink-0" />,
       shopOwnerAllowed: !isGameTopUpShopOwner,
     },
@@ -758,12 +758,16 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
                 <UserCog className="w-5 h-5" />
               </div>
               <div className="min-w-0">
-                <p className="text-xs font-bold uppercase tracking-wider text-sky-100">
-                  ໂໝດຄວບຄຸມບັນຊີເຈົ້າຂອງຮ້ານ (Super Admin Impersonation)
+                <p className="text-xs font-bold text-sky-100">
+                  ໂໝດເຂົ້າຈັດການຫຼັງບ້ານຮ້ານຄ້າ (ໂດຍສິດແອັດມິນຫຼັກ — ບໍ່ຕ້ອງໃສ່ລະຫັດຜ່ານ)
                 </p>
                 <p className="text-sm sm:text-base font-extrabold truncate">
-                  ກຳລັງຈັດການບັນຊີ: {impersonatingOwner.displayName} ({impersonatingOwner.phone}) · ຮ້ານ:{' '}
-                  {effectiveStoreName || impersonatingOwner.storeId}
+                  ກຳລັງເຂົ້າຈັດການຮ້ານ: {effectiveStoreName || impersonatingOwner.storeId}
+                  {impersonatingOwner.displayName &&
+                  impersonatingOwner.displayName !== effectiveStoreName
+                    ? ` · ເຈົ້າຂອງຮ້ານ: ${impersonatingOwner.displayName}`
+                    : ''}
+                  {impersonatingOwner.phone ? ` (${impersonatingOwner.phone})` : ''}
                 </p>
               </div>
             </div>
@@ -776,7 +780,7 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
               className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-white text-indigo-900 hover:bg-sky-50 text-xs font-extrabold shadow-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <ArrowLeft className="w-4 h-4 shrink-0" />
-              <span>ກັບສູ່ໂໝດແອັດມິນຫຼັກ</span>
+              <span>ກັບຄືນສູ່ໂໝດແອັດມິນຫຼັກ</span>
             </button>
           </div>
         )}
@@ -984,11 +988,11 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
           />
         )}
 
-        {/* TAB 2: Store Create/Delete/Search + Products (General Shops + Dedicated Add Game Shop Button) */}
+        {/* TAB 2: Store Create/Delete/Search + Products (All Approved & Active Shops) */}
         {activeTab === 'stores' && !isGameTopUpShopOwner && (
           <AdminStoreManagerTab
             language={language}
-            stores={isEffectiveShopOwner ? stores : generalStores}
+            stores={stores}
             products={products}
             onSaveStore={onSaveStore}
             onDeleteStore={isEffectiveShopOwner ? undefined : onDeleteStore}
@@ -1134,10 +1138,13 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
             language={language}
             currentRole={adminRole}
             stores={stores}
+            shopApplications={shopApplications}
             onFullShopOwnerCreated={onAdminFullShopOwnerCreated}
             onImpersonateShopOwner={(owner, targetTab) => {
               setImpersonatingOwner(owner);
-              setActiveTab(targetTab || 'orders');
+              const fallbackTab: AdminTabId =
+                owner.shopType === 'game_topup' ? 'game_topup' : 'stores';
+              setActiveTab(targetTab || fallbackTab);
             }}
           />
         )}

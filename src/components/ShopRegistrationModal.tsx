@@ -192,7 +192,7 @@ export const ShopRegistrationModal: React.FC<ShopRegistrationModalProps> = ({
   const [modalStep, setModalStep] = useState<'form' | 'summary' | 'agreement' | 'done'>(
     'form'
   );
-  const [agreementKeyword, setAgreementKeyword] = useState('');
+  const [acceptedAgreement, setAcceptedAgreement] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -201,7 +201,7 @@ export const ShopRegistrationModal: React.FC<ShopRegistrationModalProps> = ({
     if (!isOpen) return;
     setFormError(null);
     setModalStep('form');
-    setAgreementKeyword('');
+    setAcceptedAgreement(false);
 
     if (existingApplication) {
       setShopType(existingApplication.shopType === 'game_topup' ? 'game_topup' : 'general');
@@ -372,7 +372,7 @@ export const ShopRegistrationModal: React.FC<ShopRegistrationModalProps> = ({
   };
 
   const handleFinalSubmit = async () => {
-    if (agreementKeyword.trim() !== 'ຍອມຮັບ') return;
+    if (!acceptedAgreement) return;
     setIsSubmitting(true);
     setFormError(null);
     try {
@@ -725,7 +725,7 @@ export const ShopRegistrationModal: React.FC<ShopRegistrationModalProps> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      setAgreementKeyword('');
+                      setAcceptedAgreement(false);
                       setModalStep('agreement');
                     }}
                     className="px-3 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-extrabold shadow-sm cursor-pointer"
@@ -735,7 +735,7 @@ export const ShopRegistrationModal: React.FC<ShopRegistrationModalProps> = ({
                 </div>
               </div>
             ) : modalStep === 'agreement' ? (
-              /* STEP 2: Mandatory Lao Agreement typing exact "ຍອມຮັບ" */
+              /* STEP 2: Mandatory Lao Agreement Checkbox */
               <div className="space-y-4">
                 <div className="p-5 rounded-2xl bg-amber-50 border-2 border-amber-300 space-y-2.5">
                   <div className="flex items-center gap-2 text-amber-950 font-extrabold text-sm sm:text-base">
@@ -747,24 +747,34 @@ export const ShopRegistrationModal: React.FC<ShopRegistrationModalProps> = ({
                   </p>
                 </div>
 
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-bold text-slate-700">
-                    ກະລຸນາພິມຄຳວ່າ{' '}
-                    <span className="text-sky-700 font-extrabold">&quot;ຍອມຮັບ&quot;</span>{' '}
-                    ລົງໃນຊ່ອງດ້ານລຸ່ມເພື່ອຢືນຢັນການສົ່ງແບບຟອມ
-                  </label>
+                <label
+                  className={`flex items-start gap-3 p-4 rounded-2xl border-2 transition-colors cursor-pointer select-none ${
+                    acceptedAgreement
+                      ? 'border-emerald-500 bg-emerald-50/70 text-emerald-950'
+                      : 'border-sky-200 bg-white hover:border-sky-400 text-slate-800'
+                  }`}
+                >
                   <input
-                    type="text"
-                    value={agreementKeyword}
-                    onChange={(e) => setAgreementKeyword(e.target.value)}
-                    placeholder="ພິມຄຳວ່າ: ຍອມຮັບ"
-                    className={`w-full px-4 py-3 text-sm font-bold rounded-xl border-2 focus:outline-none ${
-                      agreementKeyword.trim() === 'ຍອມຮັບ'
-                        ? 'border-emerald-500 bg-emerald-50/40 text-emerald-900'
-                        : 'border-sky-200 bg-white text-slate-900 focus:border-sky-500'
-                    }`}
+                    type="checkbox"
+                    checked={acceptedAgreement}
+                    onChange={(e) => setAcceptedAgreement(e.target.checked)}
+                    className="mt-0.5 w-5 h-5 rounded-md border-2 border-sky-400 text-emerald-600 focus:ring-2 focus:ring-emerald-500 shrink-0 cursor-pointer"
                   />
-                </div>
+                  <div className="space-y-1">
+                    <span className="block text-sm font-extrabold">
+                      ຂ້ອຍຍອມຮັບເງື່ອນໄຂ
+                    </span>
+                    <span className="block text-xs text-slate-600 leading-relaxed">
+                      ຂ້ອຍໄດ້ກວດສອບຂໍ້ມູນທັງໝົດຖືກຕ້ອງແລ້ວ ແລະ ຍອມຮັບໃຫ້ພະນັກງານຕິດຕໍ່ກັບ ເພື່ອດຳເນີນການເປີດຮ້ານຄ້າໃນເວັບໄຊ MiniShop
+                    </span>
+                  </div>
+                </label>
+
+                {!acceptedAgreement && (
+                  <p className="text-[11px] font-semibold text-amber-700 text-center">
+                    ກະລຸນາຕິກຖືກໃນຊ່ອງ &quot;ຂ້ອຍຍອມຮັບເງື່ອນໄຂ&quot; ກ່ອນກົດສົ່ງແບບຟອມ
+                  </p>
+                )}
 
                 <div className="grid grid-cols-2 gap-2.5 pt-2">
                   <button
@@ -776,9 +786,9 @@ export const ShopRegistrationModal: React.FC<ShopRegistrationModalProps> = ({
                   </button>
                   <button
                     type="button"
-                    disabled={agreementKeyword.trim() !== 'ຍອມຮັບ' || isSubmitting}
+                    disabled={!acceptedAgreement || isSubmitting}
                     onClick={handleFinalSubmit}
-                    className="px-4 py-3 rounded-xl bg-sky-600 hover:bg-sky-700 disabled:bg-slate-300 text-white text-xs sm:text-sm font-extrabold shadow-sm cursor-pointer"
+                    className="px-4 py-3 rounded-xl bg-sky-600 hover:bg-sky-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-extrabold shadow-sm cursor-pointer"
                   >
                     {isSubmitting ? 'ກຳລັງສົ່ງຂໍ້ມູນ...' : 'ຢືນຢັນສົ່ງແບບຟອມສະໝັກຮ້ານຄ້າ'}
                   </button>

@@ -6198,11 +6198,39 @@ export default function App() {
         shopCode: payload.shopCode,
         password: payload.password,
       });
+      // Always persist the approved store locally first so cold serverless snapshots can never hide it
+      saveStoreProfile(res.store);
       const mergedStores =
         Array.isArray(res.stores) && res.stores.length > 0
           ? applyRemoteStores(res.stores)
           : saveStoreProfile(res.store);
       setStores(mergedStores);
+      void syncAdminStorefrontToServer({ stores: mergedStores });
+      if (isAppAdminUser(firebaseUserRef.current)) {
+        saveStoreToCloud(res.store).catch(() => {});
+      }
+
+      // Cache newly approved shop owner account locally so Admin Roles Manager shows it immediately
+      if (res.account) {
+        try {
+          const cached = readStorage<ManagedAdminAccount[]>(
+            'minishop_managed_admins_cache_v1',
+            []
+          );
+          const nextCached = [
+            res.account,
+            ...cached.filter(
+              (a) =>
+                a.id !== res.account.id &&
+                (!res.account.storeId || a.storeId !== res.account.storeId)
+            ),
+          ];
+          safeWriteStorage('minishop_managed_admins_cache_v1', nextCached, 400_000);
+        } catch {
+          // ignore storage errors
+        }
+      }
+
       setShopApplications((prev) => {
         const next = prev.map((a) =>
           a.id === res.application.id ? res.application : a
@@ -6239,6 +6267,29 @@ export default function App() {
     }) => {
       const mergedStores = saveStoreProfile(payload.store);
       setStores(mergedStores);
+      void syncAdminStorefrontToServer({ stores: mergedStores });
+      if (isAppAdminUser(firebaseUserRef.current)) {
+        saveStoreToCloud(payload.store).catch(() => {});
+      }
+      if (payload.account) {
+        try {
+          const cached = readStorage<ManagedAdminAccount[]>(
+            'minishop_managed_admins_cache_v1',
+            []
+          );
+          const nextCached = [
+            payload.account,
+            ...cached.filter(
+              (a) =>
+                a.id !== payload.account.id &&
+                (!payload.account.storeId || a.storeId !== payload.account.storeId)
+            ),
+          ];
+          safeWriteStorage('minishop_managed_admins_cache_v1', nextCached, 400_000);
+        } catch {
+          // ignore storage errors
+        }
+      }
       setShopApplications((prev) => {
         const next = [
           payload.application,

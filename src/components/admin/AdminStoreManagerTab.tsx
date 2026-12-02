@@ -648,12 +648,19 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
   const filteredStores = useMemo(() => {
     const q = storeQuery.trim().toLowerCase();
     if (!q) return visibleStores;
-    return visibleStores.filter(
-      (s) =>
+    return visibleStores.filter((s) => {
+      const typeLabel = s.shopType === 'game_topup' ? 'ຮ້ານເຕີມເກມ game topup' : 'ຮ້ານທົ່ວໄປ general';
+      return (
         s.name.toLowerCase().includes(q) ||
         s.id.toLowerCase().includes(q) ||
-        (s.city[language] || '').toLowerCase().includes(q)
-    );
+        (s.shopCode || '').toLowerCase().includes(q) ||
+        (s.city[language] || '').toLowerCase().includes(q) ||
+        (s.city.lo || '').toLowerCase().includes(q) ||
+        (s.city.th || '').toLowerCase().includes(q) ||
+        (s.city.en || '').toLowerCase().includes(q) ||
+        typeLabel.toLowerCase().includes(q)
+      );
+    });
   }, [visibleStores, storeQuery, language]);
 
   const storeProducts = useMemo(() => {

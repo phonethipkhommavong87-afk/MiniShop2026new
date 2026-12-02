@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Camera,
   CheckCircle2,
@@ -14,6 +14,7 @@ import {
   MapPin,
   Plus,
   RefreshCw,
+  Search,
   Shield,
   ShieldAlert,
   ShieldCheck,
@@ -49,11 +50,17 @@ import {
 } from '../../services/adminAuthService';
 import { adminCreateFullShopOwnerOnServer } from '../../services/accountSyncService';
 
+const MANAGED_ADMINS_CACHE_KEY = 'minishop_managed_admins_cache_v1';
+
 interface AdminRolesManagerTabProps {
   language: AppLanguage;
   currentRole: AdminRole;
   stores: StoreProfile[];
-  onImpersonateShopOwner: (owner: ManagedAdminAccount, initialTab?: 'orders' | 'stores' | 'payments' | 'chats') => void;
+  shopApplications?: ShopApplicationRecord[];
+  onImpersonateShopOwner: (
+    owner: ManagedAdminAccount,
+    initialTab?: 'orders' | 'stores' | 'game_topup' | 'payments' | 'chats'
+  ) => void;
   onFullShopOwnerCreated?: (payload: {
     account: ManagedAdminAccount;
     store: StoreProfile;
@@ -64,11 +71,14 @@ interface AdminRolesManagerTabProps {
 export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
   currentRole,
   stores,
+  shopApplications = [],
   onImpersonateShopOwner,
   onFullShopOwnerCreated,
 }) => {
   const isSuperAdmin = currentRole === 'super_admin';
   const [accounts, setAccounts] = useState<ManagedAdminAccount[]>([]);
+  const [listSearch, setListSearch] = useState('');
+  const [listFilter, setListFilter] = useState<'all' | 'admins' | 'stores'>('all');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -149,19 +159,51 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
   const loadAccounts = useCallback(async () => {
     setLoading(true);
     setError(null);
+    let cached: ManagedAdminAccount[] = [];
     try {
-      const list = await fetchManagedAdminAccounts();
-      setAccounts(list);
+      const raw = localStorage.getItem(MANAGED_ADMINS_CACHE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) cached = parsed as ManagedAdminAccount[];
+      }
+    } catch {
+      cached = [];
+    }
+    try {
+      const remoteList = await fetchManagedAdminAccounts();
+      const byKey = new Map<string, ManagedAdminAccount>();
+      cached.forEach((a) => {
+        if (a && a.id) byKey.set(a.id, a);
+      });
+      remoteList.forEach((a) => {
+        if (a && a.id) byKey.set(a.id, a);
+      });
+      const merged = Array.from(byKey.values());
+      setAccounts(merged);
+      try {
+        localStorage.setItem(MANAGED_ADMINS_CACHE_KEY, JSON.stringify(merged));
+      } catch {
+        // ignore storage quota errors
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'ບໍ່ສາມາດໂຫຼດລາຍຊື່ຜູ້ດູແລລະບົບໄດ້');
+      if (cached.length > 0) {
+        setAccounts(cached);
+      } else {
+        setError(err instanceof Error ? err.message : 'ບໍ່ສາມາດໂຫຼດລາຍຊື່ຜູ້ດູແລລະບົບໄດ້');
+      }
     } finally {
       setLoading(false);
     }
   }, []);
 
+  const approvedShopAppsCount = useMemo(
+    () => shopApplications.filter((a) => a.status === 'approved').length,
+    [shopApplications]
+  );
+
   useEffect(() => {
     void loadAccounts();
-  }, [loadAccounts]);
+  }, [loadAccounts, stores.length, approvedShopAppsCount]);
 
   useEffect(() => {
     if (!newStoreId && stores[0]?.id) {
@@ -409,9 +451,15 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
         status: editingAccount.status === 'pending_approval' ? undefined : editStatus,
         newPassword: editNewPassword.trim() || undefined,
       });
-      setAccounts((prev) =>
-        prev.map((acc) => (acc.id === updated.id ? updated : acc))
-      );
+      setAccounts((prev) => {
+        const next = prev.map((acc) => (acc.id === updated.id ? updated : acc));
+        try {
+          localStorage.setItem(MANAGED_ADMINS_CACHE_KEY, JSON.stringify(next));
+        } catch {
+          // ignore
+        }
+        return next;
+      });
       setEditingAccount(null);
       setFeedback(`ອັບເດດຂໍ້ມູນບັນຊີ "${updated.displayName}" ຮຽບຮ້ອຍແລ້ວ`);
     } catch (err) {
@@ -425,7 +473,15 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
     setError(null);
     try {
       await deleteManagedAdminAccount(id);
-      setAccounts((prev) => prev.filter((a) => a.id !== id));
+      setAccounts((prev) => {
+        const next = prev.filter((a) => a.id !== id);
+        try {
+          localStorage.setItem(MANAGED_ADMINS_CACHE_KEY, JSON.stringify(next));
+        } catch {
+          // ignore
+        }
+        return next;
+      });
       setConfirmDeleteId(null);
       setFeedback('ລົບບັນຊີອອກຈາກລະບົບຮຽບຮ້ອຍແລ້ວ');
     } catch (err) {
@@ -435,6 +491,130 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
 
   const pendingAccounts = accounts.filter((a) => a.status === 'pending_approval');
   const activeOrSuspendedAccounts = accounts.filter((a) => a.status !== 'pending_approval');
+
+  const handleEnterStoreBackend = useCallback(
+    (targetAccount: ManagedAdminAccount) => {
+      const targetTab =
+        targetAccount.shopType === 'game_topup' ? 'game_topup' : 'stores';
+      onImpersonateShopOwner(targetAccount, targetTab);
+    },
+    [onImpersonateShopOwner]
+  );
+
+  // Unified sequential list: Admins first, followed immediately by all Approved & Active Stores
+  const unifiedDirectoryRows = useMemo(() => {
+    const adminRows: Array<{
+      rowKey: string;
+      kind: 'admin' | 'store';
+      account: ManagedAdminAccount;
+      store?: StoreProfile;
+      hasServerAccount: boolean;
+    }> = [];
+    const storeRows: Array<{
+      rowKey: string;
+      kind: 'admin' | 'store';
+      account: ManagedAdminAccount;
+      store?: StoreProfile;
+      hasServerAccount: boolean;
+    }> = [];
+
+    const storeById = new Map(stores.map((s) => [s.id, s]));
+    const matchedStoreIds = new Set<string>();
+
+    // 1. Add all Admin accounts (Super Admin first, then Sub-Admins)
+    activeOrSuspendedAccounts
+      .filter((a) => a.role !== 'shop_owner')
+      .sort((a, b) => Number(Boolean(b.isSuperAdmin)) - Number(Boolean(a.isSuperAdmin)))
+      .forEach((acc) => {
+        adminRows.push({
+          rowKey: `admin-${acc.id}`,
+          kind: 'admin',
+          account: acc,
+          hasServerAccount: true,
+        });
+      });
+
+    // 2. Add all Shop Owner accounts (linked to their StoreProfile)
+    activeOrSuspendedAccounts
+      .filter((a) => a.role === 'shop_owner')
+      .forEach((acc) => {
+        const linkedStore = acc.storeId ? storeById.get(acc.storeId) : undefined;
+        if (acc.storeId) matchedStoreIds.add(acc.storeId);
+        storeRows.push({
+          rowKey: `owner-${acc.id}`,
+          kind: 'store',
+          account: {
+            ...acc,
+            storeName: linkedStore?.name || acc.storeName || acc.displayName,
+            logoUrl: linkedStore?.logoUrl || acc.logoUrl,
+            shopType: linkedStore?.shopType || acc.shopType || 'general',
+          },
+          store: linkedStore,
+          hasServerAccount: true,
+        });
+      });
+
+    // 3. Append any approved / active StoreProfile from props.stores not yet in managedAccounts
+    stores.forEach((store) => {
+      if (matchedStoreIds.has(store.id)) return;
+      const matchedApp = shopApplications.find(
+        (app) => app.status === 'approved' && app.approvedStoreId === store.id
+      );
+      const syntheticOwner: ManagedAdminAccount = {
+        id: `store-impersonate-${store.id}`,
+        adminId: store.shopCode || matchedApp?.approvedShopCode || store.id,
+        shopCode: store.shopCode || matchedApp?.approvedShopCode,
+        phone: matchedApp?.phone || '',
+        displayName: matchedApp?.ownerFullName || store.name,
+        role: 'shop_owner',
+        storeId: store.id,
+        storeName: store.name,
+        shopType: store.shopType || 'general',
+        logoUrl: store.logoUrl,
+        bannerUrl: store.bannerUrl,
+        bankId: matchedApp?.bankId,
+        bankName: matchedApp?.bankName,
+        bankAccountName: matchedApp?.bankAccountName,
+        bankAccountNumber: matchedApp?.bankAccountNumber,
+        status: store.paused ? 'suspended' : 'active',
+        createdAt: matchedApp?.createdTimestamp || Date.now(),
+        updatedAt: Date.now(),
+      };
+      storeRows.push({
+        rowKey: `store-${store.id}`,
+        kind: 'store',
+        account: syntheticOwner,
+        store,
+        hasServerAccount: false,
+      });
+    });
+
+    const combined = [...adminRows, ...storeRows];
+    const q = listSearch.trim().toLowerCase();
+    return combined.filter((row) => {
+      if (listFilter === 'admins' && row.kind !== 'admin') return false;
+      if (listFilter === 'stores' && row.kind !== 'store') return false;
+      if (!q) return true;
+      const a = row.account;
+      return (
+        (a.displayName || '').toLowerCase().includes(q) ||
+        (a.storeName || '').toLowerCase().includes(q) ||
+        (a.shopCode || '').toLowerCase().includes(q) ||
+        (a.adminId || '').toLowerCase().includes(q) ||
+        (a.phone || '').toLowerCase().includes(q) ||
+        (a.storeId || '').toLowerCase().includes(q)
+      );
+    });
+  }, [activeOrSuspendedAccounts, stores, shopApplications, listSearch, listFilter]);
+
+  const totalAdminCount = activeOrSuspendedAccounts.filter((a) => a.role !== 'shop_owner').length;
+  const totalStoreCount = useMemo(() => {
+    const ids = new Set<string>(stores.map((s) => s.id));
+    activeOrSuspendedAccounts
+      .filter((a) => a.role === 'shop_owner' && a.storeId)
+      .forEach((a) => ids.add(a.storeId!));
+    return ids.size;
+  }, [activeOrSuspendedAccounts, stores]);
 
   return (
     <div className="space-y-5">
@@ -1044,18 +1224,78 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
         </div>
       )}
 
-      {/* Active & Managed Accounts Compact Horizontal Table */}
+      {/* Unified Admins & All Stores Sequential List */}
       <div className="bg-white border border-sky-200 rounded-2xl overflow-hidden shadow-xs">
-        <div className="px-5 py-3.5 bg-[#F4FAFF] border-b border-sky-100 flex items-center justify-between">
-          <div>
-            <h3 className="text-sm font-bold text-sky-950">
-              ລາຍຊື່ບັນຊີຜູ້ດູແລລະບົບ ແລະ ເຈົ້າຂອງຮ້ານ ({activeOrSuspendedAccounts.length})
-            </h3>
-            <p className="text-[11px] text-slate-500">
-              ກົດທີ່ແຖວເພື່ອເປີດເບິ່ງຂໍ້ມູນລະອຽດ, ບັນຊີທະນາຄານ ແລະ ເອກະສານຍ້ອນຫຼັງ
-            </p>
+        <div className="px-5 py-4 bg-[#F4FAFF] border-b border-sky-100 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-bold text-sky-950">
+                ລາຍຊື່ແອັດມິນ ແລະ ຮ້ານຄ້າທັງໝົດ ({totalAdminCount + totalStoreCount})
+              </h3>
+              <p className="text-[11px] text-slate-600">
+                ຄລິກທີ່ຊື່ຮ້ານຄ້າ ເພື່ອເຂົ້າສູ່ລະບົບຫຼັງບ້ານຂອງຮ້ານນັ້ນທັນທີ (ບໍ່ຕ້ອງປ້ອນລະຫັດຜ່ານ)
+              </p>
+            </div>
+            {loading && <span className="text-xs text-slate-400">ກຳລັງໂຫຼດ...</span>}
           </div>
-          {loading && <span className="text-xs text-slate-400">ກຳລັງໂຫຼດ...</span>}
+
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+            <div className="relative flex-1">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={listSearch}
+                onChange={(e) => setListSearch(e.target.value)}
+                placeholder="ຄົ້ນຫາຊື່ແອັດມິນ, ຊື່ຮ້ານຄ້າ, ລະຫັດຮ້ານ ຫຼື ເບີໂທ..."
+                className="w-full pl-9 pr-8 py-2 text-xs bg-white border border-sky-200 rounded-xl focus:outline-none focus:border-sky-500"
+              />
+              {listSearch && (
+                <button
+                  type="button"
+                  onClick={() => setListSearch('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                  aria-label="ລ້າງການຄົ້ນຫາ"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+            <div className="inline-flex items-center gap-1 bg-white border border-sky-200 rounded-xl p-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => setListFilter('all')}
+                className={`px-3 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                  listFilter === 'all'
+                    ? 'bg-sky-600 text-white'
+                    : 'text-slate-600 hover:bg-sky-50'
+                }`}
+              >
+                ທັງໝົດ ({totalAdminCount + totalStoreCount})
+              </button>
+              <button
+                type="button"
+                onClick={() => setListFilter('admins')}
+                className={`px-3 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                  listFilter === 'admins'
+                    ? 'bg-sky-600 text-white'
+                    : 'text-slate-600 hover:bg-sky-50'
+                }`}
+              >
+                ແອັດມິນ ({totalAdminCount})
+              </button>
+              <button
+                type="button"
+                onClick={() => setListFilter('stores')}
+                className={`px-3 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                  listFilter === 'stores'
+                    ? 'bg-indigo-600 text-white'
+                    : 'text-slate-600 hover:bg-sky-50'
+                }`}
+              >
+                ຮ້ານຄ້າ ({totalStoreCount})
+              </button>
+            </div>
+          </div>
         </div>
 
         <div className="overflow-x-auto">
@@ -1065,126 +1305,165 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
                 <th className="px-3.5 py-2.5 font-bold whitespace-nowrap">ຊື່ / ຕຳແໜ່ງ</th>
                 <th className="px-3.5 py-2.5 font-bold whitespace-nowrap">ID / ລະຫັດຮ້ານ</th>
                 <th className="px-3.5 py-2.5 font-bold whitespace-nowrap">ເບີໂທ</th>
-                <th className="px-3.5 py-2.5 font-bold whitespace-nowrap">ຮ້ານຄ້າ</th>
+                <th className="px-3.5 py-2.5 font-bold whitespace-nowrap">ຮ້ານຄ້າ (ຄລິກເພື່ອເຂົ້າຫຼັງບ້ານ)</th>
                 <th className="px-3.5 py-2.5 font-bold whitespace-nowrap">ທະນາຄານ</th>
                 <th className="px-3.5 py-2.5 font-bold whitespace-nowrap">ສະຖານະ</th>
                 <th className="px-3.5 py-2.5 font-bold text-right whitespace-nowrap">ຈັດການ</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {activeOrSuspendedAccounts.map((acc) => {
-                const isOwnerRole = acc.role === 'shop_owner';
-                return (
-                  <tr
-                    key={acc.id}
-                    onClick={() => setInspectedAccount(acc)}
-                    className="hover:bg-sky-50/70 transition-colors cursor-pointer"
-                  >
-                    <td className="px-3.5 py-2.5 whitespace-nowrap">
-                      <div className="flex items-center gap-2">
-                        {acc.logoUrl ? (
-                          <img
-                            src={acc.logoUrl}
-                            alt={acc.displayName}
-                            className="w-8 h-8 rounded-lg object-cover border border-sky-200 shrink-0"
-                          />
-                        ) : (
-                          <div className="w-8 h-8 rounded-lg bg-sky-50 border border-sky-200 flex items-center justify-center shrink-0">
-                            {isOwnerRole ? (
-                              <Store className="w-4 h-4 text-amber-600" />
-                            ) : (
-                              <ShieldCheck className="w-4 h-4 text-sky-600" />
-                            )}
-                          </div>
-                        )}
-                        <div className="min-w-0">
-                          <p className="font-bold text-slate-900 max-w-[150px] truncate">
-                            {acc.displayName}
-                          </p>
-                          <div className="flex items-center gap-1 flex-wrap mt-0.5">
-                            <span
-                              className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                                acc.isSuperAdmin
-                                  ? 'bg-indigo-100 text-indigo-800'
-                                  : isOwnerRole
-                                  ? 'bg-amber-100 text-amber-800'
-                                  : 'bg-sky-100 text-sky-800'
-                              }`}
-                            >
-                              {acc.isSuperAdmin
-                                ? 'Super Admin'
-                                : isOwnerRole
-                                ? 'ເຈົ້າຂອງຮ້ານ'
-                                : 'ແອັດມິນ'}
-                            </span>
-                            {isOwnerRole && (
+              {unifiedDirectoryRows.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="px-5 py-8 text-center text-xs text-slate-500">
+                    ບໍ່ພົບລາຍຊື່ແອັດມິນ ຫຼື ຮ້ານຄ້າທີ່ຄົ້ນຫາ
+                  </td>
+                </tr>
+              ) : (
+                unifiedDirectoryRows.map((row) => {
+                  const acc = row.account;
+                  const isOwnerRole = row.kind === 'store';
+                  const canImpersonate = Boolean(isSuperAdmin && isOwnerRole && acc.storeId);
+                  return (
+                    <tr
+                      key={row.rowKey}
+                      onClick={() => {
+                        if (canImpersonate) {
+                          handleEnterStoreBackend(acc);
+                        } else if (row.hasServerAccount) {
+                          setInspectedAccount(acc);
+                        }
+                      }}
+                      className="hover:bg-sky-50/70 transition-colors cursor-pointer"
+                    >
+                      <td className="px-3.5 py-2.5 whitespace-nowrap">
+                        <div className="flex items-center gap-2">
+                          {acc.logoUrl ? (
+                            <img
+                              src={acc.logoUrl}
+                              alt={acc.displayName}
+                              className="w-8 h-8 rounded-lg object-cover border border-sky-200 shrink-0"
+                            />
+                          ) : (
+                            <div className="w-8 h-8 rounded-lg bg-sky-50 border border-sky-200 flex items-center justify-center shrink-0">
+                              {isOwnerRole ? (
+                                <Store className="w-4 h-4 text-amber-600" />
+                              ) : (
+                                <ShieldCheck className="w-4 h-4 text-sky-600" />
+                              )}
+                            </div>
+                          )}
+                          <div className="min-w-0">
+                            <p className="font-bold text-slate-900 max-w-[170px] truncate">
+                              {acc.displayName}
+                            </p>
+                            <div className="flex items-center gap-1 flex-wrap mt-0.5">
                               <span
                                 className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                                  acc.shopType === 'game_topup'
+                                  acc.isSuperAdmin
                                     ? 'bg-indigo-100 text-indigo-800'
-                                    : 'bg-sky-50 text-sky-700'
+                                    : isOwnerRole
+                                    ? 'bg-amber-100 text-amber-800'
+                                    : 'bg-sky-100 text-sky-800'
                                 }`}
                               >
-                                {acc.shopType === 'game_topup' ? 'ຮ້ານເຕີມເກມ' : 'ຮ້ານທົ່ວໄປ'}
+                                {acc.isSuperAdmin
+                                  ? 'ແອັດມິນຫຼັກ (Super Admin)'
+                                  : isOwnerRole
+                                  ? 'ຮ້ານຄ້າ'
+                                  : 'ແອັດມິນ'}
                               </span>
-                            )}
+                              {isOwnerRole && (
+                                <span
+                                  className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                                    acc.shopType === 'game_topup'
+                                      ? 'bg-indigo-100 text-indigo-800'
+                                      : 'bg-sky-50 text-sky-700'
+                                  }`}
+                                >
+                                  {acc.shopType === 'game_topup' ? 'ຮ້ານເຕີມເກມ' : 'ຮ້ານທົ່ວໄປ'}
+                                </span>
+                              )}
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    </td>
-                    <td className="px-3.5 py-2.5 whitespace-nowrap font-mono-tabular font-bold text-sky-900">
-                      {acc.shopCode || acc.adminId}
-                    </td>
-                    <td className="px-3.5 py-2.5 whitespace-nowrap font-mono-tabular text-slate-700">
-                      {acc.phone}
-                    </td>
-                    <td className="px-3.5 py-2.5 whitespace-nowrap text-slate-800 max-w-[140px] truncate">
-                      {isOwnerRole ? acc.storeName || acc.storeId || '-' : 'ທັງລະບົບ'}
-                    </td>
-                    <td className="px-3.5 py-2.5 whitespace-nowrap text-slate-600 max-w-[150px] truncate">
-                      {acc.bankAccountNumber
-                        ? `${acc.bankName || acc.bankId || ''} · ${acc.bankAccountNumber}`
-                        : '-'}
-                    </td>
-                    <td className="px-3.5 py-2.5 whitespace-nowrap">
-                      {acc.status === 'suspended' ? (
-                        <span className="px-2 py-0.5 rounded-md bg-rose-100 text-rose-700 text-[10px] font-bold">
-                          ລະງັບຊົ່ວຄາວ
-                        </span>
-                      ) : (
-                        <span className="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-700 text-[10px] font-bold">
-                          ໃຊ້ງານໄດ້
-                        </span>
-                      )}
-                    </td>
-                    <td
-                      onClick={(e) => e.stopPropagation()}
-                      className="px-3.5 py-2.5 text-right whitespace-nowrap"
-                    >
-                      <div className="inline-flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => setInspectedAccount(acc)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-900 border border-sky-200 text-[11px] font-bold cursor-pointer"
-                        >
-                          <Eye className="w-3 h-3" />
-                          <span>ລາຍລະອຽດ</span>
-                        </button>
-                        {!acc.isSuperAdmin && isSuperAdmin && isOwnerRole && acc.storeId && (
+                      </td>
+                      <td className="px-3.5 py-2.5 whitespace-nowrap font-mono-tabular font-bold text-sky-900">
+                        {acc.shopCode || acc.adminId}
+                      </td>
+                      <td className="px-3.5 py-2.5 whitespace-nowrap font-mono-tabular text-slate-700">
+                        {acc.phone || '-'}
+                      </td>
+                      <td
+                        className="px-3.5 py-2.5 whitespace-nowrap max-w-[210px]"
+                        onClick={(e) => {
+                          if (canImpersonate) {
+                            e.stopPropagation();
+                            handleEnterStoreBackend(acc);
+                          }
+                        }}
+                      >
+                        {isOwnerRole ? (
                           <button
                             type="button"
-                            onClick={() => onImpersonateShopOwner(acc, 'orders')}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold cursor-pointer"
+                            disabled={!canImpersonate}
+                            onClick={() => canImpersonate && handleEnterStoreBackend(acc)}
+                            title="ຄລິກເພື່ອເຂົ້າຫຼັງບ້ານຮ້ານນີ້ທັນທີ (ບໍ່ຕ້ອງໃສ່ລະຫັດຜ່ານ)"
+                            className="inline-flex items-center gap-1.5 font-extrabold text-indigo-700 hover:text-indigo-900 hover:underline max-w-[200px] truncate cursor-pointer disabled:text-slate-800 disabled:no-underline disabled:cursor-default"
                           >
-                            <LogIn className="w-3 h-3" />
-                            <span>ຄວບຄຸມ</span>
+                            <Store className="w-3.5 h-3.5 shrink-0 text-indigo-500" />
+                            <span className="truncate">{acc.storeName || acc.storeId || '-'}</span>
                           </button>
+                        ) : (
+                          <span className="text-slate-600 font-medium">ທັງລະບົບ</span>
                         )}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
+                      </td>
+                      <td className="px-3.5 py-2.5 whitespace-nowrap text-slate-600 max-w-[150px] truncate">
+                        {acc.bankAccountNumber
+                          ? `${acc.bankName || acc.bankId || ''} · ${acc.bankAccountNumber}`
+                          : '-'}
+                      </td>
+                      <td className="px-3.5 py-2.5 whitespace-nowrap">
+                        {acc.status === 'suspended' ? (
+                          <span className="px-2 py-0.5 rounded-md bg-rose-100 text-rose-700 text-[10px] font-bold">
+                            ລະງັບຊົ່ວຄາວ
+                          </span>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-700 text-[10px] font-bold">
+                            ໃຊ້ງານໄດ້
+                          </span>
+                        )}
+                      </td>
+                      <td
+                        onClick={(e) => e.stopPropagation()}
+                        className="px-3.5 py-2.5 text-right whitespace-nowrap"
+                      >
+                        <div className="inline-flex items-center gap-1.5">
+                          {row.hasServerAccount && (
+                            <button
+                              type="button"
+                              onClick={() => setInspectedAccount(acc)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-900 border border-sky-200 text-[11px] font-bold cursor-pointer"
+                            >
+                              <Eye className="w-3 h-3" />
+                              <span>ລາຍລະອຽດ</span>
+                            </button>
+                          )}
+                          {canImpersonate && (
+                            <button
+                              type="button"
+                              onClick={() => handleEnterStoreBackend(acc)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold cursor-pointer shadow-xs"
+                            >
+                              <LogIn className="w-3 h-3" />
+                              <span>ເຂົ້າຫຼັງບ້ານຮ້ານ</span>
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
             </tbody>
           </table>
         </div>
