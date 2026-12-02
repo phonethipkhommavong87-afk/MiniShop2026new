@@ -32,7 +32,7 @@ import { PageNavBar } from './PageNavBar';
 import { ShippingLocationSelector } from './ShippingLocationSelector';
 import { PaymentWalletSection } from './PaymentWalletSection';
 import { useCurrency } from '../context/CurrencyContext';
-import { LOGO_KYC_URL, LOGO_STORE_CREDIT_URL } from '../data/brandLogos';
+import { LOGO_STORE_CREDIT_URL } from '../data/brandLogos';
 import {
   isAdminPhoneNumber,
   PRIMARY_ADMIN_MEMBER_ID,
@@ -733,15 +733,15 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                     className={`w-full p-3.5 rounded-2xl border flex items-center justify-between gap-3 text-left transition-colors ${
                       isKycVerified
                         ? 'border-slate-200 bg-slate-50/90 opacity-70 cursor-not-allowed'
-                        : 'border-sky-100 hover:border-sky-400 hover:bg-sky-50/70 cursor-pointer'
+                        : 'border-slate-200 hover:border-slate-400 hover:bg-slate-50/80 cursor-pointer'
                     }`}
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <span
-                        className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                        className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border shadow-xs ${
                           isKycVerified
-                            ? 'bg-slate-200 text-slate-500'
-                            : 'bg-sky-100 text-sky-700'
+                            ? 'bg-slate-800 text-slate-300 border-slate-700'
+                            : 'bg-slate-950 text-white border-slate-800'
                         }`}
                       >
                         {isKycVerified ? (
@@ -784,15 +784,15 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                     className={`w-full p-3.5 rounded-2xl border flex items-center justify-between gap-3 text-left transition-colors ${
                       isKycVerified
                         ? 'border-slate-200 bg-slate-50/90 opacity-70 cursor-not-allowed'
-                        : 'border-sky-100 hover:border-sky-400 hover:bg-sky-50/70 cursor-pointer'
+                        : 'border-slate-200 hover:border-slate-400 hover:bg-slate-50/80 cursor-pointer'
                     }`}
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <span
-                        className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                        className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border shadow-xs ${
                           isKycVerified
-                            ? 'bg-slate-200 text-slate-500'
-                            : 'bg-indigo-100 text-indigo-700'
+                            ? 'bg-slate-800 text-slate-300 border-slate-700'
+                            : 'bg-slate-950 text-white border-slate-800'
                         }`}
                       >
                         {isKycVerified ? (
@@ -831,15 +831,15 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                     className={`w-full p-3.5 rounded-2xl border flex items-center justify-between gap-3 text-left transition-colors ${
                       isKycVerified
                         ? 'border-slate-200 bg-slate-50/90 opacity-70 cursor-not-allowed'
-                        : 'border-sky-100 hover:border-sky-400 hover:bg-sky-50/70 cursor-pointer'
+                        : 'border-slate-200 hover:border-slate-400 hover:bg-slate-50/80 cursor-pointer'
                     }`}
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <span
-                        className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                        className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border shadow-xs ${
                           isKycVerified
-                            ? 'bg-slate-200 text-slate-500'
-                            : 'bg-emerald-100 text-emerald-700'
+                            ? 'bg-slate-800 text-slate-300 border-slate-700'
+                            : 'bg-slate-950 text-white border-slate-800'
                         }`}
                       >
                         {isKycVerified ? (
@@ -875,10 +875,10 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                       setDraftFrameColor(currentCustomer.avatarFrameColor || 'none');
                       setEditProfileTab('frame');
                     }}
-                    className="w-full p-3.5 rounded-2xl border border-sky-100 hover:border-sky-400 hover:bg-sky-50/70 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
+                    className="w-full p-3.5 rounded-2xl border border-slate-200 hover:border-slate-400 hover:bg-slate-50/80 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <span className="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                      <span className="w-10 h-10 rounded-xl bg-slate-950 text-white border border-slate-800 shadow-xs flex items-center justify-center shrink-0">
                         <Frame className="w-4 h-4" />
                       </span>
                       <div className="min-w-0">
@@ -900,10 +900,10 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                       setShowAddForm(false);
                       setEditProfileTab('address');
                     }}
-                    className="w-full p-3.5 rounded-2xl border border-rose-100 hover:border-rose-400 hover:bg-rose-50/50 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
+                    className="w-full p-3.5 rounded-2xl border border-slate-200 hover:border-slate-400 hover:bg-slate-50/80 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <span className="w-10 h-10 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center shrink-0">
+                      <span className="w-10 h-10 rounded-xl bg-slate-950 text-white border border-slate-800 shadow-xs flex items-center justify-center shrink-0">
                         <MapPin className="w-4 h-4" />
                       </span>
                       <div className="min-w-0">
@@ -923,10 +923,10 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                     <button
                       type="button"
                       onClick={() => setEditProfileTab('wallet')}
-                      className="w-full p-3.5 rounded-2xl border border-indigo-100 hover:border-indigo-400 hover:bg-indigo-50/50 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
+                      className="w-full p-3.5 rounded-2xl border border-slate-200 hover:border-slate-400 hover:bg-slate-50/80 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <span className="w-10 h-10 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0">
+                        <span className="w-10 h-10 rounded-xl bg-slate-950 text-white border border-slate-800 shadow-xs flex items-center justify-center shrink-0">
                           <Wallet className="w-4 h-4" />
                         </span>
                         <div className="min-w-0">
@@ -949,7 +949,7 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                     const isKycRejected = kycStatus === 'rejected';
                     const kycRejectionReason = currentCustomer.kyc?.rejectionReason;
                     return (
-                      <div className="pt-2 border-t border-sky-100 space-y-2">
+                      <div className="pt-2 border-t border-slate-200 space-y-2">
                         <button
                           type="button"
                           onClick={() => {
@@ -967,16 +967,12 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                               ? 'bg-amber-50/80 hover:bg-amber-50 border-amber-300'
                               : isKycRejected
                               ? 'bg-rose-50/80 hover:bg-rose-50 border-rose-300'
-                              : 'bg-sky-50/70 hover:bg-sky-100/70 border-sky-200'
+                              : 'border-slate-200 hover:border-slate-400 hover:bg-slate-50/80'
                           }`}
                         >
                           <div className="flex items-center gap-3 min-w-0">
-                            <div className="relative w-10 h-10 rounded-xl bg-white border border-sky-200 p-1 flex items-center justify-center shrink-0 shadow-2xs">
-                              <img
-                                src={LOGO_KYC_URL}
-                                alt="ຢືນຢັນຕົວຕົນ"
-                                className="w-full h-full object-contain"
-                              />
+                            <div className="relative w-10 h-10 rounded-xl bg-slate-950 text-white border border-slate-800 flex items-center justify-center shrink-0 shadow-xs">
+                              <ShieldCheck className="w-4 h-4 text-white" />
                               <span
                                 className={`absolute -top-1 -right-1 w-3 h-3 rounded-full border-2 border-white ${
                                   isKycVerified
