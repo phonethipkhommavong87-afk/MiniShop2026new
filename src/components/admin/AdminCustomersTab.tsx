@@ -562,28 +562,69 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
   );
 
   const mergedCustomers = useMemo(() => {
-    const knownIds = new Set(customers.map((c) => c.customerId));
-    const knownPhones = new Set(
-      customers.map((c) => c.phone.replace(/\D/g, ''))
-    );
+    const normalizePhoneKey = (raw: string): string => {
+      const digits = (raw || '').replace(/\D/g, '');
+      if (!digits) return '';
+      if (/^008560?[23]0\d{7,8}$/.test(digits)) return digits.replace(/^008560?/, '0');
+      if (/^8560?[23]0\d{7,8}$/.test(digits)) return digits.replace(/^8560?/, '0');
+      if (/^20\d{8}$/.test(digits)) return `0${digits}`;
+      if (/^30\d{7}$/.test(digits)) return `0${digits}`;
+      return digits;
+    };
 
-    const sheetOnly: CustomerProfile[] = sheetCustomers
-      .filter((sc) => {
-        const cleanPhone = sc.phone.replace(/\D/g, '');
-        return !knownIds.has(sc.customerId) && (!cleanPhone || !knownPhones.has(cleanPhone));
-      })
-      .map((sc) => ({
-        customerId: sc.customerId,
-        fullName: sc.fullName,
-        phone: sc.phone,
-        password: '',
-        otpVerified: true,
-        registeredAt: sc.registeredAt,
-        addresses: [],
-        bankAccounts: [],
-      }));
+    const result: CustomerProfile[] = [];
+    const indexById = new Map<string, number>();
+    const indexByPhone = new Map<string, number>();
 
-    return [...customers, ...sheetOnly];
+    const upsert = (entry: CustomerProfile, preferIncoming: boolean) => {
+      const idKey = (entry.customerId || '').trim();
+      const phoneKey = normalizePhoneKey(entry.phone || '');
+      const existingIdx =
+        (idKey && indexById.has(idKey) ? indexById.get(idKey) : undefined) ??
+        (phoneKey && indexByPhone.has(phoneKey) ? indexByPhone.get(phoneKey) : undefined);
+
+      if (existingIdx !== undefined) {
+        if (preferIncoming) {
+          const prev = result[existingIdx];
+          result[existingIdx] = {
+            ...prev,
+            ...entry,
+            firebaseUid: entry.firebaseUid || prev.firebaseUid,
+            kyc: entry.kyc || prev.kyc,
+            addresses: entry.addresses?.length ? entry.addresses : prev.addresses,
+            bankAccounts: entry.bankAccounts?.length ? entry.bankAccounts : prev.bankAccounts,
+          };
+          if (idKey) indexById.set(idKey, existingIdx);
+          if (phoneKey) indexByPhone.set(phoneKey, existingIdx);
+        }
+        return;
+      }
+
+      const nextIdx = result.length;
+      result.push(entry);
+      if (idKey) indexById.set(idKey, nextIdx);
+      if (phoneKey) indexByPhone.set(phoneKey, nextIdx);
+    };
+
+    customers.forEach((c) => upsert(c, true));
+
+    sheetCustomers.forEach((sc) => {
+      upsert(
+        {
+          customerId: sc.customerId,
+          fullName: sc.fullName,
+          phone: sc.phone,
+          password: '',
+          otpVerified: true,
+          registeredAt: sc.registeredAt,
+          addresses: [],
+          bankAccounts: [],
+        },
+        false
+      );
+    });
+
+    return result;
   }, [customers, sheetCustomers]);
 
   const filteredCustomers = useMemo(() => {

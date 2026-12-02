@@ -71,6 +71,7 @@ import {
   googleSignIn,
   loginWithPhoneAndPassword,
   logoutGoogle,
+  normalizePhoneForAuth,
   observeFirebaseAuth,
   registerWithPhoneAndPassword,
   waitForFirebaseAuthReady,
@@ -693,19 +694,72 @@ export default function App() {
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  // Customer Accounts & Auth Session State (Cloud Firebase Auth + Firestore + persistent local backup so cold serverless instances never erase members)
-  const [registeredCustomers, setRegisteredCustomers] = useState<CustomerProfile[]>(() =>
-    readStorage<CustomerProfile[]>(STORAGE_KEYS.CUSTOMERS, [])
+  // Deduplicate customer profiles strictly by BOTH customerId and normalized phone so editing a phone number never creates duplicate rows
+  const deduplicateCustomerProfiles = useCallback(
+    (list: CustomerProfile[], deletedIds?: Set<string>): CustomerProfile[] => {
+      const result: CustomerProfile[] = [];
+      const idxById = new Map<string, number>();
+      const idxByPhone = new Map<string, number>();
+
+      for (const item of list) {
+        if (!item || !item.customerId) continue;
+        if (deletedIds?.has(item.customerId)) continue;
+        const idKey = item.customerId.trim();
+        const phoneKey = normalizePhoneForAuth(item.phone || '');
+        const existingIdxById = idxById.get(idKey);
+        const existingIdxByPhone = phoneKey ? idxByPhone.get(phoneKey) : undefined;
+        const targetIdx = existingIdxById ?? existingIdxByPhone;
+
+        if (targetIdx !== undefined) {
+          const prev = result[targetIdx];
+          result[targetIdx] = {
+            ...prev,
+            ...item,
+            firebaseUid: item.firebaseUid || prev.firebaseUid,
+            kyc: item.kyc || prev.kyc,
+            addresses: item.addresses?.length ? item.addresses : prev.addresses,
+            bankAccounts: item.bankAccounts?.length ? item.bankAccounts : prev.bankAccounts,
+            password: item.password || prev.password || '',
+          };
+          idxById.set(idKey, targetIdx);
+          if (phoneKey) idxByPhone.set(phoneKey, targetIdx);
+        } else {
+          const nextIdx = result.length;
+          result.push(item);
+          idxById.set(idKey, nextIdx);
+          if (phoneKey) idxByPhone.set(phoneKey, nextIdx);
+        }
+      }
+      return result;
+    },
+    []
   );
+
+  // Customer Accounts & Auth Session State (Cloud Firebase Auth + Firestore + persistent local backup so cold serverless instances never erase members)
   const DELETED_CUSTOMER_IDS_STORAGE_KEY = 'minishop_deleted_customer_ids_v1';
   const LOCAL_AUTH_REHYDRATE_STORAGE_KEY = 'minishop_local_auth_rehydrate_v1';
   const deletedCustomerIdsRef = useRef<Set<string>>(
     new Set(readStorage<string[]>(DELETED_CUSTOMER_IDS_STORAGE_KEY, []))
   );
+  const [registeredCustomers, setRegisteredCustomers] = useState<CustomerProfile[]>(() => {
+    const raw = readStorage<CustomerProfile[]>(STORAGE_KEYS.CUSTOMERS, []);
+    const seenIds = new Set<string>();
+    const seenPhones = new Set<string>();
+    const cleaned: CustomerProfile[] = [];
+    for (const c of raw) {
+      if (!c || !c.customerId || deletedCustomerIdsRef.current.has(c.customerId)) continue;
+      const pk = normalizePhoneForAuth(c.phone || '');
+      if (seenIds.has(c.customerId) || (pk && seenPhones.has(pk))) continue;
+      seenIds.add(c.customerId);
+      if (pk) seenPhones.add(pk);
+      cleaned.push(c);
+    }
+    return cleaned;
+  });
 
   const saveLocalCustomerAuthRehydrate = useCallback(
     (profile: CustomerProfile, password: string) => {
-      const phoneKey = normalizePhoneCanonical(profile.phone);
+      const phoneKey = normalizePhoneForAuth(profile.phone);
       const cleanPass = password.trim();
       if (!phoneKey || cleanPass.length < 4) return;
       try {
@@ -734,7 +788,7 @@ export default function App() {
 
   const getLocalCustomerAuthRehydrate = useCallback(
     (rawPhone: string): CustomerProfile | null => {
-      const phoneKey = normalizePhoneCanonical(rawPhone);
+      const phoneKey = normalizePhoneForAuth(rawPhone);
       if (!phoneKey) return null;
       const current = readStorage<Record<string, CustomerProfile>>(
         LOCAL_AUTH_REHYDRATE_STORAGE_KEY,
@@ -746,7 +800,7 @@ export default function App() {
   );
 
   const removeLocalCustomerAuthRehydrate = useCallback((rawPhone?: string) => {
-    const phoneKey = normalizePhoneCanonical(rawPhone || '');
+    const phoneKey = normalizePhoneForAuth(rawPhone || '');
     if (!phoneKey) return;
     try {
       const current = readStorage<Record<string, CustomerProfile>>(
@@ -1321,30 +1375,10 @@ export default function App() {
     applySharedStorefrontSnapshot(snap.shared);
     if (Array.isArray(snap.customers)) {
       setRegisteredCustomers((prev) => {
-        const deletedIds = deletedCustomerIdsRef.current;
-        const byKey = new Map<string, CustomerProfile>();
-        const getKey = (c: CustomerProfile) => {
-          const phoneKey = normalizePhoneCanonical(c.phone || '');
-          return phoneKey ? `p:${phoneKey}` : `id:${c.customerId}`;
-        };
-        // Keep existing non-deleted customers first so a cold Vercel instance with [] never erases them
-        prev.forEach((c) => {
-          if (!deletedIds.has(c.customerId)) {
-            byKey.set(getKey(c), c);
-          }
-        });
-        snap.customers.forEach((remote) => {
-          if (deletedIds.has(remote.customerId)) return;
-          const k = getKey(remote);
-          const existing = byKey.get(k);
-          byKey.set(k, {
-            ...(existing || {}),
-            ...remote,
-            firebaseUid: remote.firebaseUid || existing?.firebaseUid,
-            password: existing?.password || '',
-          });
-        });
-        const merged = Array.from(byKey.values());
+        const merged = deduplicateCustomerProfiles(
+          [...prev, ...snap.customers],
+          deletedCustomerIdsRef.current
+        );
         try {
           if (JSON.stringify(merged) === JSON.stringify(prev)) return prev;
         } catch {
@@ -1418,7 +1452,7 @@ export default function App() {
         });
       }
     }
-  }, [applySharedStorefrontSnapshot]);
+  }, [applySharedStorefrontSnapshot, deduplicateCustomerProfiles]);
 
   const broadcastLiveUpdate = useCallback(
     (payload: {
