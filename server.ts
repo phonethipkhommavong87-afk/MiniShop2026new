@@ -1254,6 +1254,20 @@ function sanitizeSafeMediaUrl(value: unknown, maxLen: number): string | undefine
   return undefined;
 }
 
+const SAFE_DATA_PDF_RE = /^data:application\/pdf;base64,[A-Za-z0-9+/=\s]+$/i;
+
+function sanitizeSafeShippingBillUrl(value: unknown, maxLen: number): string | undefined {
+  const media = sanitizeSafeMediaUrl(value, maxLen);
+  if (media) return media;
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > maxLen) return undefined;
+  if (SAFE_DATA_PDF_RE.test(trimmed)) {
+    return trimmed;
+  }
+  return undefined;
+}
+
 function sanitizeLanguage(value: unknown): 'lo' | 'th' | 'en' | 'zh' {
   return value === 'th' || value === 'en' || value === 'zh' || value === 'lo'
     ? value
@@ -3953,9 +3967,9 @@ export function createApiApp(): express.Express {
         voucherDiscountAmount: existing.voucherDiscountAmount,
       };
       if (body.order.shippingBillImageUrl !== undefined) {
-        mergedShopOrder.shippingBillImageUrl = sanitizeSafeMediaUrl(
+        mergedShopOrder.shippingBillImageUrl = sanitizeSafeShippingBillUrl(
           body.order.shippingBillImageUrl,
-          800000
+          4_200_000
         );
       }
       if (body.order.paymentSlipUrl !== undefined) {
@@ -3972,9 +3986,9 @@ export function createApiApp(): express.Express {
         orderId,
       };
       if (body.order.shippingBillImageUrl !== undefined) {
-        mergedAdminOrder.shippingBillImageUrl = sanitizeSafeMediaUrl(
+        mergedAdminOrder.shippingBillImageUrl = sanitizeSafeShippingBillUrl(
           body.order.shippingBillImageUrl,
-          800000
+          4_200_000
         );
       }
       if (body.order.paymentSlipUrl !== undefined) {
@@ -6124,9 +6138,488 @@ export function createApiApp(): express.Express {
     }
   });
 
-  // Server-side Gmail Apps Script Webhook relay (avoids client-side 403 console errors & keeps webhook URL off client network failures)
+  // =========================================================================
+  // ADMIN GMAIL ONE-CLICK ACTIONS, MAGIC LINK AUTO-LOGIN & SHIPPING ALERTS
+  // =========================================================================
   const DEFAULT_GMAIL_WEBHOOK_URL =
     'https://script.google.com/macros/s/AKfycby9yFBt07NP26lX7_iEKKSkNHfHPqx_HYCZsT9Qdu3LPPsvXP7oRRHPS5ibogH0-m09uA/exec';
+  const EMAIL_ACTION_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+  const LAO_SHIPPING_NOTIFY_TEXT =
+    'ສະບາຍດີ ຈາກຮ້ານ MiniShop ເດີເຈົ້າ ສິນຄ້າຂອງທ່ານກຳລັງຢູ່ໃນການຈັດສົ່ງ ກະລຸນາເຂົ້າເວັບໄຊເພື່ອເບິ່ງບິນຂົນສົ່ງ ຂໍຂອບໃຈທີ່ໃຊ້ບໍລິການ';
+
+  function escapeEmailHtml(raw: string): string {
+    return raw
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function resolvePublicSiteBaseUrl(req: express.Request): string {
+    const envUrl = getCleanEnv('APP_URL');
+    if (envUrl && /^https?:\/\//i.test(envUrl)) {
+      return envUrl.replace(/\/+$/, '');
+    }
+    const rawHost = String(
+      req.headers['x-forwarded-host'] || req.headers.host || ''
+    )
+      .split(',')[0]
+      .trim();
+    if (rawHost && !/^localhost(?::\d+)?$/i.test(rawHost) && !/^127\.0\.0\.1(?::\d+)?$/.test(rawHost)) {
+      const proto = isSecureRequest(req) ? 'https' : 'http';
+      return `${proto}://${rawHost}`;
+    }
+    return 'https://www.minishoplaos.net';
+  }
+
+  function formatLaoInternationalPhone(rawPhone: string): string {
+    const normalized = normalizePhoneDigits(rawPhone);
+    if (!normalized) return '';
+    if (normalized.startsWith('856')) return normalized;
+    if (/^0[23]0\d{7,8}$/.test(normalized)) {
+      return `856${normalized.slice(1)}`;
+    }
+    if (/^[23]0\d{7,8}$/.test(normalized)) {
+      return `856${normalized}`;
+    }
+    return normalized;
+  }
+
+  interface EmailActionTokenPayload {
+    action: 'approve' | 'reject' | 'view';
+    orderId: string;
+    tab?: string;
+    iat: number;
+    exp: number;
+  }
+
+  function signEmailActionToken(payload: EmailActionTokenPayload): string {
+    const body = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+    const sig = crypto
+      .createHmac('sha256', ADMIN_SESSION_SECRET)
+      .update(`email-action:${body}`)
+      .digest('base64url');
+    return `${body}.${sig}`;
+  }
+
+  function verifyEmailActionToken(token: string | undefined): EmailActionTokenPayload | null {
+    if (!token || typeof token !== 'string') return null;
+    const parts = token.trim().split('.');
+    if (parts.length !== 2) return null;
+    const [body, sig] = parts;
+    const expectedSig = crypto
+      .createHmac('sha256', ADMIN_SESSION_SECRET)
+      .update(`email-action:${body}`)
+      .digest('base64url');
+    if (!timingSafeStringEqual(sig, expectedSig)) return null;
+    try {
+      const parsed = JSON.parse(
+        Buffer.from(body, 'base64url').toString('utf8')
+      ) as Partial<EmailActionTokenPayload>;
+      if (
+        (parsed.action !== 'approve' &&
+          parsed.action !== 'reject' &&
+          parsed.action !== 'view') ||
+        typeof parsed.orderId !== 'string' ||
+        !parsed.orderId ||
+        typeof parsed.exp !== 'number' ||
+        Date.now() >= parsed.exp
+      ) {
+        return null;
+      }
+      return {
+        action: parsed.action,
+        orderId: parsed.orderId,
+        tab: typeof parsed.tab === 'string' ? parsed.tab : undefined,
+        iat: typeof parsed.iat === 'number' ? parsed.iat : 0,
+        exp: parsed.exp,
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  function buildAdminActionEmailHtml(params: {
+    subject: string;
+    eventType: string;
+    orderId: string;
+    customerName: string;
+    customerId: string;
+    customerPhone: string;
+    itemsSummary: string;
+    shippingBranch: string;
+    paymentMethodLabel: string;
+    paymentAccountUsed: string;
+    storeName: string;
+    total: number | null;
+    paymentStatus: string;
+    timestamp: string;
+    plainMessage: string;
+    approveUrl?: string;
+    rejectUrl?: string;
+    viewUrl: string;
+  }): string {
+    const isPaymentEvent =
+      params.eventType === 'qr_payment_opened' ||
+      params.eventType === 'qr_payment_game_topup';
+    const isGame = params.eventType === 'qr_payment_game_topup';
+    const formattedTotal =
+      typeof params.total === 'number' && params.total > 0
+        ? `₭${Math.round(params.total).toLocaleString('en-US')}`
+        : '-';
+    const headerTitle = isPaymentEvent
+      ? isGame
+        ? 'แจ้งเตือนชำระเงิน — ร้านเติมเกม (Game Top-Up)'
+        : 'แจ้งเตือนชำระเงิน — ร้านค้า Mini Shop'
+      : params.subject;
+
+    const fourDetailsHtml = isPaymentEvent
+      ? `
+        <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:separate;border-spacing:0 10px;margin:12px 0 18px 0;">
+          <tr>
+            <td style="background:#F0F9FF;border:1px solid #BAE6FD;border-radius:12px;padding:12px 14px;">
+              <div style="font-size:11px;font-weight:700;color:#0369A1;text-transform:uppercase;margin-bottom:4px;">1. ข้อมูลลูกค้า</div>
+              <div style="font-size:14px;font-weight:700;color:#0F172A;">${escapeEmailHtml(params.customerName || '-')} (${escapeEmailHtml(params.customerId || '-')})</div>
+              <div style="font-size:13px;color:#334155;margin-top:2px;">เบอร์โทร: <strong>${escapeEmailHtml(params.customerPhone || '-')}</strong></div>
+            </td>
+          </tr>
+          <tr>
+            <td style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:12px;padding:12px 14px;">
+              <div style="font-size:11px;font-weight:700;color:#475569;text-transform:uppercase;margin-bottom:4px;">2. รายละเอียดออเดอร์ &amp; รายการสินค้า</div>
+              <div style="font-size:13px;color:#0F172A;">รหัสออเดอร์: <strong>#${escapeEmailHtml(params.orderId || '-')}</strong>${params.storeName ? ` · ร้าน: <strong>${escapeEmailHtml(params.storeName)}</strong>` : ''}</div>
+              <div style="font-size:13px;color:#334155;margin-top:4px;line-height:1.5;">${escapeEmailHtml(params.itemsSummary || '-')}</div>
+            </td>
+          </tr>
+          <tr>
+            <td style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:12px;padding:12px 14px;">
+              <div style="font-size:11px;font-weight:700;color:#047857;text-transform:uppercase;margin-bottom:4px;">3. ยอดเงิน &amp; ช่องทางชำระเงิน</div>
+              <div style="font-size:20px;font-weight:800;color:#065F46;">${escapeEmailHtml(formattedTotal)}</div>
+              <div style="font-size:12px;color:#065F46;margin-top:3px;">ช่องทาง: ${escapeEmailHtml(params.paymentMethodLabel || 'QR โอนเงิน')} ${params.paymentAccountUsed ? `(${escapeEmailHtml(params.paymentAccountUsed)})` : ''}</div>
+              <div style="font-size:12px;color:#047857;margin-top:2px;">สถานะ: <strong>${escapeEmailHtml(params.paymentStatus || 'รอตรวจสอบการชำระเงิน')}</strong></div>
+            </td>
+          </tr>
+          <tr>
+            <td style="background:#FFFBEB;border:1px solid #FDE68A;border-radius:12px;padding:12px 14px;">
+              <div style="font-size:11px;font-weight:700;color:#B45309;text-transform:uppercase;margin-bottom:4px;">4. การจัดส่ง &amp; วันเวลาที่ทำรายการ</div>
+              <div style="font-size:13px;color:#0F172A;">ปลายทาง / ขนส่ง: <strong>${escapeEmailHtml(params.shippingBranch || (isGame ? 'เติมเกมออนไลน์' : '-'))}</strong></div>
+              <div style="font-size:12px;color:#475569;margin-top:2px;">เวลา: ${escapeEmailHtml(params.timestamp || new Date().toLocaleString('lo-LA'))}</div>
+            </td>
+          </tr>
+        </table>
+      `
+      : `
+        <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:12px;padding:14px 16px;margin:14px 0;font-size:13px;color:#1E293B;line-height:1.7;white-space:pre-line;">
+          ${escapeEmailHtml(params.plainMessage)}
+        </div>
+      `;
+
+    const actionButtonsHtml =
+      params.approveUrl && params.rejectUrl
+        ? `
+          <div style="margin-top:18px;text-align:center;">
+            <a href="${escapeEmailHtml(params.approveUrl)}" style="display:inline-block;background:#10B981;color:#FFFFFF;text-decoration:none;font-weight:700;font-size:14px;padding:12px 22px;border-radius:10px;margin:4px 6px;">✅ อนุมัติ (Approve)</a>
+            <a href="${escapeEmailHtml(params.rejectUrl)}" style="display:inline-block;background:#EF4444;color:#FFFFFF;text-decoration:none;font-weight:700;font-size:14px;padding:12px 22px;border-radius:10px;margin:4px 6px;">❌ ปฏิเสธ (Reject)</a>
+          </div>
+          <div style="margin-top:10px;text-align:center;">
+            <a href="${escapeEmailHtml(params.viewUrl)}" style="display:inline-block;background:#0284C7;color:#FFFFFF;text-decoration:none;font-weight:700;font-size:13px;padding:11px 22px;border-radius:10px;margin:4px;">🔎 ดูรายละเอียดบนเว็บไซต์ (เข้าหลังบ้านอัตโนมัติ)</a>
+          </div>
+        `
+        : `
+          <div style="margin-top:16px;text-align:center;">
+            <a href="${escapeEmailHtml(params.viewUrl)}" style="display:inline-block;background:#0284C7;color:#FFFFFF;text-decoration:none;font-weight:700;font-size:13px;padding:11px 22px;border-radius:10px;">🔎 เปิดจัดการบนเว็บไซต์ (เข้าหลังบ้านอัตโนมัติ)</a>
+          </div>
+        `;
+
+    return `<!doctype html>
+<html>
+<body style="margin:0;padding:16px;background:#EFF6FF;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Noto Sans Lao',sans-serif;">
+  <div style="max-width:560px;margin:0 auto;background:#FFFFFF;border-radius:18px;border:1px solid #BAE6FD;overflow:hidden;box-shadow:0 8px 24px rgba(2,132,199,0.12);">
+    <div style="background:linear-gradient(135deg,#0284C7,#1D4ED8);padding:18px 20px;color:#FFFFFF;">
+      <div style="font-size:12px;opacity:0.9;font-weight:600;letter-spacing:0.5px;">MINI SHOP LAOS · ADMIN ALERT</div>
+      <div style="font-size:17px;font-weight:800;margin-top:4px;">${escapeEmailHtml(headerTitle)}</div>
+    </div>
+    <div style="padding:16px 20px 22px 20px;">
+      ${fourDetailsHtml}
+      ${actionButtonsHtml}
+      <div style="margin-top:18px;padding-top:12px;border-top:1px solid #E2E8F0;font-size:11px;color:#64748B;text-align:center;">
+        ลิงก์ปลอดภัยพร้อม Secure Token มีอายุ 24 ชั่วโมง สำหรับแอดมิน Mini Shop เท่านั้น (กรุณาอย่าส่งต่ออีเมลนี้)
+      </div>
+    </div>
+  </div>
+</body>
+</html>`;
+  }
+
+  // One-Click Admin Action & Auto-Login Magic Link from Gmail
+  app.get('/api/admin/email-action', (req, res) => {
+    const rawToken = typeof req.query.token === 'string' ? req.query.token : '';
+    const parsed = verifyEmailActionToken(rawToken);
+    if (!parsed) {
+      res.status(400).setHeader('Content-Type', 'text/html; charset=utf-8').send(`<!doctype html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ลิงก์หมดอายุ — Mini Shop</title></head>
+<body style="margin:0;padding:24px;background:#F0F9FF;font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;">
+  <div style="max-width:420px;background:#fff;border:1px solid #FECDD3;border-radius:18px;padding:24px;text-align:center;">
+    <h2 style="margin:0 0 8px;color:#BE123C;">ลิงก์ไม่ถูกต้องหรือหมดอายุแล้ว</h2>
+    <p style="font-size:14px;color:#475569;margin:0 0 18px;">Secure Token หมดอายุ (เกิน 24 ชั่วโมง) หรือถูกแก้ไข กรุณาเปิดเว็บไซต์เพื่อจัดการออเดอร์โดยตรง</p>
+    <a href="/" style="display:inline-block;background:#0284C7;color:#fff;text-decoration:none;padding:10px 20px;border-radius:10px;font-weight:700;">กลับไปหน้าหลัก Mini Shop</a>
+  </div>
+</body></html>`);
+      return;
+    }
+
+    const authCfg = getSingleAuthorizedAdmin();
+    const now = Date.now();
+    const adminPayload: AdminSessionPayload = {
+      accountId: 'super_admin',
+      adminId: authCfg.adminId,
+      phoneNormalized: authCfg.phoneNormalized,
+      displayName: 'Admin',
+      role: 'super_admin',
+      authMethod: 'password',
+      iat: now,
+      exp: now + ADMIN_SESSION_TTL_MS,
+    };
+    const signedSessionToken = signAdminToken(adminPayload);
+    res.setHeader(
+      'Set-Cookie',
+      buildAdminCookieHeader(signedSessionToken, ADMIN_SESSION_TTL_SECONDS, isSecureRequest(req))
+    );
+
+    const safeOrderId = sanitizeShortString(parsed.orderId, 64);
+    const existingOrder =
+      safeOrderId && isSafeObjectKey(safeOrderId)
+        ? persistentDb.orders[safeOrderId]
+        : undefined;
+
+    if (parsed.action === 'approve' && existingOrder) {
+      const nowLabel = new Date().toLocaleString('lo-LA');
+      persistentDb.orders[safeOrderId] = {
+        ...existingOrder,
+        paymentStatus: 'ຈ່າຍແລ້ວ',
+        paymentApprovalState: 'approved',
+        fulfillmentStage: 'packing',
+        trackingStatus: 'ກຳລັງກຽມອໍເດີ້',
+        paidAt: (existingOrder.paidAt as string) || nowLabel,
+        paymentRejectedAt: undefined,
+        updatedAt: now,
+      };
+      savePersistentDb();
+      broadcastRealtimeEvent('orders_updated');
+    } else if (parsed.action === 'reject' && existingOrder) {
+      const nowLabel = new Date().toLocaleString('lo-LA');
+      persistentDb.orders[safeOrderId] = {
+        ...existingOrder,
+        paymentStatus: 'ລໍຖ້າຊຳລະ',
+        paymentApprovalState: 'rejected',
+        paymentRejectedAt: nowLabel,
+        fulfillmentStage: 'pending_payment',
+        updatedAt: now,
+      };
+      savePersistentDb();
+      broadcastRealtimeEvent('orders_updated');
+    }
+
+    const queryParams = new URLSearchParams();
+    queryParams.set('adminAction', parsed.action);
+    if (safeOrderId && safeOrderId !== 'DASHBOARD') {
+      queryParams.set('orderId', safeOrderId);
+    }
+    if (parsed.tab) {
+      queryParams.set('adminTab', parsed.tab);
+    }
+    res.redirect(302, `/?${queryParams.toString()}`);
+  });
+
+  // Admin Automatic Shipping Notification to Customer (WhatsApp API / SMS API + wa.me fallback)
+  app.post('/api/admin/orders/:orderId/notify-shipping', async (req, res) => {
+    if (!verifyMutationOrigin(req)) {
+      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
+      return;
+    }
+    const adminSession = verifyAdminToken(extractAdminTokenFromReq(req));
+    if (!adminSession) {
+      res.status(401).json({ error: 'ກະລຸນາເຂົ້າສູ່ລະບົບແອັດມິນກ່ອນ' });
+      return;
+    }
+
+    const orderId = sanitizeShortString(req.params.orderId, 64);
+    const body = (req.body || {}) as {
+      customerId?: unknown;
+      customerPhone?: unknown;
+    };
+    const storedOrder =
+      orderId && isSafeObjectKey(orderId) ? persistentDb.orders[orderId] : undefined;
+    const customerId =
+      sanitizeShortString(body.customerId, 64) ||
+      (typeof storedOrder?.customerId === 'string' ? storedOrder.customerId : '');
+    const storedCustomer =
+      customerId && isSafeObjectKey(customerId)
+        ? persistentDb.customers[customerId]
+        : undefined;
+
+    // Prioritize registered user account phone, then request phone, then order phone
+    const rawRecipientPhone =
+      (storedCustomer && typeof storedCustomer.phone === 'string' && storedCustomer.phone) ||
+      sanitizeShortString(body.customerPhone, 32) ||
+      (typeof storedOrder?.customerPhone === 'string' ? storedOrder.customerPhone : '');
+
+    const recipientPhone = normalizePhoneDigits(rawRecipientPhone);
+    const internationalPhone = formatLaoInternationalPhone(recipientPhone);
+    const senderPhone = normalizePhoneDigits(getCleanEnv('ADMIN_SENDER_PHONE')) || DEFAULT_SINGLE_ADMIN_PHONE;
+    const messageText = LAO_SHIPPING_NOTIFY_TEXT;
+    const whatsappUrl = internationalPhone
+      ? `https://wa.me/${encodeURIComponent(internationalPhone)}?text=${encodeURIComponent(
+          messageText
+        )}`
+      : '';
+
+    if (!internationalPhone) {
+      res.json({
+        ok: false,
+        sentAutomatically: false,
+        sentVia: 'none',
+        senderPhone,
+        recipientPhone: '',
+        internationalPhone: '',
+        messageText,
+        whatsappUrl: '',
+        error: 'ບໍ່ພົບເບີໂທລະສັບຂອງລູກຄ້າໃນອໍເດີ້ນີ້',
+      });
+      return;
+    }
+
+    let sentAutomatically = false;
+    let sentVia: 'whatsapp_cloud' | 'ultramsg' | 'twilio' | 'manual_whatsapp_link' =
+      'manual_whatsapp_link';
+
+    // Provider 1: Meta WhatsApp Cloud API (if configured in Vercel env)
+    const waCloudToken = getCleanEnv('WHATSAPP_CLOUD_ACCESS_TOKEN');
+    const waCloudPhoneId = getCleanEnv('WHATSAPP_CLOUD_PHONE_NUMBER_ID');
+    if (!sentAutomatically && waCloudToken && waCloudPhoneId) {
+      try {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 10000);
+        try {
+          const r = await fetch(
+            `https://graph.facebook.com/v20.0/${encodeURIComponent(waCloudPhoneId)}/messages`,
+            {
+              method: 'POST',
+              headers: {
+                Authorization: `Bearer ${waCloudToken}`,
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({
+                messaging_product: 'whatsapp',
+                to: internationalPhone,
+                type: 'text',
+                text: { body: messageText },
+              }),
+              signal: controller.signal,
+            }
+          );
+          if (r.ok) {
+            sentAutomatically = true;
+            sentVia = 'whatsapp_cloud';
+          }
+        } finally {
+          clearTimeout(timeout);
+        }
+      } catch {
+        // fall through to next provider
+      }
+    }
+
+    // Provider 2: UltraMsg WhatsApp API (linked directly to Admin WhatsApp 02097315462)
+    const ultraInstance = getCleanEnv('ULTRAMSG_INSTANCE_ID');
+    const ultraToken = getCleanEnv('ULTRAMSG_TOKEN');
+    if (!sentAutomatically && ultraInstance && ultraToken) {
+      try {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 10000);
+        try {
+          const form = new URLSearchParams({
+            token: ultraToken,
+            to: `+${internationalPhone}`,
+            body: messageText,
+          });
+          const r = await fetch(
+            `https://api.ultramsg.com/${encodeURIComponent(ultraInstance)}/messages/chat`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+              body: form.toString(),
+              signal: controller.signal,
+            }
+          );
+          if (r.ok) {
+            sentAutomatically = true;
+            sentVia = 'ultramsg';
+          }
+        } finally {
+          clearTimeout(timeout);
+        }
+      } catch {
+        // fall through to next provider
+      }
+    }
+
+    // Provider 3: Twilio SMS / WhatsApp API
+    const twilioSid = getCleanEnv('TWILIO_ACCOUNT_SID');
+    const twilioToken = getCleanEnv('TWILIO_AUTH_TOKEN');
+    const twilioFrom = getCleanEnv('TWILIO_FROM_NUMBER');
+    if (!sentAutomatically && twilioSid && twilioToken && twilioFrom) {
+      try {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 10000);
+        try {
+          const isWhatsAppFrom = twilioFrom.toLowerCase().startsWith('whatsapp:');
+          const toTarget = isWhatsAppFrom
+            ? `whatsapp:+${internationalPhone}`
+            : `+${internationalPhone}`;
+          const form = new URLSearchParams({
+            From: twilioFrom,
+            To: toTarget,
+            Body: messageText,
+          });
+          const basicAuth = Buffer.from(`${twilioSid}:${twilioToken}`, 'utf8').toString('base64');
+          const r = await fetch(
+            `https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(
+              twilioSid
+            )}/Messages.json`,
+            {
+              method: 'POST',
+              headers: {
+                Authorization: `Basic ${basicAuth}`,
+                'Content-Type': 'application/x-www-form-urlencoded',
+              },
+              body: form.toString(),
+              signal: controller.signal,
+            }
+          );
+          if (r.ok) {
+            sentAutomatically = true;
+            sentVia = 'twilio';
+          }
+        } finally {
+          clearTimeout(timeout);
+        }
+      } catch {
+        // fall through to manual_whatsapp_link
+      }
+    }
+
+    res.json({
+      ok: true,
+      sentAutomatically,
+      sentVia,
+      senderPhone,
+      recipientPhone,
+      internationalPhone,
+      messageText,
+      whatsappUrl,
+    });
+  });
 
   app.post('/api/notifications/gmail-webhook', chatWriteLimiter, async (req, res) => {
     if (!verifyMutationOrigin(req)) {
@@ -6143,6 +6636,9 @@ export function createApiApp(): express.Express {
       customerPhone?: unknown;
       itemsSummary?: unknown;
       shippingBranch?: unknown;
+      paymentMethodLabel?: unknown;
+      paymentAccountUsed?: unknown;
+      storeName?: unknown;
       total?: unknown;
       paymentStatus?: unknown;
       timestamp?: unknown;
@@ -6154,10 +6650,6 @@ export function createApiApp(): express.Express {
       return;
     }
 
-    const forwardPayload: Record<string, unknown> = {
-      subject: cleanSubject,
-      message: cleanMessage,
-    };
     const eventType = sanitizeShortString(body.eventType, 64);
     const orderId = sanitizeShortString(body.orderId, 64);
     const customerId = sanitizeShortString(body.customerId, 64);
@@ -6165,9 +6657,98 @@ export function createApiApp(): express.Express {
     const customerPhone = sanitizeShortString(body.customerPhone, 32);
     const itemsSummary = sanitizeShortString(body.itemsSummary, 1000);
     const shippingBranch = sanitizeShortString(body.shippingBranch, 240);
+    const paymentMethodLabel = sanitizeShortString(body.paymentMethodLabel, 120);
+    const paymentAccountUsed = sanitizeShortString(body.paymentAccountUsed, 240);
+    const storeName = sanitizeShortString(body.storeName, 120);
     const paymentStatus = sanitizeShortString(body.paymentStatus, 64);
     const timestamp = sanitizeShortString(body.timestamp, 64);
+    const numericTotal =
+      typeof body.total === 'number' && Number.isFinite(body.total)
+        ? Math.max(0, Math.round(body.total))
+        : null;
 
+    const baseUrl = resolvePublicSiteBaseUrl(req);
+    const now = Date.now();
+    const isPaymentEvent =
+      (eventType === 'qr_payment_opened' || eventType === 'qr_payment_game_topup') &&
+      Boolean(orderId);
+
+    const targetTab =
+      eventType === 'kyc_submitted'
+        ? 'customers'
+        : eventType === 'shop_application'
+        ? 'shop_apps'
+        : eventType === 'support_contact'
+        ? 'chats'
+        : 'orders';
+
+    const viewToken = signEmailActionToken({
+      action: 'view',
+      orderId: orderId || 'DASHBOARD',
+      tab: targetTab,
+      iat: now,
+      exp: now + EMAIL_ACTION_TTL_MS,
+    });
+    const viewUrl = `${baseUrl}/api/admin/email-action?token=${encodeURIComponent(viewToken)}`;
+
+    let approveUrl: string | undefined;
+    let rejectUrl: string | undefined;
+    if (isPaymentEvent && orderId) {
+      const approveToken = signEmailActionToken({
+        action: 'approve',
+        orderId,
+        tab: 'orders',
+        iat: now,
+        exp: now + EMAIL_ACTION_TTL_MS,
+      });
+      const rejectToken = signEmailActionToken({
+        action: 'reject',
+        orderId,
+        tab: 'orders',
+        iat: now,
+        exp: now + EMAIL_ACTION_TTL_MS,
+      });
+      approveUrl = `${baseUrl}/api/admin/email-action?token=${encodeURIComponent(approveToken)}`;
+      rejectUrl = `${baseUrl}/api/admin/email-action?token=${encodeURIComponent(rejectToken)}`;
+    }
+
+    const plainWithLinks = [
+      cleanMessage,
+      '',
+      ...(approveUrl ? [`✅ อนุมัติทันที (Approve): ${approveUrl}`] : []),
+      ...(rejectUrl ? [`❌ ปฏิเสธทันที (Reject): ${rejectUrl}`] : []),
+      `🔎 ดูรายละเอียดบนเว็บไซต์ (เข้าหลังบ้านอัตโนมัติ): ${viewUrl}`,
+    ].join('\n');
+
+    const htmlBody = buildAdminActionEmailHtml({
+      subject: cleanSubject,
+      eventType,
+      orderId,
+      customerName,
+      customerId,
+      customerPhone,
+      itemsSummary,
+      shippingBranch,
+      paymentMethodLabel,
+      paymentAccountUsed,
+      storeName,
+      total: numericTotal,
+      paymentStatus,
+      timestamp,
+      plainMessage: cleanMessage,
+      approveUrl,
+      rejectUrl,
+      viewUrl,
+    });
+
+    const forwardPayload: Record<string, unknown> = {
+      subject: cleanSubject,
+      message: plainWithLinks,
+      htmlBody,
+      viewUrl,
+    };
+    if (approveUrl) forwardPayload.approveUrl = approveUrl;
+    if (rejectUrl) forwardPayload.rejectUrl = rejectUrl;
     if (eventType) forwardPayload.eventType = eventType;
     if (orderId) forwardPayload.orderId = orderId;
     if (customerId) forwardPayload.customerId = customerId;
@@ -6175,9 +6756,7 @@ export function createApiApp(): express.Express {
     if (customerPhone) forwardPayload.customerPhone = customerPhone;
     if (itemsSummary) forwardPayload.itemsSummary = itemsSummary;
     if (shippingBranch) forwardPayload.shippingBranch = shippingBranch;
-    if (typeof body.total === 'number' && Number.isFinite(body.total)) {
-      forwardPayload.total = Math.max(0, Math.round(body.total));
-    }
+    if (numericTotal !== null) forwardPayload.total = numericTotal;
     if (paymentStatus) forwardPayload.paymentStatus = paymentStatus;
     if (timestamp) forwardPayload.timestamp = timestamp;
 
@@ -6187,7 +6766,7 @@ export function createApiApp(): express.Express {
     const telegramToken = getCleanEnv('TELEGRAM_BOT_TOKEN');
     const telegramChatId = getCleanEnv('TELEGRAM_CHAT_ID');
 
-    const combinedText = `${cleanSubject}\n\n${cleanMessage}`;
+    const combinedText = `${cleanSubject}\n\n${plainWithLinks}`;
 
     const tasks: Array<Promise<boolean>> = [];
 

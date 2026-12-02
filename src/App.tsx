@@ -130,6 +130,8 @@ import {
   syncFirebaseCustomerSessionOnServer,
   updateAdminExpenseOnServer,
   upsertCustomerOrderOnServer,
+  notifyCustomerShippingOnServer,
+  type CustomerShippingNotifyResult,
 } from './services/accountSyncService';
 import {
   notifyKycSubmittedWebhook,
@@ -764,6 +766,34 @@ export default function App() {
     >
   >({});
   const orderWatcherInitRef = useRef<boolean>(false);
+
+  // Admin Gmail Magic Link & One-Click Action deep-link state
+  const [emailDeepLink, setEmailDeepLink] = useState<{
+    action: 'approve' | 'reject' | 'view';
+    orderId?: string;
+    tab?: string;
+    applied?: boolean;
+  } | null>(() => {
+    if (typeof window === 'undefined') return null;
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const act = params.get('adminAction');
+      if (act === 'approve' || act === 'reject' || act === 'view') {
+        const orderId = params.get('orderId') || undefined;
+        const tab = params.get('adminTab') || undefined;
+        window.history.replaceState({}, '', window.location.pathname || '/');
+        return { action: act, orderId, tab, applied: false };
+      }
+    } catch {
+      // ignore URL parsing issues
+    }
+    return null;
+  });
+
+  // Track automatic WhatsApp / SMS shipping alerts sent per order
+  const [shippingNotifyByOrder, setShippingNotifyByOrder] = useState<
+    Record<string, CustomerShippingNotifyResult>
+  >({});
 
   // Bank Settings State (Single Primary Admin Receiving Account + QR Code)
   const [bankSettings, setBankSettings] = useState<BankAccountSettings>(() =>
@@ -2910,6 +2940,35 @@ export default function App() {
 
       void syncAdminOrderToServer(updatedOrder);
 
+      // Trigger automatic text-only Lao shipping notification from 02097315462 to customer's registered phone
+      // once payment is approved, shipping bill is uploaded, and status is updated to "shipping"
+      if (
+        stage === 'shipping' &&
+        updatedOrder.paymentStatus === 'ຈ່າຍແລ້ວ' &&
+        Boolean(updatedOrder.shippingBillImageUrl)
+      ) {
+        const matchedCustomer = registeredCustomersRef.current.find(
+          (c) => c.customerId === targetOrder.customerId
+        );
+        const recipientPhone = matchedCustomer?.phone || targetOrder.customerPhone;
+        void notifyCustomerShippingOnServer(orderId, {
+          customerId: targetOrder.customerId,
+          customerPhone: recipientPhone,
+        }).then((res) => {
+          if (!res) return;
+          setShippingNotifyByOrder((prev) => ({ ...prev, [orderId]: res }));
+          if (res.sentAutomatically) {
+            showToast(
+              `ສົ່ງຂໍ້ຄວາມແຈ້ງເຕືອນຈັດສົ່ງຫາເບີ ${res.recipientPhone} ອັດຕະໂນມັດແລ້ວ (${res.sentVia})`
+            );
+          } else if (res.whatsappUrl) {
+            showToast(
+              `ອັບເດດເປັນກຳລັງຈັດສົ່ງແລ້ວ — ກົດປຸ່ມສົ່ງ WhatsApp ຫາເບີ ${res.recipientPhone} ໄດ້ເລີຍ`
+            );
+          }
+        });
+      }
+
       const stageMeta: Record<
         'paid' | 'packing' | 'shipping' | 'delivered' | 'cancelled',
         {
@@ -3270,6 +3329,23 @@ export default function App() {
       void syncAdminOrderToServer(updatedOrder);
       if (isAppAdminUser(firebaseUserRef.current)) {
         saveOrderToCloud(firebaseUserRef.current!.uid, updatedOrder).catch(() => {});
+      }
+
+      if (
+        updatedOrder.paymentStatus === 'ຈ່າຍແລ້ວ' &&
+        updatedOrder.fulfillmentStage === 'shipping'
+      ) {
+        const matchedCustomer = registeredCustomersRef.current.find(
+          (c) => c.customerId === targetOrder.customerId
+        );
+        const recipientPhone = matchedCustomer?.phone || targetOrder.customerPhone;
+        void notifyCustomerShippingOnServer(orderId, {
+          customerId: targetOrder.customerId,
+          customerPhone: recipientPhone,
+        }).then((res) => {
+          if (!res) return;
+          setShippingNotifyByOrder((prev) => ({ ...prev, [orderId]: res }));
+        });
       }
 
       pushNotification({
@@ -3988,14 +4064,66 @@ export default function App() {
     return () => unsubscribe();
   }, [refreshSheetData, workspaceConfig.spreadsheetId]);
 
-  // Restore 7-day server-verified Admin Mode session on load (strict single-admin whitelist)
+  // Restore 7-day server-verified Admin Mode session on load (strict single-admin whitelist + Gmail Magic Link auto-login)
   useEffect(() => {
     fetchAdminSession().then((session) => {
-      setAdminSession(
-        isValidWhitelistedAdminSession(session) ? session : { authenticated: false }
-      );
+      const valid = isValidWhitelistedAdminSession(session);
+      setAdminSession(valid ? session : { authenticated: false });
+      if (valid && emailDeepLink) {
+        setActiveView('admin');
+        setIsRestoringSession(false);
+        void hydrateAdminFullSnapshot().catch(() => {});
+      }
     });
-  }, []);
+  }, [emailDeepLink, hydrateAdminFullSnapshot]);
+
+  // Execute One-Click Approve / Reject / View deep-link from Gmail once Admin session & orders are ready
+  useEffect(() => {
+    if (!emailDeepLink || emailDeepLink.applied || !adminSession.authenticated) {
+      return;
+    }
+    if (emailDeepLink.action === 'view') {
+      setEmailDeepLink((prev) => (prev ? { ...prev, applied: true } : prev));
+      showToast(
+        emailDeepLink.orderId
+          ? `ເຂົ້າສູ່ລະບົບແອັດມິນອັດຕະໂນມັດແລ້ວ — ກຳລັງເປີດອໍເດີ້ #${emailDeepLink.orderId}`
+          : 'ເຂົ້າສູ່ລະບົບແອັດມິນອັດຕະໂນມັດແລ້ວ'
+      );
+      return;
+    }
+
+    const targetId = emailDeepLink.orderId;
+    if (!targetId) {
+      setEmailDeepLink((prev) => (prev ? { ...prev, applied: true } : prev));
+      return;
+    }
+
+    const foundOrder = orders.find((o) => o.orderId === targetId);
+    if (!foundOrder) return;
+
+    setEmailDeepLink((prev) => (prev ? { ...prev, applied: true } : prev));
+
+    if (emailDeepLink.action === 'approve') {
+      if (foundOrder.paymentStatus !== 'ຈ່າຍແລ້ວ') {
+        handleConfirmBankPaymentReceived(targetId);
+      } else {
+        showToast(`✅ ອະນຸມັດການຊຳລະເງິນ #${targetId} ຈາກອີເມວສຳເລັດແລ້ວ`);
+      }
+    } else if (emailDeepLink.action === 'reject') {
+      if (foundOrder.paymentApprovalState !== 'rejected') {
+        handleRejectBankPayment(targetId);
+      } else {
+        showToast(`❌ ປະຕິເສດການຊຳລະເງິນ #${targetId} ຈາກອີເມວສຳເລັດແລ້ວ`);
+      }
+    }
+  }, [
+    emailDeepLink,
+    adminSession.authenticated,
+    orders,
+    handleConfirmBankPaymentReceived,
+    handleRejectBankPayment,
+    showToast,
+  ]);
 
   // Enforce 7-day (1 week) Admin Mode session expiration & Auto Logout
   useEffect(() => {
@@ -6652,6 +6780,146 @@ export default function App() {
     );
   }
 
+  // Direct Admin Auto-Login entry (e.g. clicking Magic Link / Approve / Reject from Gmail without prior customer login)
+  if (!currentCustomer && adminSession.authenticated && activeView === 'admin') {
+    const activeReceiptOrder = receiptOrderId
+      ? orders.find((o) => o.orderId === receiptOrderId) || null
+      : null;
+    return (
+      <div className="w-full min-h-screen flex flex-col bg-transparent text-[#0B2239] relative">
+        <AmbientGlassBackground />
+        <main className="w-full flex-1 px-4 sm:px-6 lg:px-8 py-6">
+          <div className="max-w-7xl mx-auto space-y-4">
+            <div className="glass-panel rounded-3xl p-4 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="font-display text-base font-extrabold text-[#0A2540]">
+                  Mini Shop · ໂໝດແອັດມິນຫຼັກ (Auto-Login ຈາກ Gmail)
+                </p>
+                <p className="text-xs text-[#3C5675]">
+                  ID: {adminSession.adminId || OWNER_ADMIN_ID} · ໂທ {adminSession.phone || '02097315462'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleLogoutAdminMode}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white btn-3d-red rounded-full cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>ອອກຈາກແອັດມິນ</span>
+              </button>
+            </div>
+            <AdminBackendSection
+              language={language}
+              adminDisplayName={adminSession.displayName || adminSession.adminId || OWNER_ADMIN_ID}
+              adminRole={getEffectiveSessionRole(adminSession)}
+              adminShopType={adminSession.shopType}
+              assignedStoreId={adminSession.storeId}
+              assignedStoreName={adminSession.storeName}
+              stores={stores}
+              onSaveStore={handleSaveStore}
+              onDeleteStore={handleDeleteStore}
+              products={products}
+              onSaveProductEdit={handleSaveProductEdit}
+              onAddProductToStore={handleAddProductToStore}
+              onDeleteProduct={handleDeleteProduct}
+              vouchers={vouchers}
+              onSaveVoucher={handleSaveVoucher}
+              onDeleteVoucher={handleDeleteVoucher}
+              gameTopUps={gameTopUps}
+              onSaveGameTopUp={handleSaveGameTopUp}
+              onDeleteGameTopUp={handleDeleteGameTopUp}
+              promoAds={promoAds}
+              onPromoAdsChange={setPromoAds}
+              registeredCustomers={registeredCustomers}
+              onCustomersBulkUpdated={() => {
+                void hydrateAdminFullSnapshot();
+              }}
+              onResetCustomerPassword={handleResetCustomerPassword}
+              onAdminUpdateCustomerKyc={handleAdminUpdateCustomerKyc}
+              onApproveCustomerKyc={handleApproveCustomerKyc}
+              onRejectCustomerKyc={handleRejectCustomerKyc}
+              onAdminCreateCustomer={handleAdminCreateCustomer}
+              onAdminUpdateCustomer={handleAdminUpdateCustomer}
+              onToggleBlockCustomer={handleToggleBlockCustomer}
+              onDeleteCustomer={handleDeleteCustomer}
+              orders={orders}
+              onOpenReceipt={(order) => setReceiptOrderId(order.orderId)}
+              onConfirmBankPaymentReceived={handleConfirmBankPaymentReceived}
+              onRejectBankPayment={handleRejectBankPayment}
+              onUpdateOrderTrackingStatus={handleUpdateOrderTrackingStatus}
+              onAdminUpdateOrderStage={handleAdminUpdateOrderStage}
+              shopApplications={shopApplications}
+              onUpdateShopApplication={handleAdminUpdateShopApplication}
+              onRejectShopApplication={handleAdminRejectShopApplication}
+              onApproveShopApplication={handleAdminApproveShopApplication}
+              onAdminFullShopOwnerCreated={handleAdminFullShopOwnerCreated}
+              onAdminSetOrderOutcome={handleAdminSetOrderOutcome}
+              onMarkOrderOutOfStockRefund={handleMarkOrderOutOfStockRefund}
+              onUploadShippingBill={handleUploadShippingBill}
+              bankSettings={bankSettings}
+              onSaveBankSettings={handleSaveBankSettings}
+              adminExpenses={adminExpenses}
+              onAddAdminExpense={handleAddAdminExpense}
+              onUpdateAdminExpense={handleUpdateAdminExpense}
+              onDeleteAdminExpense={handleDeleteAdminExpense}
+              onExportFinanceReportToGoogleSheets={handleExportFinanceReportToGoogleSheets}
+              onRequestSyncProductsToSheet={() => setPendingConfirm({ kind: 'sync-products' })}
+              onPullProductsFromSheet={handlePullProductsFromSheet}
+              googleUser={googleUser}
+              needsGoogleAuth={!googleUser || !getAccessToken()}
+              isLoggingInGoogle={isLoggingInGoogle}
+              onGoogleLogin={handleGoogleLogin}
+              onGoogleLogout={handleGoogleLogout}
+              workspaceConfig={workspaceConfig}
+              onUpdateNotifyEmail={(email) =>
+                setWorkspaceConfig((prev) => ({ ...prev, notifyEmail: email }))
+              }
+              onCreateNewSheet={handleCreateNewSheet}
+              onConnectExistingSheet={handleConnectExistingSheet}
+              isSheetBusy={isSheetBusy}
+              sheetCustomers={sheetCustomers}
+              onRefreshSheetData={handleRefreshSheetData}
+              workspaceFeedback={workspaceFeedback}
+              initialAdminTab={
+                (emailDeepLink?.tab as
+                  | 'orders'
+                  | 'stores'
+                  | 'shop_apps'
+                  | 'customers'
+                  | 'payments'
+                  | 'vouchers'
+                  | 'game_topup'
+                  | 'ads'
+                  | 'chats'
+                  | 'admins'
+                  | 'workspace'
+                  | undefined) || 'orders'
+              }
+              initialFocusOrderId={emailDeepLink?.orderId}
+              shippingNotifyByOrder={shippingNotifyByOrder}
+            />
+          </div>
+        </main>
+        {activeReceiptOrder && (
+          <StoreReceiptModal
+            order={activeReceiptOrder}
+            language={language}
+            onClose={() => setReceiptOrderId(null)}
+          />
+        )}
+        {toastMessage && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl bg-sky-950 text-white text-sm font-medium shadow-lg border border-sky-800"
+          >
+            {toastMessage}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   // STRICT AUTH GATE: Unauthenticated visitors see Contact Channels + Login/Register + Direct Admin Login
   // Unauthenticated users strictly see the Customer Login / Register Gate ONLY (Admin entry lives exclusively inside Profile)
   if (!currentCustomer) {
@@ -7278,6 +7546,23 @@ export default function App() {
               sheetCustomers={sheetCustomers}
               onRefreshSheetData={handleRefreshSheetData}
               workspaceFeedback={workspaceFeedback}
+              initialAdminTab={
+                emailDeepLink?.tab as
+                  | 'orders'
+                  | 'stores'
+                  | 'shop_apps'
+                  | 'customers'
+                  | 'payments'
+                  | 'vouchers'
+                  | 'game_topup'
+                  | 'ads'
+                  | 'chats'
+                  | 'admins'
+                  | 'workspace'
+                  | undefined
+              }
+              initialFocusOrderId={emailDeepLink?.orderId}
+              shippingNotifyByOrder={shippingNotifyByOrder}
             />
           </div>
         )}

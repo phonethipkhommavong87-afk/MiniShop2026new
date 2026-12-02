@@ -1434,6 +1434,9 @@ export const GameTopUpComingSoonView: React.FC<GameTopUpComingSoonViewProps> = (
             customerName: currentCustomer?.fullName || 'ລູກຄ້າເຕີມເກມ',
             customerId: currentCustomer?.customerId,
             customerPhone: currentCustomer?.phone || '-',
+            shippingBranch: `ເຕີມເກມອອນລາຍ · ${linkedStore?.name || activeGame.storeName || 'Mini Shop'}`,
+            paymentMethodLabel: payConfig?.bankName || fallbackBankSettings?.bankName || 'QR ໂອນເງິນເຕີມເກມ',
+            paymentAccountUsed: payConfig?.accountNumber || fallbackBankSettings?.accountNumber,
             mode: 'game_topup',
             storeName: linkedStore?.name || activeGame.storeName,
           });

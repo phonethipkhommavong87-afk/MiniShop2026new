@@ -47,6 +47,11 @@ interface AdminOrderLookupTabProps {
   products: Product[];
   stores: StoreProfile[];
   initialSearchQuery?: string;
+  initialFocusOrderId?: string;
+  shippingNotifyByOrder?: Record<
+    string,
+    import('../../services/accountSyncService').CustomerShippingNotifyResult
+  >;
   onOpenReceipt: (order: OrderRecord) => void;
   onUpdateOrderTrackingStatus: (orderId: string, status: OrderTrackingStatus) => void;
   onAdminUpdateOrderStage?: (
@@ -73,6 +78,8 @@ export const AdminOrderLookupTab: React.FC<AdminOrderLookupTabProps> = ({
   products,
   stores,
   initialSearchQuery = '',
+  initialFocusOrderId,
+  shippingNotifyByOrder,
   onOpenReceipt,
   onUpdateOrderTrackingStatus,
   onAdminUpdateOrderStage,
@@ -85,7 +92,9 @@ export const AdminOrderLookupTab: React.FC<AdminOrderLookupTabProps> = ({
   const { formatPrice } = useCurrency();
   const [searchQuery, setSearchQuery] = useState(initialSearchQuery);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
-  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(
+    initialFocusOrderId || null
+  );
   const [chatMessages, setChatMessages] = useState<StoreChatMessage[]>(readStoreChatMessages);
   const [activeChatOrder, setActiveChatOrder] = useState<OrderRecord | null>(null);
   const [adminReplyText, setAdminReplyText] = useState('');
@@ -113,11 +122,25 @@ export const AdminOrderLookupTab: React.FC<AdminOrderLookupTabProps> = ({
     e.target.value = '';
     if (!file || !onUploadShippingBill) return;
     try {
-      const dataUrl = await compressImageFileToDataUrl(file, 1080, 0.85);
+      let dataUrl: string;
+      if (file.type === 'application/pdf') {
+        if (file.size > 3 * 1024 * 1024) {
+          throw new Error('PDF file too large');
+        }
+        dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || ''));
+          reader.onerror = () => reject(new Error('Failed to read PDF'));
+          reader.readAsDataURL(file);
+        });
+      } else {
+        dataUrl = await compressImageFileToDataUrl(file, 1080, 0.85);
+      }
       onUploadShippingBill(orderId, dataUrl);
       setBillUploadStatus((prev) => ({
         ...prev,
-        [orderId]: 'ອັບໂຫຼດຮູບພາບບິນຂົນສົ່ງ ແລະ ແຈ້ງເຕືອນລູກຄ້າຮຽບຮ້ອຍແລ້ວ',
+        [orderId]:
+          'ອັບໂຫຼດບິນຂົນສົ່ງສຳເລັດແລ້ວ! ກົດອັບເດດສະຖານະເປັນ "ກຳລັງຈັດສົ່ງ" ເພື່ອສົ່ງຂໍ້ຄວາມແຈ້ງເຕືອນລູກຄ້າທັນທີ',
       }));
       window.setTimeout(() => {
         setBillUploadStatus((prev) => {
@@ -125,11 +148,11 @@ export const AdminOrderLookupTab: React.FC<AdminOrderLookupTabProps> = ({
           delete next[orderId];
           return next;
         });
-      }, 3500);
+      }, 6000);
     } catch {
       setBillUploadStatus((prev) => ({
         ...prev,
-        [orderId]: 'ບໍ່ສາມາດອັບໂຫຼດຮູບພາບບິນຂົນສົ່ງໄດ້ ກະລຸນາລອງໃໝ່',
+        [orderId]: 'ບໍ່ສາມາດອັບໂຫຼດໄຟລ໌ບິນຂົນສົ່ງໄດ້ (ຮອງຮັບຮູບພາບ ຫຼື PDF ບໍ່ເກີນ 3MB)',
       }));
     }
   };
@@ -139,6 +162,12 @@ export const AdminOrderLookupTab: React.FC<AdminOrderLookupTabProps> = ({
       setSearchQuery(initialSearchQuery);
     }
   }, [initialSearchQuery]);
+
+  useEffect(() => {
+    if (initialFocusOrderId && orders.some((o) => o.orderId === initialFocusOrderId)) {
+      setSelectedOrderId(initialFocusOrderId);
+    }
+  }, [initialFocusOrderId, orders]);
 
   useEffect(() => {
     const syncChats = () => setChatMessages(readStoreChatMessages());
@@ -699,7 +728,7 @@ export const AdminOrderLookupTab: React.FC<AdminOrderLookupTabProps> = ({
                         </span>
                         <input
                           type="file"
-                          accept="image/*"
+                          accept="image/*,application/pdf"
                           onChange={(e) => handleShippingBillFileChange(order.orderId, e)}
                           className="hidden"
                         />
@@ -750,6 +779,92 @@ export const AdminOrderLookupTab: React.FC<AdminOrderLookupTabProps> = ({
                   {billUploadStatus[order.orderId] && (
                     <div className="px-3.5 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-800">
                       {billUploadStatus[order.orderId]}
+                    </div>
+                  )}
+
+                  {/* Uploaded Shipping Bill Preview Card */}
+                  {order.shippingBillImageUrl && (
+                    <div className="p-3.5 rounded-2xl bg-emerald-50/70 border border-emerald-200 flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        {order.shippingBillImageUrl.startsWith('data:application/pdf') ? (
+                          <div className="w-14 h-14 rounded-xl bg-white border border-emerald-200 flex items-center justify-center text-emerald-700 font-bold text-xs shrink-0">
+                            PDF
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setLightboxState({
+                                images: [
+                                  {
+                                    url: order.shippingBillImageUrl!,
+                                    caption: `ບິນຂົນສົ່ງ · #${order.orderId}`,
+                                    subcaption: order.shippingBillUploadedAt,
+                                  },
+                                ],
+                                index: 0,
+                              })
+                            }
+                            className="w-14 h-14 rounded-xl overflow-hidden border border-emerald-300 bg-white shrink-0 cursor-zoom-in"
+                          >
+                            <img
+                              src={order.shippingBillImageUrl}
+                              alt={`ບິນຂົນສົ່ງ #${order.orderId}`}
+                              className="w-full h-full object-cover"
+                            />
+                          </button>
+                        )}
+                        <div className="min-w-0 text-xs">
+                          <p className="font-bold text-emerald-950">
+                            ແນບບິນຂົນສົ່ງແລ້ວ (ລູກຄ້າເບິ່ງໄດ້ໃນໜ້າເວັບໄຊ)
+                          </p>
+                          {order.shippingBillUploadedAt && (
+                            <p className="text-[11px] text-emerald-700 mt-0.5">
+                              ອັບໂຫຼດເມື່ອ: {order.shippingBillUploadedAt}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                      {order.shippingBillImageUrl.startsWith('data:application/pdf') && (
+                        <a
+                          href={order.shippingBillImageUrl}
+                          download={`shipping-bill-${order.orderId}.pdf`}
+                          className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700"
+                        >
+                          ເປີດ/ດາວໂຫຼດ PDF
+                        </a>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Automatic Customer Shipping Notification Status (WhatsApp API / SMS API + 1-Tap wa.me fallback) */}
+                  {shippingNotifyByOrder?.[order.orderId] && (
+                    <div className="p-3.5 rounded-2xl bg-sky-50 border border-sky-200 space-y-2 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-bold text-sky-950">
+                          {shippingNotifyByOrder[order.orderId].sentAutomatically
+                            ? `✅ ສົ່ງຂໍ້ຄວາມແຈ້ງເຕືອນຈັດສົ່ງອັດຕະໂນມັດແລ້ວ (${shippingNotifyByOrder[order.orderId].sentVia})`
+                            : '📲 ພ້ອມສົ່ງຂໍ້ຄວາມ WhatsApp ແຈ້ງເຕືອນລູກຄ້າ'}
+                        </span>
+                        <span className="font-mono-tabular text-[11px] text-sky-800">
+                          {shippingNotifyByOrder[order.orderId].senderPhone} →{' '}
+                          {shippingNotifyByOrder[order.orderId].recipientPhone}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-700 bg-white/90 border border-sky-100 rounded-xl px-3 py-2 leading-relaxed">
+                        {shippingNotifyByOrder[order.orderId].messageText}
+                      </p>
+                      {!shippingNotifyByOrder[order.orderId].sentAutomatically &&
+                        shippingNotifyByOrder[order.orderId].whatsappUrl && (
+                          <a
+                            href={shippingNotifyByOrder[order.orderId].whatsappUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs"
+                          >
+                            <span>📲 ກົດສົ່ງ WhatsApp ຈາກເບີ 02097315462 ຫາລູກຄ້າທັນທີ</span>
+                          </a>
+                        )}
                     </div>
                   )}
 

@@ -143,11 +143,29 @@ export const StoreReceiptModal: React.FC<StoreReceiptModalProps> = ({
               {order.shippingBillImageUrl ? (
                 <div className="space-y-3">
                   <div className="rounded-2xl overflow-hidden border border-sky-200 bg-white p-2 shadow-xs">
-                    <img
-                      src={order.shippingBillImageUrl}
-                      alt={`Shipping Bill ${displayBillNumber}`}
-                      className="w-full max-h-[420px] object-contain rounded-xl"
-                    />
+                    {order.shippingBillImageUrl.startsWith('data:application/pdf') ? (
+                      <div className="py-8 px-4 space-y-3">
+                        <div className="w-14 h-14 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-700 mx-auto flex items-center justify-center font-bold text-sm">
+                          PDF
+                        </div>
+                        <p className="text-sm font-bold text-slate-800">
+                          ໄຟລ໌ບິນຂົນສົ່ງ (PDF) · {displayBillNumber}
+                        </p>
+                        <a
+                          href={order.shippingBillImageUrl}
+                          download={`shipping-bill-${order.orderId}.pdf`}
+                          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold"
+                        >
+                          ເປີດ / ດາວໂຫຼດບິນຂົນສົ່ງ (PDF)
+                        </a>
+                      </div>
+                    ) : (
+                      <img
+                        src={order.shippingBillImageUrl}
+                        alt={`Shipping Bill ${displayBillNumber}`}
+                        className="w-full max-h-[420px] object-contain rounded-xl"
+                      />
+                    )}
                   </div>
                   {order.shippingBillUploadedAt && (
                     <p className="text-xs font-mono-tabular text-slate-500">

@@ -694,4 +694,37 @@ export async function deletePromoAdOnServer(
   return parseResponse<{ ok: boolean; ads: PromoAdRecord[] }>(res);
 }
 
+export interface CustomerShippingNotifyResult {
+  ok: boolean;
+  sentAutomatically: boolean;
+  sentVia: 'whatsapp_cloud' | 'ultramsg' | 'twilio' | 'manual_whatsapp_link' | 'none';
+  senderPhone: string;
+  recipientPhone: string;
+  internationalPhone: string;
+  messageText: string;
+  whatsappUrl: string;
+  error?: string;
+}
+
+export async function notifyCustomerShippingOnServer(
+  orderId: string,
+  payload: { customerId?: string; customerPhone?: string }
+): Promise<CustomerShippingNotifyResult | null> {
+  try {
+    const res = await fetch(
+      `/api/admin/orders/${encodeURIComponent(orderId)}/notify-shipping`,
+      {
+        method: 'POST',
+        credentials: 'include',
+        headers: getAdminAuthHeaders(true),
+        body: JSON.stringify(payload),
+      }
+    );
+    if (!res.ok) return null;
+    return (await res.json().catch(() => null)) as CustomerShippingNotifyResult | null;
+  } catch {
+    return null;
+  }
+}
+
 

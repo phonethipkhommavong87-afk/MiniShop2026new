@@ -331,6 +331,12 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
       customerName: pendingOrder.customerName,
       customerId: currentCustomer?.customerId || pendingOrder.customerId,
       customerPhone: pendingOrder.customerPhone,
+      shippingBranch: pendingOrder.province
+        ? `${pendingOrder.province} · ${pendingOrder.shippingBranch}`
+        : pendingOrder.shippingBranch,
+      paymentMethodLabel: pendingOrder.paymentMethodLabel,
+      paymentAccountUsed: pendingOrder.paymentAccountUsed,
+      mode: 'store',
     });
   }, [open, step, pendingOrder, currentCustomer?.customerId]);
 

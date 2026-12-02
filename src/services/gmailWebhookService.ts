@@ -10,6 +10,9 @@ export interface GmailWebhookPayload {
   customerPhone?: string;
   itemsSummary?: string;
   shippingBranch?: string;
+  paymentMethodLabel?: string;
+  paymentAccountUsed?: string;
+  storeName?: string;
   total?: number;
   paymentStatus?: string;
   timestamp?: string;
@@ -85,6 +88,9 @@ export function notifyQrPaymentOpenedWebhook(params: {
   customerName: string;
   customerId?: string;
   customerPhone: string;
+  shippingBranch?: string;
+  paymentMethodLabel?: string;
+  paymentAccountUsed?: string;
   mode?: 'store' | 'game_topup';
   storeName?: string;
 }): Promise<boolean> {
@@ -94,14 +100,10 @@ export function notifyQrPaymentOpenedWebhook(params: {
   const formattedTotal = `₭${Math.round(params.total || 0).toLocaleString('en-US')}`;
   const lines = [
     `💳 ລູກຄ້າເປີດໜ້າ QR ຊຳລະເງິນ (${modeLabel}) — ${formattedTotal}`,
-    ...(params.storeName ? [`ຮ້ານຄ້າ: ${params.storeName}`] : []),
-    `ລະຫັດອໍເດີ້: ${params.orderId}`,
-    `ລູກຄ້າ: ${params.customerName} (${params.customerId || '-'})`,
-    `ເບີໂທ: ${params.customerPhone}`,
-    `ລາຍການ: ${params.itemsSummary}`,
-    `ຍອດເງິນ: ${formattedTotal}`,
-    `ເວລາ: ${timeStr}`,
-    `ເປີດເວັບ: https://www.minishoplaos.net`,
+    `1. ຂໍ້ມູນລູກຄ້າ: ${params.customerName} (${params.customerId || '-'}) · ໂທ ${params.customerPhone}`,
+    `2. ລາຍການອໍເດີ້ #${params.orderId}${params.storeName ? ` (${params.storeName})` : ''}: ${params.itemsSummary}`,
+    `3. ຍອດເງິນ & ຊ່ອງທາງ: ${formattedTotal} · ${params.paymentMethodLabel || 'QR ໂອນເງິນ'}${params.paymentAccountUsed ? ` (${params.paymentAccountUsed})` : ''}`,
+    `4. ການຈັດສົ່ງ & ເວລາ: ${params.shippingBranch || (isGame ? 'ເຕີມເກມອອນລາຍ' : '-')} · ${timeStr}`,
   ];
   return sendGmailWebhookNotification(
     isGame
@@ -115,8 +117,12 @@ export function notifyQrPaymentOpenedWebhook(params: {
       customerName: params.customerName,
       customerPhone: params.customerPhone,
       itemsSummary: params.itemsSummary,
+      shippingBranch: params.shippingBranch,
+      paymentMethodLabel: params.paymentMethodLabel,
+      paymentAccountUsed: params.paymentAccountUsed,
+      storeName: params.storeName,
       total: params.total,
-      paymentStatus: 'เปิดหน้า QR ชำระเงิน',
+      paymentStatus: 'รอตรวจสอบการชำระเงิน',
       timestamp: timeStr,
     }
   );

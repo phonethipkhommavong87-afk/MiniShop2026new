@@ -202,6 +202,12 @@ interface AdminBackendSectionProps {
   }>;
   onRefreshSheetData: () => Promise<void>;
   workspaceFeedback: { type: 'success' | 'error'; message: string } | null;
+  initialAdminTab?: AdminTabId;
+  initialFocusOrderId?: string;
+  shippingNotifyByOrder?: Record<
+    string,
+    import('../services/accountSyncService').CustomerShippingNotifyResult
+  >;
 }
 
 export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
@@ -272,6 +278,9 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
   sheetCustomers,
   onRefreshSheetData,
   workspaceFeedback,
+  initialAdminTab,
+  initialFocusOrderId,
+  shippingNotifyByOrder,
 }) => {
   const t = ADMIN_I18N[language] || ADMIN_I18N.lo;
   const { formatPrice } = useCurrency();
@@ -370,10 +379,27 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
     ? []
     : shopApplications.filter((a) => a.status === 'pending');
 
-  const [activeTab, setActiveTab] = useState<AdminTabId>(() =>
-    awaitingApprovalOrders.length > 0 ? 'payments' : 'orders'
+  const [activeTab, setActiveTab] = useState<AdminTabId>(() => {
+    if (initialAdminTab) return initialAdminTab;
+    if (initialFocusOrderId) return 'orders';
+    return awaitingApprovalOrders.length > 0 ? 'payments' : 'orders';
+  });
+  const [orderLookupInitialQuery, setOrderLookupInitialQuery] = useState(
+    initialFocusOrderId || ''
   );
-  const [orderLookupInitialQuery, setOrderLookupInitialQuery] = useState('');
+
+  useEffect(() => {
+    if (initialAdminTab) {
+      setActiveTab(initialAdminTab);
+    }
+  }, [initialAdminTab]);
+
+  useEffect(() => {
+    if (initialFocusOrderId) {
+      setOrderLookupInitialQuery(initialFocusOrderId);
+      setActiveTab('orders');
+    }
+  }, [initialFocusOrderId]);
 
   // Ensure Shop Owner never lands on a forbidden tab (and separate general vs game_topup owners)
   useEffect(() => {
@@ -946,6 +972,8 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
             products={visibleProducts}
             stores={visibleStores}
             initialSearchQuery={orderLookupInitialQuery}
+            initialFocusOrderId={initialFocusOrderId}
+            shippingNotifyByOrder={shippingNotifyByOrder}
             onOpenReceipt={onOpenReceipt}
             onUpdateOrderTrackingStatus={onUpdateOrderTrackingStatus}
             onAdminUpdateOrderStage={onAdminUpdateOrderStage}
