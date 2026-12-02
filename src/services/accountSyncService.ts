@@ -647,6 +647,96 @@ export async function uploadProductVideoOnServer(payload: {
   return parseResponse<{ ok: boolean; url: string; durationSec: number }>(res);
 }
 
+/**
+ * Automatically uploads a compressed image data URL to Cloudflare R2 / S3 CDN
+ * whenever R2 env vars are configured on the server; otherwise returns the data URL as-is.
+ */
+export async function uploadImageToCloudIfEnabled(
+  dataUrl: string,
+  folder = 'product-images'
+): Promise<string> {
+  if (!dataUrl || !dataUrl.startsWith('data:image/')) {
+    return dataUrl;
+  }
+  try {
+    const res = await fetch('/api/admin/upload-media', {
+      method: 'POST',
+      credentials: 'include',
+      headers: getAdminAuthHeaders(true),
+      body: JSON.stringify({ dataUrl, folder }),
+    });
+    if (!res.ok) return dataUrl;
+    const data = (await res.json().catch(() => null)) as {
+      ok?: boolean;
+      url?: string;
+      storage?: string;
+    } | null;
+    if (data?.ok && data.storage === 'r2' && data.url) {
+      return data.url;
+    }
+    return dataUrl;
+  } catch {
+    return dataUrl;
+  }
+}
+
+/**
+ * Requests a short-lived AWS SigV4 presigned PUT URL from /api/admin/r2-presign
+ * and uploads the video file directly from the browser to Cloudflare R2 CDN
+ * (supports up to 25MB+ videos without hitting Vercel's 4.5MB serverless body limit).
+ * Returns null if Cloudflare R2 is not configured yet.
+ */
+export async function uploadVideoDirectToR2IfEnabled(
+  file: File
+): Promise<string | null> {
+  try {
+    const extMatch = (file.name || '').toLowerCase().match(/\.(mp4|webm|mov|m4v|ogg)$/);
+    const ext = extMatch ? extMatch[1] : file.type === 'video/webm' ? 'webm' : 'mp4';
+    const contentType =
+      file.type && file.type.startsWith('video/')
+        ? file.type
+        : ext === 'webm'
+        ? 'video/webm'
+        : ext === 'mov'
+        ? 'video/quicktime'
+        : 'video/mp4';
+
+    const presignRes = await fetch('/api/admin/r2-presign', {
+      method: 'POST',
+      credentials: 'include',
+      headers: getAdminAuthHeaders(true),
+      body: JSON.stringify({
+        contentType,
+        ext,
+        folder: 'product-videos',
+      }),
+    });
+    if (!presignRes.ok) return null;
+    const presignData = (await presignRes.json().catch(() => null)) as {
+      ok?: boolean;
+      configured?: boolean;
+      putUrl?: string;
+      publicUrl?: string;
+    } | null;
+
+    if (!presignData?.configured || !presignData.putUrl || !presignData.publicUrl) {
+      return null;
+    }
+
+    const putRes = await fetch(presignData.putUrl, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': contentType,
+      },
+      body: file,
+    });
+    if (!putRes.ok) return null;
+    return presignData.publicUrl;
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchPromoAdsFromServer(): Promise<PromoAdRecord[]> {
   try {
     const res = await fetch('/api/ads', {

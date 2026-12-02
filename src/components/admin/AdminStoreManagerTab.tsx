@@ -61,7 +61,11 @@ import { StoreLogoAvatar } from '../StoreLogoAvatar';
 import { SquareAutoplayVideo } from '../SquareAutoplayVideo';
 import type { GameTopUpItem } from '../GameTopUpBanner';
 import { DEFAULT_GAME_PAYMENT_FIELDS } from '../../data/gameTopUpSamples';
-import { uploadProductVideoOnServer } from '../../services/accountSyncService';
+import {
+  uploadImageToCloudIfEnabled,
+  uploadProductVideoOnServer,
+  uploadVideoDirectToR2IfEnabled,
+} from '../../services/accountSyncService';
 import { firebaseApp } from '../../services/firebaseAuth';
 import {
   getStorage,
@@ -821,7 +825,8 @@ const GroupedItemsTableEditor: React.FC<GroupedItemsTableEditorProps> = ({
     if (!file) return;
     try {
       const dataUrl = await compressImageFileToDataUrl(file, 480, 0.8);
-      updateRow(idx, { imageUrl: dataUrl });
+      const finalUrl = await uploadImageToCloudIfEnabled(dataUrl, 'product-images');
+      updateRow(idx, { imageUrl: finalUrl });
     } catch {
       // ignore invalid image
     }
@@ -1251,7 +1256,8 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
     setUploadError(null);
     try {
       const dataUrl = await compressImageFileToDataUrl(file, 360, 0.85);
-      setStoreDraftLogo(dataUrl);
+      const finalUrl = await uploadImageToCloudIfEnabled(dataUrl, 'store-logos');
+      setStoreDraftLogo(finalUrl);
     } catch (err) {
       setUploadError(err instanceof Error ? err.message : t.logoUploadError);
     }
@@ -1367,22 +1373,28 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
       const roundedDuration = Math.max(1, Math.round(durationSec));
       let uploadedUrl = '';
 
-      // Primary: Direct upload to Firebase Storage (supports up to 25MB with permanent CDN playback)
-      try {
-        uploadedUrl = await uploadVideoToFirebaseStorage(file);
-      } catch {
-        // Fallback: Upload via Express API (Vercel serverless safe up to ~3MB)
-        if (file.size > 3 * 1024 * 1024) {
-          throw new Error(
-            'ໄຟລ໌ວິດີໂອມີຂະໜາດໃຫຍ່ເກີນ 3MB ແລະ ບໍ່ສາມາດເຊື່ອມຕໍ່ຄລາວດ໌ໄດ້ ກະລຸນາບີບອັດວິດີໂອໃຫ້ຕ່ຳກວ່າ 3MB ແລ້ວລອງໃໝ່'
-          );
+      // Primary: Direct Presigned PUT to Cloudflare R2 CDN (zero egress fee, supports up to 25MB bypassing Vercel body limit)
+      const r2DirectUrl = await uploadVideoDirectToR2IfEnabled(file);
+      if (r2DirectUrl) {
+        uploadedUrl = r2DirectUrl;
+      } else {
+        // Secondary: Direct upload to Firebase Storage (supports up to 25MB)
+        try {
+          uploadedUrl = await uploadVideoToFirebaseStorage(file);
+        } catch {
+          // Fallback: Upload via Express API (R2 server-side if configured, or inline/tmp up to 3MB)
+          if (file.size > 3 * 1024 * 1024) {
+            throw new Error(
+              'ໄຟລ໌ວິດີໂອມີຂະໜາດໃຫຍ່ເກີນ 3MB ແລະ ບໍ່ສາມາດເຊື່ອມຕໍ່ຄລາວດ໌ໄດ້ ກະລຸນາບີບອັດວິດີໂອໃຫ້ຕ່ຳກວ່າ 3MB ແລ້ວລອງໃໝ່'
+            );
+          }
+          const dataUrl = await readFileAsDataUrl(file);
+          const uploaded = await uploadProductVideoOnServer({
+            dataUrl,
+            durationSec: roundedDuration,
+          });
+          uploadedUrl = uploaded.url;
         }
-        const dataUrl = await readFileAsDataUrl(file);
-        const uploaded = await uploadProductVideoOnServer({
-          dataUrl,
-          durationSec: roundedDuration,
-        });
-        uploadedUrl = uploaded.url;
       }
 
       if (!uploadedUrl) {
@@ -1597,10 +1609,11 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
     setUploadError(null);
     try {
       const dataUrl = await compressImageFileToDataUrl(file, 720, 0.82);
+      const finalUrl = await uploadImageToCloudIfEnabled(dataUrl, 'product-images');
       if (mode === 'edit' && productDraft) {
-        setProductDraft({ ...productDraft, image: dataUrl });
+        setProductDraft({ ...productDraft, image: finalUrl });
       } else {
-        setNewProdImage(dataUrl);
+        setNewProdImage(finalUrl);
       }
     } catch (err) {
       setUploadError(err instanceof Error ? err.message : t.productImageUploadError);
@@ -1619,7 +1632,8 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
       const uploaded: string[] = [];
       for (const file of files.slice(0, 4)) {
         const dataUrl = await compressImageFileToDataUrl(file, 640, 0.8);
-        uploaded.push(dataUrl);
+        const finalUrl = await uploadImageToCloudIfEnabled(dataUrl, 'product-images');
+        uploaded.push(finalUrl);
       }
       if (mode === 'edit' && productDraft) {
         setProductDraft({

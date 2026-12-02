@@ -5081,6 +5081,139 @@ export function createApiApp(): express.Express {
     return `${cfg.publicBaseUrl}/${cleanKey}`;
   }
 
+  function createCloudStoragePresignedPutUrl(
+    objectKey: string,
+    expiresSeconds = 300
+  ): { putUrl: string; publicUrl: string } | null {
+    const cfg = getCloudStorageConfig();
+    if (!cfg) return null;
+
+    const cleanKey = objectKey.replace(/^\/+/, '');
+    const endpointUrl = new URL(cfg.endpoint);
+    const canonicalUri = `/${encodeURIComponent(cfg.bucket)}/${cleanKey
+      .split('/')
+      .map((seg) => encodeURIComponent(seg))
+      .join('/')}`;
+
+    const now = new Date();
+    const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, '');
+    const dateStamp = amzDate.slice(0, 8);
+    const credentialScope = `${dateStamp}/${cfg.region}/s3/aws4_request`;
+    const credential = `${cfg.accessKeyId}/${credentialScope}`;
+
+    const queryPairs: Array<[string, string]> = [
+      ['X-Amz-Algorithm', 'AWS4-HMAC-SHA256'],
+      ['X-Amz-Credential', credential],
+      ['X-Amz-Date', amzDate],
+      ['X-Amz-Expires', String(expiresSeconds)],
+      ['X-Amz-SignedHeaders', 'host'],
+    ];
+    queryPairs.sort((a, b) => a[0].localeCompare(b[0]));
+    const canonicalQueryString = queryPairs
+      .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
+      .join('&');
+
+    const canonicalHeaders = `host:${endpointUrl.host}\n`;
+    const canonicalRequest = [
+      'PUT',
+      canonicalUri,
+      canonicalQueryString,
+      canonicalHeaders,
+      'host',
+      'UNSIGNED-PAYLOAD',
+    ].join('\n');
+
+    const stringToSign = [
+      'AWS4-HMAC-SHA256',
+      amzDate,
+      credentialScope,
+      crypto.createHash('sha256').update(canonicalRequest).digest('hex'),
+    ].join('\n');
+
+    const hmac = (key: Buffer | string, data: string) =>
+      crypto.createHmac('sha256', key).update(data).digest();
+    const kDate = hmac(`AWS4${cfg.secretAccessKey}`, dateStamp);
+    const kRegion = hmac(kDate, cfg.region);
+    const kService = hmac(kRegion, 's3');
+    const kSigning = hmac(kService, 'aws4_request');
+    const signature = crypto
+      .createHmac('sha256', kSigning)
+      .update(stringToSign)
+      .digest('hex');
+
+    const putUrl = `${cfg.endpoint}${canonicalUri}?${canonicalQueryString}&X-Amz-Signature=${signature}`;
+    return {
+      putUrl,
+      publicUrl: `${cfg.publicBaseUrl}/${cleanKey}`,
+    };
+  }
+
+  // Presigned Direct Upload URL for Cloudflare R2 / S3 (bypasses Vercel 4.5MB limit for up to 25MB+ videos)
+  app.post('/api/admin/r2-presign', mutationFormLimiter, (req, res) => {
+    if (!verifyMutationOrigin(req)) {
+      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
+      return;
+    }
+    const session = verifyAdminToken(extractAdminTokenFromReq(req));
+    if (!session) {
+      res.status(401).json({ error: 'ກະລຸນາເຂົ້າສູ່ລະບົບຫຼັງບ້ານກ່ອນ' });
+      return;
+    }
+    const cfg = getCloudStorageConfig();
+    if (!cfg) {
+      res.json({ ok: true, configured: false });
+      return;
+    }
+
+    const { contentType, folder, ext } = req.body as {
+      contentType?: unknown;
+      folder?: unknown;
+      ext?: unknown;
+    };
+    const allowedMimeMap: Record<string, string> = {
+      'image/jpeg': 'jpg',
+      'image/jpg': 'jpg',
+      'image/png': 'png',
+      'image/webp': 'webp',
+      'image/gif': 'gif',
+      'video/mp4': 'mp4',
+      'video/webm': 'webm',
+      'video/quicktime': 'mov',
+      'video/x-m4v': 'm4v',
+      'video/ogg': 'ogg',
+    };
+    const rawMime = typeof contentType === 'string' ? contentType.trim().toLowerCase() : '';
+    const resolvedExt =
+      allowedMimeMap[rawMime] ||
+      (typeof ext === 'string' && /^(jpg|jpeg|png|webp|gif|mp4|webm|mov|m4v|ogg)$/i.test(ext.trim())
+        ? ext.trim().toLowerCase()
+        : '');
+    if (!resolvedExt) {
+      res.status(400).json({ error: 'ປະເພດໄຟລ໌ບໍ່ຮອງຮັບ' });
+      return;
+    }
+    const isVideo = /^(mp4|webm|mov|m4v|ogg)$/.test(resolvedExt);
+    const safeFolder =
+      typeof folder === 'string' && /^[a-z0-9_-]{2,32}$/i.test(folder.trim())
+        ? folder.trim().toLowerCase()
+        : isVideo
+        ? 'product-videos'
+        : 'product-images';
+    const objectKey = `${safeFolder}/${Date.now()}-${crypto.randomBytes(8).toString('hex')}.${resolvedExt}`;
+    const signed = createCloudStoragePresignedPutUrl(objectKey, 300);
+    if (!signed) {
+      res.json({ ok: true, configured: false });
+      return;
+    }
+    res.json({
+      ok: true,
+      configured: true,
+      putUrl: signed.putUrl,
+      publicUrl: signed.publicUrl,
+      contentType: rawMime || (isVideo ? 'video/mp4' : 'image/jpeg'),
+    });
+  });
+
   // Product Video Upload (General Stores Only — Cloudflare R2/S3 primary if configured, safe fallback otherwise)
   app.post(
     '/api/admin/upload-video',
