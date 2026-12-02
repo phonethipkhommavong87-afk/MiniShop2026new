@@ -25,48 +25,24 @@ export interface ProductStoreMeta {
   reviews: ProductReview[];
 }
 
-// 18 distinct sample stores (trimmed to half of the original 36)
-export const SAMPLE_STORES: SampleStore[] = [
-  { id: 'st-01', name: 'Vientiane Urban Store', city: { lo: 'ນະຄອນຫຼວງວຽງຈັນ', th: 'เวียงจันทน์', en: 'Vientiane', zh: '万象' } },
-  { id: 'st-02', name: 'Champa Style House', city: { lo: 'ນະຄອນຫຼວງວຽງຈັນ', th: 'เวียงจันทน์', en: 'Vientiane', zh: '万象' } },
-  { id: 'st-03', name: 'Mekong Living Studio', city: { lo: 'ຫຼວງພະບາງ', th: 'หลวงพระบาง', en: 'Luang Prabang', zh: '琅勃拉邦' } },
-  { id: 'st-04', name: 'Sabaidee Home Mall', city: { lo: 'ສະຫວັນນະເຂດ', th: 'สะหวันนะเขต', en: 'Savannakhet', zh: '沙湾拿吉' } },
-  { id: 'st-05', name: 'Dara Minimalist Shop', city: { lo: 'ປາກເຊ ຈຳປາສັກ', th: 'ปากเซ จำปาสัก', en: 'Pakse', zh: '巴色' } },
-  { id: 'st-06', name: 'Talat Sao Select', city: { lo: 'ນະຄອນຫຼວງວຽງຈັນ', th: 'เวียงจันทน์', en: 'Vientiane', zh: '万象' } },
-  { id: 'st-07', name: 'Skyline Lifestyle Co.', city: { lo: 'ນະຄອນຫຼວງວຽງຈັນ', th: 'เวียงจันทน์', en: 'Vientiane', zh: '万象' } },
-  { id: 'st-08', name: 'Luang Prabang Atelier', city: { lo: 'ຫຼວງພະບາງ', th: 'หลวงพระบาง', en: 'Luang Prabang', zh: '琅勃拉邦' } },
-  { id: 'st-09', name: 'Dongdok Fashion Hub', city: { lo: 'ນະຄອນຫຼວງວຽງຈັນ', th: 'เวียงจันทน์', en: 'Vientiane', zh: '万象' } },
-  { id: 'st-10', name: 'Namsong Gear & Bags', city: { lo: 'ວັງວຽງ', th: 'วังเวียง', en: 'Vang Vieng', zh: '万荣' } },
-  { id: 'st-11', name: 'That Luang Boutique', city: { lo: 'ນະຄອນຫຼວງວຽງຈັນ', th: 'เวียงจันทน์', en: 'Vientiane', zh: '万象' } },
-  { id: 'st-12', name: 'Sengdara Official Mall', city: { lo: 'ນະຄອນຫຼວງວຽງຈັນ', th: 'เวียงจันทน์', en: 'Vientiane', zh: '万象' } },
-  { id: 'st-13', name: 'Khamphai Smart Home', city: { lo: 'ສະຫວັນນະເຂດ', th: 'สะหวันนะเขต', en: 'Savannakhet', zh: '沙湾拿吉' } },
-  { id: 'st-14', name: 'Anouvong Daily Goods', city: { lo: 'ນະຄອນຫຼວງວຽງຈັນ', th: 'เวียงจันทน์', en: 'Vientiane', zh: '万象' } },
-  { id: 'st-15', name: 'Pakse Modern Market', city: { lo: 'ຈຳປາສັກ', th: 'จำปาสัก', en: 'Champasak', zh: '占巴塞' } },
-  { id: 'st-16', name: 'Vela Drinkware Lab', city: { lo: 'ນະຄອນຫຼວງວຽງຈັນ', th: 'เวียงจันทน์', en: 'Vientiane', zh: '万象' } },
-  { id: 'st-17', name: 'Phonsavanh Craft Co.', city: { lo: 'ຊຽງຂວາງ', th: 'เชียงขวาง', en: 'Xiengkhouang', zh: '川圹' } },
-  { id: 'st-18', name: 'Sisattanak Audio Tech', city: { lo: 'ນະຄອນຫຼວງວຽງຈັນ', th: 'เวียงจันทน์', en: 'Vientiane', zh: '万象' } },
-];
+// All built-in sample general stores (st-01..st-36) are removed so only real user/admin-created
+// stores and Game Top-Up stores (SAMPLE_GAME_TOPUP_STORES) remain active.
+export const SAMPLE_STORES: SampleStore[] = [];
 
-export const REMOVED_SAMPLE_STORE_IDS: ReadonlySet<string> = new Set([
-  'st-19',
-  'st-20',
-  'st-21',
-  'st-22',
-  'st-23',
-  'st-24',
-  'st-25',
-  'st-26',
-  'st-27',
-  'st-28',
-  'st-29',
-  'st-30',
-  'st-31',
-  'st-32',
-  'st-33',
-  'st-34',
-  'st-35',
-  'st-36',
-]);
+const FALLBACK_VIRTUAL_STORE: StoreProfile = {
+  id: 'minishop-official',
+  name: 'Mini Shop',
+  city: {
+    lo: 'ນະຄອນຫຼວງວຽງຈັນ',
+    th: 'เวียงจันทน์',
+    en: 'Vientiane',
+    zh: '万象',
+  },
+};
+
+export const REMOVED_SAMPLE_STORE_IDS: ReadonlySet<string> = new Set(
+  Array.from({ length: 36 }, (_, i) => `st-${String(i + 1).padStart(2, '0')}`)
+);
 
 const REVIEWER_NAMES: Record<AppLanguage, string[]> = {
   lo: [
@@ -295,9 +271,15 @@ export function applyRemoteStores(remoteStores: StoreProfile[]): StoreProfile[] 
 }
 
 export function getStoreIdForProduct(product: Product): string {
-  if (product.storeId) return product.storeId;
-  const seed = hashString(`${product.id}|${product.sku}`);
-  return SAMPLE_STORES[seed % SAMPLE_STORES.length].id;
+  if (product.storeId && !REMOVED_SAMPLE_STORE_IDS.has(product.storeId)) {
+    return product.storeId;
+  }
+  const generalStores = getAllStores().filter((s) => s.shopType !== 'game_topup');
+  if (generalStores.length > 0) {
+    const seed = hashString(`${product.id}|${product.sku}`);
+    return generalStores[seed % generalStores.length].id;
+  }
+  return FALLBACK_VIRTUAL_STORE.id;
 }
 
 export function getProductStoreMeta(
@@ -307,14 +289,16 @@ export function getProductStoreMeta(
 ): ProductStoreMeta {
   const stores = storesOverride && storesOverride.length > 0 ? storesOverride : getAllStores();
   const seed = hashString(`${product.id}|${product.sku}`);
-  const explicitStore = product.storeId
-    ? stores.find((s) => s.id === product.storeId)
-    : undefined;
-  const defaultStoreId = SAMPLE_STORES[seed % SAMPLE_STORES.length].id;
+  const explicitStore =
+    product.storeId && !REMOVED_SAMPLE_STORE_IDS.has(product.storeId)
+      ? stores.find((s) => s.id === product.storeId)
+      : undefined;
+  const generalStores = stores.filter((s) => s.shopType !== 'game_topup');
   const store =
     explicitStore ||
-    stores.find((s) => s.id === defaultStoreId) ||
-    SAMPLE_STORES[seed % SAMPLE_STORES.length];
+    (generalStores.length > 0
+      ? generalStores[seed % generalStores.length]
+      : FALLBACK_VIRTUAL_STORE);
 
   // Deterministic rating between 4.6 and 5.0
   const ratingPool = [4.7, 4.8, 4.9, 4.9, 5.0, 4.8, 4.6, 4.9];

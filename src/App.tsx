@@ -1289,7 +1289,7 @@ export default function App() {
             if (p.storeId && REMOVED_SAMPLE_STORE_IDS.has(p.storeId)) {
               return {
                 ...p,
-                storeId: defaultById.get(p.id)?.storeId || 'st-01',
+                storeId: defaultById.get(p.id)?.storeId || undefined,
               };
             }
             return p;

@@ -1,6 +1,7 @@
 import { CustomerProfile, OrderRecord, OrderTrackingStatus, Product, ProductCategory, SavedAddress } from '../types/shop';
 import {
   DEFAULT_PRODUCTS,
+  STORE_LOGO_URL,
   getDefaultSizesForCategory,
   getDefaultVariants,
 } from '../data/products';
@@ -347,7 +348,7 @@ export async function fetchProductsFromSheet(
         collectionTags: defaultMatch?.collectionTags,
         stock: Math.max(0, Number(String(r[7] || '0').replace(/[^\d]/g, '')) || 0),
         promotion: r[8] || 'ລາຄາພິເສດ',
-        image: r[9] || defaultMatch?.image || DEFAULT_PRODUCTS[0].image,
+        image: r[9] || defaultMatch?.image || DEFAULT_PRODUCTS[0]?.image || STORE_LOGO_URL,
         description: r[10] || 'ສິນຄ້າຄຸນນະພາບຈາກ Mini Shop',
         specs: r[11] || 'ສິນຄ້າພ້ອມຈັດສົ່ງ',
         variants: defaultMatch?.variants || getDefaultVariants(),

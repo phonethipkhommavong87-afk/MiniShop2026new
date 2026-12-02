@@ -727,35 +727,7 @@ export const SideMenuDrawer: React.FC<SideMenuDrawerProps> = ({
 
           {/* Interactive 3D & Glassmorphism Navigation List */}
           <nav className="px-3 py-3 space-y-1.5" aria-label={t.menuDrawerTitle}>
-            {/* TOP ITEM: ລາຍການທີ່ມັກ (Wishlist / Favorite) */}
-            <button
-              type="button"
-              data-drawer-item="wishlist"
-              onClick={() => {
-                onClose();
-                onSelectSection('wishlist');
-              }}
-              className="group w-full min-h-[54px] px-3 py-2 rounded-2xl border border-rose-200/70 bg-rose-50/55 hover:border-rose-300 hover:bg-white/85 hover:shadow-[0_8px_22px_-8px_rgba(244,63,94,0.28)] active:scale-[0.985] flex items-center justify-between gap-2.5 text-left transition-all duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-rose-500"
-            >
-              <span className="flex items-center gap-3 min-w-0">
-                <IconMedallion tone="rose">
-                  <Heart className="w-5 h-5 fill-rose-500 text-rose-600 drop-shadow-[0_2px_4px_rgba(244,63,94,0.45)]" />
-                </IconMedallion>
-                <span className="text-[13.5px] sm:text-sm font-extrabold text-[#0D2847] group-hover:text-rose-700 truncate transition-colors">
-                  ລາຍການທີ່ມັກ
-                </span>
-              </span>
-              <span className="flex items-center gap-2 shrink-0">
-                {resolvedWishlistCount > 0 && (
-                  <span className="min-w-[24px] h-6 px-1.5 rounded-full bg-gradient-to-b from-[#FB7185] via-[#F43F5E] to-[#E11D48] text-white text-[11px] font-extrabold font-mono-tabular flex items-center justify-center border border-white/70 shadow-[0_4px_12px_-1px_rgba(244,63,94,0.65)]">
-                    {resolvedWishlistCount}
-                  </span>
-                )}
-                <ChevronRight className="w-4 h-4 text-rose-400 group-hover:text-rose-600 group-hover:translate-x-0.5 transition-all" />
-              </span>
-            </button>
-
-            {/* 2. Profile (ໂປຣໄຟລ໌) */}
+            {/* 1. Profile (ໂປຣໄຟລ໌) */}
             <button
               type="button"
               onClick={() => {
@@ -775,7 +747,7 @@ export const SideMenuDrawer: React.FC<SideMenuDrawerProps> = ({
               <ChevronRight className="w-4 h-4 text-sky-400/90 group-hover:text-sky-600 group-hover:translate-x-0.5 transition-all shrink-0" />
             </button>
 
-            {/* 3. Store Credit (ຍອດສະສົມ) */}
+            {/* 2. Store Credit (ຍອດສະສົມ) */}
             <button
               type="button"
               onClick={() => {
@@ -802,7 +774,7 @@ export const SideMenuDrawer: React.FC<SideMenuDrawerProps> = ({
               </span>
             </button>
 
-            {/* 4. Discount Vouchers (ບັດສ່ວນຫຼຸດ) */}
+            {/* 3. Discount Vouchers (ບັດສ່ວນຫຼຸດ) */}
             <button
               type="button"
               onClick={() => {
@@ -829,7 +801,7 @@ export const SideMenuDrawer: React.FC<SideMenuDrawerProps> = ({
               </span>
             </button>
 
-            {/* 5. Notifications (ການແຈ້ງເຕືອນ) */}
+            {/* 4. Notifications (ການແຈ້ງເຕືອນ) */}
             <button
               type="button"
               onClick={() => {
@@ -856,7 +828,7 @@ export const SideMenuDrawer: React.FC<SideMenuDrawerProps> = ({
               </span>
             </button>
 
-            {/* 6. Contact Service (ຕິດຕໍ່ສູນບໍລິການ) */}
+            {/* 5. Contact Service (ຕິດຕໍ່ສູນບໍລິການ) */}
             <button
               type="button"
               onClick={() => {
@@ -876,9 +848,10 @@ export const SideMenuDrawer: React.FC<SideMenuDrawerProps> = ({
               <ChevronRight className="w-4 h-4 text-sky-400/90 group-hover:text-sky-600 group-hover:translate-x-0.5 transition-all shrink-0" />
             </button>
 
-            {/* 7. Terms of Service (ເງື່ອນໄຂການໃຫ້ບໍລິການ) */}
+            {/* 6. Terms of Service (ເງື່ອນໄຂການໃຫ້ບໍລິການ) */}
             <button
               type="button"
+              data-drawer-item="terms"
               onClick={() => {
                 onClose();
                 onSelectSection('terms');
@@ -894,6 +867,34 @@ export const SideMenuDrawer: React.FC<SideMenuDrawerProps> = ({
                 </span>
               </span>
               <ChevronRight className="w-4 h-4 text-sky-400/90 group-hover:text-sky-600 group-hover:translate-x-0.5 transition-all shrink-0" />
+            </button>
+
+            {/* 7. Wishlist / Favorites (ລາຍການທີ່ມັກ) — Directly below Terms of Service */}
+            <button
+              type="button"
+              data-drawer-item="wishlist"
+              onClick={() => {
+                onClose();
+                onSelectSection('wishlist');
+              }}
+              className="group w-full min-h-[54px] px-3 py-2 rounded-2xl border border-rose-200/70 bg-rose-50/55 hover:border-rose-300 hover:bg-white/85 hover:shadow-[0_8px_22px_-8px_rgba(244,63,94,0.28)] active:scale-[0.985] flex items-center justify-between gap-2.5 text-left transition-all duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-rose-500"
+            >
+              <span className="flex items-center gap-3 min-w-0">
+                <IconMedallion tone="rose">
+                  <Heart className="w-5 h-5 fill-rose-500 text-rose-600 drop-shadow-[0_2px_4px_rgba(244,63,94,0.45)]" />
+                </IconMedallion>
+                <span className="text-[13.5px] sm:text-sm font-extrabold text-[#0D2847] group-hover:text-rose-700 truncate transition-colors">
+                  ລາຍການທີ່ມັກ
+                </span>
+              </span>
+              <span className="flex items-center gap-2 shrink-0">
+                {resolvedWishlistCount > 0 && (
+                  <span className="min-w-[24px] h-6 px-1.5 rounded-full bg-gradient-to-b from-[#FB7185] via-[#F43F5E] to-[#E11D48] text-white text-[11px] font-extrabold font-mono-tabular flex items-center justify-center border border-white/70 shadow-[0_4px_12px_-1px_rgba(244,63,94,0.65)]">
+                    {resolvedWishlistCount}
+                  </span>
+                )}
+                <ChevronRight className="w-4 h-4 text-rose-400 group-hover:text-rose-600 group-hover:translate-x-0.5 transition-all" />
+              </span>
             </button>
 
             {/* 8. Featured Capsule CTA: Shop Registration (ສະໝັກຮ້ານຄ້າ) */}

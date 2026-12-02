@@ -548,7 +548,8 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                 {/* Product Main Photo — Immediate Horizontal Swipe + Click to Zoom */}
                 <div className="relative w-full space-y-2">
                   <div
-                    className="relative w-full select-none cursor-zoom-in group"
+                    data-product-media="true"
+                    className="relative w-full select-none cursor-zoom-in group rounded-2xl overflow-hidden"
                     onTouchStart={(e) => {
                       if (e.touches.length === 1) {
                         swipePointerRef.current = {

@@ -9,6 +9,7 @@ import React from 'react';
 export const AmbientGlassBackground: React.FC = () => (
   <div
     aria-hidden="true"
+    data-ambient-bg="true"
     className="pointer-events-none fixed inset-0 z-0 overflow-hidden select-none bg-gradient-to-br from-[#F4FAFF] via-[#E5F2FF] to-[#CFE4FF]"
   >
     {/* Deep navy atmospheric corner vignette washes (desktop GPU only to keep mobile 60fps) */}

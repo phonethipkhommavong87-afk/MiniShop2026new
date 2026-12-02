@@ -106,72 +106,6 @@ body {
   transition: background-color 220ms ease, color 220ms ease;
 }
 
-/* Global Dark Mode Theme ([data-theme="dark"] on html element) */
-html[data-theme="dark"] body {
-  background: linear-gradient(145deg, #07101f 0%, #0b172b 52%, #111c33 100%) !important;
-  color: #e2e8f0 !important;
-}
-
-html[data-theme="dark"] .glass-panel,
-html[data-theme="dark"] .glass-card,
-html[data-theme="dark"] .glass-surface-scope > div > div.bg-white,
-html[data-theme="dark"] .glass-surface-scope .bg-white.rounded-2xl,
-html[data-theme="dark"] .glass-surface-scope .bg-white.rounded-3xl {
-  background: linear-gradient(155deg, rgba(15, 23, 42, 0.92) 0%, rgba(23, 37, 64, 0.88) 100%) !important;
-  border-color: rgba(56, 189, 248, 0.22) !important;
-  color: #e2e8f0 !important;
-  box-shadow: 0 14px 32px -12px rgba(0, 0, 0, 0.65) !important;
-}
-
-html[data-theme="dark"] .glass-capsule {
-  background: linear-gradient(180deg, rgba(30, 41, 59, 0.94) 0%, rgba(15, 23, 42, 0.92) 100%) !important;
-  border-color: rgba(56, 189, 248, 0.35) !important;
-  color: #e2e8f0 !important;
-}
-
-html[data-theme="dark"] .bg-white,
-html[data-theme="dark"] .bg-white\/95,
-html[data-theme="dark"] .bg-white\/90,
-html[data-theme="dark"] .bg-white\/85,
-html[data-theme="dark"] .bg-white\/80,
-html[data-theme="dark"] .bg-white\/75,
-html[data-theme="dark"] .bg-\[\#F8FCFF\],
-html[data-theme="dark"] .bg-\[\#F6FBFE\],
-html[data-theme="dark"] .bg-\[\#FAFDFF\] {
-  background-color: #0f172a !important;
-  border-color: rgba(51, 65, 85, 0.85) !important;
-}
-
-html[data-theme="dark"] .text-\[\#0A2540\],
-html[data-theme="dark"] .text-\[\#0B2239\],
-html[data-theme="dark"] .text-\[\#0D2847\],
-html[data-theme="dark"] .text-\[\#0B3B68\],
-html[data-theme="dark"] .text-slate-900,
-html[data-theme="dark"] .text-slate-800,
-html[data-theme="dark"] .text-sky-950,
-html[data-theme="dark"] .text-sky-900 {
-  color: #f1f5f9 !important;
-}
-
-html[data-theme="dark"] .text-slate-700,
-html[data-theme="dark"] .text-slate-600,
-html[data-theme="dark"] .text-slate-500 {
-  color: #94a3b8 !important;
-}
-
-html[data-theme="dark"] input,
-html[data-theme="dark"] select,
-html[data-theme="dark"] textarea {
-  background-color: #1e293b !important;
-  color: #f8fafc !important;
-  border-color: #334155 !important;
-}
-
-html[data-theme="dark"] aside[data-side-drawer="true"] {
-  background: linear-gradient(155deg, rgba(15, 23, 42, 0.98) 0%, rgba(17, 24, 39, 0.97) 100%) !important;
-  border-right-color: rgba(56, 189, 248, 0.25) !important;
-}
-
 @layer components {
   .glass-panel {
     background: linear-gradient(
@@ -437,3 +371,277 @@ html[data-theme="dark"] aside[data-side-drawer="true"] {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* ==========================================================================
+   Global High-Contrast Dark Mode Theme (html[data-theme="dark"])
+   - Crisp surface hierarchy, clear borders, WCAG AA+ text contrast
+   - Zero filters or dimming on product images/videos (100% original colors)
+   ========================================================================== */
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+html[data-theme="dark"] body {
+  background: linear-gradient(145deg, #060d1a 0%, #0b1629 52%, #111f38 100%) !important;
+  color: #f1f5f9 !important;
+}
+
+/* Replace bright sky ambient backdrop with rich midnight navy */
+html[data-theme="dark"] [data-ambient-bg="true"] {
+  background: linear-gradient(145deg, #060d1a 0%, #0b1629 52%, #111f38 100%) !important;
+}
+
+html[data-theme="dark"] [data-ambient-bg="true"] svg {
+  opacity: 0.14 !important;
+}
+
+/* Sticky Navbar & Top Headers */
+html[data-theme="dark"] header {
+  background: linear-gradient(90deg, rgba(10, 19, 36, 0.96) 0%, rgba(15, 28, 50, 0.96) 100%) !important;
+  border-bottom-color: rgba(148, 163, 184, 0.25) !important;
+  box-shadow: 0 10px 28px -10px rgba(0, 0, 0, 0.65) !important;
+}
+
+html[data-theme="dark"] header button.rounded-2xl,
+html[data-theme="dark"] header button.rounded-full:not(.btn-3d-blue):not(.btn-3d-red):not(.btn-3d-emerald) {
+  background: linear-gradient(180deg, #1e2d48 0%, #152238 100%) !important;
+  border-color: rgba(148, 163, 184, 0.35) !important;
+  color: #f1f5f9 !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35) !important;
+}
+
+/* Side Navigation Drawer */
+html[data-theme="dark"] aside[data-side-drawer="true"] {
+  background: linear-gradient(160deg, #0b1527 0%, #111e36 100%) !important;
+  border-right-color: rgba(148, 163, 184, 0.28) !important;
+  color: #f1f5f9 !important;
+}
+
+html[data-theme="dark"] aside[data-side-drawer="true"] .bg-clip-text.text-transparent {
+  background: none !important;
+  -webkit-text-fill-color: #7dd3fc !important;
+  color: #7dd3fc !important;
+}
+
+/* Level 1 Elevated Cards, Panels, Modals, and Drawers */
+html[data-theme="dark"] .glass-panel,
+html[data-theme="dark"] .glass-card,
+html[data-theme="dark"] .glass-surface-scope > div > div.bg-white,
+html[data-theme="dark"] .glass-surface-scope .bg-white.rounded-2xl,
+html[data-theme="dark"] .glass-surface-scope .bg-white.rounded-3xl {
+  background: linear-gradient(155deg, #111d33 0%, #162540 100%) !important;
+  border-color: rgba(148, 163, 184, 0.30) !important;
+  color: #f1f5f9 !important;
+  box-shadow:
+    0 14px 32px -12px rgba(0, 0, 0, 0.72),
+    0 0 0 1px rgba(148, 163, 184, 0.22) !important;
+}
+
+html[data-theme="dark"] .glass-capsule {
+  background: linear-gradient(180deg, #1b2a45 0%, #121f36 100%) !important;
+  border-color: rgba(148, 163, 184, 0.36) !important;
+  color: #f1f5f9 !important;
+  box-shadow: 0 6px 16px -6px rgba(0, 0, 0, 0.5) !important;
+}
+
+/* Solid White & Off-White Surfaces -> Crisp Dark Slate Surface (excluding product image boxes) */
+html[data-theme="dark"] .bg-white:not([data-product-media="true"]),
+html[data-theme="dark"] .bg-white\/95:not([data-product-media="true"]),
+html[data-theme="dark"] .bg-white\/92:not([data-product-media="true"]),
+html[data-theme="dark"] .bg-white\/90:not([data-product-media="true"]),
+html[data-theme="dark"] .bg-white\/85:not([data-product-media="true"]),
+html[data-theme="dark"] .bg-white\/80:not([data-product-media="true"]),
+html[data-theme="dark"] .bg-white\/75:not([data-product-media="true"]),
+html[data-theme="dark"] .bg-white\/70:not([data-product-media="true"]),
+html[data-theme="dark"] .bg-\[\#F8FCFF\],
+html[data-theme="dark"] .bg-\[\#F6FBFE\],
+html[data-theme="dark"] .bg-\[\#FAFDFF\],
+html[data-theme="dark"] .bg-\[\#F8FBFE\] {
+  background-color: #132038 !important;
+  border-color: rgba(148, 163, 184, 0.28) !important;
+  color: #f1f5f9;
+}
+
+/* Level 2 Subtle Nested Containers */
+html[data-theme="dark"] .bg-slate-50,
+html[data-theme="dark"] .bg-slate-50\/80,
+html[data-theme="dark"] .bg-slate-100,
+html[data-theme="dark"] .bg-slate-100\/80,
+html[data-theme="dark"] .bg-\[\#EEF4F8\],
+html[data-theme="dark"] .bg-\[\#F0F7FF\],
+html[data-theme="dark"] .bg-\[\#F4FAFF\],
+html[data-theme="dark"] .bg-\[\#E5F2FF\],
+html[data-theme="dark"] .bg-\[\#EDF6FF\] {
+  background-color: #1b2b47 !important;
+  border-color: rgba(148, 163, 184, 0.28) !important;
+  color: #e2e8f0;
+}
+
+/* Pastel Status & Accent Surfaces -> High-Contrast Dark Tints */
+html[data-theme="dark"] .bg-sky-50,
+html[data-theme="dark"] .bg-sky-50\/90,
+html[data-theme="dark"] .bg-sky-50\/80,
+html[data-theme="dark"] .bg-sky-50\/75,
+html[data-theme="dark"] .bg-sky-100,
+html[data-theme="dark"] .bg-blue-50 {
+  background-color: rgba(14, 165, 233, 0.16) !important;
+  border-color: rgba(56, 189, 248, 0.36) !important;
+}
+
+html[data-theme="dark"] .bg-emerald-50,
+html[data-theme="dark"] .bg-emerald-50\/90,
+html[data-theme="dark"] .bg-emerald-50\/80,
+html[data-theme="dark"] .bg-emerald-100,
+html[data-theme="dark"] .bg-emerald-100\/95 {
+  background-color: rgba(16, 185, 129, 0.16) !important;
+  border-color: rgba(52, 211, 153, 0.38) !important;
+}
+
+html[data-theme="dark"] .bg-amber-50,
+html[data-theme="dark"] .bg-amber-50\/80,
+html[data-theme="dark"] .bg-amber-100,
+html[data-theme="dark"] .bg-amber-100\/95 {
+  background-color: rgba(245, 158, 11, 0.16) !important;
+  border-color: rgba(251, 191, 36, 0.38) !important;
+}
+
+html[data-theme="dark"] .bg-rose-50,
+html[data-theme="dark"] .bg-rose-50\/90,
+html[data-theme="dark"] .bg-rose-50\/80,
+html[data-theme="dark"] .bg-rose-50\/55,
+html[data-theme="dark"] .bg-rose-100,
+html[data-theme="dark"] .bg-rose-100\/90 {
+  background-color: rgba(244, 63, 94, 0.16) !important;
+  border-color: rgba(251, 113, 133, 0.38) !important;
+}
+
+html[data-theme="dark"] .bg-indigo-50,
+html[data-theme="dark"] .bg-indigo-100 {
+  background-color: rgba(99, 102, 241, 0.18) !important;
+  border-color: rgba(129, 140, 248, 0.38) !important;
+}
+
+/* Override Light Gradient Containers (Finance Chart, Drawer CTAs, Soft Cards) */
+html[data-theme="dark"] [class*="from-[#F8FCFF]"],
+html[data-theme="dark"] [class*="from-[#F4FAFF]"]:not([data-ambient-bg="true"]),
+html[data-theme="dark"] [class*="from-[#EFF8FE]"],
+html[data-theme="dark"] [class*="from-[#CBE8FF]"],
+html[data-theme="dark"] [class*="from-white/95"],
+html[data-theme="dark"] [class*="from-white/92"],
+html[data-theme="dark"] [class*="from-white/96"],
+html[data-theme="dark"] [class*="from-white via-[#E5F3FF]"],
+html[data-theme="dark"] [class*="from-white via-[#EEF7FF]"] {
+  background: linear-gradient(155deg, #14223b 0%, #1b2d4d 100%) !important;
+  border-color: rgba(148, 163, 184, 0.32) !important;
+}
+
+/* Crisp Border Visibility */
+html[data-theme="dark"] .border-white,
+html[data-theme="dark"] .border-white\/90,
+html[data-theme="dark"] .border-white\/85,
+html[data-theme="dark"] .border-white\/80,
+html[data-theme="dark"] .border-white\/75,
+html[data-theme="dark"] .border-slate-100,
+html[data-theme="dark"] .border-slate-200,
+html[data-theme="dark"] .border-slate-200\/70,
+html[data-theme="dark"] .border-sky-100,
+html[data-theme="dark"] .border-sky-200,
+html[data-theme="dark"] .border-sky-200\/80 {
+  border-color: rgba(148, 163, 184, 0.28) !important;
+}
+
+/* Active Black Add-to-Cart Button stands out cleanly on Dark Cards */
+html[data-theme="dark"] .bg-slate-950 {
+  background-color: #020617 !important;
+  border-color: rgba(56, 189, 248, 0.65) !important;
+  color: #ffffff !important;
+}
+
+/* High-Contrast Typography Hierarchy */
+html[data-theme="dark"] .text-\[\#0A2540\],
+html[data-theme="dark"] .text-\[\#0B2239\],
+html[data-theme="dark"] .text-\[\#0D2847\],
+html[data-theme="dark"] .text-\[\#0B3B68\],
+html[data-theme="dark"] .text-\[\#072B52\],
+html[data-theme="dark"] .text-\[\#0A3A6A\],
+html[data-theme="dark"] .text-slate-950,
+html[data-theme="dark"] .text-slate-900,
+html[data-theme="dark"] .text-slate-800,
+html[data-theme="dark"] .text-sky-950,
+html[data-theme="dark"] .text-sky-900,
+html[data-theme="dark"] .text-emerald-950,
+html[data-theme="dark"] .text-amber-950,
+html[data-theme="dark"] .text-rose-950 {
+  color: #f8fafc !important;
+}
+
+html[data-theme="dark"] .text-slate-700,
+html[data-theme="dark"] .text-slate-600,
+html[data-theme="dark"] .text-\[\#3C5675\],
+html[data-theme="dark"] .text-\[\#3B6086\] {
+  color: #cbd5e1 !important;
+}
+
+html[data-theme="dark"] .text-slate-500,
+html[data-theme="dark"] .text-slate-400 {
+  color: #94a3b8 !important;
+}
+
+html[data-theme="dark"] .text-\[\#0369A1\],
+html[data-theme="dark"] .text-\[\#0284C7\],
+html[data-theme="dark"] .text-sky-800,
+html[data-theme="dark"] .text-sky-700 {
+  color: #38bdf8 !important;
+}
+
+html[data-theme="dark"] .text-emerald-900,
+html[data-theme="dark"] .text-emerald-800,
+html[data-theme="dark"] .text-emerald-700 {
+  color: #6ee7b7 !important;
+}
+
+html[data-theme="dark"] .text-amber-900,
+html[data-theme="dark"] .text-amber-800,
+html[data-theme="dark"] .text-amber-700,
+html[data-theme="dark"] .text-amber-600 {
+  color: #fcd34d !important;
+}
+
+html[data-theme="dark"] .text-rose-800,
+html[data-theme="dark"] .text-rose-700,
+html[data-theme="dark"] .text-rose-600 {
+  color: #fda4af !important;
+}
+
+html[data-theme="dark"] .text-indigo-800,
+html[data-theme="dark"] .text-indigo-700 {
+  color: #a5b4fc !important;
+}
+
+/* Form Controls */
+html[data-theme="dark"] input,
+html[data-theme="dark"] select,
+html[data-theme="dark"] textarea {
+  background-color: #1e293b !important;
+  color: #f8fafc !important;
+  border-color: #475569 !important;
+}
+
+html[data-theme="dark"] input::placeholder,
+html[data-theme="dark"] textarea::placeholder {
+  color: #94a3b8 !important;
+}
+
+/* STRICT PRODUCT IMAGE PROTECTION:
+   Keep product photos & videos at 100% original brightness and true colors with ZERO dark filters */
+html[data-theme="dark"] [data-product-media="true"] {
+  background-color: #ffffff !important;
+  border-color: rgba(148, 163, 184, 0.35) !important;
+}
+
+html[data-theme="dark"] img,
+html[data-theme="dark"] video {
+  opacity: 1;
+}
+

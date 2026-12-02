@@ -43,6 +43,7 @@ export const ProductMediaBox: React.FC<ProductMediaBoxProps> = ({
   return (
     <>
       <div
+        data-product-media="true"
         className={`relative w-full overflow-hidden bg-white ${className}`}
       >
         {/* Top-Left Promo Badges: Red Discount & Buy 1 Get 1 */}

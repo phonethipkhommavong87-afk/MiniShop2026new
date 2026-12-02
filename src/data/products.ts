@@ -998,57 +998,12 @@ function buildMixedCatalogProducts(): {
     if (originalUnique[i]) interleaved.push(originalUnique[i]);
   }
 
-  // Keep exactly half of the sample products (evenly interleaved across all categories)
-  const halfSampleCount = Math.ceil(interleaved.length / 2);
-  const keptSampleProducts = interleaved.slice(0, halfSampleCount);
-  const removedSampleProducts = interleaved.slice(halfSampleCount);
-
-  // Distribute randomly/interleaved across ALL 18 remaining sample stores (st-01 .. st-18),
-  // guarantee realistic market full+discount price, and attach a product presentation/review video
-  const SAMPLE_STORE_COUNT = 18;
-  const DISCOUNT_CYCLE = [15, 18, 20, 22, 25, 28, 16, 24, 30, 19];
-  const finalized: Product[] = keptSampleProducts.map((prod, idx) => {
-    // Coprime stride (5 mod 18) ensures every 18 products cover all 18 stores evenly without repeating category clusters
-    const assignedStoreNum = ((idx * 5 + 3) % SAMPLE_STORE_COUNT) + 1;
-    const assignedStoreId = `st-${String(assignedStoreNum).padStart(2, '0')}`;
-
-    const hasDiscount =
-      typeof prod.originalPrice === 'number' &&
-      prod.originalPrice > prod.price &&
-      typeof prod.discountPercent === 'number' &&
-      prod.discountPercent > 0;
-
-    const discountPercent = hasDiscount
-      ? prod.discountPercent!
-      : DISCOUNT_CYCLE[idx % DISCOUNT_CYCLE.length];
-    const originalPrice = hasDiscount
-      ? prod.originalPrice!
-      : roundKipPrice(prod.price / (1 - discountPercent / 100));
-
-    const tags = Array.from(
-      new Set<Exclude<CollectionFilter, 'all'>>([
-        ...(prod.collectionTags || []),
-        'promotion',
-      ])
-    );
-
-    const enriched: Product = {
-      ...prod,
-      storeId: assignedStoreId,
-      originalPrice,
-      discountPercent,
-      collectionTags: tags,
-    };
-
-    return {
-      ...enriched,
-      reviewVideo: buildReviewVideoForProduct(enriched, idx),
-    };
-  });
-
+  // All built-in sample/mock products are removed so only real Admin/User-added products appear.
+  // Keeping every sample ID in removedIds automatically filters legacy cached sample items out
+  // while preserving 100% of custom/admin-added products.
   return {
-    products: finalized,
-    removedIds: new Set(removedSampleProducts.map((p) => p.id)),
+    products: [],
+    removedIds: new Set(interleaved.map((p) => p.id)),
   };
 }
 
