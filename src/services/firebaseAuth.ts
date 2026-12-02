@@ -5,6 +5,7 @@ import {
   browserLocalPersistence,
   indexedDBLocalPersistence,
   browserSessionPersistence,
+  inMemoryPersistence,
   browserPopupRedirectResolver,
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
@@ -14,9 +15,11 @@ import {
   updateProfile,
   GoogleAuthProvider,
   onAuthStateChanged,
+  signOut,
   User,
   type Auth,
 } from 'firebase/auth';
+import { getFirestore, doc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { firebaseConfig } from './firebaseConfig';
 import { AppLanguage } from '../types/shop';
 
@@ -333,6 +336,126 @@ export const loginWithPhoneAndPassword = async (params: {
     throw formatPhoneAuthError(err, params.language);
   } finally {
     isSigningIn = false;
+  }
+};
+
+/**
+ * Provisions a customer account in Firebase Authentication + Cloud Firestore using an isolated
+ * secondary Firebase App (inMemoryPersistence) so the active Admin or Member session is NEVER disturbed.
+ */
+export const createFirebaseCustomerWithoutSwitchingSession = async (params: {
+  fullName: string;
+  phone: string;
+  password: string;
+  customerId?: string;
+  email?: string;
+  language?: AppLanguage;
+}): Promise<{
+  ok: boolean;
+  canonicalPhone: string;
+  firebaseUid?: string;
+  alreadyExisted?: boolean;
+  error?: string;
+}> => {
+  const canonicalPhone = normalizePhoneForAuth(params.phone);
+  const digits = canonicalPhone.replace(/\D/g, '');
+  if (digits.length < 8 || digits.length > 15) {
+    return {
+      ok: false,
+      canonicalPhone,
+      error: 'ເບີໂທລະສັບບໍ່ຖືກຕ້ອງ (8-15 ຕົວເລກ)',
+    };
+  }
+  const cleanPassword = params.password.trim();
+  if (cleanPassword.length < 6) {
+    return {
+      ok: false,
+      canonicalPhone,
+      error: 'ລະຫັດຜ່ານຕ້ອງມີຢ່າງໜ້ອຍ 6 ຕົວອັກສອນ',
+    };
+  }
+
+  const SECONDARY_APP_NAME = 'minishop-secondary-customer-creator';
+  const secondaryApp =
+    getApps().find((a) => a.name === SECONDARY_APP_NAME) ||
+    initializeApp(firebaseConfig, SECONDARY_APP_NAME);
+
+  let secondaryAuth: Auth;
+  try {
+    secondaryAuth = initializeAuth(secondaryApp, {
+      persistence: [inMemoryPersistence],
+    });
+  } catch {
+    secondaryAuth = getAuth(secondaryApp);
+  }
+
+  const syntheticEmail = phoneToAuthEmail(canonicalPhone);
+  const cleanName = params.fullName.trim().slice(0, 120) || 'Mini Shop Member';
+
+  try {
+    const credential = await createUserWithEmailAndPassword(
+      secondaryAuth,
+      syntheticEmail,
+      cleanPassword
+    );
+    if (cleanName) {
+      await updateProfile(credential.user, { displayName: cleanName }).catch(() => {});
+    }
+
+    // Best-effort seed the new user's Firestore profile while authenticated on the secondary app
+    try {
+      const secondaryDb = getFirestore(secondaryApp);
+      const memberId =
+        params.customerId && params.customerId.trim()
+          ? params.customerId.trim()
+          : generateRandomNumericMemberId();
+      await setDoc(
+        doc(secondaryDb, 'users', credential.user.uid),
+        {
+          uid: credential.user.uid,
+          customerId: memberId,
+          fullName: cleanName,
+          phone: canonicalPhone,
+          ...(params.email?.trim() ? { email: params.email.trim() } : {}),
+          otpVerified: true,
+          termsAccepted: true,
+          termsAcceptedAt: new Date().toISOString(),
+          registeredAt: new Date().toLocaleString('lo-LA'),
+          addresses: [],
+          bankAccounts: [],
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+    } catch {
+      // Firestore write is best-effort; Firebase Auth account is already permanently saved
+    }
+
+    return {
+      ok: true,
+      canonicalPhone,
+      firebaseUid: credential.user.uid,
+      alreadyExisted: false,
+    };
+  } catch (err) {
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? String((err as { code?: unknown }).code || '')
+        : '';
+    if (code === 'auth/email-already-in-use') {
+      return {
+        ok: true,
+        canonicalPhone,
+        alreadyExisted: true,
+      };
+    }
+    return {
+      ok: false,
+      canonicalPhone,
+      error: formatPhoneAuthError(err, params.language).message,
+    };
+  } finally {
+    await signOut(secondaryAuth).catch(() => {});
   }
 };
 
