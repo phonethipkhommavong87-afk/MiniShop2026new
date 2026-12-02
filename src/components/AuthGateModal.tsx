@@ -306,14 +306,6 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
       return;
     }
 
-    const duplicateInLoaded = registeredCustomers.some(
-      (cust) => normalizePhoneForAuth(cust.phone) === cleanPhone
-    );
-    if (duplicateInLoaded) {
-      setRegError(c.errDuplicatePhone);
-      return;
-    }
-
     const cleanPass = regPassword.trim();
     const cleanConfirm = regConfirmPassword.trim();
     if (cleanPass.length < 6) {
@@ -375,7 +367,7 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
     e.preventDefault();
     if (isSubmitting) return;
     setLoginError(null);
-    const cleanPhone = normalizePhone(loginPhone);
+    const cleanPhone = normalizePhoneForAuth(loginPhone);
 
     if (!onLoginWithCredentials) {
       setLoginError(c.errInvalidLogin);

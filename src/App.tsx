@@ -698,9 +698,69 @@ export default function App() {
     readStorage<CustomerProfile[]>(STORAGE_KEYS.CUSTOMERS, [])
   );
   const DELETED_CUSTOMER_IDS_STORAGE_KEY = 'minishop_deleted_customer_ids_v1';
+  const LOCAL_AUTH_REHYDRATE_STORAGE_KEY = 'minishop_local_auth_rehydrate_v1';
   const deletedCustomerIdsRef = useRef<Set<string>>(
     new Set(readStorage<string[]>(DELETED_CUSTOMER_IDS_STORAGE_KEY, []))
   );
+
+  const saveLocalCustomerAuthRehydrate = useCallback(
+    (profile: CustomerProfile, password: string) => {
+      const phoneKey = normalizePhoneCanonical(profile.phone);
+      const cleanPass = password.trim();
+      if (!phoneKey || cleanPass.length < 4) return;
+      try {
+        const current = readStorage<Record<string, CustomerProfile>>(
+          LOCAL_AUTH_REHYDRATE_STORAGE_KEY,
+          {}
+        );
+        current[phoneKey] = {
+          ...profile,
+          phone: phoneKey,
+          password: cleanPass,
+          avatarUrl:
+            typeof profile.avatarUrl === 'string' &&
+            profile.avatarUrl.startsWith('data:') &&
+            profile.avatarUrl.length > 40_000
+              ? ''
+              : profile.avatarUrl,
+        };
+        safeWriteStorage(LOCAL_AUTH_REHYDRATE_STORAGE_KEY, current, 400_000);
+      } catch {
+        // ignore storage quota errors
+      }
+    },
+    []
+  );
+
+  const getLocalCustomerAuthRehydrate = useCallback(
+    (rawPhone: string): CustomerProfile | null => {
+      const phoneKey = normalizePhoneCanonical(rawPhone);
+      if (!phoneKey) return null;
+      const current = readStorage<Record<string, CustomerProfile>>(
+        LOCAL_AUTH_REHYDRATE_STORAGE_KEY,
+        {}
+      );
+      return current[phoneKey] || null;
+    },
+    []
+  );
+
+  const removeLocalCustomerAuthRehydrate = useCallback((rawPhone?: string) => {
+    const phoneKey = normalizePhoneCanonical(rawPhone || '');
+    if (!phoneKey) return;
+    try {
+      const current = readStorage<Record<string, CustomerProfile>>(
+        LOCAL_AUTH_REHYDRATE_STORAGE_KEY,
+        {}
+      );
+      if (phoneKey in current) {
+        delete current[phoneKey];
+        safeWriteStorage(LOCAL_AUTH_REHYDRATE_STORAGE_KEY, current, 400_000);
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
   const [termsAcceptedCustomerIds, setTermsAcceptedCustomerIds] = useState<string[]>(() =>
     readStorage<string[]>(STORAGE_KEYS.TERMS_ACCEPTED_IDS, [])
   );
@@ -3820,6 +3880,8 @@ export default function App() {
         );
       }
 
+      saveLocalCustomerAuthRehydrate(finalCustomer, cleanPassword);
+
       setRegisteredCustomers((prev) => {
         const phoneKey = normalizePhoneCanonical(finalCustomer.phone);
         const filtered = prev.filter(
@@ -3835,7 +3897,7 @@ export default function App() {
           : `ລົງທະບຽນລູກຄ້າ "${finalCustomer.fullName}" ສຳເລັດແລ້ວ`
       );
     },
-    [language, showToast]
+    [language, saveLocalCustomerAuthRehydrate, showToast]
   );
 
   const handleAdminUpdateCustomer = useCallback(
@@ -3894,10 +3956,16 @@ export default function App() {
 
   const handleDeleteCustomer = useCallback(
     async (customerId: string) => {
+      const targetCustomer = registeredCustomersRef.current.find(
+        (c) => c.customerId === customerId
+      );
       try {
         await adminDeleteCustomerOnServer(customerId);
       } catch {
         // Still remove locally if cold serverless container didn't have this record
+      }
+      if (targetCustomer?.phone) {
+        removeLocalCustomerAuthRehydrate(targetCustomer.phone);
       }
       deletedCustomerIdsRef.current.add(customerId);
       safeWriteStorage(
@@ -3913,7 +3981,7 @@ export default function App() {
       );
       showToast(`ລຶບບັນຊີລູກຄ້າ ${customerId} ຮຽບຮ້ອຍແລ້ວ`);
     },
-    [showToast]
+    [removeLocalCustomerAuthRehydrate, showToast]
   );
 
   const handleExportFinanceReportToGoogleSheets = useCallback(
@@ -4045,6 +4113,12 @@ export default function App() {
 
   const handleResetCustomerPassword = useCallback(
     (customerId: string, newPassword: string) => {
+      const target = registeredCustomersRef.current.find(
+        (c) => c.customerId === customerId
+      );
+      if (target) {
+        saveLocalCustomerAuthRehydrate(target, newPassword);
+      }
       setRegisteredCustomers((prev) =>
         prev.map((c) =>
           c.customerId === customerId ? { ...c, password: newPassword } : c
@@ -4055,7 +4129,7 @@ export default function App() {
         (ADMIN_I18N[language] || ADMIN_I18N.lo).toastPasswordReset(customerId)
       );
     },
-    [language, showToast]
+    [language, saveLocalCustomerAuthRehydrate, showToast]
   );
 
   const handleGoogleLogin = useCallback(async () => {
@@ -5041,13 +5115,83 @@ export default function App() {
 
     isPhoneAuthInProgressRef.current = true;
     try {
-      const { user, canonicalPhone } = await registerWithPhoneAndPassword({
-        fullName: cleanName,
-        phone: cleanPhone,
-        password: cleanPassword,
-        language,
-      });
+      let fbRegResult: Awaited<ReturnType<typeof registerWithPhoneAndPassword>> | null = null;
+      let fbRegError: unknown = null;
+      try {
+        fbRegResult = await registerWithPhoneAndPassword({
+          fullName: cleanName,
+          phone: cleanPhone,
+          password: cleanPassword,
+          language,
+        });
+      } catch (err) {
+        fbRegError = err;
+        // If Firebase Auth still holds an old ghost record from a previously deleted member:
+        // 1) Try signing in with the exact password they just provided;
+        // 2) Otherwise fall back to Express server registration so re-registration is never deadlocked.
+        try {
+          fbRegResult = await loginWithPhoneAndPassword({
+            phone: cleanPhone,
+            password: cleanPassword,
+            language,
+          });
+        } catch {
+          fbRegResult = null;
+        }
+      }
 
+      if (!fbRegResult) {
+        try {
+          const serverSnap = await registerCustomerOnServer({
+            fullName: cleanName,
+            phone: cleanPhone,
+            password: cleanPassword,
+            avatarUrl: data.avatarUrl,
+            language,
+          });
+          if (serverSnap.authenticated && serverSnap.profile) {
+            const srvProfile = serverSnap.profile;
+            if (adminSession.authenticated && !isAdminPhoneNumber(cleanPhone)) {
+              void logoutAdminAccount();
+              setAdminSession({ authenticated: false });
+            }
+            saveLocalCustomerAuthRehydrate(srvProfile, cleanPassword);
+            hydrateCustomerSessionSnapshot(serverSnap, {
+              isExplicitLogin: true,
+              isBackgroundPoll: false,
+            });
+            setViewHistory([]);
+            setActiveView('home');
+            setIsDrawerOpen(false);
+            setShowAuthGate(false);
+            setShowSplashAd(false);
+            setIsRestoringSession(false);
+
+            const regTermsAccepted = hasCustomerAcceptedTerms(srvProfile);
+            if (!regTermsAccepted) {
+              setTermsSessionKey((k) => k + 1);
+              setShowPostLoginTerms(true);
+            } else {
+              markCustomerTermsAcceptedLocally(srvProfile);
+              setShowPostLoginTerms(false);
+            }
+
+            showToast(`ລົງທະບຽນສຳເລັດ! ຍິນດີຕ້ອນຮັບ ${srvProfile.fullName}`);
+            return;
+          }
+        } catch (srvErr) {
+          throw srvErr instanceof Error
+            ? srvErr
+            : fbRegError instanceof Error
+            ? fbRegError
+            : new Error('ບໍ່ສາມາດລົງທະບຽນໄດ້ ກະລຸນາລອງໃໝ່');
+        }
+        throw fbRegError instanceof Error
+          ? fbRegError
+          : new Error('ບໍ່ສາມາດລົງທະບຽນໄດ້ ກະລຸນາລອງໃໝ່');
+      }
+
+      const { user, canonicalPhone } = fbRegResult;
       hadFirebaseUserRef.current = true;
 
       const isPhoneAdmin = isAdminPhoneNumber(canonicalPhone);
@@ -5111,6 +5255,8 @@ export default function App() {
             termsAcceptedAt: profile.termsAcceptedAt || new Date().toISOString(),
           }
         : { ...profile, firebaseUid: user.uid };
+
+      saveLocalCustomerAuthRehydrate(resolvedRegProfile, cleanPassword);
 
       isHydratingRemoteRef.current = true;
       setFirebaseUser(user);
@@ -5192,12 +5338,18 @@ export default function App() {
         fbLoginError = err;
       }
 
-      // Fallback to Express server login (handles accounts created by Admin or registered on Express before Firebase Auth sync)
+      // Fallback to Express server login (handles Admin-created, password-reset, re-registered, and cold-container accounts)
       if (!fbLoginResult) {
+        const localRehydrate = getLocalCustomerAuthRehydrate(cleanPhone);
+        const matchingFallback =
+          localRehydrate && localRehydrate.password === cleanPassword
+            ? localRehydrate
+            : undefined;
         try {
           const serverSnap = await loginCustomerOnServer({
             phone: cleanPhone,
             password: cleanPassword,
+            ...(matchingFallback ? { localFallbackProfile: matchingFallback } : {}),
           });
           if (serverSnap.authenticated && serverSnap.profile) {
             const srvProfile = serverSnap.profile;
@@ -5212,6 +5364,7 @@ export default function App() {
               void logoutAdminAccount();
               setAdminSession({ authenticated: false });
             }
+            saveLocalCustomerAuthRehydrate(srvProfile, cleanPassword);
             hydrateCustomerSessionSnapshot(serverSnap, {
               isExplicitLogin: true,
               isBackgroundPoll: false,
@@ -5223,7 +5376,7 @@ export default function App() {
             setShowSplashAd(false);
             setIsRestoringSession(false);
 
-            // Silently migrate this server-only account into Firebase Auth so it works permanently across devices & serverless restarts
+            // Silently migrate this account into Firebase Auth if not yet present
             void createFirebaseCustomerWithoutSwitchingSession({
               fullName: srvProfile.fullName,
               phone: srvProfile.phone || cleanPhone,
@@ -5332,6 +5485,8 @@ export default function App() {
             termsAcceptedAt: profile.termsAcceptedAt || new Date().toISOString(),
           }
         : { ...profile, firebaseUid: user.uid };
+
+      saveLocalCustomerAuthRehydrate(resolvedLoginProfile, cleanPassword);
 
       isHydratingRemoteRef.current = true;
       setFirebaseUser(user);
