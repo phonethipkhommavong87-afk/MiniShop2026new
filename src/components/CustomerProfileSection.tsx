@@ -455,32 +455,9 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                 </div>
               </div>
 
-              {/* Clean Quick-Settings Chips (Jump straight into Address or Wallet inside Edit Profile) */}
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => handleOpenUnifiedEditModal('address')}
-                  className="glass-capsule inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-bold text-[#0B3B68] hover:text-[#0284C7] transition-all cursor-pointer"
-                >
-                  <MapPin className="w-3.5 h-3.5 text-rose-500 shrink-0" />
-                  <span>
-                    ທີ່ຕັ້ງ ({currentCustomer.addresses.length}/{MAX_SAVED_ADDRESSES})
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleOpenUnifiedEditModal('wallet')}
-                  className="glass-capsule inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-bold text-[#0B3B68] hover:text-[#0284C7] transition-all cursor-pointer"
-                >
-                  <Wallet className="w-3.5 h-3.5 text-sky-600 shrink-0" />
-                  <span>
-                    ກະເປົາເງິນ ({(currentCustomer.bankAccounts || []).length}/1)
-                  </span>
-                </button>
-              </div>
             </div>
 
-            {/* Modern Bento Menu Grid for Core Customer Account Services */}
+            {/* Clean Main Profile Bento Cards (Address, Bank Account & KYC live exclusively inside Edit Profile & Settings) */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               {onOpenStoreCredit && (
                 <button
@@ -535,73 +512,6 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                   <ChevronRight className="w-4 h-4 text-rose-500 group-hover:translate-x-0.5 transition-transform shrink-0" />
                 </button>
               )}
-
-              {onOpenKyc && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (isKycVerified) {
-                      handleOpenUnifiedEditModal('menu');
-                      return;
-                    }
-                    onOpenKyc();
-                  }}
-                  className="group glass-card p-4 sm:p-5 rounded-2xl flex items-center justify-between gap-3 text-left transition-all hover:-translate-y-0.5 hover:border-sky-300 active:scale-[0.99] cursor-pointer"
-                >
-                  <div className="flex items-center gap-3.5 min-w-0">
-                    <div className="relative w-12 h-12 rounded-2xl bg-gradient-to-br from-white via-[#EAF6FF] to-[#C6E4FF] border border-white p-1.5 flex items-center justify-center shrink-0 shadow-[0_8px_18px_-4px_rgba(2,132,199,0.3)] overflow-hidden">
-                      <img
-                        src={LOGO_KYC_URL}
-                        alt="ຢືນຢັນຕົວຕົນ"
-                        className="w-full h-full object-contain"
-                      />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-xs font-extrabold text-[#0A2540]">
-                        ຢືນຢັນຕົວຕົນ (KYC)
-                      </p>
-                      <p
-                        className={`text-xs font-bold truncate mt-0.5 ${
-                          isKycVerified
-                            ? 'text-emerald-700'
-                            : currentCustomer.kyc?.status === 'pending'
-                            ? 'text-amber-700'
-                            : 'text-rose-600'
-                        }`}
-                      >
-                        {isKycVerified
-                          ? 'ຢືນຢັນຕົວຕົນສຳເລັດແລ້ວ'
-                          : currentCustomer.kyc?.status === 'pending'
-                          ? 'ລໍຖ້າແອັດມິນກວດສອບ'
-                          : 'ກົດເພື່ອຢືນຢັນຕົວຕົນ'}
-                      </p>
-                    </div>
-                  </div>
-                  <ChevronRight className="w-4 h-4 text-sky-600 group-hover:translate-x-0.5 transition-transform shrink-0" />
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={() => handleOpenUnifiedEditModal('menu')}
-                className="group glass-card p-4 sm:p-5 rounded-2xl flex items-center justify-between gap-3 text-left transition-all hover:-translate-y-0.5 hover:border-indigo-300 active:scale-[0.99] cursor-pointer"
-              >
-                <div className="flex items-center gap-3.5 min-w-0">
-                  <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-white via-[#EEF2FF] to-[#C7D2FE] border border-white flex items-center justify-center text-indigo-700 shrink-0 shadow-[0_8px_18px_-4px_rgba(79,70,229,0.28)]">
-                    <Wallet className="w-5 h-5" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-xs font-extrabold text-[#0A2540]">
-                      ທີ່ຢູ່ຈັດສົ່ງ & ບັນຊີທະນາຄານ
-                    </p>
-                    <p className="text-xs font-semibold text-indigo-700 truncate mt-0.5">
-                      {currentCustomer.addresses.length}/{MAX_SAVED_ADDRESSES} ທີ່ຕັ້ງ ·{' '}
-                      {(currentCustomer.bankAccounts || []).length}/1 ບັນຊີ
-                    </p>
-                  </div>
-                </div>
-                <ChevronRight className="w-4 h-4 text-indigo-600 group-hover:translate-x-0.5 transition-transform shrink-0" />
-              </button>
             </div>
           </div>
         )}

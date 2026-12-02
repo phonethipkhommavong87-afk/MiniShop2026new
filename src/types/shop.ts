@@ -59,9 +59,25 @@ export interface ProductOptionGroup {
   options: ProductOptionChoice[];
 }
 
+export type ProductTypeMode = 'simple' | 'variable' | 'grouped';
+
+export interface ProductGroupedItem {
+  id: string;
+  imageUrl?: string;
+  color?: string;
+  brand?: string;
+  size?: string;
+  price: number;
+  costPrice?: number;
+  promoPrice?: number;
+  stock: number;
+}
+
 export interface Product {
   id: string;
   sku: string;
+  productType?: ProductTypeMode;
+  groupedItems?: ProductGroupedItem[];
   name: string;
   nameEn: string;
   nameTh?: string;

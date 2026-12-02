@@ -4950,12 +4950,143 @@ export function createApiApp(): express.Express {
     res.status(400).json({ error: 'ຄຳສັ່ງບໍ່ຖືກຕ້ອງ' });
   });
 
-  // Product Video Upload (General Stores Only — strict MIME, size, and path confinement)
+  // =========================================================================
+  // CLOUD OBJECT STORAGE HELPER (CLOUDFLARE R2 / AWS S3-COMPATIBLE, ZERO DEPS)
+  // =========================================================================
+  function getCloudStorageConfig(): {
+    endpoint: string;
+    bucket: string;
+    accessKeyId: string;
+    secretAccessKey: string;
+    publicBaseUrl: string;
+    region: string;
+  } | null {
+    const endpoint = (
+      process.env.R2_ENDPOINT ||
+      process.env.S3_ENDPOINT ||
+      ''
+    )
+      .trim()
+      .replace(/\/+$/, '');
+    const bucket = (process.env.R2_BUCKET || process.env.S3_BUCKET || '').trim();
+    const accessKeyId = (
+      process.env.R2_ACCESS_KEY_ID ||
+      process.env.S3_ACCESS_KEY_ID ||
+      ''
+    ).trim();
+    const secretAccessKey = (
+      process.env.R2_SECRET_ACCESS_KEY ||
+      process.env.S3_SECRET_ACCESS_KEY ||
+      ''
+    ).trim();
+    const publicBaseUrl = (
+      process.env.R2_PUBLIC_BASE_URL ||
+      process.env.S3_PUBLIC_BASE_URL ||
+      ''
+    )
+      .trim()
+      .replace(/\/+$/, '');
+    const region = (
+      process.env.R2_REGION ||
+      process.env.S3_REGION ||
+      'auto'
+    ).trim();
+
+    if (!endpoint || !bucket || !accessKeyId || !secretAccessKey || !publicBaseUrl) {
+      return null;
+    }
+    return {
+      endpoint,
+      bucket,
+      accessKeyId,
+      secretAccessKey,
+      publicBaseUrl,
+      region,
+    };
+  }
+
+  async function uploadBufferToCloudObjectStorage(
+    buffer: Buffer,
+    objectKey: string,
+    contentType: string
+  ): Promise<string | null> {
+    const cfg = getCloudStorageConfig();
+    if (!cfg) return null;
+
+    const cleanKey = objectKey.replace(/^\/+/, '');
+    const endpointUrl = new URL(cfg.endpoint);
+    const canonicalUri = `/${encodeURIComponent(cfg.bucket)}/${cleanKey
+      .split('/')
+      .map((seg) => encodeURIComponent(seg))
+      .join('/')}`;
+    const targetUrl = `${cfg.endpoint}${canonicalUri}`;
+
+    const now = new Date();
+    const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, '');
+    const dateStamp = amzDate.slice(0, 8);
+    const payloadHash = crypto.createHash('sha256').update(buffer).digest('hex');
+
+    const canonicalHeaders =
+      `content-type:${contentType}\n` +
+      `host:${endpointUrl.host}\n` +
+      `x-amz-content-sha256:${payloadHash}\n` +
+      `x-amz-date:${amzDate}\n`;
+    const signedHeaders = 'content-type;host;x-amz-content-sha256;x-amz-date';
+
+    const canonicalRequest = [
+      'PUT',
+      canonicalUri,
+      '',
+      canonicalHeaders,
+      signedHeaders,
+      payloadHash,
+    ].join('\n');
+
+    const credentialScope = `${dateStamp}/${cfg.region}/s3/aws4_request`;
+    const stringToSign = [
+      'AWS4-HMAC-SHA256',
+      amzDate,
+      credentialScope,
+      crypto.createHash('sha256').update(canonicalRequest).digest('hex'),
+    ].join('\n');
+
+    const hmac = (key: Buffer | string, data: string) =>
+      crypto.createHmac('sha256', key).update(data).digest();
+    const kDate = hmac(`AWS4${cfg.secretAccessKey}`, dateStamp);
+    const kRegion = hmac(kDate, cfg.region);
+    const kService = hmac(kRegion, 's3');
+    const kSigning = hmac(kService, 'aws4_request');
+    const signature = crypto
+      .createHmac('sha256', kSigning)
+      .update(stringToSign)
+      .digest('hex');
+
+    const authHeader = `AWS4-HMAC-SHA256 Credential=${cfg.accessKeyId}/${credentialScope}, SignedHeaders=${signedHeaders}, Signature=${signature}`;
+
+    const resp = await fetch(targetUrl, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': contentType,
+        'x-amz-content-sha256': payloadHash,
+        'x-amz-date': amzDate,
+        Authorization: authHeader,
+        'Cache-Control': 'public, max-age=31536000, immutable',
+      },
+      body: new Uint8Array(buffer),
+    });
+
+    if (!resp.ok) {
+      throw new Error(`Cloud object storage upload failed (${resp.status})`);
+    }
+    return `${cfg.publicBaseUrl}/${cleanKey}`;
+  }
+
+  // Product Video Upload (General Stores Only — Cloudflare R2/S3 primary if configured, safe fallback otherwise)
   app.post(
     '/api/admin/upload-video',
     mutationFormLimiter,
     express.json({ limit: '35mb' }),
-    (req, res) => {
+    async (req, res) => {
       if (!verifyMutationOrigin(req)) {
         res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
         return;
@@ -5012,6 +5143,29 @@ export function createApiApp(): express.Express {
       }
 
       const safeFileName = `vid-${Date.now()}-${crypto.randomBytes(8).toString('hex')}.${ext}`;
+
+      // 1. Upload to Cloudflare R2 / S3 CDN automatically when env vars are configured
+      try {
+        const cloudUrl = await uploadBufferToCloudObjectStorage(
+          buffer,
+          `product-videos/${safeFileName}`,
+          mimeType
+        );
+        if (cloudUrl) {
+          res.json({
+            ok: true,
+            url: cloudUrl,
+            storage: 'r2',
+            durationSec: Math.round(dur * 10) / 10,
+            message: 'ອັບໂຫຼດວິດີໂອສິນຄ້າຂຶ້ນ Cloud CDN ສຳເລັດແລ້ວ',
+          });
+          return;
+        }
+      } catch (cloudErr) {
+        console.warn('[Storage] R2/S3 video upload fallback:', cloudErr);
+      }
+
+      // 2. Local disk / Vercel inline fallback when R2 is not configured yet
       const targetPath = path.resolve(videoUploadDir, safeFileName);
       if (!targetPath.startsWith(videoUploadDir + path.sep)) {
         res.status(400).json({ error: 'ເສັ້ນທາງໄຟລ໌ບໍ່ຖືກຕ້ອງ' });
@@ -5022,7 +5176,6 @@ export function createApiApp(): express.Express {
           fs.mkdirSync(videoUploadDir, { recursive: true });
         }
         fs.writeFileSync(targetPath, buffer);
-        // On Vercel serverless, /tmp is ephemeral per container; returning inline data URL for <=3MB videos guarantees playback across all instances
         const playableUrl =
           IS_VERCEL_SERVERLESS && buffer.length <= 3 * 1024 * 1024
             ? `data:${mimeType};base64,${cleanBase64}`
@@ -5030,12 +5183,109 @@ export function createApiApp(): express.Express {
         res.json({
           ok: true,
           url: playableUrl,
+          storage: 'local',
           durationSec: Math.round(dur * 10) / 10,
           message: 'ອັບໂຫຼດວິດີໂອສິນຄ້າສຳເລັດແລ້ວ',
         });
       } catch {
         res.status(500).json({ error: 'ບໍ່ສາມາດບັນທຶກໄຟລ໌ວິດີໂອໄດ້ ກະລຸນາລອງໃໝ່' });
       }
+    }
+  );
+
+  // Unified Cloud Media Upload Endpoint (Images & Videos -> Cloudflare R2 / S3 CDN when configured)
+  app.post(
+    '/api/admin/upload-media',
+    mutationFormLimiter,
+    express.json({ limit: '35mb' }),
+    async (req, res) => {
+      if (!verifyMutationOrigin(req)) {
+        res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
+        return;
+      }
+      const session = verifyAdminToken(extractAdminTokenFromReq(req));
+      if (!session) {
+        res.status(401).json({ error: 'ກະລຸນາເຂົ້າສູ່ລະບົບຫຼັງບ້ານກ່ອນ' });
+        return;
+      }
+      const { dataUrl, folder } = req.body as {
+        dataUrl?: unknown;
+        folder?: unknown;
+      };
+      if (typeof dataUrl !== 'string') {
+        res.status(400).json({ error: 'ຂໍ້ມູນໄຟລ໌ບໍ່ຖືກຕ້ອງ' });
+        return;
+      }
+      const match =
+        /^data:((?:image\/(?:jpeg|jpg|png|webp|gif))|(?:video\/(?:mp4|webm|quicktime|x-m4v|ogg)))(?:;[^,]+)?;base64,([A-Za-z0-9+/=\s]+)$/.exec(
+          dataUrl.trim()
+        );
+      if (!match) {
+        res.status(400).json({ error: 'ປະເພດໄຟລ໌ບໍ່ຮອງຮັບ' });
+        return;
+      }
+      const mimeType = match[1] === 'image/jpg' ? 'image/jpeg' : match[1];
+      const cleanBase64 = match[2].replace(/\s+/g, '');
+      const buffer = Buffer.from(cleanBase64, 'base64');
+      const isVideo = mimeType.startsWith('video/');
+      const maxBytes = isVideo ? 25 * 1024 * 1024 : 8 * 1024 * 1024;
+      if (buffer.length === 0 || buffer.length > maxBytes) {
+        res.status(413).json({
+          error: isVideo
+            ? 'ຂະໜາດໄຟລ໌ວິດີໂອຕ້ອງບໍ່ເກີນ 25MB'
+            : 'ຂະໜາດຮູບພາບຕ້ອງບໍ່ເກີນ 8MB',
+        });
+        return;
+      }
+      const extMap: Record<string, string> = {
+        'image/jpeg': 'jpg',
+        'image/png': 'png',
+        'image/webp': 'webp',
+        'image/gif': 'gif',
+        'video/mp4': 'mp4',
+        'video/webm': 'webm',
+        'video/quicktime': 'mov',
+        'video/x-m4v': 'm4v',
+        'video/ogg': 'ogg',
+      };
+      const ext = extMap[mimeType] || 'bin';
+      const safeFolder =
+        typeof folder === 'string' && /^[a-z0-9_-]{2,32}$/i.test(folder.trim())
+          ? folder.trim().toLowerCase()
+          : isVideo
+          ? 'product-videos'
+          : 'product-images';
+      const safeName = `${safeFolder}/${Date.now()}-${crypto.randomBytes(8).toString('hex')}.${ext}`;
+
+      try {
+        const cloudUrl = await uploadBufferToCloudObjectStorage(
+          buffer,
+          safeName,
+          mimeType
+        );
+        if (cloudUrl) {
+          res.json({
+            ok: true,
+            url: cloudUrl,
+            storage: 'r2',
+            message: 'ອັບໂຫຼດໄຟລ໌ຂຶ້ນ Cloud Storage ສຳເລັດແລ້ວ',
+          });
+          return;
+        }
+      } catch (err) {
+        console.warn('[Storage] R2/S3 media upload failed:', err);
+        res.status(502).json({
+          error: 'ເຊື່ອມຕໍ່ Cloud Storage ບໍ່ສຳເລັດ ກະລຸນາກວດສອບຄ່າ R2/S3 ໃນ Vercel',
+        });
+        return;
+      }
+
+      res.json({
+        ok: true,
+        url: `data:${mimeType};base64,${cleanBase64}`,
+        storage: 'inline',
+        message: 'ບັນທຶກໄຟລ໌ແລ້ວ (ຍັງບໍ່ໄດ້ຕັ້ງຄ່າ R2/S3 Cloud Storage)',
+      });
     }
   );
 

@@ -24,7 +24,7 @@ export const ProductReviewVideoPlayer: React.FC<ProductReviewVideoPlayerProps> =
   productName,
 }) => {
   const [isPlaying, setIsPlaying] = useState(true);
-  const [isMuted, setIsMuted] = useState(true);
+  const [isMuted, setIsMuted] = useState(false);
   const [viewMode, setViewMode] = useState<'normal' | 'fullscreen' | 'minimized' | 'closed'>('normal');
   const [elapsedSec, setElapsedSec] = useState(0);
 
@@ -240,10 +240,10 @@ export const ProductReviewVideoPlayer: React.FC<ProductReviewVideoPlayerProps> =
     <div
       className={`relative rounded-2xl overflow-hidden bg-slate-950 border border-sky-300/60 shadow-lg flex flex-col ${
         viewMode === 'fullscreen'
-          ? 'w-full max-w-2xl aspect-[4/3]'
+          ? 'w-full max-w-xl aspect-square'
           : viewMode === 'minimized'
           ? 'w-full h-24'
-          : 'w-full aspect-[4/3]'
+          : 'w-full aspect-square'
       }`}
     >
       <canvas

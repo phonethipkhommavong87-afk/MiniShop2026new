@@ -30,8 +30,10 @@ import {
   GameTopUpPackage,
   Product,
   ProductCategory,
+  ProductGroupedItem,
   ProductOptionGroup,
   ProductSize,
+  ProductTypeMode,
   ProductVariant,
   StoreProfile,
 } from '../../types/shop';
@@ -56,6 +58,7 @@ import {
 } from '../../utils/safeImage';
 import { useCurrency } from '../../context/CurrencyContext';
 import { StoreLogoAvatar } from '../StoreLogoAvatar';
+import { SquareAutoplayVideo } from '../SquareAutoplayVideo';
 import type { GameTopUpItem } from '../GameTopUpBanner';
 import { DEFAULT_GAME_PAYMENT_FIELDS } from '../../data/gameTopUpSamples';
 import { uploadProductVideoOnServer } from '../../services/accountSyncService';
@@ -515,6 +518,513 @@ const ColorAndCustomOptionsEditor: React.FC<ColorAndCustomOptionsEditorProps> = 
   );
 };
 
+function createEmptyGroupedItem(): ProductGroupedItem {
+  return {
+    id: `grp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    imageUrl: '',
+    color: '',
+    brand: '',
+    size: '',
+    price: 0,
+    costPrice: 0,
+    promoPrice: 0,
+    stock: 10,
+  };
+}
+
+function summarizeGroupedItems(items: ProductGroupedItem[]): {
+  validItems: ProductGroupedItem[];
+  minPrice: number;
+  originalPrice?: number;
+  discountPercent?: number;
+  minCostPrice: number;
+  totalStock: number;
+} {
+  const validItems = items
+    .map((item) => {
+      const price = Math.max(0, Number(item.price) || 0);
+      const costPrice = Math.max(0, Number(item.costPrice) || 0);
+      const rawPromo = Math.max(0, Number(item.promoPrice) || 0);
+      const promoPrice = rawPromo > 0 && rawPromo < price ? rawPromo : undefined;
+      const stock = Math.max(0, Math.floor(Number(item.stock) || 0));
+      const safeImage = item.imageUrl?.trim()
+        ? sanitizeImageUrl(item.imageUrl.trim(), '') || undefined
+        : undefined;
+      return {
+        id: item.id || `grp-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        imageUrl: safeImage,
+        color: (item.color || '').trim() || undefined,
+        brand: (item.brand || '').trim() || undefined,
+        size: (item.size || '').trim() || undefined,
+        price,
+        costPrice: costPrice > 0 ? costPrice : undefined,
+        promoPrice,
+        stock,
+      } as ProductGroupedItem;
+    })
+    .filter((item) => item.price > 0);
+
+  if (validItems.length === 0) {
+    return {
+      validItems: [],
+      minPrice: 0,
+      minCostPrice: 0,
+      totalStock: 0,
+    };
+  }
+
+  let bestItem = validItems[0];
+  let bestEffectivePrice =
+    bestItem.promoPrice && bestItem.promoPrice < bestItem.price
+      ? bestItem.promoPrice
+      : bestItem.price;
+
+  validItems.forEach((it) => {
+    const eff = it.promoPrice && it.promoPrice < it.price ? it.promoPrice : it.price;
+    if (eff < bestEffectivePrice) {
+      bestEffectivePrice = eff;
+      bestItem = it;
+    }
+  });
+
+  const originalPrice =
+    bestItem.promoPrice && bestItem.promoPrice < bestItem.price
+      ? bestItem.price
+      : undefined;
+  const discountPercent =
+    originalPrice && originalPrice > bestEffectivePrice
+      ? Math.min(99, Math.max(1, Math.round(((originalPrice - bestEffectivePrice) / originalPrice) * 100)))
+      : undefined;
+
+  const costCandidates = validItems
+    .map((it) => it.costPrice || 0)
+    .filter((c) => c > 0);
+  const minCostPrice = costCandidates.length > 0 ? Math.min(...costCandidates) : 0;
+  const totalStock = validItems.reduce((sum, it) => sum + (it.stock || 0), 0);
+
+  return {
+    validItems,
+    minPrice: bestEffectivePrice,
+    originalPrice,
+    discountPercent,
+    minCostPrice,
+    totalStock,
+  };
+}
+
+interface ProductTypeSelectorBarProps {
+  value: ProductTypeMode;
+  onChange: (next: ProductTypeMode) => void;
+}
+
+const ProductTypeSelectorBar: React.FC<ProductTypeSelectorBarProps> = ({
+  value,
+  onChange,
+}) => {
+  const options: Array<{
+    mode: ProductTypeMode;
+    badge: string;
+    title: string;
+    desc: string;
+    icon: React.ReactNode;
+    activeCls: string;
+  }> = [
+    {
+      mode: 'simple',
+      badge: 'ແບບທີ 1',
+      title: 'ສິນຄ້າທຳມະດາ',
+      desc: 'ສິນຄ້າຊິ້ນດຽວ ບໍ່ມີຕົວເລືອກຍ່ອຍ (ຊ່ອນສີ, ຂະໜາດ, ຍີ່ຫໍ້)',
+      icon: <Package className="w-4 h-4" />,
+      activeCls:
+        'border-sky-600 bg-sky-50 text-sky-950 ring-2 ring-sky-200 shadow-xs',
+    },
+    {
+      mode: 'variable',
+      badge: 'ແບບທີ 2',
+      title: 'ສິນຄ້າມີຕົວເລືອກ',
+      desc: 'ກຳນົດຂະໜາດ, ສີ, ຍີ່ຫໍ້ ແລະ ກຸ່ມຕົວເລືອກໄດ້ຄົບຖ້ວນ',
+      icon: <Palette className="w-4 h-4" />,
+      activeCls:
+        'border-violet-600 bg-violet-50 text-violet-950 ring-2 ring-violet-200 shadow-xs',
+    },
+    {
+      mode: 'grouped',
+      badge: 'ແບບທີ 3',
+      title: 'ສິນຄ້າກຸ່ມ / ຊຸດ',
+      desc: 'ຮູບໜ້າປົກຫຼັກ + ເພີ່ມສິນຄ້າຍ່ອຍແຍກສີ/ຍີ່ຫໍ້/ຂະໜາດ/ລາຄາໄດ້ບໍ່ຈຳກັດ',
+      icon: <Layers className="w-4 h-4" />,
+      activeCls:
+        'border-indigo-600 bg-indigo-50 text-indigo-950 ring-2 ring-indigo-200 shadow-xs',
+    },
+  ];
+
+  return (
+    <div className="space-y-2 pb-3 border-b border-sky-200/80">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs font-extrabold text-slate-900">
+          ເລືອກປະເພດສິນຄ້າກ່ອນປ້ອນຂໍ້ມູນ *
+        </p>
+        <span className="text-[11px] text-slate-500">
+          ລະບົບຈະປັບຊ່ອງປ້ອນຂໍ້ມູນໃຫ້ເໝາະສົມກັບປະເພດທີ່ເລືອກໂດຍອັດຕະໂນມັດ
+        </span>
+      </div>
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+        {options.map((opt) => {
+          const isActive = value === opt.mode;
+          return (
+            <button
+              key={opt.mode}
+              type="button"
+              data-product-type-option={opt.mode}
+              onClick={() => onChange(opt.mode)}
+              className={`flex items-start gap-2.5 p-3 rounded-2xl border text-left transition-all cursor-pointer ${
+                isActive
+                  ? opt.activeCls
+                  : 'border-slate-200 bg-white text-slate-700 hover:border-sky-300'
+              }`}
+            >
+              <div
+                className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+                  isActive
+                    ? 'bg-white/90 text-sky-700 shadow-2xs'
+                    : 'bg-slate-100 text-slate-500'
+                }`}
+              >
+                {opt.icon}
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-[10px] font-bold uppercase tracking-wide opacity-75">
+                    {opt.badge}
+                  </span>
+                  {isActive && (
+                    <span className="inline-flex items-center gap-0.5 text-[10px] font-extrabold text-emerald-700">
+                      <Check className="w-3 h-3" />
+                      ກຳລັງໃຊ້
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs font-extrabold mt-0.5">{opt.title}</p>
+                <p className="text-[11px] opacity-80 leading-snug mt-0.5">
+                  {opt.desc}
+                </p>
+              </div>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
+interface BrandOptionsEditorProps {
+  brands: string[];
+  onChangeBrands: (next: string[]) => void;
+}
+
+const BrandOptionsEditor: React.FC<BrandOptionsEditorProps> = ({
+  brands,
+  onChangeBrands,
+}) => {
+  const [brandInput, setBrandInput] = useState('');
+
+  const handleAddBrand = () => {
+    const clean = brandInput.trim();
+    if (!clean) return;
+    if (!brands.some((b) => b.toLowerCase() === clean.toLowerCase())) {
+      onChangeBrands([...brands, clean]);
+    }
+    setBrandInput('');
+  };
+
+  return (
+    <div className="space-y-2 pt-2 border-t border-sky-100">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+          <Tag className="w-3.5 h-3.5 text-sky-600" />
+          <span>ຍີ່ຫໍ້ສິນຄ້າ ({brands.length})</span>
+        </p>
+        <span className="text-[10px] text-slate-500">
+          ເພີ່ມຍີ່ຫໍ້ໃຫ້ລູກຄ້າເລືອກໄດ້ຫຼາຍລາຍການ (ເຊັ່ນ: Apple, Samsung, Nike)
+        </span>
+      </div>
+      {brands.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {brands.map((brand) => (
+            <span
+              key={brand}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-sky-50 border border-sky-200 text-xs font-bold text-sky-900"
+            >
+              <span>{brand}</span>
+              <button
+                type="button"
+                onClick={() => onChangeBrands(brands.filter((b) => b !== brand))}
+                aria-label={`ລຶບຍີ່ຫໍ້ ${brand}`}
+                className="text-slate-400 hover:text-rose-600 cursor-pointer"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+      <div className="flex flex-col sm:flex-row gap-2">
+        <input
+          type="text"
+          value={brandInput}
+          onChange={(e) => setBrandInput(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              handleAddBrand();
+            }
+          }}
+          placeholder="ປ້ອນຊື່ຍີ່ຫໍ້ສິນຄ້າ..."
+          className="flex-1 px-3 py-1.5 text-xs bg-white border border-sky-200 rounded-lg focus:outline-none focus:border-sky-500"
+        />
+        <button
+          type="button"
+          onClick={handleAddBrand}
+          className="inline-flex items-center justify-center gap-1 px-3.5 py-1.5 text-xs font-bold text-sky-900 bg-sky-100 hover:bg-sky-200 rounded-lg whitespace-nowrap cursor-pointer"
+        >
+          <Plus className="w-3.5 h-3.5" />
+          <span>ເພີ່ມຍີ່ຫໍ້</span>
+        </button>
+      </div>
+    </div>
+  );
+};
+
+interface GroupedItemsTableEditorProps {
+  items: ProductGroupedItem[];
+  onChangeItems: (next: ProductGroupedItem[]) => void;
+  errorText?: string;
+}
+
+const GroupedItemsTableEditor: React.FC<GroupedItemsTableEditorProps> = ({
+  items,
+  onChangeItems,
+  errorText,
+}) => {
+  const summary = useMemo(() => summarizeGroupedItems(items), [items]);
+
+  const updateRow = (idx: number, patch: Partial<ProductGroupedItem>) => {
+    onChangeItems(items.map((row, i) => (i === idx ? { ...row, ...patch } : row)));
+  };
+
+  const handleUploadSubImage = async (
+    idx: number,
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const dataUrl = await compressImageFileToDataUrl(file, 480, 0.8);
+      updateRow(idx, { imageUrl: dataUrl });
+    } catch {
+      // ignore invalid image
+    }
+  };
+
+  return (
+    <div className="space-y-3 pt-3 border-t border-indigo-200">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <p className="text-xs font-extrabold text-indigo-950 flex items-center gap-1.5">
+            <Layers className="w-4 h-4 text-indigo-600" />
+            <span>
+              ລາຍການສິນຄ້າຍ່ອຍໃນກຸ່ມ ({items.length} ລາຍການ)
+            </span>
+          </p>
+          <p className="text-[11px] text-slate-500 mt-0.5">
+            ປ້ອນລາຍລະອຽດສິນຄ້າຍ່ອຍແຕ່ລະແຖວໃຫ້ຄົບ (ຮູບ, ສີ, ຍີ່ຫໍ້, ຂະໜາດ, ລາຄາຂາຍ, ລາຄາຕົ້ນທຶນ, ລາຄາໂປຣໂມຊັນ, ສະຕັອກ)
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
+          <span className="px-2.5 py-1 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-800 font-mono-tabular">
+            ລາຄາເລີ່ມຕົ້ນ: ₭{summary.minPrice.toLocaleString('en-US')}
+          </span>
+          <span className="px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 font-mono-tabular">
+            ສະຕັອກລວມ: {summary.totalStock.toLocaleString('en-US')} ຊິ້ນ
+          </span>
+        </div>
+      </div>
+
+      {errorText && (
+        <p className="text-xs font-bold text-rose-600 flex items-center gap-1.5">
+          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+          <span>{errorText}</span>
+        </p>
+      )}
+
+      <div className="overflow-x-auto rounded-2xl border border-indigo-200 bg-white">
+        <table className="w-full min-w-[920px] text-left border-collapse">
+          <thead>
+            <tr className="bg-indigo-50/80 border-b border-indigo-200 text-[11px] font-extrabold text-indigo-950">
+              <th className="px-2.5 py-2.5 w-10 text-center">#</th>
+              <th className="px-2.5 py-2.5 w-28">ຮູບສິນຄ້າຍ່ອຍ</th>
+              <th className="px-2.5 py-2.5">ສີ</th>
+              <th className="px-2.5 py-2.5">ຍີ່ຫໍ້</th>
+              <th className="px-2.5 py-2.5">ຂະໜາດ</th>
+              <th className="px-2.5 py-2.5 w-28">ລາຄາຂາຍ (ກີບ) *</th>
+              <th className="px-2.5 py-2.5 w-28">ລາຄາຕົ້ນທຶນ</th>
+              <th className="px-2.5 py-2.5 w-28">ລາຄາໂປຣໂມຊັນ</th>
+              <th className="px-2.5 py-2.5 w-24">ສະຕັອກ *</th>
+              <th className="px-2 py-2.5 w-10 text-center">ລຶບ</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100 text-xs">
+            {items.map((row, idx) => (
+              <tr key={row.id} className="hover:bg-indigo-50/20">
+                <td className="px-2 py-2 text-center font-mono-tabular font-bold text-slate-500">
+                  {idx + 1}
+                </td>
+                <td className="px-2 py-2">
+                  <div className="flex items-center gap-1.5">
+                    <div className="w-11 h-11 rounded-lg border border-slate-200 bg-slate-50 overflow-hidden shrink-0 flex items-center justify-center">
+                      {row.imageUrl?.trim() ? (
+                        <img
+                          src={row.imageUrl.trim()}
+                          alt={`ຮູບຍ່ອຍ #${idx + 1}`}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <ImagePlus className="w-4 h-4 text-slate-300" />
+                      )}
+                    </div>
+                    <label className="px-2 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-[10px] font-bold text-indigo-800 cursor-pointer whitespace-nowrap">
+                      <span>{row.imageUrl ? 'ປ່ຽນຮູບ' : 'ອັບໂຫຼດ'}</span>
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp,image/gif"
+                        onChange={(e) => void handleUploadSubImage(idx, e)}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+                </td>
+                <td className="px-2 py-2">
+                  <input
+                    type="text"
+                    value={row.color || ''}
+                    onChange={(e) => updateRow(idx, { color: e.target.value })}
+                    placeholder="ເຊັ່ນ: ດຳ, ຂາວ"
+                    className="w-full px-2 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500"
+                  />
+                </td>
+                <td className="px-2 py-2">
+                  <input
+                    type="text"
+                    value={row.brand || ''}
+                    onChange={(e) => updateRow(idx, { brand: e.target.value })}
+                    placeholder="ເຊັ່ນ: Nike, Zara"
+                    className="w-full px-2 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500"
+                  />
+                </td>
+                <td className="px-2 py-2">
+                  <input
+                    type="text"
+                    value={row.size || ''}
+                    onChange={(e) => updateRow(idx, { size: e.target.value })}
+                    placeholder="ເຊັ່ນ: M, L, 42"
+                    className="w-full px-2 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500"
+                  />
+                </td>
+                <td className="px-2 py-2">
+                  <input
+                    type="number"
+                    min="0"
+                    value={row.price || ''}
+                    onChange={(e) =>
+                      updateRow(idx, {
+                        price: Math.max(0, Number(e.target.value) || 0),
+                      })
+                    }
+                    placeholder="0"
+                    className="w-full px-2 py-1.5 text-xs font-mono-tabular bg-white border border-sky-200 rounded-lg focus:outline-none focus:border-indigo-500"
+                  />
+                </td>
+                <td className="px-2 py-2">
+                  <input
+                    type="number"
+                    min="0"
+                    value={row.costPrice || ''}
+                    onChange={(e) =>
+                      updateRow(idx, {
+                        costPrice: Math.max(0, Number(e.target.value) || 0),
+                      })
+                    }
+                    placeholder="0"
+                    className="w-full px-2 py-1.5 text-xs font-mono-tabular bg-amber-50/40 border border-amber-200 rounded-lg focus:outline-none focus:border-amber-500"
+                  />
+                </td>
+                <td className="px-2 py-2">
+                  <input
+                    type="number"
+                    min="0"
+                    value={row.promoPrice || ''}
+                    onChange={(e) =>
+                      updateRow(idx, {
+                        promoPrice: Math.max(0, Number(e.target.value) || 0),
+                      })
+                    }
+                    placeholder="ບໍ່ມີ"
+                    className="w-full px-2 py-1.5 text-xs font-mono-tabular bg-rose-50/30 border border-rose-200 rounded-lg focus:outline-none focus:border-rose-500"
+                  />
+                </td>
+                <td className="px-2 py-2">
+                  <input
+                    type="number"
+                    min="0"
+                    value={row.stock}
+                    onChange={(e) =>
+                      updateRow(idx, {
+                        stock: Math.max(0, Math.floor(Number(e.target.value) || 0)),
+                      })
+                    }
+                    placeholder="0"
+                    className="w-full px-2 py-1.5 text-xs font-mono-tabular bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500"
+                  />
+                </td>
+                <td className="px-2 py-2 text-center">
+                  <button
+                    type="button"
+                    disabled={items.length <= 1}
+                    onClick={() =>
+                      onChangeItems(items.filter((_, i) => i !== idx))
+                    }
+                    title="ລຶບແຖວນີ້"
+                    className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={() => onChangeItems([...items, createEmptyGroupedItem()])}
+          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
+        >
+          <Plus className="w-4 h-4" />
+          <span>+ ເພີ່ມສິນຄ້າໃນກຸ່ມອີກ</span>
+        </button>
+        <span className="text-[11px] text-slate-500">
+          ສາມາດກົດເພີ່ມລາຍການສິນຄ້າຍ່ອຍໃນກຸ່ມໄດ້ບໍ່ຈຳກັດ
+        </span>
+      </div>
+    </div>
+  );
+};
+
 export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
   language,
   stores,
@@ -586,6 +1096,7 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
 
   // Add New Product to Store form
   const [showAddProductForm, setShowAddProductForm] = useState(false);
+  const [newProdType, setNewProdType] = useState<ProductTypeMode>('simple');
   const [newProdSku, setNewProdSku] = useState('');
   const [newProdName, setNewProdName] = useState('');
   const [newProdCategory, setNewProdCategory] = useState<string>('');
@@ -607,6 +1118,7 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
   const [videoSuccess, setVideoSuccess] = useState<string | null>(null);
   const [createStoreFieldErrors, setCreateStoreFieldErrors] = useState<Record<string, string>>({});
   const [newProdFieldErrors, setNewProdFieldErrors] = useState<Record<string, string>>({});
+  const [editProdError, setEditProdError] = useState<string | null>(null);
 
   // Bulk select states (Stores + Products) & Admin Password Delete Confirmation
   const [selectedStoreIdsBulk, setSelectedStoreIdsBulk] = useState<string[]>([]);
@@ -653,9 +1165,13 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
   const [newProdVariants, setNewProdVariants] = useState<ProductVariant[]>(() =>
     STANDARD_PRODUCT_COLORS.slice(0, 3).map(standardColorToVariant)
   );
+  const [newProdBrands, setNewProdBrands] = useState<string[]>([]);
   const [newProdCustomGroups, setNewProdCustomGroups] = useState<
     ProductOptionGroup[]
   >([]);
+  const [newProdGroupedItems, setNewProdGroupedItems] = useState<
+    ProductGroupedItem[]
+  >(() => [createEmptyGroupedItem()]);
   const [createSizeLabel, setCreateSizeLabel] = useState('');
   const [createSizeDim, setCreateSizeDim] = useState('');
   const [createSizeDelta, setCreateSizeDelta] = useState('0');
@@ -1006,9 +1522,16 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
     const sizes = product.sizes?.length
       ? product.sizes.map((s) => ({ ...s }))
       : getDefaultSizesForCategory(product.category);
+    const inferredType: ProductTypeMode =
+      product.productType ||
+      (product.groupedItems && product.groupedItems.length > 0
+        ? 'grouped'
+        : 'variable');
     setEditingProductId(product.id);
+    setEditProdError(null);
     setProductDraft({
       ...product,
+      productType: inferredType,
       categoryLabel: getLocalizedCategoryLabel(
         product.category,
         language,
@@ -1016,6 +1539,7 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
       ),
       costPrice: product.costPrice ?? 0,
       extraImages: [...(product.extraImages || [])],
+      brandOptions: [...(product.brandOptions || [])],
       variants:
         product.variants && product.variants.length > 0
           ? product.variants.map((v) => ({ ...v }))
@@ -1024,6 +1548,10 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
         ...g,
         options: g.options.map((o) => ({ ...o })),
       })),
+      groupedItems:
+        product.groupedItems && product.groupedItems.length > 0
+          ? product.groupedItems.map((g) => ({ ...g }))
+          : [createEmptyGroupedItem()],
       sizes,
     });
     setNewSizeLabel('');
@@ -1126,6 +1654,8 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
 
   const handleSaveProductDraft = () => {
     if (!productDraft || !selectedStore) return;
+    setEditProdError(null);
+    const mode: ProductTypeMode = productDraft.productType || 'variable';
     const safeMainImg = sanitizeImageUrl(
       productDraft.image,
       '/src/assets/images/prod_ceramic_tumbler_1795798107046.jpg'
@@ -1133,6 +1663,53 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
     const safeExtras = (productDraft.extraImages || [])
       .map((u) => sanitizeImageUrl(u, ''))
       .filter(Boolean);
+
+    const resolvedCategory = resolveTypedCategory(
+      productDraft.categoryLabel || productDraft.category
+    );
+
+    const defaultSingleVariant =
+      STANDARD_PRODUCT_COLORS[0]
+        ? standardColorToVariant(STANDARD_PRODUCT_COLORS[0])
+        : getDefaultVariants()[0];
+
+    if (mode === 'grouped') {
+      const summary = summarizeGroupedItems(productDraft.groupedItems || []);
+      if (summary.validItems.length === 0) {
+        setEditProdError(
+          'ກະລຸນາປ້ອນສິນຄ້າຍ່ອຍໃນກຸ່ມຢ່າງໜ້ອຍ 1 ລາຍການ ແລະ ລະບຸລາຄາຂາຍໃຫ້ຖືກຕ້ອງ'
+        );
+        return;
+      }
+      const nextTags = new Set(productDraft.collectionTags || []);
+      if (summary.discountPercent && summary.discountPercent > 0) {
+        nextTags.add('promotion');
+      }
+      const updatedProduct: Product = {
+        ...productDraft,
+        productType: 'grouped',
+        storeId: selectedStore.id,
+        category: resolvedCategory.category,
+        categoryLabel: resolvedCategory.categoryLabel,
+        image: safeMainImg,
+        extraImages: safeExtras,
+        price: summary.minPrice,
+        costPrice: summary.minCostPrice,
+        originalPrice: summary.originalPrice,
+        discountPercent: summary.discountPercent,
+        stock: summary.totalStock,
+        variants: [defaultSingleVariant],
+        sizes: undefined,
+        brandOptions: undefined,
+        customOptionGroups: undefined,
+        groupedItems: summary.validItems,
+        collectionTags: Array.from(nextTags),
+      };
+      onSaveProductEdit(updatedProduct);
+      setProductSavedId(updatedProduct.id);
+      window.setTimeout(() => setProductSavedId(null), 2500);
+      return;
+    }
 
     const cleanPrice = Math.max(0, Number(productDraft.price) || 0);
     const cleanCostPrice = Math.max(0, Number(productDraft.costPrice) || 0);
@@ -1161,12 +1738,13 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
       }))
       .filter((g) => g.name && g.options.length > 0);
 
-    const resolvedCategory = resolveTypedCategory(
-      productDraft.categoryLabel || productDraft.category
-    );
+    const cleanedBrands = (productDraft.brandOptions || [])
+      .map((b) => b.trim())
+      .filter(Boolean);
 
     const updatedProduct: Product = {
       ...productDraft,
+      productType: mode,
       storeId: selectedStore.id,
       category: resolvedCategory.category,
       categoryLabel: resolvedCategory.categoryLabel,
@@ -1178,11 +1756,30 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
       discountPercent: cleanDiscount,
       stock: Math.max(0, Number(productDraft.stock) || 0),
       variants:
-        productDraft.variants && productDraft.variants.length > 0
+        mode === 'simple'
+          ? [defaultSingleVariant]
+          : productDraft.variants && productDraft.variants.length > 0
           ? productDraft.variants
           : getDefaultVariants(),
+      sizes:
+        mode === 'simple'
+          ? undefined
+          : productDraft.sizes && productDraft.sizes.length > 0
+          ? productDraft.sizes
+          : getDefaultSizesForCategory(resolvedCategory.category),
+      brandOptions:
+        mode === 'simple'
+          ? undefined
+          : cleanedBrands.length > 0
+          ? cleanedBrands
+          : undefined,
       customOptionGroups:
-        cleanedCustomGroups.length > 0 ? cleanedCustomGroups : undefined,
+        mode === 'simple'
+          ? undefined
+          : cleanedCustomGroups.length > 0
+          ? cleanedCustomGroups
+          : undefined,
+      groupedItems: undefined,
       collectionTags: Array.from(nextTags),
     };
     onSaveProductEdit(updatedProduct);
@@ -1207,9 +1804,27 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
     if (!selectedStore) return;
     const errs: Record<string, string> = {};
     if (!newProdName.trim()) errs.newProdName = 'ກະລຸນາປ້ອນຊື່ສິນຄ້າ';
-    if (!newProdCategory.trim()) errs.newProdCategory = 'ກະລຸນາປ້ອນປະເພດສິນຄ້າ';
-    if (!newProdPrice || Number(newProdPrice) <= 0) errs.newProdPrice = 'ກະລຸນາປ້ອນລາຄາຂາຍໃຫ້ຖືກຕ້ອງ';
-    if (newProdStock === '' || Number(newProdStock) < 0) errs.newProdStock = 'ກະລຸນາປ້ອນຈຳນວນສະຕັອກ';
+    if (!newProdCategory.trim()) errs.newProdCategory = 'ກະລຸນາປ້ອນໝວດໝູ່ສິນຄ້າ';
+
+    const groupedSummary =
+      newProdType === 'grouped'
+        ? summarizeGroupedItems(newProdGroupedItems)
+        : null;
+
+    if (newProdType === 'grouped') {
+      if (!groupedSummary || groupedSummary.validItems.length === 0) {
+        errs.groupedItems =
+          'ກະລຸນາເພີ່ມສິນຄ້າຍ່ອຍໃນກຸ່ມຢ່າງໜ້ອຍ 1 ລາຍການ ແລະ ລະບຸລາຄາຂາຍໃຫ້ຖືກຕ້ອງ';
+      }
+    } else {
+      if (!newProdPrice || Number(newProdPrice) <= 0) {
+        errs.newProdPrice = 'ກະລຸນາປ້ອນລາຄາຂາຍໃຫ້ຖືກຕ້ອງ';
+      }
+      if (newProdStock === '' || Number(newProdStock) < 0) {
+        errs.newProdStock = 'ກະລຸນາປ້ອນຈຳນວນສະຕັອກ';
+      }
+    }
+
     setNewProdFieldErrors(errs);
     if (Object.keys(errs).length > 0) return;
 
@@ -1226,13 +1841,34 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
       newProdImage,
       '/src/assets/images/prod_ceramic_tumbler_1795798107046.jpg'
     );
-    const cleanPrice = Math.max(0, Number(newProdPrice) || 0);
-    const cleanCostPrice = Math.max(0, Number(newProdCostPrice) || 0);
-    const cleanDiscount = Math.min(99, Math.max(0, Number(newProdDiscount) || 0));
+
+    const defaultSingleVariant =
+      STANDARD_PRODUCT_COLORS[0]
+        ? standardColorToVariant(STANDARD_PRODUCT_COLORS[0])
+        : getDefaultVariants()[0];
+
+    const cleanPrice =
+      newProdType === 'grouped' && groupedSummary
+        ? groupedSummary.minPrice
+        : Math.max(0, Number(newProdPrice) || 0);
+    const cleanCostPrice =
+      newProdType === 'grouped' && groupedSummary
+        ? groupedSummary.minCostPrice
+        : Math.max(0, Number(newProdCostPrice) || 0);
+    const cleanDiscount =
+      newProdType === 'grouped' && groupedSummary
+        ? groupedSummary.discountPercent || 0
+        : Math.min(99, Math.max(0, Number(newProdDiscount) || 0));
     const originalPrice =
-      cleanDiscount > 0
+      newProdType === 'grouped' && groupedSummary
+        ? groupedSummary.originalPrice
+        : cleanDiscount > 0
         ? Math.round(cleanPrice / (1 - cleanDiscount / 100) / 1000) * 1000
         : undefined;
+    const cleanStock =
+      newProdType === 'grouped' && groupedSummary
+        ? groupedSummary.totalStock
+        : Math.max(0, Number(newProdStock) || 0);
 
     const cleanedCustomGroups = newProdCustomGroups
       .map((g) => ({
@@ -1241,11 +1877,13 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
         options: g.options.filter((o) => o.label.trim()),
       }))
       .filter((g) => g.name && g.options.length > 0);
+    const cleanedBrands = newProdBrands.map((b) => b.trim()).filter(Boolean);
 
     const created: Product = {
       id,
       sku,
       storeId: selectedStore.id,
+      productType: newProdType,
       name: newProdName.trim(),
       nameTh: newProdName.trim(),
       nameEn: newProdName.trim(),
@@ -1256,7 +1894,7 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
       costPrice: cleanCostPrice,
       originalPrice,
       discountPercent: cleanDiscount > 0 ? cleanDiscount : undefined,
-      stock: Math.max(0, Number(newProdStock) || 0),
+      stock: cleanStock,
       promotion:
         newProdPromo.trim() || selectedStore.promotion?.title || t.defaultNewProdPromo,
       image: safeMainImg,
@@ -1268,19 +1906,36 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
       description: newProdDesc.trim() || t.qualityProductFromStore(selectedStore.name),
       specs: t.readyToShipDefault,
       variants:
-        newProdVariants.length > 0 ? newProdVariants : getDefaultVariants(),
+        newProdType === 'variable'
+          ? newProdVariants.length > 0
+            ? newProdVariants
+            : getDefaultVariants()
+          : [defaultSingleVariant],
+      brandOptions:
+        newProdType === 'variable' && cleanedBrands.length > 0
+          ? cleanedBrands
+          : undefined,
       customOptionGroups:
-        cleanedCustomGroups.length > 0 ? cleanedCustomGroups : undefined,
+        newProdType === 'variable' && cleanedCustomGroups.length > 0
+          ? cleanedCustomGroups
+          : undefined,
       sizes:
-        newProdSizes.length > 0
-          ? newProdSizes
-          : getDefaultSizesForCategory(resolvedCategory.category),
+        newProdType === 'variable'
+          ? newProdSizes.length > 0
+            ? newProdSizes
+            : getDefaultSizesForCategory(resolvedCategory.category)
+          : undefined,
+      groupedItems:
+        newProdType === 'grouped' && groupedSummary
+          ? groupedSummary.validItems
+          : undefined,
       collectionTags: ['new-arrival', 'promotion'],
       isAdminCreated: true,
     };
 
     onAddProductToStore(created);
     setShowAddProductForm(false);
+    setNewProdType('simple');
     setNewProdSku(generateUniqueProductSku([created, ...products]));
     setNewProdName('');
     setNewProdCategory('');
@@ -1297,7 +1952,9 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
     setNewProdVariants(
       STANDARD_PRODUCT_COLORS.slice(0, 3).map(standardColorToVariant)
     );
+    setNewProdBrands([]);
     setNewProdCustomGroups([]);
+    setNewProdGroupedItems([createEmptyGroupedItem()]);
     setStoreFeedback(t.productAddedFeedback(created.name, selectedStore.name));
     window.setTimeout(() => setStoreFeedback(null), 3000);
   };
@@ -1944,6 +2601,20 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                   </button>
                 </div>
 
+                {/* Step 0: Select Product Type (Simple / Variable / Grouped) BEFORE product details */}
+                <ProductTypeSelectorBar
+                  value={newProdType}
+                  onChange={(nextMode) => {
+                    setNewProdType(nextMode);
+                    setNewProdFieldErrors((prev) => ({
+                      ...prev,
+                      groupedItems: '',
+                      newProdPrice: '',
+                      newProdStock: '',
+                    }));
+                  }}
+                />
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                   <div className="relative">
                     <input
@@ -1967,7 +2638,11 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                         setNewProdName(e.target.value);
                         setNewProdFieldErrors((p) => ({ ...p, newProdName: '' }));
                       }}
-                      placeholder={`${t.productNamePlaceholder} *`}
+                      placeholder={
+                        newProdType === 'grouped'
+                          ? 'ຊື່ກຸ່ມສິນຄ້າ (ເຊັ່ນ: ຊຸດເສື້ອກິລາ ຫຼາຍສີ/ຫຼາຍຍີ່ຫໍ້) *'
+                          : `${t.productNamePlaceholder} *`
+                      }
                       className={`w-full px-3 py-2 text-xs bg-white border rounded-xl focus:outline-none ${
                         newProdFieldErrors.newProdName
                           ? 'border-rose-500 ring-2 ring-rose-200 bg-rose-50/40'
@@ -1988,8 +2663,8 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                         setNewProdCategory(e.target.value);
                         setNewProdFieldErrors((p) => ({ ...p, newProdCategory: '' }));
                       }}
-                      placeholder="ພິມປະເພດສິນຄ້າ (ເຊັ່ນ: ເສື້ອຜ້າ, ອຸປະກອນມືຖື...) *"
-                      aria-label="ປະເພດສິນຄ້າ"
+                      placeholder="ພິມໝວດໝູ່ສິນຄ້າ (ເຊັ່ນ: ເສື້ອຜ້າ, ອຸປະກອນມືຖື...) *"
+                      aria-label="ໝວດໝູ່ສິນຄ້າ"
                       className={`w-full px-3 py-2 text-xs bg-white border rounded-xl focus:outline-none ${
                         newProdFieldErrors.newProdCategory
                           ? 'border-rose-500 ring-2 ring-rose-200 bg-rose-50/40'
@@ -2002,93 +2677,133 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                       </p>
                     ) : (
                       <p className="text-[10px] text-sky-700 px-0.5">
-                        ພິມຊື່ປະເພດສິນຄ້າໄດ້ອິດສະຫຼະ ບໍ່ຈຳກັດໝວດໝູ່
+                        ພິມຊື່ໝວດໝູ່ສິນຄ້າໄດ້ອິດສະຫຼະ ບໍ່ຈຳກັດໝວດໝູ່
                       </p>
                     )}
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-                  <div className="space-y-1">
-                    <label className="text-[11px] text-slate-500">
-                      {t.priceKipLabel}
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      required
-                      value={newProdPrice}
-                      onChange={(e) => setNewProdPrice(e.target.value)}
-                      className="w-full px-3 py-2 text-xs font-mono-tabular bg-white border border-sky-200 rounded-xl"
-                    />
+                {/* Price, Cost, Stock, Discount — Shown for Simple & Variable (Grouped sets per sub-item row) */}
+                {newProdType !== 'grouped' ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                    <div className="space-y-1">
+                      <label className="text-[11px] text-slate-500">
+                        {t.priceKipLabel}
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        required
+                        value={newProdPrice}
+                        onChange={(e) => {
+                          setNewProdPrice(e.target.value);
+                          setNewProdFieldErrors((p) => ({ ...p, newProdPrice: '' }));
+                        }}
+                        className={`w-full px-3 py-2 text-xs font-mono-tabular bg-white border rounded-xl ${
+                          newProdFieldErrors.newProdPrice
+                            ? 'border-rose-500 ring-2 ring-rose-200'
+                            : 'border-sky-200'
+                        }`}
+                      />
+                      {newProdFieldErrors.newProdPrice && (
+                        <p className="text-[10px] font-bold text-rose-600">
+                          {newProdFieldErrors.newProdPrice}
+                        </p>
+                      )}
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-semibold text-amber-800">
+                        ລາຄາຕົ້ນທຶນ (ກີບ)
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        value={newProdCostPrice}
+                        onChange={(e) => setNewProdCostPrice(e.target.value)}
+                        placeholder="0"
+                        className="w-full px-3 py-2 text-xs font-mono-tabular bg-amber-50/40 border border-amber-300 rounded-xl"
+                      />
+                      {Number(newProdPrice) > 0 && Number(newProdCostPrice) > 0 && (
+                        <p className="text-[10px] font-bold text-emerald-700 font-mono-tabular">
+                          ກຳໄລ/ຊິ້ນ: ₭
+                          {Math.max(
+                            0,
+                            Number(newProdPrice) - Number(newProdCostPrice)
+                          ).toLocaleString('en-US')}
+                        </p>
+                      )}
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[11px] text-slate-500">
+                        {t.stockQtyLabel}
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        required
+                        value={newProdStock}
+                        onChange={(e) => {
+                          setNewProdStock(e.target.value);
+                          setNewProdFieldErrors((p) => ({ ...p, newProdStock: '' }));
+                        }}
+                        className={`w-full px-3 py-2 text-xs font-mono-tabular bg-white border rounded-xl ${
+                          newProdFieldErrors.newProdStock
+                            ? 'border-rose-500 ring-2 ring-rose-200'
+                            : 'border-sky-200'
+                        }`}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[11px] text-slate-500">
+                        {t.discountPercentLabel}
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        max="99"
+                        value={newProdDiscount}
+                        onChange={(e) => setNewProdDiscount(e.target.value)}
+                        placeholder={t.promoDiscountPlaceholder}
+                        className="w-full px-3 py-2 text-xs font-mono-tabular bg-white border border-sky-200 rounded-xl"
+                      />
+                      {parsedNewProdDiscount >= 30 && (
+                        <p className="text-[10px] font-semibold text-emerald-700">
+                          {t.promoSlideActiveTag}
+                        </p>
+                      )}
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[11px] text-slate-500">
+                        {t.promoTextLabel}
+                      </label>
+                      <input
+                        type="text"
+                        value={newProdPromo}
+                        onChange={(e) => setNewProdPromo(e.target.value)}
+                        placeholder={t.defaultNewProdPromo}
+                        className="w-full px-3 py-2 text-xs bg-white border border-sky-200 rounded-xl"
+                      />
+                    </div>
                   </div>
-                  <div className="space-y-1">
-                    <label className="text-[11px] font-semibold text-amber-800">
-                      ລາຄາຕົ້ນທຶນ (ກີບ)
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      value={newProdCostPrice}
-                      onChange={(e) => setNewProdCostPrice(e.target.value)}
-                      placeholder="0"
-                      className="w-full px-3 py-2 text-xs font-mono-tabular bg-amber-50/40 border border-amber-300 rounded-xl"
-                    />
-                    {Number(newProdPrice) > 0 && Number(newProdCostPrice) > 0 && (
-                      <p className="text-[10px] font-bold text-emerald-700 font-mono-tabular">
-                        ກຳໄລ/ຊິ້ນ: ₭
-                        {Math.max(
-                          0,
-                          Number(newProdPrice) - Number(newProdCostPrice)
-                        ).toLocaleString('en-US')}
-                      </p>
-                    )}
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <label className="text-[11px] text-slate-500">
+                        {t.promoTextLabel}
+                      </label>
+                      <input
+                        type="text"
+                        value={newProdPromo}
+                        onChange={(e) => setNewProdPromo(e.target.value)}
+                        placeholder="ຂໍ້ຄວາມໂປຣໂມຊັນກຸ່ມສິນຄ້າ (ຖ້າມີ)"
+                        className="w-full px-3 py-2 text-xs bg-white border border-indigo-200 rounded-xl"
+                      />
+                    </div>
+                    <div className="px-3 py-2 rounded-xl bg-indigo-50/70 border border-indigo-200 flex items-center text-[11px] font-semibold text-indigo-900">
+                      ລາຄາຂາຍ, ລາຄາຕົ້ນທຶນ, ລາຄາໂປຣໂມຊັນ ແລະ ສະຕັອກ ຈະຖືກກຳນົດແຍກຕາມແຕ່ລະລາຍການໃນຕາຕະລາງສິນຄ້າຍ່ອຍດ້ານລຸ່ມ
+                    </div>
                   </div>
-                  <div className="space-y-1">
-                    <label className="text-[11px] text-slate-500">
-                      {t.stockQtyLabel}
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      required
-                      value={newProdStock}
-                      onChange={(e) => setNewProdStock(e.target.value)}
-                      className="w-full px-3 py-2 text-xs font-mono-tabular bg-white border border-sky-200 rounded-xl"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-[11px] text-slate-500">
-                      {t.discountPercentLabel}
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      max="99"
-                      value={newProdDiscount}
-                      onChange={(e) => setNewProdDiscount(e.target.value)}
-                      placeholder={t.promoDiscountPlaceholder}
-                      className="w-full px-3 py-2 text-xs font-mono-tabular bg-white border border-sky-200 rounded-xl"
-                    />
-                    {parsedNewProdDiscount >= 30 && (
-                      <p className="text-[10px] font-semibold text-emerald-700">
-                        {t.promoSlideActiveTag}
-                      </p>
-                    )}
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-[11px] text-slate-500">
-                      {t.promoTextLabel}
-                    </label>
-                    <input
-                      type="text"
-                      value={newProdPromo}
-                      onChange={(e) => setNewProdPromo(e.target.value)}
-                      placeholder={t.defaultNewProdPromo}
-                      className="w-full px-3 py-2 text-xs bg-white border border-sky-200 rounded-xl"
-                    />
-                  </div>
-                </div>
+                )}
 
                 <input
                   type="text"
@@ -2100,11 +2815,13 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
 
                 {/* Upload Product Photos for New Product */}
                 <div className="space-y-2">
-                  <p className="text-xs font-semibold text-slate-700">
-                    {t.productPhotosTitle}
+                  <p className="text-xs font-bold text-slate-800">
+                    {newProdType === 'grouped'
+                      ? 'ຮູບພາບໜ້າປົກຫຼັກຂອງກຸ່ມສິນຄ້າ (ສະແດງຢູ່ໜ້າຮ້ານຄ້າ)'
+                      : t.productPhotosTitle}
                   </p>
                   <div className="flex flex-wrap items-center gap-3">
-                    <div className="w-16 h-16 rounded-xl border border-sky-200 bg-white overflow-hidden p-1 shrink-0 flex items-center justify-center">
+                    <div className="relative w-16 h-16 rounded-xl border-2 border-sky-300 bg-white overflow-hidden p-1 shrink-0 flex items-center justify-center">
                       {newProdImage?.trim() ? (
                         <img
                           src={newProdImage.trim()}
@@ -2114,6 +2831,11 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                         />
                       ) : (
                         <Package className="w-6 h-6 text-slate-300" />
+                      )}
+                      {newProdType === 'grouped' && (
+                        <span className="absolute bottom-0 inset-x-0 bg-indigo-900/80 text-white text-[9px] text-center py-0.5 font-bold">
+                          ໜ້າປົກຫຼັກ
+                        </span>
                       )}
                     </div>
                     {newProdExtraImages
@@ -2146,7 +2868,11 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
 
                     <label className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-sky-900 bg-white hover:bg-sky-50 border border-sky-200 rounded-xl cursor-pointer">
                       <Upload className="w-3.5 h-3.5" />
-                      <span>{t.changeMainPhotoBtn}</span>
+                      <span>
+                        {newProdType === 'grouped'
+                          ? 'ອັບໂຫຼດຮູບໜ້າປົກຫຼັກ'
+                          : t.changeMainPhotoBtn}
+                      </span>
                       <input
                         type="file"
                         accept="image/png,image/jpeg,image/webp,image/gif"
@@ -2168,13 +2894,13 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                     </label>
                   </div>
 
-                  {/* Product Video Upload (General Stores Only — 1 to 60s, up to 25MB) */}
+                  {/* Product Video Upload (General Stores Only — 1 to 60s, up to 25MB, 1:1 Square Preview) */}
                   {selectedStore.shopType !== 'game_topup' && (
                     <div className="pt-2 border-t border-sky-100 space-y-2">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <p className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
                           <Film className="w-4 h-4 text-sky-600" />
-                          <span>ອັບໂຫຼດວິດີໂອສິນຄ້າ (1–60 ວິນາທີ · MP4/WebM/MOV · ສູງສຸດ 25MB)</span>
+                          <span>ອັບໂຫຼດວິດີໂອສິນຄ້າ (ກອບ 1:1 · 1–60 ວິນາທີ · MP4/WebM/MOV · ສູງສຸດ 25MB)</span>
                         </p>
                         <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 text-xs font-bold cursor-pointer">
                           <Upload className="w-3.5 h-3.5" />
@@ -2208,15 +2934,16 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                       )}
                       {newProdVideoUrl && (
                         <div className="flex items-center gap-3 p-2.5 rounded-xl bg-white border border-emerald-200">
-                          <video
+                          <SquareAutoplayVideo
                             src={newProdVideoUrl}
-                            controls
-                            playsInline
-                            className="w-36 h-20 rounded-lg bg-black object-cover"
+                            durationSec={newProdVideoDuration}
+                            compact
+                            defaultUnmuted={false}
+                            className="w-28 h-28 shrink-0"
                           />
                           <div className="flex-1 text-xs">
                             <p className="font-bold text-emerald-700">
-                              ✓ ອັບໂຫຼດວິດີໂອແລ້ວ ({newProdVideoDuration} ວິນາທີ)
+                              ✓ ອັບໂຫຼດວິດີໂອແລ້ວ ({newProdVideoDuration} ວິນາທີ · ກອບ 1:1 ຫຼິ້ນວົນຊ້ຳອັດຕະໂນມັດ)
                             </p>
                             <button
                               type="button"
@@ -2236,95 +2963,115 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                   )}
                 </div>
 
-                {/* Sizes / Dimensions Builder for New Product */}
-                <div className="space-y-2 pt-2 border-t border-sky-100">
-                  <p className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
-                    <Ruler className="w-3.5 h-3.5 text-sky-600" />
-                    <span>
-                      {t.sizesTitle} ({newProdSizes.length})
-                    </span>
-                  </p>
-                  <div className="flex flex-wrap gap-2">
-                    {newProdSizes.map((sz) => (
-                      <div
-                        key={sz.id}
-                        className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-white border border-sky-200 text-xs"
-                      >
-                        <span className="font-bold text-slate-900">{sz.label}</span>
-                        <span className="text-slate-500">{sz.dimensionText}</span>
-                        {sz.priceDelta > 0 && (
-                          <span className="font-mono-tabular text-sky-700">
-                            +{formatPrice(sz.priceDelta)}
-                          </span>
-                        )}
+                {/* MODE 2: Variable Product — Sizes, Brands, Colors & Custom Option Groups */}
+                {newProdType === 'variable' && (
+                  <>
+                    <div className="space-y-2 pt-2 border-t border-sky-100">
+                      <p className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
+                        <Ruler className="w-3.5 h-3.5 text-sky-600" />
+                        <span>
+                          {t.sizesTitle} ({newProdSizes.length})
+                        </span>
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        {newProdSizes.map((sz) => (
+                          <div
+                            key={sz.id}
+                            className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-white border border-sky-200 text-xs"
+                          >
+                            <span className="font-bold text-slate-900">{sz.label}</span>
+                            <span className="text-slate-500">{sz.dimensionText}</span>
+                            {sz.priceDelta > 0 && (
+                              <span className="font-mono-tabular text-sky-700">
+                                +{formatPrice(sz.priceDelta)}
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setNewProdSizes((prev) => prev.filter((s) => s.id !== sz.id))
+                              }
+                              aria-label={t.removeSizeAria}
+                              className="text-slate-400 hover:text-rose-600"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                        <input
+                          type="text"
+                          value={createSizeLabel}
+                          onChange={(e) => setCreateSizeLabel(e.target.value)}
+                          placeholder={t.newSizeLabelPlaceholder}
+                          className="px-2.5 py-1.5 text-xs bg-white border border-sky-200 rounded-lg"
+                        />
+                        <input
+                          type="text"
+                          value={createSizeDim}
+                          onChange={(e) => setCreateSizeDim(e.target.value)}
+                          placeholder={t.newSizeDimPlaceholder}
+                          className="px-2.5 py-1.5 text-xs bg-white border border-sky-200 rounded-lg"
+                        />
+                        <input
+                          type="number"
+                          min="0"
+                          value={createSizeDelta}
+                          onChange={(e) => setCreateSizeDelta(e.target.value)}
+                          placeholder={t.newSizeDeltaPlaceholder}
+                          className="px-2.5 py-1.5 text-xs font-mono-tabular bg-white border border-sky-200 rounded-lg"
+                        />
                         <button
                           type="button"
-                          onClick={() =>
-                            setNewProdSizes((prev) => prev.filter((s) => s.id !== sz.id))
-                          }
-                          aria-label={t.removeSizeAria}
-                          className="text-slate-400 hover:text-rose-600"
+                          onClick={() => {
+                            if (!createSizeLabel.trim()) return;
+                            setNewProdSizes((prev) => [
+                              ...prev,
+                              {
+                                id: `sz-${Date.now()}`,
+                                label: createSizeLabel.trim(),
+                                dimensionText: createSizeDim.trim() || t.defaultSizeDim,
+                                priceDelta: Math.max(0, Number(createSizeDelta) || 0),
+                                scaleFactor: 1,
+                              },
+                            ]);
+                            setCreateSizeLabel('');
+                            setCreateSizeDim('');
+                            setCreateSizeDelta('0');
+                          }}
+                          className="px-3 py-1.5 text-xs font-semibold text-sky-900 bg-sky-100 hover:bg-sky-200 rounded-lg"
                         >
-                          <X className="w-3.5 h-3.5" />
+                          {t.addSizeBtn}
                         </button>
                       </div>
-                    ))}
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
-                    <input
-                      type="text"
-                      value={createSizeLabel}
-                      onChange={(e) => setCreateSizeLabel(e.target.value)}
-                      placeholder={t.newSizeLabelPlaceholder}
-                      className="px-2.5 py-1.5 text-xs bg-white border border-sky-200 rounded-lg"
-                    />
-                    <input
-                      type="text"
-                      value={createSizeDim}
-                      onChange={(e) => setCreateSizeDim(e.target.value)}
-                      placeholder={t.newSizeDimPlaceholder}
-                      className="px-2.5 py-1.5 text-xs bg-white border border-sky-200 rounded-lg"
-                    />
-                    <input
-                      type="number"
-                      min="0"
-                      value={createSizeDelta}
-                      onChange={(e) => setCreateSizeDelta(e.target.value)}
-                      placeholder={t.newSizeDeltaPlaceholder}
-                      className="px-2.5 py-1.5 text-xs font-mono-tabular bg-white border border-sky-200 rounded-lg"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (!createSizeLabel.trim()) return;
-                        setNewProdSizes((prev) => [
-                          ...prev,
-                          {
-                            id: `sz-${Date.now()}`,
-                            label: createSizeLabel.trim(),
-                            dimensionText: createSizeDim.trim() || t.defaultSizeDim,
-                            priceDelta: Math.max(0, Number(createSizeDelta) || 0),
-                            scaleFactor: 1,
-                          },
-                        ]);
-                        setCreateSizeLabel('');
-                        setCreateSizeDim('');
-                        setCreateSizeDelta('0');
-                      }}
-                      className="px-3 py-1.5 text-xs font-semibold text-sky-900 bg-sky-100 hover:bg-sky-200 rounded-lg"
-                    >
-                      {t.addSizeBtn}
-                    </button>
-                  </div>
-                </div>
+                    </div>
 
-                {/* 12 Standard Colors & Custom Option Groups for New Product */}
-                <ColorAndCustomOptionsEditor
-                  variants={newProdVariants}
-                  onChangeVariants={setNewProdVariants}
-                  customGroups={newProdCustomGroups}
-                  onChangeCustomGroups={setNewProdCustomGroups}
-                />
+                    <BrandOptionsEditor
+                      brands={newProdBrands}
+                      onChangeBrands={setNewProdBrands}
+                    />
+
+                    <ColorAndCustomOptionsEditor
+                      variants={newProdVariants}
+                      onChangeVariants={setNewProdVariants}
+                      customGroups={newProdCustomGroups}
+                      onChangeCustomGroups={setNewProdCustomGroups}
+                    />
+                  </>
+                )}
+
+                {/* MODE 3: Grouped Product — Horizontal Table Builder for Unlimited Sub-Items */}
+                {newProdType === 'grouped' && (
+                  <GroupedItemsTableEditor
+                    items={newProdGroupedItems}
+                    onChangeItems={(next) => {
+                      setNewProdGroupedItems(next);
+                      setNewProdFieldErrors((p) => ({ ...p, groupedItems: '' }));
+                    }}
+                    errorText={newProdFieldErrors.groupedItems}
+                  />
+                )}
 
                 <div className="flex justify-end gap-2 pt-2">
                   <button
@@ -2481,8 +3228,12 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                                 )}
                               </span>
                               <span>·</span>
-                              <span>
-                                {product.sizes?.length || 3} {t.sizesUnit}
+                              <span className="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-slate-700 font-semibold">
+                                {product.productType === 'grouped'
+                                  ? `ສິນຄ້າກຸ່ມ (${product.groupedItems?.length || 0} ລາຍການ)`
+                                  : product.productType === 'simple'
+                                  ? 'ສິນຄ້າທຳມະດາ'
+                                  : `${product.sizes?.length || 3} ${t.sizesUnit}`}
                               </span>
                               {product.extraImages && product.extraImages.length > 0 && (
                                 <>
@@ -2595,7 +3346,24 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
 
                       {/* Expanded Product Editor */}
                       {isEditing && productDraft && (
-                        <div className="px-4 pb-5 pt-2 bg-[#F8FCFF] border-t border-sky-100 space-y-4">
+                        <div className="px-4 pb-5 pt-3 bg-[#F8FCFF] border-t border-sky-100 space-y-4">
+                          <ProductTypeSelectorBar
+                            value={productDraft.productType || 'variable'}
+                            onChange={(nextMode) => {
+                              setEditProdError(null);
+                              setProductDraft({
+                                ...productDraft,
+                                productType: nextMode,
+                                groupedItems:
+                                  nextMode === 'grouped' &&
+                                  (!productDraft.groupedItems ||
+                                    productDraft.groupedItems.length === 0)
+                                    ? [createEmptyGroupedItem()]
+                                    : productDraft.groupedItems,
+                              });
+                            }}
+                          />
+
                           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
                             <div className="space-y-1">
                               <label className="text-[11px] font-medium text-slate-500 flex items-center gap-1">
@@ -2629,7 +3397,7 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                             </div>
                             <div className="space-y-1">
                               <label className="text-[11px] font-semibold text-sky-800">
-                                ປະເພດສິນຄ້າ (ພິມເອງໄດ້)
+                                ໝວດໝູ່ສິນຄ້າ (ພິມເອງໄດ້)
                               </label>
                               <input
                                 type="text"
@@ -2645,119 +3413,142 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                                     >,
                                   })
                                 }
-                                placeholder="ພິມຊື່ປະເພດສິນຄ້າ..."
+                                placeholder="ພິມຊື່ໝວດໝູ່ສິນຄ້າ..."
                                 className="w-full px-3 py-1.5 text-xs bg-white border border-sky-200 rounded-lg focus:outline-none focus:border-sky-500"
                               />
                             </div>
-                            <div className="space-y-1">
-                              <label className="text-[11px] font-medium text-slate-500">
-                                {t.priceKipLabel}
-                              </label>
-                              <input
-                                type="number"
-                                min="0"
-                                value={productDraft.price}
-                                onChange={(e) =>
-                                  setProductDraft({
-                                    ...productDraft,
-                                    price: Math.max(0, Number(e.target.value) || 0),
-                                  })
-                                }
-                                className="w-full px-3 py-1.5 text-xs font-mono-tabular bg-white border border-sky-200 rounded-lg"
-                              />
-                            </div>
-                            <div className="space-y-1">
-                              <label className="text-[11px] font-semibold text-amber-800">
-                                ລາຄາຕົ້ນທຶນ (ກີບ)
-                              </label>
-                              <input
-                                type="number"
-                                min="0"
-                                value={productDraft.costPrice ?? 0}
-                                onChange={(e) =>
-                                  setProductDraft({
-                                    ...productDraft,
-                                    costPrice: Math.max(0, Number(e.target.value) || 0),
-                                  })
-                                }
-                                className="w-full px-3 py-1.5 text-xs font-mono-tabular bg-amber-50/40 border border-amber-300 rounded-lg"
-                              />
-                            </div>
+                            {productDraft.productType !== 'grouped' && (
+                              <>
+                                <div className="space-y-1">
+                                  <label className="text-[11px] font-medium text-slate-500">
+                                    {t.priceKipLabel}
+                                  </label>
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    value={productDraft.price}
+                                    onChange={(e) =>
+                                      setProductDraft({
+                                        ...productDraft,
+                                        price: Math.max(0, Number(e.target.value) || 0),
+                                      })
+                                    }
+                                    className="w-full px-3 py-1.5 text-xs font-mono-tabular bg-white border border-sky-200 rounded-lg"
+                                  />
+                                </div>
+                                <div className="space-y-1">
+                                  <label className="text-[11px] font-semibold text-amber-800">
+                                    ລາຄາຕົ້ນທຶນ (ກີບ)
+                                  </label>
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    value={productDraft.costPrice ?? 0}
+                                    onChange={(e) =>
+                                      setProductDraft({
+                                        ...productDraft,
+                                        costPrice: Math.max(0, Number(e.target.value) || 0),
+                                      })
+                                    }
+                                    className="w-full px-3 py-1.5 text-xs font-mono-tabular bg-amber-50/40 border border-amber-300 rounded-lg"
+                                  />
+                                </div>
+                              </>
+                            )}
                           </div>
 
-                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                            <div className="space-y-1">
-                              <label className="text-[11px] font-medium text-slate-500">
-                                {t.stockQtyLabel}
-                              </label>
-                              <div className="flex items-center gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setProductDraft({
-                                      ...productDraft,
-                                      stock: Math.max(0, productDraft.stock - 1),
-                                    })
-                                  }
-                                  className="px-2.5 py-1.5 text-xs font-bold bg-white border border-sky-200 rounded-lg hover:bg-sky-50"
-                                >
-                                  -1
-                                </button>
+                          {productDraft.productType !== 'grouped' ? (
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                              <div className="space-y-1">
+                                <label className="text-[11px] font-medium text-slate-500">
+                                  {t.stockQtyLabel}
+                                </label>
+                                <div className="flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setProductDraft({
+                                        ...productDraft,
+                                        stock: Math.max(0, productDraft.stock - 1),
+                                      })
+                                    }
+                                    className="px-2.5 py-1.5 text-xs font-bold bg-white border border-sky-200 rounded-lg hover:bg-sky-50"
+                                  >
+                                    -1
+                                  </button>
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    value={productDraft.stock}
+                                    onChange={(e) =>
+                                      setProductDraft({
+                                        ...productDraft,
+                                        stock: Math.max(0, Number(e.target.value) || 0),
+                                      })
+                                    }
+                                    className="flex-1 min-w-0 px-3 py-1.5 text-xs font-mono-tabular text-center bg-white border border-sky-200 rounded-lg"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setProductDraft({
+                                        ...productDraft,
+                                        stock: productDraft.stock + 1,
+                                      })
+                                    }
+                                    className="px-2.5 py-1.5 text-xs font-bold bg-white border border-sky-200 rounded-lg hover:bg-sky-50"
+                                  >
+                                    +1
+                                  </button>
+                                </div>
+                              </div>
+
+                              <div className="space-y-1">
+                                <label className="text-[11px] font-medium text-slate-500">
+                                  {t.discountPercentLabel}
+                                </label>
                                 <input
                                   type="number"
                                   min="0"
-                                  value={productDraft.stock}
+                                  max="99"
+                                  value={productDraft.discountPercent || 0}
+                                  onChange={(e) => {
+                                    const disc = Math.min(
+                                      99,
+                                      Math.max(0, Number(e.target.value) || 0)
+                                    );
+                                    setProductDraft({
+                                      ...productDraft,
+                                      discountPercent: disc > 0 ? disc : undefined,
+                                    });
+                                  }}
+                                  className="w-full px-3 py-1.5 text-xs font-mono-tabular bg-white border border-sky-200 rounded-lg"
+                                />
+                                {(productDraft.discountPercent || 0) >= 30 && (
+                                  <p className="text-[10px] font-semibold text-emerald-700">
+                                    {t.promoSlideActiveTag}
+                                  </p>
+                                )}
+                              </div>
+
+                              <div className="space-y-1">
+                                <label className="text-[11px] font-medium text-slate-500">
+                                  {t.promoBadgeLabel}
+                                </label>
+                                <input
+                                  type="text"
+                                  value={productDraft.promotion}
                                   onChange={(e) =>
                                     setProductDraft({
                                       ...productDraft,
-                                      stock: Math.max(0, Number(e.target.value) || 0),
+                                      promotion: e.target.value,
                                     })
                                   }
-                                  className="flex-1 min-w-0 px-3 py-1.5 text-xs font-mono-tabular text-center bg-white border border-sky-200 rounded-lg"
+                                  className="w-full px-3 py-1.5 text-xs bg-white border border-sky-200 rounded-lg"
                                 />
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setProductDraft({
-                                      ...productDraft,
-                                      stock: productDraft.stock + 1,
-                                    })
-                                  }
-                                  className="px-2.5 py-1.5 text-xs font-bold bg-white border border-sky-200 rounded-lg hover:bg-sky-50"
-                                >
-                                  +1
-                                </button>
                               </div>
                             </div>
-
-                            <div className="space-y-1">
-                              <label className="text-[11px] font-medium text-slate-500">
-                                {t.discountPercentLabel}
-                              </label>
-                              <input
-                                type="number"
-                                min="0"
-                                max="99"
-                                value={productDraft.discountPercent || 0}
-                                onChange={(e) => {
-                                  const disc = Math.min(
-                                    99,
-                                    Math.max(0, Number(e.target.value) || 0)
-                                  );
-                                  setProductDraft({
-                                    ...productDraft,
-                                    discountPercent: disc > 0 ? disc : undefined,
-                                  });
-                                }}
-                                className="w-full px-3 py-1.5 text-xs font-mono-tabular bg-white border border-sky-200 rounded-lg"
-                              />
-                              {(productDraft.discountPercent || 0) >= 30 && (
-                                <p className="text-[10px] font-semibold text-emerald-700">
-                                  {t.promoSlideActiveTag}
-                                </p>
-                              )}
-                            </div>
-
+                          ) : (
                             <div className="space-y-1">
                               <label className="text-[11px] font-medium text-slate-500">
                                 {t.promoBadgeLabel}
@@ -2771,15 +3562,17 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                                     promotion: e.target.value,
                                   })
                                 }
-                                className="w-full px-3 py-1.5 text-xs bg-white border border-sky-200 rounded-lg"
+                                className="w-full px-3 py-1.5 text-xs bg-white border border-indigo-200 rounded-lg"
                               />
                             </div>
-                          </div>
+                          )}
 
                           {/* Product Photos Manager */}
                           <div className="space-y-2 pt-2 border-t border-sky-100">
                             <p className="text-xs font-bold text-slate-800">
-                              {t.managePhotosTitle}
+                              {productDraft.productType === 'grouped'
+                                ? 'ຮູບພາບໜ້າປົກຫຼັກຂອງກຸ່ມສິນຄ້າ'
+                                : t.managePhotosTitle}
                             </p>
                             <div className="flex flex-wrap items-center gap-2.5">
                               <div className="relative w-16 h-16 rounded-xl border-2 border-sky-400 bg-white p-1 overflow-hidden flex items-center justify-center">
@@ -2794,7 +3587,9 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                                   <Package className="w-6 h-6 text-slate-300" />
                                 )}
                                 <span className="absolute bottom-0 inset-x-0 bg-sky-900/80 text-white text-[9px] text-center py-0.5">
-                                  {t.mainPhotoTag}
+                                  {productDraft.productType === 'grouped'
+                                    ? 'ໜ້າປົກຫຼັກ'
+                                    : t.mainPhotoTag}
                                 </span>
                               </div>
 
@@ -2853,13 +3648,13 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                               </label>
                             </div>
 
-                            {/* Edit Product Video Upload (General Stores Only — 1 to 60s, up to 25MB) */}
+                            {/* Edit Product Video Upload (General Stores Only — 1:1 Square Preview) */}
                             {selectedStore.shopType !== 'game_topup' && (
                               <div className="pt-2.5 mt-2 border-t border-sky-100 space-y-2">
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                   <p className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
                                     <Film className="w-4 h-4 text-sky-600" />
-                                    <span>ວິດີໂອສິນຄ້າ (1–60 ວິນາທີ · MP4/WebM/MOV · ສູງສຸດ 25MB)</span>
+                                    <span>ວິດີໂອສິນຄ້າ (ກອບ 1:1 · 1–60 ວິນາທີ · MP4/WebM/MOV · ສູງສຸດ 25MB)</span>
                                   </p>
                                   <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 text-xs font-bold cursor-pointer">
                                     <Upload className="w-3.5 h-3.5" />
@@ -2893,15 +3688,16 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                                 )}
                                 {productDraft.videoUrl && (
                                   <div className="flex items-center gap-3 p-2.5 rounded-xl bg-white border border-emerald-200">
-                                    <video
+                                    <SquareAutoplayVideo
                                       src={productDraft.videoUrl}
-                                      controls
-                                      playsInline
-                                      className="w-36 h-20 rounded-lg bg-black object-cover"
+                                      durationSec={productDraft.videoDurationSec}
+                                      compact
+                                      defaultUnmuted={false}
+                                      className="w-28 h-28 shrink-0"
                                     />
                                     <div className="flex-1 text-xs">
                                       <p className="font-bold text-emerald-700">
-                                        ✓ ວິດີໂອສິນຄ້າ ({productDraft.videoDurationSec || 15} ວິນາທີ)
+                                        ✓ ວິດີໂອສິນຄ້າ ({productDraft.videoDurationSec || 15} ວິນາທີ · ກອບ 1:1)
                                       </p>
                                       <button
                                         type="button"
@@ -2924,127 +3720,155 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                             )}
                           </div>
 
-                          {/* Sizes & Dimensions Manager */}
-                          <div className="space-y-2.5 pt-2 border-t border-sky-100">
-                            <p className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                              <Ruler className="w-3.5 h-3.5 text-sky-600" />
-                              <span>
-                                {t.addSizesTitle} ({productDraft.sizes?.length || 0})
-                              </span>
-                            </p>
+                          {/* MODE 2 (Variable): Sizes, Brands, Colors & Custom Option Groups */}
+                          {(productDraft.productType || 'variable') === 'variable' && (
+                            <>
+                              <div className="space-y-2.5 pt-2 border-t border-sky-100">
+                                <p className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                                  <Ruler className="w-3.5 h-3.5 text-sky-600" />
+                                  <span>
+                                    {t.addSizesTitle} ({productDraft.sizes?.length || 0})
+                                  </span>
+                                </p>
 
-                            <div className="space-y-2">
-                              {(productDraft.sizes || []).map((sz, idx) => (
-                                <div
-                                  key={sz.id}
-                                  className="grid grid-cols-12 gap-2 items-center bg-white p-2 rounded-xl border border-slate-200"
-                                >
+                                <div className="space-y-2">
+                                  {(productDraft.sizes || []).map((sz, idx) => (
+                                    <div
+                                      key={sz.id}
+                                      className="grid grid-cols-12 gap-2 items-center bg-white p-2 rounded-xl border border-slate-200"
+                                    >
+                                      <input
+                                        type="text"
+                                        value={sz.label}
+                                        onChange={(e) => {
+                                          const next = [...(productDraft.sizes || [])];
+                                          next[idx] = { ...sz, label: e.target.value };
+                                          setProductDraft({ ...productDraft, sizes: next });
+                                        }}
+                                        placeholder={t.sizeShortPlaceholder}
+                                        className="col-span-3 px-2 py-1 text-xs font-bold border border-slate-200 rounded-lg"
+                                      />
+                                      <input
+                                        type="text"
+                                        value={sz.dimensionText}
+                                        onChange={(e) => {
+                                          const next = [...(productDraft.sizes || [])];
+                                          next[idx] = { ...sz, dimensionText: e.target.value };
+                                          setProductDraft({ ...productDraft, sizes: next });
+                                        }}
+                                        placeholder={t.dimShortPlaceholder}
+                                        className="col-span-5 px-2 py-1 text-xs border border-slate-200 rounded-lg"
+                                      />
+                                      <input
+                                        type="number"
+                                        min="0"
+                                        value={sz.priceDelta}
+                                        onChange={(e) => {
+                                          const next = [...(productDraft.sizes || [])];
+                                          next[idx] = {
+                                            ...sz,
+                                            priceDelta: Math.max(0, Number(e.target.value) || 0),
+                                          };
+                                          setProductDraft({ ...productDraft, sizes: next });
+                                        }}
+                                        placeholder={t.deltaShortPlaceholder}
+                                        className="col-span-3 px-2 py-1 text-xs font-mono-tabular border border-slate-200 rounded-lg text-right"
+                                      />
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setProductDraft({
+                                            ...productDraft,
+                                            sizes: (productDraft.sizes || []).filter(
+                                              (s) => s.id !== sz.id
+                                            ),
+                                          })
+                                        }
+                                        aria-label={t.removeSizeAria}
+                                        className="col-span-1 flex justify-center text-slate-400 hover:text-rose-600"
+                                      >
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                      </button>
+                                    </div>
+                                  ))}
+                                </div>
+
+                                <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
                                   <input
                                     type="text"
-                                    value={sz.label}
-                                    onChange={(e) => {
-                                      const next = [...(productDraft.sizes || [])];
-                                      next[idx] = { ...sz, label: e.target.value };
-                                      setProductDraft({ ...productDraft, sizes: next });
-                                    }}
-                                    placeholder={t.sizeShortPlaceholder}
-                                    className="col-span-3 px-2 py-1 text-xs font-bold border border-slate-200 rounded-lg"
+                                    value={newSizeLabel}
+                                    onChange={(e) => setNewSizeLabel(e.target.value)}
+                                    placeholder={t.editSizeLabelPlaceholder}
+                                    className="px-2.5 py-1.5 text-xs bg-white border border-sky-200 rounded-lg"
                                   />
                                   <input
                                     type="text"
-                                    value={sz.dimensionText}
-                                    onChange={(e) => {
-                                      const next = [...(productDraft.sizes || [])];
-                                      next[idx] = { ...sz, dimensionText: e.target.value };
-                                      setProductDraft({ ...productDraft, sizes: next });
-                                    }}
-                                    placeholder={t.dimShortPlaceholder}
-                                    className="col-span-5 px-2 py-1 text-xs border border-slate-200 rounded-lg"
+                                    value={newSizeDim}
+                                    onChange={(e) => setNewSizeDim(e.target.value)}
+                                    placeholder={t.editSizeDimPlaceholder}
+                                    className="px-2.5 py-1.5 text-xs bg-white border border-sky-200 rounded-lg"
                                   />
                                   <input
                                     type="number"
                                     min="0"
-                                    value={sz.priceDelta}
-                                    onChange={(e) => {
-                                      const next = [...(productDraft.sizes || [])];
-                                      next[idx] = {
-                                        ...sz,
-                                        priceDelta: Math.max(0, Number(e.target.value) || 0),
-                                      };
-                                      setProductDraft({ ...productDraft, sizes: next });
-                                    }}
-                                    placeholder={t.deltaShortPlaceholder}
-                                    className="col-span-3 px-2 py-1 text-xs font-mono-tabular border border-slate-200 rounded-lg text-right"
+                                    value={newSizePriceDelta}
+                                    onChange={(e) => setNewSizePriceDelta(e.target.value)}
+                                    placeholder={t.editSizeDeltaPlaceholder}
+                                    className="px-2.5 py-1.5 text-xs font-mono-tabular bg-white border border-sky-200 rounded-lg"
                                   />
                                   <button
                                     type="button"
-                                    onClick={() =>
-                                      setProductDraft({
-                                        ...productDraft,
-                                        sizes: (productDraft.sizes || []).filter(
-                                          (s) => s.id !== sz.id
-                                        ),
-                                      })
-                                    }
-                                    aria-label={t.removeSizeAria}
-                                    className="col-span-1 flex justify-center text-slate-400 hover:text-rose-600"
+                                    onClick={handleAddSizeToDraft}
+                                    className="px-3 py-1.5 text-xs font-semibold text-sky-900 bg-sky-100 hover:bg-sky-200 rounded-lg"
                                   >
-                                    <Trash2 className="w-3.5 h-3.5" />
+                                    {t.addSizeBtn}
                                   </button>
                                 </div>
-                              ))}
-                            </div>
+                              </div>
 
-                            <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
-                              <input
-                                type="text"
-                                value={newSizeLabel}
-                                onChange={(e) => setNewSizeLabel(e.target.value)}
-                                placeholder={t.editSizeLabelPlaceholder}
-                                className="px-2.5 py-1.5 text-xs bg-white border border-sky-200 rounded-lg"
+                              <BrandOptionsEditor
+                                brands={productDraft.brandOptions || []}
+                                onChangeBrands={(nextBrands) =>
+                                  setProductDraft({
+                                    ...productDraft,
+                                    brandOptions: nextBrands,
+                                  })
+                                }
                               />
-                              <input
-                                type="text"
-                                value={newSizeDim}
-                                onChange={(e) => setNewSizeDim(e.target.value)}
-                                placeholder={t.editSizeDimPlaceholder}
-                                className="px-2.5 py-1.5 text-xs bg-white border border-sky-200 rounded-lg"
-                              />
-                              <input
-                                type="number"
-                                min="0"
-                                value={newSizePriceDelta}
-                                onChange={(e) => setNewSizePriceDelta(e.target.value)}
-                                placeholder={t.editSizeDeltaPlaceholder}
-                                className="px-2.5 py-1.5 text-xs font-mono-tabular bg-white border border-sky-200 rounded-lg"
-                              />
-                              <button
-                                type="button"
-                                onClick={handleAddSizeToDraft}
-                                className="px-3 py-1.5 text-xs font-semibold text-sky-900 bg-sky-100 hover:bg-sky-200 rounded-lg"
-                              >
-                                {t.addSizeBtn}
-                              </button>
-                            </div>
-                          </div>
 
-                          {/* 12 Standard Colors & Custom Option Groups Manager */}
-                          <ColorAndCustomOptionsEditor
-                            variants={productDraft.variants || []}
-                            onChangeVariants={(nextVariants) =>
-                              setProductDraft({
-                                ...productDraft,
-                                variants: nextVariants,
-                              })
-                            }
-                            customGroups={productDraft.customOptionGroups || []}
-                            onChangeCustomGroups={(nextGroups) =>
-                              setProductDraft({
-                                ...productDraft,
-                                customOptionGroups: nextGroups,
-                              })
-                            }
-                          />
+                              <ColorAndCustomOptionsEditor
+                                variants={productDraft.variants || []}
+                                onChangeVariants={(nextVariants) =>
+                                  setProductDraft({
+                                    ...productDraft,
+                                    variants: nextVariants,
+                                  })
+                                }
+                                customGroups={productDraft.customOptionGroups || []}
+                                onChangeCustomGroups={(nextGroups) =>
+                                  setProductDraft({
+                                    ...productDraft,
+                                    customOptionGroups: nextGroups,
+                                  })
+                                }
+                              />
+                            </>
+                          )}
+
+                          {/* MODE 3 (Grouped): Sub-Items Horizontal Table Editor */}
+                          {productDraft.productType === 'grouped' && (
+                            <GroupedItemsTableEditor
+                              items={productDraft.groupedItems || [createEmptyGroupedItem()]}
+                              onChangeItems={(nextItems) => {
+                                setEditProdError(null);
+                                setProductDraft({
+                                  ...productDraft,
+                                  groupedItems: nextItems,
+                                });
+                              }}
+                              errorText={editProdError || undefined}
+                            />
+                          )}
 
                           {/* Save Product Action */}
                           <div className="flex items-center justify-between gap-3 pt-3 border-t border-sky-100">

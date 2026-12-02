@@ -16,6 +16,7 @@ import {
   ChevronRight,
   ZoomIn,
   Store,
+  Layers,
 } from 'lucide-react';
 import { CreditCardCheckIcon, GradientSendIcon } from './ChatAndPayIcons';
 import {
@@ -34,6 +35,7 @@ import {
 } from '../i18n/translations';
 import { ProductVisualPreview } from './ProductVisualPreview';
 import { ProductReviewVideoPlayer } from './ProductReviewVideoPlayer';
+import { SquareAutoplayVideo } from './SquareAutoplayVideo';
 import { StoreLogoAvatar } from './StoreLogoAvatar';
 import { RedDiscountBadge } from './RedDiscountBadge';
 import { PageNavBar } from './PageNavBar';
@@ -113,6 +115,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   const [selectedVariantId, setSelectedVariantId] = useState<string>('');
   const [selectedSizeId, setSelectedSizeId] = useState<string>('');
   const [selectedBrand, setSelectedBrand] = useState<string>('');
+  const [selectedGroupedItemId, setSelectedGroupedItemId] = useState<string>('');
   const [selectedCustomOptions, setSelectedCustomOptions] = useState<
     Record<string, string>
   >({});
@@ -142,6 +145,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
         : getDefaultSizesForCategory(product.category);
       setSelectedSizeId(sizes[1]?.id || sizes[0]?.id || '');
       setSelectedBrand(product.brandOptions?.[0] || '');
+      setSelectedGroupedItemId(product.groupedItems?.[0]?.id || '');
       const initialCustom: Record<string, string> = {};
       (product.customOptionGroups || []).forEach((grp) => {
         if (grp.name && grp.options.length > 0) {
@@ -291,6 +295,15 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
     setActiveSlideIndex((prev) => (prev + 1) % storeGallerySlides.length);
   };
 
+  const isGroupedProduct =
+    product.productType === 'grouped' &&
+    Boolean(product.groupedItems && product.groupedItems.length > 0);
+  const isSimpleProduct = product.productType === 'simple';
+  const groupedItems = isGroupedProduct ? product.groupedItems || [] : [];
+  const activeGroupedItem = isGroupedProduct
+    ? groupedItems.find((g) => g.id === selectedGroupedItemId) || groupedItems[0]
+    : undefined;
+
   const sizes = product.sizes?.length
     ? product.sizes
     : getDefaultSizesForCategory(product.category);
@@ -299,8 +312,9 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
     product.variants.find((v) => v.id === selectedVariantId) ||
     product.variants[0];
   const activeSize = sizes.find((s) => s.id === selectedSizeId) || sizes[0];
-  const brands = product.brandOptions || [];
-  const customGroups = product.customOptionGroups || [];
+  const brands = isSimpleProduct || isGroupedProduct ? [] : product.brandOptions || [];
+  const customGroups =
+    isSimpleProduct || isGroupedProduct ? [] : product.customOptionGroups || [];
 
   const resolvedCustomOptions: Record<string, string> = {};
   let customOptionsPriceDelta = 0;
@@ -314,21 +328,91 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
     }
   });
 
-  const isOutOfStock = product.stock <= 0;
-  const maxQty = Math.max(1, product.stock);
-  const unitPrice =
-    product.price + (activeSize?.priceDelta || 0) + customOptionsPriceDelta;
-  const unitOriginalPrice =
-    product.originalPrice && product.originalPrice > product.price
-      ? product.originalPrice +
-        (activeSize?.priceDelta || 0) +
-        customOptionsPriceDelta
+  const activeStock = activeGroupedItem ? activeGroupedItem.stock : product.stock;
+  const isOutOfStock = activeStock <= 0;
+  const maxQty = Math.max(1, activeStock);
+
+  const groupedEffectivePrice = activeGroupedItem
+    ? activeGroupedItem.promoPrice &&
+      activeGroupedItem.promoPrice > 0 &&
+      activeGroupedItem.promoPrice < activeGroupedItem.price
+      ? activeGroupedItem.promoPrice
+      : activeGroupedItem.price
+    : product.price;
+  const groupedOriginalPrice =
+    activeGroupedItem &&
+    activeGroupedItem.promoPrice &&
+    activeGroupedItem.promoPrice > 0 &&
+    activeGroupedItem.promoPrice < activeGroupedItem.price
+      ? activeGroupedItem.price
       : undefined;
+
+  const unitPrice = isGroupedProduct
+    ? groupedEffectivePrice
+    : isSimpleProduct
+    ? product.price
+    : product.price + (activeSize?.priceDelta || 0) + customOptionsPriceDelta;
+  const unitOriginalPrice = isGroupedProduct
+    ? groupedOriginalPrice
+    : isSimpleProduct
+    ? product.originalPrice && product.originalPrice > product.price
+      ? product.originalPrice
+      : undefined
+    : product.originalPrice && product.originalPrice > product.price
+    ? product.originalPrice +
+      (activeSize?.priceDelta || 0) +
+      customOptionsPriceDelta
+    : undefined;
+
+  const effectiveVariant = activeGroupedItem
+    ? {
+        id: `grp-var-${activeGroupedItem.id}`,
+        label: activeGroupedItem.color?.trim() || activeVariant.label || 'ມາດຕະຖານ',
+        colorHex: activeVariant.colorHex || '#0284C7',
+      }
+    : activeVariant;
+
+  const effectiveSize = activeGroupedItem
+    ? {
+        id: `grp-sz-${activeGroupedItem.id}`,
+        label: activeGroupedItem.size?.trim() || 'ມາດຕະຖານ',
+        dimensionText:
+          [activeGroupedItem.brand, activeGroupedItem.color, activeGroupedItem.size]
+            .map((v) => (v || '').trim())
+            .filter(Boolean)
+            .join(' · ') || 'ສິນຄ້າຍ່ອຍໃນກຸ່ມ',
+        priceDelta: groupedEffectivePrice - product.price,
+        scaleFactor: 1,
+      }
+    : isSimpleProduct
+    ? {
+        ...(activeSize || sizes[0]),
+        priceDelta: 0,
+      }
+    : activeSize;
+
+  const effectiveBrand = isGroupedProduct
+    ? activeGroupedItem?.brand?.trim() || undefined
+    : isSimpleProduct
+    ? undefined
+    : selectedBrand || brands[0];
+
+  const effectiveProductForCart: Product =
+    activeGroupedItem && activeGroupedItem.imageUrl?.trim()
+      ? { ...product, image: activeGroupedItem.imageUrl.trim() }
+      : product;
+
+  const displayedMainImageUrl =
+    isGroupedProduct &&
+    safeSlideIndex === 0 &&
+    activeGroupedItem?.imageUrl?.trim()
+      ? activeGroupedItem.imageUrl.trim()
+      : currentSlide.url;
 
   const itemSubtotal = unitPrice * quantity;
   const systemFee = SYSTEM_FEE_PER_ITEM * quantity;
-  const sizeTier = getShippingSizeTier(activeSize);
-  const shippingFee = getShippingFeeForSize(activeSize) * quantity;
+  const sizeTier = getShippingSizeTier(effectiveSize);
+  const shippingFee = getShippingFeeForSize(effectiveSize) * quantity;
   const estimatedGrandTotal = itemSubtotal + systemFee + shippingFee;
 
   const displayName = getLocalizedProductName(product, language);
@@ -337,7 +421,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
     language,
     product.categoryLabel
   );
-  const displayColor = getLocalizedColorLabel(activeVariant, language);
+  const displayColor = getLocalizedColorLabel(effectiveVariant, language);
 
   const customProductReviews = userReviewsMap[product.id] || [];
   const allReviews = [...customProductReviews, ...storeMeta.reviews];
@@ -550,13 +634,13 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                     </div>
 
                     <ProductVisualPreview
-                      image={currentSlide.url}
+                      image={displayedMainImageUrl}
                       alt={currentSlide.caption}
-                      variant={activeVariant}
-                      selectedSize={activeSize}
+                      variant={effectiveVariant}
+                      selectedSize={effectiveSize}
                       isBuyOneGetOne={currentSlide.ownerProduct.isBuyOneGetOne}
                       language={language}
-                      className="w-full aspect-[4/3]"
+                      className="w-full aspect-square"
                     />
 
                     {/* Immediate Left / Right Swipe Arrows */}
@@ -610,24 +694,14 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                   )}
                 </div>
 
-                {/* Uploaded Product Video (General Store, 10-20s) */}
+                {/* Uploaded Product Video — 1:1 Square, Autoplay, Unmuted by default + Mute/Unmute Toggle, Loop */}
                 {typeof product.videoUrl === 'string' && product.videoUrl.trim() && (
                   <div className="space-y-1.5">
-                    <div className="relative rounded-2xl overflow-hidden bg-slate-950 border border-sky-200 shadow-sm">
-                      <video
-                        src={product.videoUrl.trim()}
-                        controls
-                        playsInline
-                        preload="metadata"
-                        className="w-full max-h-[300px] object-contain bg-black"
-                      />
-                      <span className="absolute top-2 left-2 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-950/75 text-cyan-200 text-[10px] font-bold border border-cyan-400/30">
-                        <Video className="w-3 h-3" />
-                        <span>
-                          ວິດີໂອສິນຄ້າ ({product.videoDurationSec || 15} ວິນາທີ)
-                        </span>
-                      </span>
-                    </div>
+                    <SquareAutoplayVideo
+                      src={product.videoUrl.trim()}
+                      durationSec={product.videoDurationSec}
+                      defaultUnmuted
+                    />
                   </div>
                 )}
 
@@ -769,7 +843,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                     <span className="text-sky-700 font-medium">
                       {isOutOfStock
                         ? t.outOfStock
-                        : `${t.inStockPrefix} ${product.stock}`}
+                        : `${t.inStockPrefix} ${activeStock}`}
                     </span>
                   </div>
                 </div>
@@ -807,11 +881,122 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
 
                 <p className="text-xs text-slate-500 pt-2 border-t border-sky-50">
                   {product.specs}
-                  {activeSize ? ` · ${activeSize.dimensionText}` : ''}
+                  {!isSimpleProduct && effectiveSize
+                    ? ` · ${effectiveSize.dimensionText}`
+                    : ''}
                 </p>
 
-                {/* Brand Selector */}
-                {brands.length > 0 && (
+                {/* Grouped Product Interactive Sub-Item Selector */}
+                {isGroupedProduct && groupedItems.length > 0 && (
+                  <div className="pt-1 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                        <Layers className="w-4 h-4 text-indigo-600" />
+                        <span>
+                          ເລືອກສິນຄ້າຍ່ອຍໃນກຸ່ມ ({groupedItems.length} ລາຍການ)
+                        </span>
+                      </p>
+                      {activeGroupedItem && (
+                        <span className="text-[11px] font-semibold text-indigo-700 truncate max-w-[55%]">
+                          {[
+                            activeGroupedItem.brand,
+                            activeGroupedItem.color,
+                            activeGroupedItem.size,
+                          ]
+                            .filter(Boolean)
+                            .join(' · ') || 'ລາຍການທີ່ເລືອກ'}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {groupedItems.map((item, idx) => {
+                        const isSelected = activeGroupedItem?.id === item.id;
+                        const itemHasPromo =
+                          Boolean(item.promoPrice) &&
+                          (item.promoPrice || 0) > 0 &&
+                          (item.promoPrice || 0) < item.price;
+                        const displayItemPrice = itemHasPromo
+                          ? item.promoPrice || item.price
+                          : item.price;
+                        const itemOut = item.stock <= 0;
+                        const attrs = [
+                          item.brand ? `ຍີ່ຫໍ້: ${item.brand}` : '',
+                          item.color ? `ສີ: ${item.color}` : '',
+                          item.size ? `ຂະໜາດ: ${item.size}` : '',
+                        ].filter(Boolean);
+
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => {
+                              setSelectedGroupedItemId(item.id);
+                              setQuantity(1);
+                              setActiveSlideIndex(0);
+                            }}
+                            className={`flex items-center gap-2.5 p-2.5 rounded-2xl border text-left transition-all cursor-pointer ${
+                              isSelected
+                                ? 'border-indigo-600 bg-indigo-50/70 ring-2 ring-indigo-200 shadow-xs'
+                                : 'border-slate-200 bg-white hover:border-indigo-300'
+                            } ${itemOut ? 'opacity-60' : ''}`}
+                          >
+                            <div className="w-14 h-14 rounded-xl border border-slate-200 bg-slate-50 overflow-hidden shrink-0 flex items-center justify-center">
+                              {item.imageUrl?.trim() ? (
+                                <img
+                                  src={item.imageUrl.trim()}
+                                  alt={attrs.join(' ') || `ສິນຄ້າຍ່ອຍ #${idx + 1}`}
+                                  referrerPolicy="no-referrer"
+                                  className="w-full h-full object-cover"
+                                />
+                              ) : (
+                                <span className="text-xs font-extrabold text-indigo-500">
+                                  #{idx + 1}
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="min-w-0 flex-1 space-y-0.5">
+                              <p className="text-xs font-bold text-slate-900 truncate">
+                                {attrs.length > 0
+                                  ? attrs.join(' · ')
+                                  : `ສິນຄ້າຍ່ອຍລາຍການທີ ${idx + 1}`}
+                              </p>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="text-xs font-mono-tabular font-extrabold text-sky-700">
+                                  {formatPrice(displayItemPrice)}
+                                </span>
+                                {itemHasPromo && (
+                                  <span className="text-[10px] font-mono-tabular text-slate-400 line-through">
+                                    {formatPrice(item.price)}
+                                  </span>
+                                )}
+                              </div>
+                              <p
+                                className={`text-[10px] font-semibold ${
+                                  itemOut ? 'text-rose-600' : 'text-emerald-700'
+                                }`}
+                              >
+                                {itemOut
+                                  ? 'ສິນຄ້າໝົດສະຕັອກ'
+                                  : `ຍັງເຫຼືອ ${item.stock} ຊິ້ນ`}
+                              </p>
+                            </div>
+
+                            {isSelected && (
+                              <span className="w-5 h-5 rounded-full bg-indigo-600 text-white flex items-center justify-center shrink-0">
+                                <Check className="w-3 h-3" />
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* Brand Selector (Variable Product Only) */}
+                {!isSimpleProduct && !isGroupedProduct && brands.length > 0 && (
                   <div className="pt-1">
                     <p className="text-xs font-semibold text-slate-800 mb-2 flex items-center gap-1.5">
                       <Tag className="w-3.5 h-3.5 text-sky-600" />
@@ -845,82 +1030,86 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                   </div>
                 )}
 
-                {/* Color Variant Selector */}
-                <div className="pt-1">
-                  <p className="text-xs font-semibold text-slate-800 mb-2">
-                    {t.chooseColor}:{' '}
-                    <span className="font-normal text-sky-700">
-                      {displayColor}
-                    </span>
-                  </p>
-                  <div className="flex flex-wrap gap-2">
-                    {product.variants.map((variant) => {
-                      const isSelected = variant.id === activeVariant.id;
-                      const vLabel = getLocalizedColorLabel(variant, language);
-                      return (
-                        <button
-                          key={variant.id}
-                          type="button"
-                          onClick={() => setSelectedVariantId(variant.id)}
-                          className={`inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium border transition-all ${
-                            isSelected
-                              ? 'border-sky-600 bg-sky-50 text-sky-950 ring-2 ring-sky-200'
-                              : 'border-slate-200 bg-white text-slate-700 hover:border-sky-300'
-                          }`}
-                        >
-                          <span
-                            className="w-3.5 h-3.5 rounded-full border border-slate-300 shrink-0"
-                            style={{ backgroundColor: variant.colorHex }}
-                          />
-                          <span>{vLabel}</span>
-                          {isSelected && (
-                            <Check className="w-3.5 h-3.5 text-sky-600" />
-                          )}
-                        </button>
-                      );
-                    })}
+                {/* Color Variant Selector (Variable Product Only) */}
+                {!isSimpleProduct && !isGroupedProduct && (
+                  <div className="pt-1">
+                    <p className="text-xs font-semibold text-slate-800 mb-2">
+                      {t.chooseColor}:{' '}
+                      <span className="font-normal text-sky-700">
+                        {displayColor}
+                      </span>
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {product.variants.map((variant) => {
+                        const isSelected = variant.id === activeVariant.id;
+                        const vLabel = getLocalizedColorLabel(variant, language);
+                        return (
+                          <button
+                            key={variant.id}
+                            type="button"
+                            onClick={() => setSelectedVariantId(variant.id)}
+                            className={`inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium border transition-all ${
+                              isSelected
+                                ? 'border-sky-600 bg-sky-50 text-sky-950 ring-2 ring-sky-200'
+                                : 'border-slate-200 bg-white text-slate-700 hover:border-sky-300'
+                            }`}
+                          >
+                            <span
+                              className="w-3.5 h-3.5 rounded-full border border-slate-300 shrink-0"
+                              style={{ backgroundColor: variant.colorHex }}
+                            />
+                            <span>{vLabel}</span>
+                            {isSelected && (
+                              <Check className="w-3.5 h-3.5 text-sky-600" />
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
-                </div>
+                )}
 
-                {/* Size Selector */}
-                <div className="pt-1">
-                  <p className="text-xs font-semibold text-slate-800 mb-2 flex items-center gap-1.5">
-                    <Ruler className="w-3.5 h-3.5 text-sky-600" />
-                    <span>{t.chooseSize}:</span>
-                    <span className="font-normal text-sky-700">
-                      {activeSize?.label} ({activeSize?.dimensionText})
-                    </span>
-                  </p>
-                  <div className="grid grid-cols-3 gap-2">
-                    {sizes.map((size) => {
-                      const isSelected = size.id === activeSize?.id;
-                      return (
-                        <button
-                          key={size.id}
-                          type="button"
-                          onClick={() => setSelectedSizeId(size.id)}
-                          className={`px-2.5 py-2 rounded-xl text-left border transition-all ${
-                            isSelected
-                              ? 'border-sky-600 bg-sky-50 text-sky-950 ring-2 ring-sky-200'
-                              : 'border-slate-200 bg-white text-slate-700 hover:border-sky-300'
-                          }`}
-                        >
-                          <span className="block text-xs font-bold truncate">
-                            {size.label}
-                          </span>
-                          <span className="block text-[10px] font-mono-tabular text-slate-500 mt-0.5">
-                            {size.priceDelta === 0
-                              ? t.sizeMainPrice
-                              : `+${formatPrice(size.priceDelta)}`}
-                          </span>
-                        </button>
-                      );
-                    })}
+                {/* Size Selector (Variable Product Only) */}
+                {!isSimpleProduct && !isGroupedProduct && (
+                  <div className="pt-1">
+                    <p className="text-xs font-semibold text-slate-800 mb-2 flex items-center gap-1.5">
+                      <Ruler className="w-3.5 h-3.5 text-sky-600" />
+                      <span>{t.chooseSize}:</span>
+                      <span className="font-normal text-sky-700">
+                        {activeSize?.label} ({activeSize?.dimensionText})
+                      </span>
+                    </p>
+                    <div className="grid grid-cols-3 gap-2">
+                      {sizes.map((size) => {
+                        const isSelected = size.id === activeSize?.id;
+                        return (
+                          <button
+                            key={size.id}
+                            type="button"
+                            onClick={() => setSelectedSizeId(size.id)}
+                            className={`px-2.5 py-2 rounded-xl text-left border transition-all ${
+                              isSelected
+                                ? 'border-sky-600 bg-sky-50 text-sky-950 ring-2 ring-sky-200'
+                                : 'border-slate-200 bg-white text-slate-700 hover:border-sky-300'
+                            }`}
+                          >
+                            <span className="block text-xs font-bold truncate">
+                              {size.label}
+                            </span>
+                            <span className="block text-[10px] font-mono-tabular text-slate-500 mt-0.5">
+                              {size.priceDelta === 0
+                                ? t.sizeMainPrice
+                                : `+${formatPrice(size.priceDelta)}`}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
-                </div>
+                )}
 
-                {/* Custom Option Groups (Unlimited custom attributes per product) */}
-                {customGroups.length > 0 && (
+                {/* Custom Option Groups (Variable Product Only) */}
+                {!isSimpleProduct && !isGroupedProduct && customGroups.length > 0 && (
                   <div className="space-y-3 pt-1">
                     {customGroups.map((grp) => {
                       if (!grp.name || grp.options.length === 0) return null;
@@ -1041,16 +1230,20 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                   disabled={isOutOfStock}
                   onClick={(e) => {
                     onAddToCart(
-                      product,
-                      activeVariant,
+                      effectiveProductForCart,
+                      effectiveVariant,
                       quantity,
-                      activeSize,
+                      effectiveSize,
                       e.currentTarget.getBoundingClientRect(),
-                      selectedBrand || brands[0],
-                      Object.keys(resolvedCustomOptions).length > 0
+                      effectiveBrand,
+                      !isSimpleProduct &&
+                        !isGroupedProduct &&
+                        Object.keys(resolvedCustomOptions).length > 0
                         ? resolvedCustomOptions
                         : undefined,
-                      customOptionsPriceDelta > 0
+                      !isSimpleProduct &&
+                        !isGroupedProduct &&
+                        customOptionsPriceDelta > 0
                         ? customOptionsPriceDelta
                         : undefined
                     );
@@ -1066,15 +1259,19 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                   disabled={isOutOfStock}
                   onClick={() => {
                     onBuyNow(
-                      product,
-                      activeVariant,
+                      effectiveProductForCart,
+                      effectiveVariant,
                       quantity,
-                      activeSize,
-                      selectedBrand || brands[0],
-                      Object.keys(resolvedCustomOptions).length > 0
+                      effectiveSize,
+                      effectiveBrand,
+                      !isSimpleProduct &&
+                        !isGroupedProduct &&
+                        Object.keys(resolvedCustomOptions).length > 0
                         ? resolvedCustomOptions
                         : undefined,
-                      customOptionsPriceDelta > 0
+                      !isSimpleProduct &&
+                        !isGroupedProduct &&
+                        customOptionsPriceDelta > 0
                         ? customOptionsPriceDelta
                         : undefined
                     );

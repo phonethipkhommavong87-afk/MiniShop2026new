@@ -1019,6 +1019,8 @@ export async function saveProductToCloud(product: Product): Promise<void> {
       stripUndefinedDeep({
         id: safeId,
         sku: trimMax(product.sku, 64, safeId),
+        productType: product.productType,
+        groupedItems: product.groupedItems?.slice(0, 50),
         name: trimMax(product.name, 200, 'Product'),
         nameEn: trimMax(product.nameEn, 200, product.name),
         nameTh: product.nameTh ? trimMax(product.nameTh, 200) : undefined,
@@ -1026,6 +1028,10 @@ export async function saveProductToCloud(product: Product): Promise<void> {
         category: product.category,
         categoryLabel: trimMax(product.categoryLabel, 120),
         price: Math.max(0, Number(product.price) || 0),
+        costPrice:
+          typeof product.costPrice === 'number'
+            ? Math.max(0, product.costPrice)
+            : undefined,
         originalPrice: product.originalPrice,
         discountPercent: product.discountPercent,
         isBuyOneGetOne: product.isBuyOneGetOne,
@@ -1035,9 +1041,13 @@ export async function saveProductToCloud(product: Product): Promise<void> {
         promotion: trimMax(product.promotion, 240),
         image: trimMax(product.image, 200000),
         extraImages: product.extraImages?.slice(0, 12),
+        videoUrl: product.videoUrl ? trimMax(product.videoUrl, 4000) : undefined,
+        videoDurationSec: product.videoDurationSec,
         storeId: product.storeId ? trimMax(product.storeId, 128) : undefined,
         description: trimMax(product.description, 2000),
         specs: trimMax(product.specs, 1000),
+        brandOptions: product.brandOptions?.slice(0, 30),
+        customOptionGroups: product.customOptionGroups?.slice(0, 20),
         variants: (product.variants || []).slice(0, 20),
         sizes: product.sizes?.slice(0, 20),
         createdAt: existing?.createdAt || serverTimestamp(),

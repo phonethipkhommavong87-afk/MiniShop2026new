@@ -501,6 +501,13 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
                             </span>
                           )}
                           <RedDiscountBadge discountPercent={product.discountPercent} />
+                          {product.productType === 'grouped' &&
+                            product.groupedItems &&
+                            product.groupedItems.length > 0 && (
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-indigo-50 border border-indigo-200 text-indigo-800 text-[10px] font-extrabold">
+                                ສິນຄ້າກຸ່ມ · {product.groupedItems.length} ລາຍການ
+                              </span>
+                            )}
                         </div>
                       </div>
 
@@ -508,18 +515,32 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
                         <button
                           type="button"
                           disabled={isOutOfStock}
-                          onClick={(e) =>
+                          onClick={(e) => {
+                            if (
+                              product.productType === 'grouped' &&
+                              product.groupedItems &&
+                              product.groupedItems.length > 0
+                            ) {
+                              onSelectProduct(product);
+                              return;
+                            }
                             onQuickAdd(
                               product,
                               product.variants[0],
                               defaultSize,
                               e.currentTarget.getBoundingClientRect()
-                            )
-                          }
+                            );
+                          }}
                           className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-bold text-[#0B3B68] glass-capsule disabled:opacity-50 rounded-xl whitespace-nowrap cursor-pointer"
                         >
                           <ShoppingCart className="w-3.5 h-3.5 shrink-0 text-[#0284C7]" />
-                          <span>{t.addToCartBtn}</span>
+                          <span>
+                            {product.productType === 'grouped' &&
+                            product.groupedItems &&
+                            product.groupedItems.length > 0
+                              ? 'ເລືອກສິນຄ້າໃນກຸ່ມ'
+                              : t.addToCartBtn}
+                          </span>
                         </button>
 
                         <button
