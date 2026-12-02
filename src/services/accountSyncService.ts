@@ -25,7 +25,7 @@ let inMemoryCustomerToken: string | null = null;
 let hasActiveServerCustomerSession = false;
 
 export function hasActiveCustomerServerSession(): boolean {
-  return hasActiveServerCustomerSession || Boolean(inMemoryCustomerToken);
+  return hasActiveServerCustomerSession && Boolean(inMemoryCustomerToken);
 }
 
 function getCustomerAuthHeaders(includeJson = true): HeadersInit {
@@ -632,7 +632,7 @@ export async function pingCustomerPresenceOnServer(): Promise<{
   status?: number;
   unauthorized?: boolean;
 }> {
-  if (!hasActiveServerCustomerSession && !inMemoryCustomerToken) {
+  if (!hasActiveServerCustomerSession || !inMemoryCustomerToken) {
     return { ok: false, unauthorized: true };
   }
   try {

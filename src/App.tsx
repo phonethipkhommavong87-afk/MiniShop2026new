@@ -1948,8 +1948,14 @@ export default function App() {
   }, []);
 
   // Real-time Customer Online/Offline & Device Presence Heartbeat (every 30s + tab focus)
+  // Strictly skips firing even on initial load when user is not logged in or lacks a verified server session/token.
   useEffect(() => {
-    if (!currentCustomerId) {
+    if (
+      isRestoringSession ||
+      !currentCustomerId ||
+      !hasServerCustomerSessionRef.current ||
+      !hasActiveCustomerServerSession()
+    ) {
       return;
     }
     let stopped = false;
@@ -1995,7 +2001,7 @@ export default function App() {
     return () => {
       stopHeartbeat();
     };
-  }, [currentCustomerId]);
+  }, [currentCustomerId, isRestoringSession]);
 
   // If a fresh account reset just ran on this browser, also sign out any lingering server/Firebase sessions
   const isClearingResetAuthRef = useRef<boolean>(DID_RESET_ACCOUNTS_THIS_LOAD);

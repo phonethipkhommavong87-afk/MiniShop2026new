@@ -1119,7 +1119,7 @@ function signCustomerToken(payload: CustomerSessionPayload): string {
   return `${body}.${sig}`;
 }
 
-function verifyCustomerToken(
+function verifyCustomerTokenSignature(
   token: string | undefined
 ): CustomerSessionPayload | null {
   if (!token) return null;
@@ -1145,17 +1145,30 @@ function verifyCustomerToken(
     ) {
       return null;
     }
-    const record = persistentDb.customers[parsed.customerId];
-    if (!record) return null;
     return {
       customerId: parsed.customerId,
-      phoneNormalized: record.phoneNormalized,
+      phoneNormalized: parsed.phoneNormalized,
       iat: typeof parsed.iat === 'number' ? parsed.iat : 0,
       exp: parsed.exp,
     };
   } catch {
     return null;
   }
+}
+
+function verifyCustomerToken(
+  token: string | undefined
+): CustomerSessionPayload | null {
+  const verified = verifyCustomerTokenSignature(token);
+  if (!verified) return null;
+  const record = persistentDb.customers[verified.customerId];
+  if (!record) return null;
+  return {
+    customerId: verified.customerId,
+    phoneNormalized: record.phoneNormalized,
+    iat: verified.iat,
+    exp: verified.exp,
+  };
 }
 
 function extractCustomerTokenFromReq(req: express.Request): string | undefined {
@@ -3012,6 +3025,7 @@ export function createApiApp(): express.Express {
       .sort((a, b) => (b.createdTimestamp || 0) - (a.createdTimestamp || 0));
     res.json({
       authenticated: true,
+      token: extractCustomerTokenFromReq(req),
       profile: toPublicCustomerProfile(record),
       accountState: record.accountState,
       orders: getCustomerOrdersSorted(record.customerId),
@@ -4829,20 +4843,22 @@ export function createApiApp(): express.Express {
       res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
       return;
     }
-    const customerSession = verifyCustomerToken(extractCustomerTokenFromReq(req));
+    const customerSession = verifyCustomerTokenSignature(
+      extractCustomerTokenFromReq(req)
+    );
     if (!customerSession?.customerId) {
       res.status(401).json({ error: 'ບໍ່ພົບເຊສຊັນລູກຄ້າ' });
       return;
     }
     const customerId = customerSession.customerId;
+    const now = Date.now();
+    const detectedDevice = detectDeviceFromUserAgent(req.headers['user-agent']);
     const record = persistentDb.customers[customerId];
     if (!record) {
-      res.status(404).json({ error: 'ບໍ່ພົບບັນຊີລູກຄ້າ' });
+      res.json({ ok: true, lastActiveAt: now, lastDevice: detectedDevice, isOnline: true });
       return;
     }
-    const now = Date.now();
     const wasOnline = Boolean(record.lastActiveAt && now - record.lastActiveAt < 90_000);
-    const detectedDevice = detectDeviceFromUserAgent(req.headers['user-agent']);
     const deviceChanged = record.lastDevice !== detectedDevice;
     record.lastActiveAt = now;
     record.lastDevice = detectedDevice;
