@@ -123,6 +123,7 @@ import {
   fetchCustomerSessionSnapshot,
   fetchPromoAdsFromServer,
   fetchPublicStorefrontSnapshot,
+  hasActiveCustomerServerSession,
   loginCustomerOnServer,
   logoutCustomerOnServer,
   pingCustomerPresenceOnServer,
@@ -1951,19 +1952,48 @@ export default function App() {
     if (!currentCustomerId) {
       return;
     }
-    const ping = () => {
-      if (!hasServerCustomerSessionRef.current) return;
-      void pingCustomerPresenceOnServer();
-    };
-    ping();
-    const interval = window.setInterval(ping, 30_000);
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') ping();
-    };
-    document.addEventListener('visibilitychange', onVisible);
-    return () => {
-      window.clearInterval(interval);
+    let stopped = false;
+    let interval: number | null = null;
+
+    const stopHeartbeat = () => {
+      stopped = true;
+      if (interval !== null) {
+        window.clearInterval(interval);
+        interval = null;
+      }
       document.removeEventListener('visibilitychange', onVisible);
+    };
+
+    const ping = async () => {
+      if (
+        stopped ||
+        !currentCustomerIdRef.current ||
+        !hasServerCustomerSessionRef.current ||
+        !hasActiveCustomerServerSession()
+      ) {
+        return;
+      }
+      const result = await pingCustomerPresenceOnServer();
+      if (result.unauthorized) {
+        hasServerCustomerSessionRef.current = false;
+        stopHeartbeat();
+      }
+    };
+
+    const onVisible = () => {
+      if (!stopped && document.visibilityState === 'visible') {
+        void ping();
+      }
+    };
+
+    void ping();
+    interval = window.setInterval(() => {
+      void ping();
+    }, 30_000);
+    document.addEventListener('visibilitychange', onVisible);
+
+    return () => {
+      stopHeartbeat();
     };
   }, [currentCustomerId]);
 

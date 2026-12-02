@@ -22,6 +22,11 @@ import type { GameTopUpItem } from '../components/GameTopUpBanner';
 // In-memory customer session token fallback for mobile browsers / in-app webviews that restrict cookies
 // (Never stored in localStorage or sessionStorage)
 let inMemoryCustomerToken: string | null = null;
+let hasActiveServerCustomerSession = false;
+
+export function hasActiveCustomerServerSession(): boolean {
+  return hasActiveServerCustomerSession || Boolean(inMemoryCustomerToken);
+}
 
 function getCustomerAuthHeaders(includeJson = true): HeadersInit {
   const headers: Record<string, string> = {
@@ -100,7 +105,17 @@ export async function fetchCustomerSessionSnapshot(): Promise<CustomerSessionSna
       Pragma: 'no-cache',
     },
   });
-  return parseResponse<CustomerSessionSnapshot>(res);
+  const data = await parseResponse<CustomerSessionSnapshot>(res);
+  if (data.authenticated) {
+    hasActiveServerCustomerSession = true;
+    if (typeof data.token === 'string' && data.token) {
+      inMemoryCustomerToken = data.token;
+    }
+  } else {
+    hasActiveServerCustomerSession = false;
+    inMemoryCustomerToken = null;
+  }
+  return data;
 }
 
 export async function syncFirebaseCustomerSessionOnServer(payload: {
@@ -123,6 +138,9 @@ export async function syncFirebaseCustomerSessionOnServer(payload: {
     });
     if (!res.ok) return null;
     const data = (await res.json().catch(() => null)) as CustomerSessionSnapshot | null;
+    if (data?.authenticated) {
+      hasActiveServerCustomerSession = true;
+    }
     if (data && typeof data.token === 'string' && data.token) {
       inMemoryCustomerToken = data.token;
     }
@@ -146,6 +164,9 @@ export async function registerCustomerOnServer(payload: {
     body: JSON.stringify(payload),
   });
   const data = await parseResponse<CustomerSessionSnapshot>(res);
+  if (data.authenticated) {
+    hasActiveServerCustomerSession = true;
+  }
   if (typeof data.token === 'string' && data.token) {
     inMemoryCustomerToken = data.token;
   }
@@ -166,6 +187,9 @@ export async function loginCustomerOnServer(payload: {
     body: JSON.stringify(payload),
   });
   const data = await parseResponse<CustomerSessionSnapshot>(res);
+  if (data.authenticated) {
+    hasActiveServerCustomerSession = true;
+  }
   if (typeof data.token === 'string' && data.token) {
     inMemoryCustomerToken = data.token;
   }
@@ -175,6 +199,7 @@ export async function loginCustomerOnServer(payload: {
 export async function logoutCustomerOnServer(): Promise<void> {
   const headers = getCustomerAuthHeaders(false);
   inMemoryCustomerToken = null;
+  hasActiveServerCustomerSession = false;
   await fetch('/api/customer/logout', {
     method: 'POST',
     credentials: 'include',
@@ -602,16 +627,30 @@ export async function fetchSupportChatSessionsFromServer(
 // CUSTOMER PRESENCE HEARTBEAT, BULK ACTIONS, VIDEO UPLOAD & PROMO ADS API
 // =========================================================================
 
-export async function pingCustomerPresenceOnServer(): Promise<void> {
+export async function pingCustomerPresenceOnServer(): Promise<{
+  ok: boolean;
+  status?: number;
+  unauthorized?: boolean;
+}> {
+  if (!hasActiveServerCustomerSession && !inMemoryCustomerToken) {
+    return { ok: false, unauthorized: true };
+  }
   try {
-    await fetch('/api/customer/presence', {
+    const res = await fetch('/api/customer/presence', {
       method: 'POST',
       credentials: 'include',
       headers: getCustomerAuthHeaders(true),
       body: JSON.stringify({}),
     });
+    if (res.status === 401 || res.status === 403 || res.status === 404) {
+      hasActiveServerCustomerSession = false;
+      inMemoryCustomerToken = null;
+      return { ok: false, status: res.status, unauthorized: true };
+    }
+    return { ok: res.ok, status: res.status, unauthorized: false };
   } catch {
     // non-fatal when offline
+    return { ok: false, unauthorized: false };
   }
 }
 
