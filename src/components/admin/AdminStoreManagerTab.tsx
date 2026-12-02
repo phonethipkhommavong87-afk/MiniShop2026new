@@ -59,6 +59,13 @@ import { StoreLogoAvatar } from '../StoreLogoAvatar';
 import type { GameTopUpItem } from '../GameTopUpBanner';
 import { DEFAULT_GAME_PAYMENT_FIELDS } from '../../data/gameTopUpSamples';
 import { uploadProductVideoOnServer } from '../../services/accountSyncService';
+import { firebaseApp } from '../../services/firebaseAuth';
+import {
+  getStorage,
+  ref as storageRef,
+  uploadBytes,
+  getDownloadURL,
+} from 'firebase/storage';
 import { AdminPasswordConfirmModal } from './AdminPasswordConfirmModal';
 
 interface AdminStoreManagerTabProps {
@@ -75,39 +82,91 @@ interface AdminStoreManagerTabProps {
   scopedStoreId?: string;
 }
 
-function readVideoFileDuration(file: File): Promise<{ durationSec: number; dataUrl: string }> {
+const ALLOWED_VIDEO_MIMES = new Set([
+  'video/mp4',
+  'video/webm',
+  'video/quicktime',
+  'video/x-m4v',
+  'video/ogg',
+]);
+
+function isSupportedVideoFile(file: File): boolean {
+  if (file.type && ALLOWED_VIDEO_MIMES.has(file.type.toLowerCase())) {
+    return true;
+  }
+  const lowerName = (file.name || '').toLowerCase();
+  return /\.(mp4|webm|mov|m4v|ogg)$/i.test(lowerName);
+}
+
+function readVideoFileDuration(file: File): Promise<number> {
   return new Promise((resolve, reject) => {
     const objectUrl = URL.createObjectURL(file);
     const video = document.createElement('video');
     video.preload = 'metadata';
+    video.muted = true;
+    video.playsInline = true;
+    const timeoutId = window.setTimeout(() => {
+      URL.revokeObjectURL(objectUrl);
+      reject(new Error('ບໍ່ສາມາດອ່ານຂໍ້ມູນໄຟລ໌ວິດີໂອນີ້ໄດ້ ກະລຸນາລອງໄຟລ໌ MP4 ຫຼື WebM ອື່ນ'));
+    }, 10000);
     video.onloadedmetadata = () => {
+      window.clearTimeout(timeoutId);
       const durationSec = video.duration;
       URL.revokeObjectURL(objectUrl);
       if (!Number.isFinite(durationSec) || durationSec <= 0) {
         reject(new Error('ບໍ່ສາມາດອ່ານຄວາມຍາວຂອງໄຟລ໌ວິດີໂອນີ້ໄດ້'));
         return;
       }
-      if (durationSec < 10 || durationSec > 20) {
+      if (durationSec < 0.5 || durationSec > 60) {
         reject(
           new Error(
-            `ຄວາມຍາວວິດີໂອຕ້ອງຢູ່ລະຫວ່າງ 10 ຫາ 20 ວິນາທີເທົ່ານັ້ນ (ວິດີໂອທີ່ເລືອກຍາວ ${durationSec.toFixed(1)} ວິນາທີ)`
+            `ຄວາມຍາວວິດີໂອຕ້ອງຢູ່ລະຫວ່າງ 1 ຫາ 60 ວິນາທີ (ວິດີໂອທີ່ເລືອກຍາວ ${durationSec.toFixed(1)} ວິນາທີ)`
           )
         );
         return;
       }
-      const reader = new FileReader();
-      reader.onerror = () => reject(new Error('ບໍ່ສາມາດອ່ານໄຟລ໌ວິດີໂອໄດ້'));
-      reader.onload = () => {
-        resolve({ durationSec, dataUrl: String(reader.result || '') });
-      };
-      reader.readAsDataURL(file);
+      resolve(durationSec);
     };
     video.onerror = () => {
+      window.clearTimeout(timeoutId);
       URL.revokeObjectURL(objectUrl);
-      reject(new Error('ໄຟລ໌ວິດີໂອບໍ່ຖືກຕ້ອງ ກະລຸນາເລືອກໄຟລ໌ MP4 ຫຼື WebM'));
+      reject(new Error('ໄຟລ໌ວິດີໂອບໍ່ຖືກຕ້ອງ ກະລຸນາເລືອກໄຟລ໌ MP4, WebM ຫຼື MOV'));
     };
     video.src = objectUrl;
   });
+}
+
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('ບໍ່ສາມາດອ່ານໄຟລ໌ວິດີໂອໄດ້'));
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.readAsDataURL(file);
+  });
+}
+
+async function uploadVideoToFirebaseStorage(file: File): Promise<string> {
+  const storage = getStorage(firebaseApp);
+  const extMatch = (file.name || '').toLowerCase().match(/\.(mp4|webm|mov|m4v|ogg)$/);
+  const ext = extMatch ? extMatch[1] : file.type === 'video/webm' ? 'webm' : 'mp4';
+  const safePath = `product-videos/vid-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+  const fileRef = storageRef(storage, safePath);
+  const contentType =
+    file.type && file.type.startsWith('video/')
+      ? file.type
+      : ext === 'webm'
+      ? 'video/webm'
+      : ext === 'mov'
+      ? 'video/quicktime'
+      : 'video/mp4';
+
+  const uploadPromise = uploadBytes(fileRef, file, { contentType }).then((snap) =>
+    getDownloadURL(snap.ref)
+  );
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    window.setTimeout(() => reject(new Error('storage_timeout')), 18000);
+  });
+  return Promise.race([uploadPromise, timeoutPromise]);
 }
 
 function generateUniqueProductSku(existingProducts: Product[]): string {
@@ -545,6 +604,7 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
   const [newProdVideoDuration, setNewProdVideoDuration] = useState<number>(0);
   const [videoUploading, setVideoUploading] = useState(false);
   const [videoError, setVideoError] = useState<string | null>(null);
+  const [videoSuccess, setVideoSuccess] = useState<string | null>(null);
   const [createStoreFieldErrors, setCreateStoreFieldErrors] = useState<Record<string, string>>({});
   const [newProdFieldErrors, setNewProdFieldErrors] = useState<Record<string, string>>({});
 
@@ -776,8 +836,9 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
     e.target.value = '';
     if (!file) return;
     setVideoError(null);
-    if (!['video/mp4', 'video/webm', 'video/quicktime'].includes(file.type)) {
-      setVideoError('ຮອງຮັບສະເພາະໄຟລ໌ວິດີໂອ MP4, WebM ຫຼື MOV ເທົ່ານັ້ນ');
+    setVideoSuccess(null);
+    if (!isSupportedVideoFile(file)) {
+      setVideoError('ຮອງຮັບສະເພາະໄຟລ໌ວິດີໂອ MP4, WebM, MOV ຫຼື M4V ເທົ່ານັ້ນ');
       return;
     }
     if (file.size > 25 * 1024 * 1024) {
@@ -786,18 +847,43 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
     }
     setVideoUploading(true);
     try {
-      const { durationSec, dataUrl } = await readVideoFileDuration(file);
-      const uploaded = await uploadProductVideoOnServer({ dataUrl, durationSec });
+      const durationSec = await readVideoFileDuration(file);
+      const roundedDuration = Math.max(1, Math.round(durationSec));
+      let uploadedUrl = '';
+
+      // Primary: Direct upload to Firebase Storage (supports up to 25MB with permanent CDN playback)
+      try {
+        uploadedUrl = await uploadVideoToFirebaseStorage(file);
+      } catch {
+        // Fallback: Upload via Express API (Vercel serverless safe up to ~3MB)
+        if (file.size > 3 * 1024 * 1024) {
+          throw new Error(
+            'ໄຟລ໌ວິດີໂອມີຂະໜາດໃຫຍ່ເກີນ 3MB ແລະ ບໍ່ສາມາດເຊື່ອມຕໍ່ຄລາວດ໌ໄດ້ ກະລຸນາບີບອັດວິດີໂອໃຫ້ຕ່ຳກວ່າ 3MB ແລ້ວລອງໃໝ່'
+          );
+        }
+        const dataUrl = await readFileAsDataUrl(file);
+        const uploaded = await uploadProductVideoOnServer({
+          dataUrl,
+          durationSec: roundedDuration,
+        });
+        uploadedUrl = uploaded.url;
+      }
+
+      if (!uploadedUrl) {
+        throw new Error('ບໍ່ສາມາດບັນທຶກວິດີໂອໄດ້ ກະລຸນາລອງໃໝ່');
+      }
+
       if (mode === 'create') {
-        setNewProdVideoUrl(uploaded.url);
-        setNewProdVideoDuration(uploaded.durationSec);
+        setNewProdVideoUrl(uploadedUrl);
+        setNewProdVideoDuration(roundedDuration);
       } else if (productDraft) {
         setProductDraft({
           ...productDraft,
-          videoUrl: uploaded.url,
-          videoDurationSec: uploaded.durationSec,
+          videoUrl: uploadedUrl,
+          videoDurationSec: roundedDuration,
         });
       }
+      setVideoSuccess(`ອັບໂຫຼດວິດີໂອສຳເລັດແລ້ວ (${roundedDuration} ວິນາທີ)`);
     } catch (err) {
       setVideoError(
         err instanceof Error ? err.message : 'ບໍ່ສາມາດອັບໂຫຼດວິດີໂອໄດ້ ກະລຸນາລອງໃໝ່'
@@ -2046,13 +2132,13 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                     </label>
                   </div>
 
-                  {/* Product Video Upload (General Stores Only — 10 to 20s strict) */}
+                  {/* Product Video Upload (General Stores Only — 1 to 60s, up to 25MB) */}
                   {selectedStore.shopType !== 'game_topup' && (
                     <div className="pt-2 border-t border-sky-100 space-y-2">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <p className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
                           <Film className="w-4 h-4 text-sky-600" />
-                          <span>ອັບໂຫຼດວິດີໂອສິນຄ້າ (ສູງສຸດ 1 ວິດີໂອ · ຄວາມຍາວ 10–20 ວິນາທີ)</span>
+                          <span>ອັບໂຫຼດວິດີໂອສິນຄ້າ (1–60 ວິນາທີ · MP4/WebM/MOV · ສູງສຸດ 25MB)</span>
                         </p>
                         <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 text-xs font-bold cursor-pointer">
                           <Upload className="w-3.5 h-3.5" />
@@ -2061,11 +2147,11 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                               ? 'ກຳລັງອັບໂຫຼດວິດີໂອ...'
                               : newProdVideoUrl
                               ? 'ປ່ຽນວິດີໂອສິນຄ້າ'
-                              : 'ເລືອກໄຟລ໌ວິດີໂອ (10-20 ວິ)'}
+                              : 'ເລືອກໄຟລ໌ວິດີໂອ'}
                           </span>
                           <input
                             type="file"
-                            accept="video/mp4,video/webm,video/quicktime"
+                            accept="video/mp4,video/webm,video/quicktime,video/x-m4v,video/ogg,.mp4,.webm,.mov,.m4v"
                             disabled={videoUploading}
                             onChange={(e) => void handleUploadProductVideo(e, 'create')}
                             className="hidden"
@@ -2076,6 +2162,12 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                         <p className="text-xs font-bold text-rose-600 flex items-center gap-1.5">
                           <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                           <span>{videoError}</span>
+                        </p>
+                      )}
+                      {videoSuccess && !videoError && (
+                        <p className="text-xs font-bold text-emerald-700 flex items-center gap-1.5">
+                          <Check className="w-3.5 h-3.5 shrink-0" />
+                          <span>{videoSuccess}</span>
                         </p>
                       )}
                       {newProdVideoUrl && (
@@ -2095,6 +2187,7 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                               onClick={() => {
                                 setNewProdVideoUrl('');
                                 setNewProdVideoDuration(0);
+                                setVideoSuccess(null);
                               }}
                               className="mt-1 text-[11px] font-bold text-rose-600 hover:underline cursor-pointer"
                             >
@@ -2724,26 +2817,26 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                               </label>
                             </div>
 
-                            {/* Edit Product Video Upload (General Stores Only — 10-20s strict) */}
+                            {/* Edit Product Video Upload (General Stores Only — 1 to 60s, up to 25MB) */}
                             {selectedStore.shopType !== 'game_topup' && (
                               <div className="pt-2.5 mt-2 border-t border-sky-100 space-y-2">
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                   <p className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
                                     <Film className="w-4 h-4 text-sky-600" />
-                                    <span>ວິດີໂອສິນຄ້າ (ສູງສຸດ 1 ວິດີໂອ · 10–20 ວິນາທີ)</span>
+                                    <span>ວິດີໂອສິນຄ້າ (1–60 ວິນາທີ · MP4/WebM/MOV · ສູງສຸດ 25MB)</span>
                                   </p>
                                   <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 text-xs font-bold cursor-pointer">
                                     <Upload className="w-3.5 h-3.5" />
                                     <span>
                                       {videoUploading
-                                        ? 'ກຳລັງອັບໂຫຼດ...'
+                                        ? 'ກຳລັງອັບໂຫຼດວິດີໂອ...'
                                         : productDraft.videoUrl
-                                        ? 'ປ່ຽນວິດີໂອ (10-20 ວິ)'
-                                        : 'ອັບໂຫຼດວິດີໂອ (10-20 ວິ)'}
+                                        ? 'ປ່ຽນວິດີໂອສິນຄ້າ'
+                                        : 'ອັບໂຫຼດວິດີໂອ'}
                                     </span>
                                     <input
                                       type="file"
-                                      accept="video/mp4,video/webm,video/quicktime"
+                                      accept="video/mp4,video/webm,video/quicktime,video/x-m4v,video/ogg,.mp4,.webm,.mov,.m4v"
                                       disabled={videoUploading}
                                       onChange={(e) => void handleUploadProductVideo(e, 'edit')}
                                       className="hidden"
@@ -2754,6 +2847,12 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                                   <p className="text-xs font-bold text-rose-600 flex items-center gap-1.5">
                                     <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                                     <span>{videoError}</span>
+                                  </p>
+                                )}
+                                {videoSuccess && !videoError && (
+                                  <p className="text-xs font-bold text-emerald-700 flex items-center gap-1.5">
+                                    <Check className="w-3.5 h-3.5 shrink-0" />
+                                    <span>{videoSuccess}</span>
                                   </p>
                                 )}
                                 {productDraft.videoUrl && (
@@ -2770,13 +2869,14 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                                       </p>
                                       <button
                                         type="button"
-                                        onClick={() =>
+                                        onClick={() => {
                                           setProductDraft({
                                             ...productDraft,
                                             videoUrl: undefined,
                                             videoDurationSec: undefined,
-                                          })
-                                        }
+                                          });
+                                          setVideoSuccess(null);
+                                        }}
                                         className="mt-1 text-[11px] font-bold text-rose-600 hover:underline cursor-pointer"
                                       >
                                         ລຶບວິດີໂອນີ້

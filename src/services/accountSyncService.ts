@@ -639,6 +639,11 @@ export async function uploadProductVideoOnServer(payload: {
     headers: getAdminAuthHeaders(true),
     body: JSON.stringify(payload),
   });
+  if (res.status === 413) {
+    throw new Error(
+      'ໄຟລ໌ວິດີໂອມີຂະໜາດໃຫຍ່ເກີນຂີດຈຳກັດຂອງເຊີບເວີ (ແນະນຳໃຫ້ບີບອັດໄຟລ໌ໃຫ້ບໍ່ເກີນ 3MB)'
+    );
+  }
   return parseResponse<{ ok: boolean; url: string; durationSec: number }>(res);
 }
 
@@ -726,5 +731,86 @@ export async function notifyCustomerShippingOnServer(
     return null;
   }
 }
+
+// =========================================================================
+// SMS OTP & FORGOT PASSWORD CLIENT API (100% LAO)
+// =========================================================================
+
+export interface SendSmsOtpResult {
+  ok: boolean;
+  phone: string;
+  challengeToken: string;
+  expiresInSec: number;
+  smsDelivered: boolean;
+  sentVia: string;
+  message: string;
+  previewOtpCode?: string;
+  previewSmsText?: string;
+}
+
+export async function sendSmsOtpOnServer(payload: {
+  phone: string;
+  purpose: 'register' | 'forgot_password';
+  clientKnownRegistered?: boolean;
+}): Promise<SendSmsOtpResult> {
+  const res = await fetch('/api/auth/otp/send', {
+    method: 'POST',
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Requested-With': 'XMLHttpRequest',
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseResponse<SendSmsOtpResult>(res);
+}
+
+export async function verifySmsOtpOnServer(payload: {
+  phone: string;
+  code: string;
+  challengeToken: string;
+  purpose: 'register' | 'forgot_password';
+}): Promise<{ ok: boolean; phone: string; message: string }> {
+  const res = await fetch('/api/auth/otp/verify', {
+    method: 'POST',
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Requested-With': 'XMLHttpRequest',
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseResponse<{ ok: boolean; phone: string; message: string }>(res);
+}
+
+export async function confirmForgotPasswordOnServer(payload: {
+  phone: string;
+  code: string;
+  challengeToken: string;
+  newPassword: string;
+  localFallbackProfile?: Partial<CustomerProfile> | null;
+}): Promise<{
+  ok: boolean;
+  phone: string;
+  profile: CustomerProfile;
+  message: string;
+}> {
+  const res = await fetch('/api/auth/forgot-password/confirm', {
+    method: 'POST',
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Requested-With': 'XMLHttpRequest',
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseResponse<{
+    ok: boolean;
+    phone: string;
+    profile: CustomerProfile;
+    message: string;
+  }>(res);
+}
+
 
 

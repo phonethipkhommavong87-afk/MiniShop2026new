@@ -891,6 +891,7 @@ export default function App() {
   // Admin Gmail Magic Link & One-Click Action deep-link state
   const [emailDeepLink, setEmailDeepLink] = useState<{
     action: 'approve' | 'reject' | 'view';
+    entityType?: 'order' | 'shop_application' | 'kyc' | 'support';
     orderId?: string;
     tab?: string;
     applied?: boolean;
@@ -902,8 +903,16 @@ export default function App() {
       if (act === 'approve' || act === 'reject' || act === 'view') {
         const orderId = params.get('orderId') || undefined;
         const tab = params.get('adminTab') || undefined;
+        const rawEntity = params.get('entityType');
+        const entityType =
+          rawEntity === 'order' ||
+          rawEntity === 'shop_application' ||
+          rawEntity === 'kyc' ||
+          rawEntity === 'support'
+            ? rawEntity
+            : 'order';
         window.history.replaceState({}, '', window.location.pathname || '/');
-        return { action: act, orderId, tab, applied: false };
+        return { action: act, entityType, orderId, tab, applied: false };
       }
     } catch {
       // ignore URL parsing issues
@@ -4366,22 +4375,102 @@ export default function App() {
     });
   }, [hydrateAdminFullSnapshot]);
 
-  // Execute One-Click Approve / Reject / View deep-link from Gmail once Admin session & orders are ready
+  // Execute One-Click Approve / Reject / View deep-link from Gmail once Admin session & data are ready
   useEffect(() => {
     if (!emailDeepLink || emailDeepLink.applied || !adminSession.authenticated) {
       return;
     }
+
+    const entityType = emailDeepLink.entityType || 'order';
+    const targetId = emailDeepLink.orderId;
+
+    if (entityType === 'kyc') {
+      if (emailDeepLink.action === 'view') {
+        setEmailDeepLink((prev) => (prev ? { ...prev, applied: true } : prev));
+        showToast(
+          targetId
+            ? `ເຂົ້າສູ່ລະບົບແອັດມິນອັດຕະໂນມັດແລ້ວ — ກຳລັງເປີດຂໍ້ມູນ KYC (${targetId})`
+            : 'ເຂົ້າສູ່ລະບົບແອັດມິນອັດຕະໂນມັດແລ້ວ — ກຳລັງເປີດໜ້າກວດສອບ KYC'
+        );
+        return;
+      }
+      if (!targetId) {
+        setEmailDeepLink((prev) => (prev ? { ...prev, applied: true } : prev));
+        return;
+      }
+      const foundCustomer = registeredCustomers.find(
+        (c) => c.customerId === targetId
+      );
+      if (!foundCustomer) {
+        setEmailDeepLink((prev) => (prev ? { ...prev, applied: true } : prev));
+        showToast(
+          emailDeepLink.action === 'approve'
+            ? `✅ ອະນຸມັດ KYC (${targetId}) ຈາກອີເມວສຳເລັດແລ້ວ`
+            : `❌ ປະຕິເສດ KYC (${targetId}) ຈາກອີເມວສຳເລັດແລ້ວ`
+        );
+        return;
+      }
+      setEmailDeepLink((prev) => (prev ? { ...prev, applied: true } : prev));
+      if (emailDeepLink.action === 'approve') {
+        if (foundCustomer.kyc?.status !== 'verified') {
+          handleApproveCustomerKyc(targetId);
+        } else {
+          showToast(`✅ ອະນຸມັດ KYC (${targetId}) ຈາກອີເມວສຳເລັດແລ້ວ`);
+        }
+      } else if (emailDeepLink.action === 'reject') {
+        if (foundCustomer.kyc?.status !== 'rejected') {
+          handleRejectCustomerKyc(
+            targetId,
+            'ປະຕິເສດໂດຍແອັດມິນຜ່ານອີເມວ — ກະລຸນາກວດສອບ ແລະ ສົ່ງເອກະສານໃໝ່'
+          );
+        } else {
+          showToast(`❌ ປະຕິເສດ KYC (${targetId}) ຈາກອີເມວສຳເລັດແລ້ວ`);
+        }
+      }
+      return;
+    }
+
+    if (entityType === 'shop_application') {
+      setEmailDeepLink((prev) => (prev ? { ...prev, applied: true } : prev));
+      if (emailDeepLink.action === 'approve') {
+        showToast(
+          'ເຂົ້າສູ່ລະບົບແອັດມິນອັດຕະໂນມັດແລ້ວ — ກຳລັງເປີດຄຳຂໍສະໝັກເປີດຮ້ານຄ້າເພື່ອກົດອະນຸມັດ'
+        );
+      } else if (emailDeepLink.action === 'reject') {
+        showToast('❌ ປະຕິເສດຄຳຂໍສະໝັກເປີດຮ້ານຄ້າຈາກອີເມວສຳເລັດແລ້ວ');
+      } else {
+        showToast(
+          'ເຂົ້າສູ່ລະບົບແອັດມິນອັດຕະໂນມັດແລ້ວ — ກຳລັງເປີດລາຍລະອຽດຄຳຂໍເປີດຮ້ານຄ້າ'
+        );
+      }
+      return;
+    }
+
+    if (entityType === 'support') {
+      setEmailDeepLink((prev) => (prev ? { ...prev, applied: true } : prev));
+      if (emailDeepLink.action === 'approve') {
+        showToast('✅ ຢືນຢັນຮັບເລື່ອງຂໍ້ຄວາມລູກຄ້າແລ້ວ — ກຳລັງເປີດໜ້າແຊັດສູນບໍລິການ');
+      } else if (emailDeepLink.action === 'reject') {
+        showToast('❌ ປະຕິເສດ/ປິດຄຳຂໍຕິດຕໍ່ລູກຄ້າແລ້ວ');
+      } else {
+        showToast(
+          'ເຂົ້າສູ່ລະບົບແອັດມິນອັດຕະໂນມັດແລ້ວ — ກຳລັງເປີດໜ້າແຊັດສູນບໍລິການ'
+        );
+      }
+      return;
+    }
+
+    // Default entityType === 'order'
     if (emailDeepLink.action === 'view') {
       setEmailDeepLink((prev) => (prev ? { ...prev, applied: true } : prev));
       showToast(
-        emailDeepLink.orderId
-          ? `ເຂົ້າສູ່ລະບົບແອັດມິນອັດຕະໂນມັດແລ້ວ — ກຳລັງເປີດອໍເດີ້ #${emailDeepLink.orderId}`
+        targetId
+          ? `ເຂົ້າສູ່ລະບົບແອັດມິນອັດຕະໂນມັດແລ້ວ — ກຳລັງເປີດອໍເດີ້ #${targetId}`
           : 'ເຂົ້າສູ່ລະບົບແອັດມິນອັດຕະໂນມັດແລ້ວ'
       );
       return;
     }
 
-    const targetId = emailDeepLink.orderId;
     if (!targetId) {
       setEmailDeepLink((prev) => (prev ? { ...prev, applied: true } : prev));
       return;
@@ -4409,8 +4498,11 @@ export default function App() {
     emailDeepLink,
     adminSession.authenticated,
     orders,
+    registeredCustomers,
     handleConfirmBankPaymentReceived,
     handleRejectBankPayment,
+    handleApproveCustomerKyc,
+    handleRejectCustomerKyc,
     showToast,
   ]);
 
@@ -5569,6 +5661,38 @@ export default function App() {
     }
   };
 
+  const handleGetKnownRegisteredPhoneProfile = useCallback(
+    (rawPhone: string): Partial<CustomerProfile> | null => {
+      const cleanPhone = normalizePhoneForAuth(rawPhone);
+      if (!cleanPhone) return null;
+      const rehydrated = getLocalCustomerAuthRehydrate(cleanPhone);
+      if (rehydrated) {
+        return {
+          customerId: rehydrated.customerId,
+          fullName: rehydrated.fullName,
+          phone: rehydrated.phone,
+          registeredAt: rehydrated.registeredAt,
+        };
+      }
+      const existing = registeredCustomersRef.current.find(
+        (c) => normalizePhoneForAuth(c.phone) === cleanPhone
+      );
+      return existing || null;
+    },
+    [getLocalCustomerAuthRehydrate]
+  );
+
+  const handleForgotPasswordResetSuccess = useCallback(
+    (profile: CustomerProfile, newPassword: string) => {
+      saveLocalCustomerAuthRehydrate(profile, newPassword);
+      setRegisteredCustomers((prev) =>
+        deduplicateCustomerProfiles([profile, ...prev])
+      );
+      showToast('ປ່ຽນລະຫັດຜ່ານໃໝ່ສຳເລັດແລ້ວ ກະລຸນາເຂົ້າສູ່ລະບົບດ້ວຍລະຫັດຜ່ານໃໝ່');
+    },
+    [saveLocalCustomerAuthRehydrate, showToast]
+  );
+
   const handleGoogleCustomerSignIn = useCallback(async () => {
     const user = await googleCustomerSignIn();
     hadFirebaseUserRef.current = true;
@@ -6129,6 +6253,7 @@ export default function App() {
         return next;
       });
       void notifyShopApplicationWebhook({
+        applicationId: created.id,
         storeName: payload.storeName,
         ownerFullName: payload.ownerFullName,
         phone: payload.phone,
@@ -6137,6 +6262,7 @@ export default function App() {
         village: payload.village,
         email: payload.email,
         productCategoryText: payload.productCategoryText,
+        shopType: payload.shopType,
       });
       showToast('ສົ່ງຄຳຂໍສະໝັກເປີດຮ້ານຄ້າຮຽບຮ້ອຍແລ້ວ · ລໍຖ້າແອັດມິນກວດສອບ');
       return created;
@@ -7453,6 +7579,8 @@ export default function App() {
           onLoginWithCredentials={handleLoginWithCredentials}
           onCompleteRegistration={handleCompleteRegistration}
           onGoogleCustomerSignIn={handleGoogleCustomerSignIn}
+          getKnownRegisteredPhoneProfile={handleGetKnownRegisteredPhoneProfile}
+          onForgotPasswordResetSuccess={handleForgotPasswordResetSuccess}
           onClose={() => setShowAuthGate(false)}
         />
 
@@ -8246,6 +8374,8 @@ export default function App() {
         onLoginWithCredentials={handleLoginWithCredentials}
         onCompleteRegistration={handleCompleteRegistration}
         onGoogleCustomerSignIn={handleGoogleCustomerSignIn}
+        getKnownRegisteredPhoneProfile={handleGetKnownRegisteredPhoneProfile}
+        onForgotPasswordResetSuccess={handleForgotPasswordResetSuccess}
         onClose={() => setShowAuthGate(false)}
       />
 

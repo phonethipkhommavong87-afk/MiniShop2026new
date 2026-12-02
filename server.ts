@@ -1670,13 +1670,28 @@ export function createApiApp(): express.Express {
 
   app.use('/api', globalApiLimiter);
 
-  const videoUploadDir = path.resolve(process.cwd(), 'data', 'uploads', 'videos');
+  const videoUploadDir = IS_VERCEL_SERVERLESS
+    ? path.resolve(DB_DIR, 'uploads', 'videos')
+    : path.resolve(process.cwd(), 'data', 'uploads', 'videos');
   try {
     fs.mkdirSync(videoUploadDir, { recursive: true });
   } catch {
     // ignore if already exists
   }
   app.use('/uploads/videos', express.static(videoUploadDir, { maxAge: '7d' }));
+  app.get('/api/videos/:fileName', (req, res) => {
+    const fileName = sanitizeShortString(req.params.fileName, 120);
+    if (!/^vid-\d+-[a-f0-9]+\.(mp4|webm|mov|m4v|ogg)$/.test(fileName)) {
+      res.status(400).json({ error: 'ຊື່ໄຟລ໌ວິດີໂອບໍ່ຖືກຕ້ອງ' });
+      return;
+    }
+    const targetPath = path.resolve(videoUploadDir, fileName);
+    if (!targetPath.startsWith(videoUploadDir + path.sep) || !fs.existsSync(targetPath)) {
+      res.status(404).json({ error: 'ບໍ່ພົບໄຟລ໌ວິດີໂອນີ້' });
+      return;
+    }
+    res.sendFile(targetPath);
+  });
 
   // =========================================================================
   // REAL-TIME SSE HUB (ZERO-PII BROADCAST SIGNALS FOR INSTANT UI SYNC)
@@ -4960,9 +4975,9 @@ export function createApiApp(): express.Express {
         durationSec?: unknown;
       };
       const dur = Number(durationSec);
-      if (!Number.isFinite(dur) || dur < 10 || dur > 20) {
+      if (!Number.isFinite(dur) || dur < 0.5 || dur > 60) {
         res.status(400).json({
-          error: 'ຄວາມຍາວວິດີໂອຕ້ອງຢູ່ລະຫວ່າງ 10 ຫາ 20 ວິນາທີເທົ່ານັ້ນ (ຫ້າມເກີນ 20 ວິນາທີ)',
+          error: 'ຄວາມຍາວວິດີໂອຕ້ອງຢູ່ລະຫວ່າງ 1 ຫາ 60 ວິນາທີເທົ່ານັ້ນ',
         });
         return;
       }
@@ -4970,23 +4985,27 @@ export function createApiApp(): express.Express {
         res.status(400).json({ error: 'ຂໍ້ມູນໄຟລ໌ວິດີໂອບໍ່ຖືກຕ້ອງ' });
         return;
       }
-      const match = /^data:(video\/(?:mp4|webm|quicktime));base64,([A-Za-z0-9+/=]+)$/.exec(
-        dataUrl.trim()
-      );
+      const match =
+        /^data:(video\/(?:mp4|webm|quicktime|x-m4v|ogg))(?:;[^,]+)?;base64,([A-Za-z0-9+/=\s]+)$/.exec(
+          dataUrl.trim()
+        );
       if (!match) {
         res.status(400).json({
-          error: 'ຮອງຮັບສະເພາະໄຟລ໌ວິດີໂອ MP4, WebM ຫຼື MOV ເທົ່ານັ້ນ',
+          error: 'ຮອງຮັບສະເພາະໄຟລ໌ວິດີໂອ MP4, WebM, MOV ຫຼື M4V ເທົ່ານັ້ນ',
         });
         return;
       }
       const mimeType = match[1];
+      const cleanBase64 = match[2].replace(/\s+/g, '');
       const extMap: Record<string, string> = {
         'video/mp4': 'mp4',
         'video/webm': 'webm',
         'video/quicktime': 'mov',
+        'video/x-m4v': 'm4v',
+        'video/ogg': 'ogg',
       };
       const ext = extMap[mimeType] || 'mp4';
-      const buffer = Buffer.from(match[2], 'base64');
+      const buffer = Buffer.from(cleanBase64, 'base64');
       if (buffer.length === 0 || buffer.length > 25 * 1024 * 1024) {
         res.status(413).json({ error: 'ຂະໜາດໄຟລ໌ວິດີໂອຕ້ອງບໍ່ເກີນ 25MB' });
         return;
@@ -4999,11 +5018,20 @@ export function createApiApp(): express.Express {
         return;
       }
       try {
+        if (!fs.existsSync(videoUploadDir)) {
+          fs.mkdirSync(videoUploadDir, { recursive: true });
+        }
         fs.writeFileSync(targetPath, buffer);
+        // On Vercel serverless, /tmp is ephemeral per container; returning inline data URL for <=3MB videos guarantees playback across all instances
+        const playableUrl =
+          IS_VERCEL_SERVERLESS && buffer.length <= 3 * 1024 * 1024
+            ? `data:${mimeType};base64,${cleanBase64}`
+            : `/api/videos/${safeFileName}`;
         res.json({
           ok: true,
-          url: `/uploads/videos/${safeFileName}`,
+          url: playableUrl,
           durationSec: Math.round(dur * 10) / 10,
+          message: 'ອັບໂຫຼດວິດີໂອສິນຄ້າສຳເລັດແລ້ວ',
         });
       } catch {
         res.status(500).json({ error: 'ບໍ່ສາມາດບັນທຶກໄຟລ໌ວິດີໂອໄດ້ ກະລຸນາລອງໃໝ່' });
@@ -6192,8 +6220,11 @@ export function createApiApp(): express.Express {
     return normalized;
   }
 
+  type EmailEntityType = 'order' | 'shop_application' | 'kyc' | 'support';
+
   interface EmailActionTokenPayload {
     action: 'approve' | 'reject' | 'view';
+    entityType?: EmailEntityType;
     orderId: string;
     tab?: string;
     iat: number;
@@ -6234,8 +6265,16 @@ export function createApiApp(): express.Express {
       ) {
         return null;
       }
+      const validEntity =
+        parsed.entityType === 'order' ||
+        parsed.entityType === 'shop_application' ||
+        parsed.entityType === 'kyc' ||
+        parsed.entityType === 'support'
+          ? parsed.entityType
+          : 'order';
       return {
         action: parsed.action,
+        entityType: validEntity,
         orderId: parsed.orderId,
         tab: typeof parsed.tab === 'string' ? parsed.tab : undefined,
         iat: typeof parsed.iat === 'number' ? parsed.iat : 0,
@@ -6264,20 +6303,29 @@ export function createApiApp(): express.Express {
     plainMessage: string;
     approveUrl?: string;
     rejectUrl?: string;
-    viewUrl: string;
+    viewUrl?: string;
   }): string {
     const isPaymentEvent =
       params.eventType === 'qr_payment_opened' ||
       params.eventType === 'qr_payment_game_topup';
     const isGame = params.eventType === 'qr_payment_game_topup';
+    const isShopApp = params.eventType === 'shop_application';
+    const isKyc = params.eventType === 'kyc_submitted';
+    const isSupport = params.eventType === 'support_contact';
     const formattedTotal =
       typeof params.total === 'number' && params.total > 0
         ? `₭${Math.round(params.total).toLocaleString('en-US')}`
         : '-';
     const headerTitle = isPaymentEvent
       ? isGame
-        ? 'แจ้งเตือนชำระเงิน — ร้านเติมเกม (Game Top-Up)'
-        : 'แจ้งเตือนชำระเงิน — ร้านค้า Mini Shop'
+        ? 'ແຈ້ງເຕືອນຊຳລະເງິນ QR — ຮ້ານເຕີມເກມ'
+        : 'ແຈ້ງເຕືອນຊຳລະເງິນ QR — ຮ້ານຄ້າ MiniShop'
+      : isShopApp
+      ? 'ຄຳຂໍສະໝັກເປີດຮ້ານຄ້າ / ຮ້ານເຕີມເກມໃໝ່'
+      : isKyc
+      ? 'ຄຳຂໍຢືນຢັນຕົວຕົນ (KYC) ໃໝ່'
+      : isSupport
+      ? 'ຂໍ້ຄວາມຕິດຕໍ່ຈາກລູກຄ້າ (ສູນບໍລິການ)'
       : params.subject;
 
     const fourDetailsHtml = isPaymentEvent
@@ -6285,31 +6333,31 @@ export function createApiApp(): express.Express {
         <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:separate;border-spacing:0 10px;margin:12px 0 18px 0;">
           <tr>
             <td style="background:#F0F9FF;border:1px solid #BAE6FD;border-radius:12px;padding:12px 14px;">
-              <div style="font-size:11px;font-weight:700;color:#0369A1;text-transform:uppercase;margin-bottom:4px;">1. ข้อมูลลูกค้า</div>
+              <div style="font-size:11px;font-weight:700;color:#0369A1;margin-bottom:4px;">1. ຂໍ້ມູນລູກຄ້າ</div>
               <div style="font-size:14px;font-weight:700;color:#0F172A;">${escapeEmailHtml(params.customerName || '-')} (${escapeEmailHtml(params.customerId || '-')})</div>
-              <div style="font-size:13px;color:#334155;margin-top:2px;">เบอร์โทร: <strong>${escapeEmailHtml(params.customerPhone || '-')}</strong></div>
+              <div style="font-size:13px;color:#334155;margin-top:2px;">ເບີໂທລະສັບ: <strong>${escapeEmailHtml(params.customerPhone || '-')}</strong></div>
             </td>
           </tr>
           <tr>
             <td style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:12px;padding:12px 14px;">
-              <div style="font-size:11px;font-weight:700;color:#475569;text-transform:uppercase;margin-bottom:4px;">2. รายละเอียดออเดอร์ &amp; รายการสินค้า</div>
-              <div style="font-size:13px;color:#0F172A;">รหัสออเดอร์: <strong>#${escapeEmailHtml(params.orderId || '-')}</strong>${params.storeName ? ` · ร้าน: <strong>${escapeEmailHtml(params.storeName)}</strong>` : ''}</div>
+              <div style="font-size:11px;font-weight:700;color:#475569;margin-bottom:4px;">2. ລາຍລະອຽດອໍເດີ້ ແລະ ລາຍການສິນຄ້າ</div>
+              <div style="font-size:13px;color:#0F172A;">ລະຫັດອໍເດີ້: <strong>#${escapeEmailHtml(params.orderId || '-')}</strong>${params.storeName ? ` · ຮ້ານ: <strong>${escapeEmailHtml(params.storeName)}</strong>` : ''}</div>
               <div style="font-size:13px;color:#334155;margin-top:4px;line-height:1.5;">${escapeEmailHtml(params.itemsSummary || '-')}</div>
             </td>
           </tr>
           <tr>
             <td style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:12px;padding:12px 14px;">
-              <div style="font-size:11px;font-weight:700;color:#047857;text-transform:uppercase;margin-bottom:4px;">3. ยอดเงิน &amp; ช่องทางชำระเงิน</div>
+              <div style="font-size:11px;font-weight:700;color:#047857;margin-bottom:4px;">3. ຍອດເງິນ ແລະ ຊ່ອງທາງຊຳລະເງິນ</div>
               <div style="font-size:20px;font-weight:800;color:#065F46;">${escapeEmailHtml(formattedTotal)}</div>
-              <div style="font-size:12px;color:#065F46;margin-top:3px;">ช่องทาง: ${escapeEmailHtml(params.paymentMethodLabel || 'QR โอนเงิน')} ${params.paymentAccountUsed ? `(${escapeEmailHtml(params.paymentAccountUsed)})` : ''}</div>
-              <div style="font-size:12px;color:#047857;margin-top:2px;">สถานะ: <strong>${escapeEmailHtml(params.paymentStatus || 'รอตรวจสอบการชำระเงิน')}</strong></div>
+              <div style="font-size:12px;color:#065F46;margin-top:3px;">ຊ່ອງທາງ: ${escapeEmailHtml(params.paymentMethodLabel || 'ໂອນຜ່ານ QR')} ${params.paymentAccountUsed ? `(${escapeEmailHtml(params.paymentAccountUsed)})` : ''}</div>
+              <div style="font-size:12px;color:#047857;margin-top:2px;">ສະຖານະ: <strong>${escapeEmailHtml(params.paymentStatus || 'ລໍຖ້າກວດສອບການຊຳລະເງິນ')}</strong></div>
             </td>
           </tr>
           <tr>
             <td style="background:#FFFBEB;border:1px solid #FDE68A;border-radius:12px;padding:12px 14px;">
-              <div style="font-size:11px;font-weight:700;color:#B45309;text-transform:uppercase;margin-bottom:4px;">4. การจัดส่ง &amp; วันเวลาที่ทำรายการ</div>
-              <div style="font-size:13px;color:#0F172A;">ปลายทาง / ขนส่ง: <strong>${escapeEmailHtml(params.shippingBranch || (isGame ? 'เติมเกมออนไลน์' : '-'))}</strong></div>
-              <div style="font-size:12px;color:#475569;margin-top:2px;">เวลา: ${escapeEmailHtml(params.timestamp || new Date().toLocaleString('lo-LA'))}</div>
+              <div style="font-size:11px;font-weight:700;color:#B45309;margin-bottom:4px;">4. ການຈັດສົ່ງ ແລະ ວັນເວລາ</div>
+              <div style="font-size:13px;color:#0F172A;">ປາຍທາງ / ຂົນສົ່ງ: <strong>${escapeEmailHtml(params.shippingBranch || (isGame ? 'ເຕີມເກມອອນລາຍ' : '-'))}</strong></div>
+              <div style="font-size:12px;color:#475569;margin-top:2px;">ເວລາ: ${escapeEmailHtml(params.timestamp || new Date().toLocaleString('lo-LA'))}</div>
             </td>
           </tr>
         </table>
@@ -6320,36 +6368,40 @@ export function createApiApp(): express.Express {
         </div>
       `;
 
-    const actionButtonsHtml =
-      params.approveUrl && params.rejectUrl
-        ? `
-          <div style="margin-top:18px;text-align:center;">
-            <a href="${escapeEmailHtml(params.approveUrl)}" style="display:inline-block;background:#10B981;color:#FFFFFF;text-decoration:none;font-weight:700;font-size:14px;padding:12px 22px;border-radius:10px;margin:4px 6px;">✅ อนุมัติ (Approve)</a>
-            <a href="${escapeEmailHtml(params.rejectUrl)}" style="display:inline-block;background:#EF4444;color:#FFFFFF;text-decoration:none;font-weight:700;font-size:14px;padding:12px 22px;border-radius:10px;margin:4px 6px;">❌ ปฏิเสธ (Reject)</a>
-          </div>
-          <div style="margin-top:10px;text-align:center;">
-            <a href="${escapeEmailHtml(params.viewUrl)}" style="display:inline-block;background:#0284C7;color:#FFFFFF;text-decoration:none;font-weight:700;font-size:13px;padding:11px 22px;border-radius:10px;margin:4px;">🔎 ดูรายละเอียดบนเว็บไซต์ (เข้าหลังบ้านอัตโนมัติ)</a>
-          </div>
-        `
-        : `
-          <div style="margin-top:16px;text-align:center;">
-            <a href="${escapeEmailHtml(params.viewUrl)}" style="display:inline-block;background:#0284C7;color:#FFFFFF;text-decoration:none;font-weight:700;font-size:13px;padding:11px 22px;border-radius:10px;">🔎 เปิดจัดการบนเว็บไซต์ (เข้าหลังบ้านอัตโนมัติ)</a>
-          </div>
-        `;
+    // Button rules strictly separated by notification type:
+    // - QR payment: ONLY [ອະນຸມັດ] and [ປະຕິເສດ] (no View Details link)
+    // - Shop application, KYC, Support: [ອະນຸມັດ], [ປະຕິເສດ], AND [ເບິ່ງລາຍລະອຽດ]
+    const actionButtonsHtml = `
+      ${
+        params.approveUrl && params.rejectUrl
+          ? `<div style="margin-top:18px;text-align:center;">
+              <a href="${escapeEmailHtml(params.approveUrl)}" style="display:inline-block;background:#10B981;color:#FFFFFF;text-decoration:none;font-weight:800;font-size:14px;padding:12px 24px;border-radius:10px;margin:4px 6px;">✅ ອະນຸມັດ</a>
+              <a href="${escapeEmailHtml(params.rejectUrl)}" style="display:inline-block;background:#EF4444;color:#FFFFFF;text-decoration:none;font-weight:800;font-size:14px;padding:12px 24px;border-radius:10px;margin:4px 6px;">❌ ປະຕິເສດ</a>
+            </div>`
+          : ''
+      }
+      ${
+        params.viewUrl && !isPaymentEvent
+          ? `<div style="margin-top:10px;text-align:center;">
+              <a href="${escapeEmailHtml(params.viewUrl)}" style="display:inline-block;background:#0284C7;color:#FFFFFF;text-decoration:none;font-weight:700;font-size:13px;padding:11px 22px;border-radius:10px;margin:4px;">🔎 ເບິ່ງລາຍລະອຽດເພີ່ມເຕີມ</a>
+            </div>`
+          : ''
+      }
+    `;
 
     return `<!doctype html>
-<html>
-<body style="margin:0;padding:16px;background:#EFF6FF;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Noto Sans Lao',sans-serif;">
+<html lang="lo">
+<body style="margin:0;padding:16px;background:#EFF6FF;font-family:'Noto Sans Lao',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
   <div style="max-width:560px;margin:0 auto;background:#FFFFFF;border-radius:18px;border:1px solid #BAE6FD;overflow:hidden;box-shadow:0 8px 24px rgba(2,132,199,0.12);">
     <div style="background:linear-gradient(135deg,#0284C7,#1D4ED8);padding:18px 20px;color:#FFFFFF;">
-      <div style="font-size:12px;opacity:0.9;font-weight:600;letter-spacing:0.5px;">MINI SHOP LAOS · ADMIN ALERT</div>
+      <div style="font-size:12px;opacity:0.9;font-weight:700;letter-spacing:0.4px;">MINISHOP LAOS · ແຈ້ງເຕືອນລະບົບແອັດມິນ</div>
       <div style="font-size:17px;font-weight:800;margin-top:4px;">${escapeEmailHtml(headerTitle)}</div>
     </div>
     <div style="padding:16px 20px 22px 20px;">
       ${fourDetailsHtml}
       ${actionButtonsHtml}
       <div style="margin-top:18px;padding-top:12px;border-top:1px solid #E2E8F0;font-size:11px;color:#64748B;text-align:center;">
-        ลิงก์ปลอดภัยพร้อม Secure Token มีอายุ 24 ชั่วโมง สำหรับแอดมิน Mini Shop เท่านั้น (กรุณาอย่าส่งต่ออีเมลนี้)
+        ລິ້ງປອດໄພພ້ອມ Secure Token ມີອາຍຸ 24 ຊົ່ວໂມງ ສຳລັບແອັດມິນ MiniShop ເທົ່ານັ້ນ (ກະລຸນາຢ່າສົ່ງຕໍ່ອີເມວນີ້)
       </div>
     </div>
   </div>
@@ -6357,18 +6409,18 @@ export function createApiApp(): express.Express {
 </html>`;
   }
 
-  // One-Click Admin Action & Auto-Login Magic Link from Gmail
+  // One-Click Admin Action & Auto-Login Magic Link from Gmail (Orders, Shop Applications, KYC, Support)
   app.get('/api/admin/email-action', (req, res) => {
     const rawToken = typeof req.query.token === 'string' ? req.query.token : '';
     const parsed = verifyEmailActionToken(rawToken);
     if (!parsed) {
       res.status(400).setHeader('Content-Type', 'text/html; charset=utf-8').send(`<!doctype html>
-<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ลิงก์หมดอายุ — Mini Shop</title></head>
-<body style="margin:0;padding:24px;background:#F0F9FF;font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;">
+<html lang="lo"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ລິ້ງໝົດອາຍຸ — MiniShop</title></head>
+<body style="margin:0;padding:24px;background:#F0F9FF;font-family:'Noto Sans Lao',system-ui,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;">
   <div style="max-width:420px;background:#fff;border:1px solid #FECDD3;border-radius:18px;padding:24px;text-align:center;">
-    <h2 style="margin:0 0 8px;color:#BE123C;">ลิงก์ไม่ถูกต้องหรือหมดอายุแล้ว</h2>
-    <p style="font-size:14px;color:#475569;margin:0 0 18px;">Secure Token หมดอายุ (เกิน 24 ชั่วโมง) หรือถูกแก้ไข กรุณาเปิดเว็บไซต์เพื่อจัดการออเดอร์โดยตรง</p>
-    <a href="/" style="display:inline-block;background:#0284C7;color:#fff;text-decoration:none;padding:10px 20px;border-radius:10px;font-weight:700;">กลับไปหน้าหลัก Mini Shop</a>
+    <h2 style="margin:0 0 8px;color:#BE123C;">ລິ້ງບໍ່ຖືກຕ້ອງ ຫຼື ໝົດອາຍຸແລ້ວ</h2>
+    <p style="font-size:14px;color:#475569;margin:0 0 18px;">Secure Token ໝົດອາຍຸ (ເກີນ 24 ຊົ່ວໂມງ) ຫຼື ຖືກແກ້ໄຂ ກະລຸນາເປີດເວັບໄຊເພື່ອຈັດການໂດຍກົງ</p>
+    <a href="/" style="display:inline-block;background:#0284C7;color:#fff;text-decoration:none;padding:10px 20px;border-radius:10px;font-weight:700;">ກັບໄປໜ້າຫຼັກ MiniShop</a>
   </div>
 </body></html>`);
       return;
@@ -6392,49 +6444,458 @@ export function createApiApp(): express.Express {
       buildAdminCookieHeader(signedSessionToken, ADMIN_SESSION_TTL_SECONDS, isSecureRequest(req))
     );
 
-    const safeOrderId = sanitizeShortString(parsed.orderId, 64);
-    const existingOrder =
-      safeOrderId && isSafeObjectKey(safeOrderId)
-        ? persistentDb.orders[safeOrderId]
-        : undefined;
+    const safeTargetId = sanitizeShortString(parsed.orderId, 64);
+    const entityType: EmailEntityType = parsed.entityType || 'order';
+    const nowLabel = new Date().toLocaleString('lo-LA');
 
-    if (parsed.action === 'approve' && existingOrder) {
-      const nowLabel = new Date().toLocaleString('lo-LA');
-      persistentDb.orders[safeOrderId] = {
-        ...existingOrder,
-        paymentStatus: 'ຈ່າຍແລ້ວ',
-        paymentApprovalState: 'approved',
-        fulfillmentStage: 'packing',
-        trackingStatus: 'ກຳລັງກຽມອໍເດີ້',
-        paidAt: (existingOrder.paidAt as string) || nowLabel,
-        paymentRejectedAt: undefined,
-        updatedAt: now,
-      };
-      savePersistentDb();
-      broadcastRealtimeEvent('orders_updated');
-    } else if (parsed.action === 'reject' && existingOrder) {
-      const nowLabel = new Date().toLocaleString('lo-LA');
-      persistentDb.orders[safeOrderId] = {
-        ...existingOrder,
-        paymentStatus: 'ລໍຖ້າຊຳລະ',
-        paymentApprovalState: 'rejected',
-        paymentRejectedAt: nowLabel,
-        fulfillmentStage: 'pending_payment',
-        updatedAt: now,
-      };
-      savePersistentDb();
-      broadcastRealtimeEvent('orders_updated');
+    if (entityType === 'order') {
+      const existingOrder =
+        safeTargetId && isSafeObjectKey(safeTargetId)
+          ? persistentDb.orders[safeTargetId]
+          : undefined;
+      if (parsed.action === 'approve' && existingOrder) {
+        persistentDb.orders[safeTargetId] = {
+          ...existingOrder,
+          paymentStatus: 'ຈ່າຍແລ້ວ',
+          paymentApprovalState: 'approved',
+          fulfillmentStage: 'packing',
+          trackingStatus: 'ກຳລັງກຽມອໍເດີ້',
+          paidAt: (existingOrder.paidAt as string) || nowLabel,
+          paymentRejectedAt: undefined,
+          updatedAt: now,
+        };
+        savePersistentDb();
+        broadcastRealtimeEvent('orders_updated');
+      } else if (parsed.action === 'reject' && existingOrder) {
+        persistentDb.orders[safeTargetId] = {
+          ...existingOrder,
+          paymentStatus: 'ລໍຖ້າຊຳລະ',
+          paymentApprovalState: 'rejected',
+          paymentRejectedAt: nowLabel,
+          fulfillmentStage: 'pending_payment',
+          updatedAt: now,
+        };
+        savePersistentDb();
+        broadcastRealtimeEvent('orders_updated');
+      }
+    } else if (entityType === 'kyc') {
+      const targetCustomer =
+        safeTargetId && isSafeObjectKey(safeTargetId)
+          ? persistentDb.customers[safeTargetId]
+          : undefined;
+      if (targetCustomer && targetCustomer.kyc) {
+        if (parsed.action === 'approve') {
+          targetCustomer.kyc = {
+            ...targetCustomer.kyc,
+            status: 'verified',
+            verifiedAt: nowLabel,
+            rejectionReason: undefined,
+          };
+          targetCustomer.updatedAt = now;
+          savePersistentDb();
+          broadcastRealtimeEvent('customers_updated', { customerId: safeTargetId });
+        } else if (parsed.action === 'reject') {
+          targetCustomer.kyc = {
+            ...targetCustomer.kyc,
+            status: 'rejected',
+            rejectionReason: 'ປະຕິເສດໂດຍແອັດມິນຜ່ານອີເມວ — ກະລຸນາກວດສອບ ແລະ ສົ່ງເອກະສານໃໝ່',
+          };
+          targetCustomer.updatedAt = now;
+          savePersistentDb();
+          broadcastRealtimeEvent('customers_updated', { customerId: safeTargetId });
+        }
+      }
+    } else if (entityType === 'shop_application') {
+      const targetApp =
+        safeTargetId && isSafeObjectKey(safeTargetId)
+          ? persistentDb.shopApplications?.[safeTargetId]
+          : undefined;
+      if (targetApp && parsed.action === 'reject') {
+        targetApp.status = 'rejected';
+        targetApp.adminNote = 'ປະຕິເສດໂດຍແອັດມິນຜ່ານອີເມວ';
+        targetApp.updatedAt = nowLabel;
+        savePersistentDb();
+        broadcastRealtimeEvent('shop_applications_updated', { applicationId: safeTargetId });
+      }
     }
 
     const queryParams = new URLSearchParams();
     queryParams.set('adminAction', parsed.action);
-    if (safeOrderId && safeOrderId !== 'DASHBOARD') {
-      queryParams.set('orderId', safeOrderId);
+    queryParams.set('entityType', entityType);
+    if (safeTargetId && safeTargetId !== 'DASHBOARD') {
+      queryParams.set('orderId', safeTargetId);
     }
     if (parsed.tab) {
       queryParams.set('adminTab', parsed.tab);
     }
     res.redirect(302, `/?${queryParams.toString()}`);
+  });
+
+  // =========================================================================
+  // STATELESS SMS OTP & FORGOT PASSWORD API (100% LAO — VERCEL SERVERLESS SAFE)
+  // =========================================================================
+  const OTP_TTL_MS = 5 * 60 * 1000;
+
+  interface OtpChallengePayload {
+    phone: string;
+    purpose: 'register' | 'forgot_password';
+    codeHash: string;
+    iat: number;
+    exp: number;
+  }
+
+  function hashOtpCode(phone: string, purpose: string, code: string): string {
+    return crypto
+      .createHmac('sha256', ADMIN_SESSION_SECRET)
+      .update(`otp-code:${phone}:${purpose}:${code}`)
+      .digest('hex');
+  }
+
+  function signOtpChallengeToken(payload: OtpChallengePayload): string {
+    const body = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+    const sig = crypto
+      .createHmac('sha256', ADMIN_SESSION_SECRET)
+      .update(`otp-challenge:${body}`)
+      .digest('base64url');
+    return `${body}.${sig}`;
+  }
+
+  function verifyOtpChallengeToken(
+    token: string | undefined,
+    phoneNormalized: string,
+    purpose: 'register' | 'forgot_password',
+    code: string
+  ): { ok: true } | { ok: false; error: string } {
+    if (!token || typeof token !== 'string') {
+      return { ok: false, error: 'ກະລຸນາກົດຂໍລະຫັດ OTP ກ່ອນ' };
+    }
+    const parts = token.trim().split('.');
+    if (parts.length !== 2) {
+      return { ok: false, error: 'ລະຫັດ OTP ບໍ່ຖືກຕ້ອງ' };
+    }
+    const [body, sig] = parts;
+    const expectedSig = crypto
+      .createHmac('sha256', ADMIN_SESSION_SECRET)
+      .update(`otp-challenge:${body}`)
+      .digest('base64url');
+    if (!timingSafeStringEqual(sig, expectedSig)) {
+      return { ok: false, error: 'ລະຫັດ OTP ບໍ່ຖືກຕ້ອງ' };
+    }
+    try {
+      const parsed = JSON.parse(
+        Buffer.from(body, 'base64url').toString('utf8')
+      ) as Partial<OtpChallengePayload>;
+      if (
+        !parsed ||
+        typeof parsed.exp !== 'number' ||
+        typeof parsed.phone !== 'string' ||
+        typeof parsed.codeHash !== 'string' ||
+        parsed.purpose !== purpose
+      ) {
+        return { ok: false, error: 'ລະຫັດ OTP ບໍ່ຖືກຕ້ອງ' };
+      }
+      if (Date.now() > parsed.exp) {
+        return { ok: false, error: 'ລະຫັດ OTP ໝົດອາຍຸແລ້ວ ກະລຸນາຂໍລະຫັດໃໝ່' };
+      }
+      if (!phonesMatch(parsed.phone, phoneNormalized)) {
+        return { ok: false, error: 'ເບີໂທລະສັບບໍ່ກົງກັບທີ່ຂໍລະຫັດ OTP' };
+      }
+      const cleanCode = toAsciiDigits(code).replace(/\D/g, '');
+      if (cleanCode.length !== 6) {
+        return { ok: false, error: 'ລະຫັດ OTP ບໍ່ຖືກຕ້ອງ' };
+      }
+      const candidateHash = hashOtpCode(parsed.phone, purpose, cleanCode);
+      if (!timingSafeHexEqual(candidateHash, parsed.codeHash)) {
+        return { ok: false, error: 'ລະຫັດ OTP ບໍ່ຖືກຕ້ອງ' };
+      }
+      return { ok: true };
+    } catch {
+      return { ok: false, error: 'ລະຫັດ OTP ບໍ່ຖືກຕ້ອງ' };
+    }
+  }
+
+  async function deliverLaoSmsOtp(
+    phoneNormalized: string,
+    otpCode: string,
+    purpose: 'register' | 'forgot_password'
+  ): Promise<{ delivered: boolean; via: string; messageText: string }> {
+    const internationalPhone = formatLaoInternationalPhone(phoneNormalized);
+    const messageText =
+      purpose === 'forgot_password'
+        ? `[MiniShop] ລະຫັດຢືນຢັນ OTP ສຳລັບປ່ຽນລະຫັດຜ່ານໃໝ່ຂອງທ່ານແມ່ນ: ${otpCode} (ໃຊ້ໄດ້ພາຍໃນ 5 ນາທີ ຫ້າມແຈ້ງລະຫັດນີ້ໃຫ້ຜູ້ອື່ນ)`
+        : `[MiniShop] ລະຫັດຢືນຢັນ OTP ສຳລັບການລົງທະບຽນ MiniShop ຂອງທ່ານແມ່ນ: ${otpCode} (ໃຊ້ໄດ້ພາຍໃນ 5 ນາທີ ຫ້າມແຈ້ງລະຫັດນີ້ໃຫ້ຜູ້ອື່ນ)`;
+
+    // Provider 1: Twilio SMS
+    const twilioSid = getCleanEnv('TWILIO_ACCOUNT_SID');
+    const twilioToken = getCleanEnv('TWILIO_AUTH_TOKEN');
+    const twilioFrom = getCleanEnv('TWILIO_FROM_NUMBER');
+    if (twilioSid && twilioToken && twilioFrom && internationalPhone) {
+      try {
+        const isWa = twilioFrom.toLowerCase().startsWith('whatsapp:');
+        const form = new URLSearchParams({
+          From: twilioFrom,
+          To: isWa ? `whatsapp:+${internationalPhone}` : `+${internationalPhone}`,
+          Body: messageText,
+        });
+        const basicAuth = Buffer.from(`${twilioSid}:${twilioToken}`, 'utf8').toString('base64');
+        const r = await fetch(
+          `https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(twilioSid)}/Messages.json`,
+          {
+            method: 'POST',
+            headers: {
+              Authorization: `Basic ${basicAuth}`,
+              'Content-Type': 'application/x-www-form-urlencoded',
+            },
+            body: form.toString(),
+          }
+        );
+        if (r.ok) return { delivered: true, via: 'twilio_sms', messageText };
+      } catch {
+        // fall through
+      }
+    }
+
+    // Provider 2: Custom Lao SMS Webhook Gateway (SMS_WEBHOOK_URL)
+    const smsWebhook = getCleanEnv('SMS_WEBHOOK_URL');
+    if (smsWebhook && internationalPhone) {
+      try {
+        const r = await fetch(smsWebhook, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            to: `+${internationalPhone}`,
+            phone: phoneNormalized,
+            code: otpCode,
+            message: messageText,
+            purpose,
+          }),
+        });
+        if (r.ok) return { delivered: true, via: 'sms_webhook', messageText };
+      } catch {
+        // fall through
+      }
+    }
+
+    // Provider 3: UltraMsg WhatsApp SMS OTP
+    const ultraInstance = getCleanEnv('ULTRAMSG_INSTANCE_ID');
+    const ultraToken = getCleanEnv('ULTRAMSG_TOKEN');
+    if (ultraInstance && ultraToken && internationalPhone) {
+      try {
+        const form = new URLSearchParams({
+          token: ultraToken,
+          to: `+${internationalPhone}`,
+          body: messageText,
+        });
+        const r = await fetch(
+          `https://api.ultramsg.com/${encodeURIComponent(ultraInstance)}/messages/chat`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: form.toString(),
+          }
+        );
+        if (r.ok) return { delivered: true, via: 'ultramsg', messageText };
+      } catch {
+        // fall through
+      }
+    }
+
+    return { delivered: false, via: 'in_app_preview', messageText };
+  }
+
+  app.post('/api/auth/otp/send', authRateLimiter, async (req, res) => {
+    if (!verifyMutationOrigin(req)) {
+      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
+      return;
+    }
+    const body = (req.body || {}) as {
+      phone?: unknown;
+      purpose?: unknown;
+      clientKnownRegistered?: unknown;
+    };
+    const phoneNormalized = normalizePhoneDigits(
+      typeof body.phone === 'string' ? body.phone : ''
+    );
+    const purpose: 'register' | 'forgot_password' =
+      body.purpose === 'forgot_password' ? 'forgot_password' : 'register';
+
+    if (!phoneNormalized || phoneNormalized.replace(/\D/g, '').length < 8) {
+      res.status(400).json({ error: 'ກະລຸນາປ້ອນເບີໂທລະສັບໃຫ້ຖືກຕ້ອງ (ຢ່າງໜ້ອຍ 8 ຕົວເລກ)' });
+      return;
+    }
+
+    if (isPhoneBlocked(phoneNormalized)) {
+      res.status(403).json({ error: BLOCKED_ACCOUNT_ERROR_LAO });
+      return;
+    }
+
+    if (purpose === 'forgot_password') {
+      const existingOnServer = findCustomerByNormalizedPhone(phoneNormalized);
+      const knownByClient = body.clientKnownRegistered === true;
+      if (!existingOnServer && !knownByClient) {
+        res.status(404).json({ error: 'ເບີໂທລະສັບນີ້ຍັງບໍ່ໄດ້ລົງທະບຽນ' });
+        return;
+      }
+    }
+
+    const otpCode = String(crypto.randomInt(100000, 1000000));
+    const now = Date.now();
+    const challengeToken = signOtpChallengeToken({
+      phone: phoneNormalized,
+      purpose,
+      codeHash: hashOtpCode(phoneNormalized, purpose, otpCode),
+      iat: now,
+      exp: now + OTP_TTL_MS,
+    });
+
+    const smsResult = await deliverLaoSmsOtp(phoneNormalized, otpCode, purpose);
+
+    res.json({
+      ok: true,
+      phone: phoneNormalized,
+      challengeToken,
+      expiresInSec: Math.round(OTP_TTL_MS / 1000),
+      smsDelivered: smsResult.delivered,
+      sentVia: smsResult.via,
+      message: smsResult.delivered
+        ? 'ສົ່ງລະຫັດ OTP ຜ່ານ SMS ໄປຍັງເບີໂທລະສັບຂອງທ່ານແລ້ວ (ໃຊ້ໄດ້ພາຍໃນ 5 ນາທີ)'
+        : 'ສ້າງລະຫັດ OTP ສຳເລັດແລ້ວ ກະລຸນານຳລະຫັດ OTP 6 ຕົວເລກມາປ້ອນຢືນຢັນ',
+      ...(smsResult.delivered
+        ? {}
+        : {
+            previewOtpCode: otpCode,
+            previewSmsText: smsResult.messageText,
+          }),
+    });
+  });
+
+  app.post('/api/auth/otp/verify', authRateLimiter, (req, res) => {
+    if (!verifyMutationOrigin(req)) {
+      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
+      return;
+    }
+    const body = (req.body || {}) as {
+      phone?: unknown;
+      code?: unknown;
+      challengeToken?: unknown;
+      purpose?: unknown;
+    };
+    const phoneNormalized = normalizePhoneDigits(
+      typeof body.phone === 'string' ? body.phone : ''
+    );
+    const code = typeof body.code === 'string' ? body.code : '';
+    const challengeToken =
+      typeof body.challengeToken === 'string' ? body.challengeToken : '';
+    const purpose: 'register' | 'forgot_password' =
+      body.purpose === 'forgot_password' ? 'forgot_password' : 'register';
+
+    const check = verifyOtpChallengeToken(challengeToken, phoneNormalized, purpose, code);
+    if (!check.ok) {
+      res.status(400).json({ error: check.error });
+      return;
+    }
+
+    res.json({
+      ok: true,
+      phone: phoneNormalized,
+      message: 'ຢືນຢັນລະຫັດ OTP ສຳເລັດແລ້ວ',
+    });
+  });
+
+  app.post('/api/auth/forgot-password/confirm', authRateLimiter, (req, res) => {
+    if (!verifyMutationOrigin(req)) {
+      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
+      return;
+    }
+    const body = (req.body || {}) as {
+      phone?: unknown;
+      code?: unknown;
+      challengeToken?: unknown;
+      newPassword?: unknown;
+      localFallbackProfile?: Record<string, unknown>;
+    };
+    const phoneNormalized = normalizePhoneDigits(
+      typeof body.phone === 'string' ? body.phone : ''
+    );
+    const code = typeof body.code === 'string' ? body.code : '';
+    const challengeToken =
+      typeof body.challengeToken === 'string' ? body.challengeToken : '';
+    const newPassword =
+      typeof body.newPassword === 'string' ? normalizePasswordInput(body.newPassword) : '';
+
+    if (!phoneNormalized || phoneNormalized.replace(/\D/g, '').length < 8) {
+      res.status(400).json({ error: 'ກະລຸນາປ້ອນເບີໂທລະສັບໃຫ້ຖືກຕ້ອງ' });
+      return;
+    }
+    if (newPassword.length < 6 || newPassword.length > 128) {
+      res.status(400).json({ error: 'ລະຫັດຜ່ານໃໝ່ຕ້ອງມີຢ່າງໜ້ອຍ 6 ຕົວອັກສອນ' });
+      return;
+    }
+
+    const check = verifyOtpChallengeToken(
+      challengeToken,
+      phoneNormalized,
+      'forgot_password',
+      code
+    );
+    if (!check.ok) {
+      res.status(400).json({ error: check.error });
+      return;
+    }
+
+    let record = findCustomerByNormalizedPhone(phoneNormalized);
+    const salt = crypto.randomBytes(16).toString('hex');
+    const hash = hashPasswordScrypt(newPassword, salt);
+    const now = Date.now();
+
+    if (record) {
+      record.passwordSalt = salt;
+      record.passwordHashHex = hash;
+      record.updatedAt = now;
+      savePersistentDb();
+    } else if (body.localFallbackProfile && typeof body.localFallbackProfile === 'object') {
+      const requestedId = sanitizeShortString(body.localFallbackProfile.customerId, 64);
+      const customerId =
+        requestedId && !persistentDb.customers[requestedId]
+          ? requestedId
+          : generateServerCustomerId();
+      record = {
+        customerId,
+        fullName:
+          sanitizeShortString(body.localFallbackProfile.fullName, 120) || 'Mini Shop Member',
+        phone: phoneNormalized,
+        phoneNormalized,
+        passwordSalt: salt,
+        passwordHashHex: hash,
+        otpVerified: true,
+        termsAccepted: true,
+        registeredAt:
+          sanitizeShortString(body.localFallbackProfile.registeredAt, 64) ||
+          new Date(now).toLocaleString('lo-LA'),
+        addresses: [],
+        bankAccounts: [],
+        accountState: {
+          cart: [],
+          welcomeCouponClaimed: false,
+          language: 'lo',
+          notifications: [],
+        },
+        updatedAt: now,
+      };
+      persistentDb.customers[customerId] = record;
+      savePersistentDb();
+    } else {
+      res.status(404).json({ error: 'ເບີໂທລະສັບນີ້ຍັງບໍ່ໄດ້ລົງທະບຽນ' });
+      return;
+    }
+
+    broadcastRealtimeEvent('customers_updated', { customerId: record.customerId });
+    res.json({
+      ok: true,
+      phone: phoneNormalized,
+      profile: toPublicCustomerProfile(record),
+      message: 'ປ່ຽນລະຫັດຜ່ານໃໝ່ສຳເລັດແລ້ວ ກະລຸນາເຂົ້າສູ່ລະບົບດ້ວຍລະຫັດຜ່ານໃໝ່',
+    });
   });
 
   // Admin Automatic Shipping Notification to Customer (WhatsApp API / SMS API + wa.me fallback)
@@ -6637,6 +7098,7 @@ export function createApiApp(): express.Express {
       message?: unknown;
       eventType?: unknown;
       orderId?: unknown;
+      applicationId?: unknown;
       customerId?: unknown;
       customerName?: unknown;
       customerPhone?: unknown;
@@ -6658,6 +7120,7 @@ export function createApiApp(): express.Express {
 
     const eventType = sanitizeShortString(body.eventType, 64);
     const orderId = sanitizeShortString(body.orderId, 64);
+    const applicationId = sanitizeShortString(body.applicationId, 64);
     const customerId = sanitizeShortString(body.customerId, 64);
     const customerName = sanitizeShortString(body.customerName, 120);
     const customerPhone = sanitizeShortString(body.customerPhone, 32);
@@ -6676,41 +7139,60 @@ export function createApiApp(): express.Express {
     const baseUrl = resolvePublicSiteBaseUrl(req);
     const now = Date.now();
     const isPaymentEvent =
-      (eventType === 'qr_payment_opened' || eventType === 'qr_payment_game_topup') &&
-      Boolean(orderId);
+      eventType === 'qr_payment_opened' || eventType === 'qr_payment_game_topup';
+    const isShopAppEvent = eventType === 'shop_application';
+    const isKycEvent = eventType === 'kyc_submitted';
+    const isSupportEvent = eventType === 'support_contact';
 
-    const targetTab =
-      eventType === 'kyc_submitted'
-        ? 'customers'
-        : eventType === 'shop_application'
-        ? 'shop_apps'
-        : eventType === 'support_contact'
-        ? 'chats'
-        : 'orders';
+    const entityType: EmailEntityType = isShopAppEvent
+      ? 'shop_application'
+      : isKycEvent
+      ? 'kyc'
+      : isSupportEvent
+      ? 'support'
+      : 'order';
 
-    const viewToken = signEmailActionToken({
-      action: 'view',
-      orderId: orderId || 'DASHBOARD',
-      tab: targetTab,
-      iat: now,
-      exp: now + EMAIL_ACTION_TTL_MS,
-    });
-    const viewUrl = `${baseUrl}/api/admin/email-action?token=${encodeURIComponent(viewToken)}`;
+    const targetTab = isKycEvent
+      ? 'customers'
+      : isShopAppEvent
+      ? 'shop_apps'
+      : isSupportEvent
+      ? 'chats'
+      : 'orders';
+
+    const targetEntityId = isShopAppEvent
+      ? applicationId || orderId || customerPhone || 'SHOP_APP'
+      : isKycEvent
+      ? customerId || orderId || 'KYC'
+      : isSupportEvent
+      ? customerId || orderId || 'SUPPORT'
+      : orderId || 'DASHBOARD';
+
+    // Strict Item 3 button rules:
+    // - QR Payment (qr_payment_opened / qr_payment_game_topup): ONLY [ອະນຸມັດ] & [ປະຕິເສດ] (NO view link)
+    // - Shop Application, KYC, Support: [ອະນຸມັດ], [ປະຕິເສດ], AND [ເບິ່ງລາຍລະອຽດເພີ່ມເຕີມ]
+    const shouldIncludeActionButtons =
+      (isPaymentEvent && Boolean(orderId)) ||
+      isShopAppEvent ||
+      isKycEvent ||
+      isSupportEvent;
 
     let approveUrl: string | undefined;
     let rejectUrl: string | undefined;
-    if (isPaymentEvent && orderId) {
+    if (shouldIncludeActionButtons) {
       const approveToken = signEmailActionToken({
         action: 'approve',
-        orderId,
-        tab: 'orders',
+        entityType,
+        orderId: targetEntityId,
+        tab: targetTab,
         iat: now,
         exp: now + EMAIL_ACTION_TTL_MS,
       });
       const rejectToken = signEmailActionToken({
         action: 'reject',
-        orderId,
-        tab: 'orders',
+        entityType,
+        orderId: targetEntityId,
+        tab: targetTab,
         iat: now,
         exp: now + EMAIL_ACTION_TTL_MS,
       });
@@ -6718,18 +7200,33 @@ export function createApiApp(): express.Express {
       rejectUrl = `${baseUrl}/api/admin/email-action?token=${encodeURIComponent(rejectToken)}`;
     }
 
+    let viewUrl: string | undefined;
+    if (!isPaymentEvent) {
+      const viewToken = signEmailActionToken({
+        action: 'view',
+        entityType,
+        orderId: targetEntityId,
+        tab: targetTab,
+        iat: now,
+        exp: now + EMAIL_ACTION_TTL_MS,
+      });
+      viewUrl = `${baseUrl}/api/admin/email-action?token=${encodeURIComponent(viewToken)}`;
+    }
+
     const plainWithLinks = [
       cleanMessage,
       '',
-      ...(approveUrl ? [`✅ อนุมัติทันที (Approve): ${approveUrl}`] : []),
-      ...(rejectUrl ? [`❌ ปฏิเสธทันที (Reject): ${rejectUrl}`] : []),
-      `🔎 ดูรายละเอียดบนเว็บไซต์ (เข้าหลังบ้านอัตโนมัติ): ${viewUrl}`,
+      ...(approveUrl ? [`✅ ອະນຸມັດທັນທີ: ${approveUrl}`] : []),
+      ...(rejectUrl ? [`❌ ປະຕິເສດທັນທີ: ${rejectUrl}`] : []),
+      ...(viewUrl
+        ? [`🔎 ເບິ່ງລາຍລະອຽດເພີ່ມເຕີມ (ເຂົ້າລະບົບແອັດມິນອັດຕະໂນມັດ): ${viewUrl}`]
+        : []),
     ].join('\n');
 
     const htmlBody = buildAdminActionEmailHtml({
       subject: cleanSubject,
       eventType,
-      orderId,
+      orderId: targetEntityId,
       customerName,
       customerId,
       customerPhone,
@@ -6739,7 +7236,7 @@ export function createApiApp(): express.Express {
       paymentAccountUsed,
       storeName,
       total: numericTotal,
-      paymentStatus,
+      paymentStatus: paymentStatus || 'ລໍຖ້າກວດສອບການຊຳລະເງິນ',
       timestamp,
       plainMessage: cleanMessage,
       approveUrl,
@@ -6751,12 +7248,13 @@ export function createApiApp(): express.Express {
       subject: cleanSubject,
       message: plainWithLinks,
       htmlBody,
-      viewUrl,
     };
+    if (viewUrl) forwardPayload.viewUrl = viewUrl;
     if (approveUrl) forwardPayload.approveUrl = approveUrl;
     if (rejectUrl) forwardPayload.rejectUrl = rejectUrl;
     if (eventType) forwardPayload.eventType = eventType;
     if (orderId) forwardPayload.orderId = orderId;
+    if (applicationId) forwardPayload.applicationId = applicationId;
     if (customerId) forwardPayload.customerId = customerId;
     if (customerName) forwardPayload.customerName = customerName;
     if (customerPhone) forwardPayload.customerPhone = customerPhone;

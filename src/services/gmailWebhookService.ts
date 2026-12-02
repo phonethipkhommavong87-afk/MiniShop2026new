@@ -5,6 +5,7 @@ export interface GmailWebhookPayload {
   message: string;
   eventType?: string;
   orderId?: string;
+  applicationId?: string;
   customerId?: string;
   customerName?: string;
   customerPhone?: string;
@@ -69,7 +70,7 @@ export function notifySupportContactWebhook(params: {
     `ເປີດເວັບ: https://www.minishoplaos.net`,
   ];
   return sendGmailWebhookNotification(
-    `🔔 [Mini Shop] ลูกค้าติดต่อศูนย์บริการ — ${params.customerName || 'ลูกค้า'}`,
+    `🔔 [Mini Shop] ລູກຄ້າຕິດຕໍ່ສູນບໍລິການ — ${params.customerName || 'ລູກຄ້າ'}`,
     lines.join('\n'),
     {
       eventType: 'support_contact',
@@ -107,8 +108,8 @@ export function notifyQrPaymentOpenedWebhook(params: {
   ];
   return sendGmailWebhookNotification(
     isGame
-      ? `💳 [Mini Shop] ลูกค้าเปิด QR เติมเกม ${formattedTotal} (${params.customerName})`
-      : `💳 [Mini Shop] ลูกค้าเปิด QR ชำระเงิน ${formattedTotal} #${params.orderId}`,
+      ? `💳 [Mini Shop] ລູກຄ້າເປີດ QR ເຕີມເກມ ${formattedTotal} (${params.customerName})`
+      : `💳 [Mini Shop] ລູກຄ້າເປີດ QR ຊຳລະເງິນ ${formattedTotal} #${params.orderId}`,
     lines.join('\n'),
     {
       eventType: isGame ? 'qr_payment_game_topup' : 'qr_payment_opened',
@@ -122,13 +123,14 @@ export function notifyQrPaymentOpenedWebhook(params: {
       paymentAccountUsed: params.paymentAccountUsed,
       storeName: params.storeName,
       total: params.total,
-      paymentStatus: 'รอตรวจสอบการชำระเงิน',
+      paymentStatus: 'ລໍຖ້າກວດສອບການຊຳລະເງິນ',
       timestamp: timeStr,
     }
   );
 }
 
 export function notifyShopApplicationWebhook(params: {
+  applicationId?: string;
   storeName: string;
   ownerFullName: string;
   phone: string;
@@ -137,10 +139,14 @@ export function notifyShopApplicationWebhook(params: {
   village: string;
   email?: string;
   productCategoryText?: string;
+  shopType?: 'general' | 'game_topup';
 }): Promise<boolean> {
   const timeStr = new Date().toLocaleString('lo-LA');
+  const shopTypeLabel =
+    params.shopType === 'game_topup' ? 'ຮ້ານເຕີມເກມ' : 'ຮ້ານຄ້າທົ່ວໄປ';
   const lines = [
-    `🏪 ຄຳຂໍສະໝັກເປີດຮ້ານຄ້າໃໝ່: ${params.storeName} (${params.ownerFullName})`,
+    `🏪 ຄຳຂໍສະໝັກເປີດ${shopTypeLabel}ໃໝ່: ${params.storeName} (${params.ownerFullName})`,
+    ...(params.applicationId ? [`ລະຫັດຄຳຂໍ: ${params.applicationId}`] : []),
     `ເບີໂທ: ${params.phone}`,
     `ປະເພດສິນຄ້າ: ${params.productCategoryText || '-'}`,
     `ອີເມວຮ້ານ: ${params.email || '-'}`,
@@ -149,10 +155,13 @@ export function notifyShopApplicationWebhook(params: {
     `ເປີດເວັບ: https://www.minishoplaos.net`,
   ];
   return sendGmailWebhookNotification(
-    `🏪 [Mini Shop] คำขอเปิดร้านค้าใหม่ — ${params.storeName}`,
+    `🏪 [Mini Shop] ຄຳຂໍສະໝັກເປີດ${shopTypeLabel}ໃໝ່ — ${params.storeName}`,
     lines.join('\n'),
     {
       eventType: 'shop_application',
+      applicationId: params.applicationId,
+      orderId: params.applicationId,
+      storeName: params.storeName,
       customerName: params.ownerFullName,
       customerPhone: params.phone,
       shippingBranch: `${params.village}, ${params.district}, ${params.province}`,
@@ -176,7 +185,7 @@ export function notifyKycSubmittedWebhook(params: {
     `ເປີດເວັບ: https://www.minishoplaos.net`,
   ];
   return sendGmailWebhookNotification(
-    `🪪 [Mini Shop] คำขอยืนยันตัวตน KYC ใหม่ — ${params.customerName} (${params.customerId})`,
+    `🪪 [Mini Shop] ຄຳຂໍຢືນຢັນຕົວຕົນ KYC ໃໝ່ — ${params.customerName} (${params.customerId})`,
     lines.join('\n'),
     {
       eventType: 'kyc_submitted',
