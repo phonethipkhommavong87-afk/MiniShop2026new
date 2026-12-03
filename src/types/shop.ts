@@ -159,6 +159,7 @@ export interface StoreProfile {
   bannerUrl?: string;
   shopType?: ShopType;
   shopCode?: string;
+  ownerEmail?: string;
   promotion?: StorePromotion;
   paused?: boolean;
   gamePaymentConfig?: GameTopUpPaymentConfig;

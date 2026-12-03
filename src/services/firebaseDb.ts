@@ -761,6 +761,16 @@ export async function saveOrderToCloud(
   }
 }
 
+// Cutoff timestamp (2026-12-02T23:37:10Z) for purging all pre-launch test order history
+// while preserving 100% of customer accounts, stores, products, and all new real orders after this moment.
+export const ORDER_HISTORY_PURGE_CUTOFF_TS = 1796254630000;
+
+export function isOrderAfterPurgeCutoff(order: Partial<OrderRecord> | null | undefined): boolean {
+  if (!order) return false;
+  const ts = typeof order.orderTimestamp === 'number' ? order.orderTimestamp : 0;
+  return ts >= ORDER_HISTORY_PURGE_CUTOFF_TS;
+}
+
 export async function deleteOrderFromCloud(orderId: string): Promise<void> {
   const safeId = sanitizeId(orderId, 'MS');
   const orderPath = `orders/${safeId}`;
@@ -768,6 +778,48 @@ export async function deleteOrderFromCloud(orderId: string): Promise<void> {
     await deleteDoc(doc(db, 'orders', safeId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, orderPath);
+  }
+}
+
+export async function deleteTestOrdersBeforeCutoffFromCloud(
+  cutoffTs: number = ORDER_HISTORY_PURGE_CUTOFF_TS
+): Promise<number> {
+  try {
+    const snap = await getDocs(collection(db, 'orders'));
+    let deleted = 0;
+    for (const docSnap of snap.docs) {
+      const d = docSnap.data();
+      const ts = typeof d?.orderTimestamp === 'number' ? d.orderTimestamp : 0;
+      if (ts < cutoffTs) {
+        try {
+          await deleteDoc(doc(db, 'orders', docSnap.id));
+          deleted += 1;
+        } catch {
+          // skip individual permission errors safely
+        }
+      }
+    }
+    return deleted;
+  } catch {
+    return 0;
+  }
+}
+
+export async function deleteAllOrdersFromCloud(): Promise<number> {
+  try {
+    const snap = await getDocs(collection(db, 'orders'));
+    let deleted = 0;
+    for (const docSnap of snap.docs) {
+      try {
+        await deleteDoc(doc(db, 'orders', docSnap.id));
+        deleted += 1;
+      } catch {
+        // skip individual errors safely
+      }
+    }
+    return deleted;
+  } catch {
+    return 0;
   }
 }
 
@@ -1274,13 +1326,15 @@ export function subscribeCloudRealtime(
     onSnapshot(
       ordersQuery,
       (snap) => {
-        const list: OrderRecord[] = snap.docs.map((docSnap) => {
-          const d = docSnap.data();
-          return {
-            ...(d as unknown as OrderRecord),
-            orderId: typeof d.orderId === 'string' ? d.orderId : docSnap.id,
-          };
-        });
+        const list: OrderRecord[] = snap.docs
+          .map((docSnap) => {
+            const d = docSnap.data();
+            return {
+              ...(d as unknown as OrderRecord),
+              orderId: typeof d.orderId === 'string' ? d.orderId : docSnap.id,
+            };
+          })
+          .filter((o) => isOrderAfterPurgeCutoff(o));
         list.sort((a, b) => (b.orderTimestamp || 0) - (a.orderTimestamp || 0));
         callbacks.onOrders(list);
       },

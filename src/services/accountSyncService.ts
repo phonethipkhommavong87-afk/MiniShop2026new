@@ -654,6 +654,19 @@ export async function pingCustomerPresenceOnServer(): Promise<{
   }
 }
 
+export async function adminClearAllOrdersOnServer(): Promise<{
+  ok: boolean;
+  clearedCount: number;
+}> {
+  const res = await fetch('/api/admin/orders/clear-all', {
+    method: 'POST',
+    credentials: 'include',
+    headers: getAdminAuthHeaders(true),
+    body: JSON.stringify({}),
+  });
+  return parseResponse<{ ok: boolean; clearedCount: number }>(res);
+}
+
 export async function adminBulkCustomersActionOnServer(payload: {
   action: 'block' | 'unblock' | 'delete';
   customerIds: string[];

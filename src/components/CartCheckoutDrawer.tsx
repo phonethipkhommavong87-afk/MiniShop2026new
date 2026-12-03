@@ -34,6 +34,7 @@ import {
   ProductSize,
   ProductVariant,
   SavedAddress,
+  StoreProfile,
 } from '../types/shop';
 import {
   TRANSLATIONS,
@@ -105,6 +106,7 @@ interface CartCheckoutDrawerProps {
   onGoHome?: () => void;
   cart: CartItem[];
   orders: OrderRecord[];
+  stores?: StoreProfile[];
   vouchers?: DiscountVoucher[];
   onClaimVoucher?: (code: string) => { ok: boolean; message: string; voucher?: DiscountVoucher };
   onUpdateQuantity: (
@@ -159,6 +161,7 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
   onGoHome,
   cart,
   orders,
+  stores = [],
   vouchers = [],
   onClaimVoucher,
   onUpdateQuantity,
@@ -324,6 +327,36 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
       return;
     }
     notifiedQrOrdersRef.current.add(pendingOrder.orderId);
+    const storeTargetsMap = new Map<
+      string,
+      { storeId?: string; storeName?: string; ownerEmail?: string; shopCode?: string }
+    >();
+    for (const item of pendingOrder.items || []) {
+      const matchedStore = stores.find(
+        (s) =>
+          (item.storeId && s.id === item.storeId) ||
+          (item.storeName &&
+            s.name.trim().toLowerCase() === item.storeName.trim().toLowerCase())
+      );
+      const resolvedStoreId = matchedStore?.id || item.storeId || '';
+      const resolvedStoreName = matchedStore?.name || item.storeName || '';
+      const resolvedOwnerEmail = matchedStore?.ownerEmail || '';
+      const resolvedShopCode = matchedStore?.shopCode || '';
+      const key =
+        resolvedStoreId || resolvedStoreName.toLowerCase() || resolvedOwnerEmail.toLowerCase();
+      if (!key) continue;
+      if (!storeTargetsMap.has(key)) {
+        storeTargetsMap.set(key, {
+          storeId: resolvedStoreId || undefined,
+          storeName: resolvedStoreName || undefined,
+          ownerEmail: resolvedOwnerEmail || undefined,
+          shopCode: resolvedShopCode || undefined,
+        });
+      }
+    }
+    const storeTargets = Array.from(storeTargetsMap.values());
+    const primaryTarget = storeTargets[0];
+
     void notifyQrPaymentOpenedWebhook({
       orderId: pendingOrder.orderId,
       itemsSummary: pendingOrder.itemsSummary,
@@ -337,8 +370,14 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
       paymentMethodLabel: pendingOrder.paymentMethodLabel,
       paymentAccountUsed: pendingOrder.paymentAccountUsed,
       mode: 'store',
+      storeId: primaryTarget?.storeId,
+      storeName: primaryTarget?.storeName,
+      storeOwnerEmail: primaryTarget?.ownerEmail,
+      shopCode: primaryTarget?.shopCode,
+      shopType: 'general',
+      storeTargets: storeTargets.length > 0 ? storeTargets : undefined,
     });
-  }, [open, step, pendingOrder, currentCustomer?.customerId]);
+  }, [open, step, pendingOrder, currentCustomer?.customerId, stores]);
 
   // 5-minute (300s) single-use QR countdown timer — pauses when paid, slip attached, or rejected by Admin
   useEffect(() => {

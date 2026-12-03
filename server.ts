@@ -506,8 +506,18 @@ function loadPersistentDb(): PersistentMiniShopDb {
         parsed.blockedPhones && typeof parsed.blockedPhones === 'object'
           ? parsed.blockedPhones
           : {},
-      orders:
-        parsed.orders && typeof parsed.orders === 'object' ? parsed.orders : {},
+      orders: (() => {
+        const ORDER_HISTORY_PURGE_CUTOFF_TS = 1796254630000;
+        if (!parsed.orders || typeof parsed.orders !== 'object') return {};
+        const kept: Record<string, Record<string, unknown>> = {};
+        for (const [oid, ord] of Object.entries(parsed.orders)) {
+          const ts = Number((ord as Record<string, unknown>)?.orderTimestamp || 0);
+          if (ts >= ORDER_HISTORY_PURGE_CUTOFF_TS) {
+            kept[oid] = ord as Record<string, unknown>;
+          }
+        }
+        return kept;
+      })(),
       shared:
         parsed.shared && typeof parsed.shared === 'object' ? parsed.shared : {},
       adminExpenses: Array.isArray(parsed.adminExpenses)
@@ -978,28 +988,69 @@ function verifyAdminToken(token: string | undefined): AdminSessionPayload | null
     // 2) Approved managed Admin or Shop Owner token
     if (typeof parsed.accountId === 'string' && parsed.accountId) {
       const managed = persistentDb.managedAdmins[parsed.accountId];
-      if (!managed || managed.status !== 'active') {
-        return null;
+      if (managed) {
+        if (managed.status !== 'active') {
+          return null;
+        }
+        return {
+          accountId: managed.id,
+          adminId: managed.adminId,
+          phoneNormalized: managed.phoneNormalized,
+          displayName: managed.displayName,
+          role: managed.role,
+          storeId: managed.role === 'shop_owner' ? managed.storeId : undefined,
+          storeName:
+            managed.role === 'shop_owner'
+              ? resolveStoreNameFromShared(managed.storeId) || managed.storeName
+              : undefined,
+          shopType:
+            managed.role === 'shop_owner'
+              ? managed.shopType || resolveStoreTypeFromShared(managed.storeId)
+              : undefined,
+          authMethod: 'password',
+          iat: parsed.iat,
+          exp: parsed.exp,
+        };
       }
-      return {
-        accountId: managed.id,
-        adminId: managed.adminId,
-        phoneNormalized: managed.phoneNormalized,
-        displayName: managed.displayName,
-        role: managed.role,
-        storeId: managed.role === 'shop_owner' ? managed.storeId : undefined,
-        storeName:
-          managed.role === 'shop_owner'
-            ? resolveStoreNameFromShared(managed.storeId) || managed.storeName
-            : undefined,
-        shopType:
-          managed.role === 'shop_owner'
-            ? managed.shopType || resolveStoreTypeFromShared(managed.storeId)
-            : undefined,
-        authMethod: 'password',
-        iat: parsed.iat,
-        exp: parsed.exp,
-      };
+
+      // Stateless HMAC-signed Store Owner token (e.g. Store Owner email magic-link or cold serverless container)
+      if (
+        parsed.role === 'shop_owner' &&
+        typeof parsed.storeId === 'string' &&
+        parsed.storeId.trim()
+      ) {
+        const cleanStoreId = parsed.storeId.trim();
+        const storeManaged = Object.values(persistentDb.managedAdmins).find(
+          (m) => m.role === 'shop_owner' && m.storeId === cleanStoreId
+        );
+        if (storeManaged && storeManaged.status !== 'active') {
+          return null;
+        }
+        return {
+          accountId: storeManaged?.id || parsed.accountId,
+          adminId: storeManaged?.adminId || parsed.adminId,
+          phoneNormalized: storeManaged?.phoneNormalized || parsed.phoneNormalized,
+          displayName:
+            storeManaged?.displayName ||
+            (typeof parsed.displayName === 'string' && parsed.displayName.trim()
+              ? parsed.displayName.trim()
+              : 'ເຈົ້າຂອງຮ້ານ'),
+          role: 'shop_owner',
+          storeId: cleanStoreId,
+          storeName:
+            resolveStoreNameFromShared(cleanStoreId) ||
+            storeManaged?.storeName ||
+            (typeof parsed.storeName === 'string' ? parsed.storeName : undefined),
+          shopType:
+            storeManaged?.shopType ||
+            resolveStoreTypeFromShared(cleanStoreId) ||
+            (parsed.shopType === 'game_topup' ? 'game_topup' : 'general'),
+          authMethod: 'password',
+          iat: parsed.iat,
+          exp: parsed.exp,
+        };
+      }
+      return null;
     }
 
     return null;
@@ -2442,6 +2493,7 @@ export function createApiApp(): express.Express {
       },
       logoUrl: logoUrl || undefined,
       bannerUrl: bannerUrl || undefined,
+      ownerEmail: email || undefined,
       isCustom: true,
     };
 
@@ -4869,6 +4921,24 @@ export function createApiApp(): express.Express {
     res.json({ ok: true, lastActiveAt: now, lastDevice: detectedDevice, isOnline: true });
   });
 
+  // Super Admin: Clear All Order History (keeps customers, stores, products, and game top-ups intact)
+  app.post('/api/admin/orders/clear-all', mutationFormLimiter, (req, res) => {
+    if (!verifyMutationOrigin(req)) {
+      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
+      return;
+    }
+    const adminSession = verifyAdminToken(extractAdminTokenFromReq(req));
+    if (!adminSession || adminSession.role !== 'super_admin') {
+      res.status(403).json({ error: 'ສະເພາະແອັດມິນຫຼັກເທົ່ານັ້ນທີ່ສາມາດລຶບປະຫວັດຄຳສັ່ງຊື້ທັງໝົດໄດ້' });
+      return;
+    }
+    const clearedCount = Object.keys(persistentDb.orders || {}).length;
+    persistentDb.orders = {};
+    savePersistentDb();
+    broadcastRealtimeEvent('orders_updated');
+    res.json({ ok: true, clearedCount });
+  });
+
   // Bulk Customer Operations (Block / Unblock / Password-Protected Bulk Delete)
   app.post('/api/admin/customers/bulk', mutationFormLimiter, (req, res) => {
     if (!verifyMutationOrigin(req)) {
@@ -6169,6 +6239,7 @@ export function createApiApp(): express.Express {
       },
       logoUrl: existing.logoUrl || undefined,
       bannerUrl: existing.bannerUrl || undefined,
+      ownerEmail: existing.email || undefined,
       isCustom: true,
     };
 
@@ -6619,13 +6690,21 @@ export function createApiApp(): express.Express {
     return normalized;
   }
 
-  type EmailEntityType = 'order' | 'shop_application' | 'kyc' | 'support';
+  type EmailEntityType = 'order' | 'shop_application' | 'kyc' | 'support' | 'store_chat';
 
   interface EmailActionTokenPayload {
     action: 'approve' | 'reject' | 'view';
     entityType?: EmailEntityType;
     orderId: string;
     tab?: string;
+    recipientRole?: 'super_admin' | 'shop_owner';
+    storeId?: string;
+    storeName?: string;
+    shopCode?: string;
+    shopType?: 'general' | 'game_topup';
+    accountId?: string;
+    ownerDisplayName?: string;
+    ownerPhone?: string;
     iat: number;
     exp: number;
   }
@@ -6668,7 +6747,8 @@ export function createApiApp(): express.Express {
         parsed.entityType === 'order' ||
         parsed.entityType === 'shop_application' ||
         parsed.entityType === 'kyc' ||
-        parsed.entityType === 'support'
+        parsed.entityType === 'support' ||
+        parsed.entityType === 'store_chat'
           ? parsed.entityType
           : 'order';
       return {
@@ -6676,6 +6756,21 @@ export function createApiApp(): express.Express {
         entityType: validEntity,
         orderId: parsed.orderId,
         tab: typeof parsed.tab === 'string' ? parsed.tab : undefined,
+        recipientRole:
+          parsed.recipientRole === 'shop_owner' ? 'shop_owner' : 'super_admin',
+        storeId: typeof parsed.storeId === 'string' ? parsed.storeId : undefined,
+        storeName: typeof parsed.storeName === 'string' ? parsed.storeName : undefined,
+        shopCode: typeof parsed.shopCode === 'string' ? parsed.shopCode : undefined,
+        shopType:
+          parsed.shopType === 'game_topup'
+            ? 'game_topup'
+            : parsed.shopType === 'general'
+            ? 'general'
+            : undefined,
+        accountId: typeof parsed.accountId === 'string' ? parsed.accountId : undefined,
+        ownerDisplayName:
+          typeof parsed.ownerDisplayName === 'string' ? parsed.ownerDisplayName : undefined,
+        ownerPhone: typeof parsed.ownerPhone === 'string' ? parsed.ownerPhone : undefined,
         iat: typeof parsed.iat === 'number' ? parsed.iat : 0,
         exp: parsed.exp,
       };
@@ -6703,6 +6798,7 @@ export function createApiApp(): express.Express {
     approveUrl?: string;
     rejectUrl?: string;
     viewUrl?: string;
+    isStoreOwnerRecipient?: boolean;
   }): string {
     const isPaymentEvent =
       params.eventType === 'qr_payment_opened' ||
@@ -6711,6 +6807,7 @@ export function createApiApp(): express.Express {
     const isShopApp = params.eventType === 'shop_application';
     const isKyc = params.eventType === 'kyc_submitted';
     const isSupport = params.eventType === 'support_contact';
+    const isStoreChat = params.eventType === 'store_chat_opened';
     const isPaymentApproved = params.eventType === 'payment_approved';
     const isPaymentRejected = params.eventType === 'payment_rejected';
     const isOrderStageUpdated = params.eventType === 'order_stage_updated';
@@ -6721,9 +6818,15 @@ export function createApiApp(): express.Express {
       typeof params.total === 'number' && params.total > 0
         ? `₭${Math.round(params.total).toLocaleString('en-US')}`
         : '-';
-    const headerTitle = isPaymentEvent
+    const headerTitle = isStoreChat
+      ? `ລູກຄ້າແຊັດຫາຮ້ານ ${params.storeName || 'ຂອງທ່ານ'}`
+      : isPaymentEvent
       ? isGame
-        ? 'ແຈ້ງເຕືອນຊຳລະເງິນ QR — ຮ້ານເຕີມເກມ'
+        ? params.isStoreOwnerRecipient
+          ? `ອໍເດີ້ເຕີມເກມໃໝ່ — ${params.storeName || 'ຮ້ານຂອງທ່ານ'}`
+          : 'ແຈ້ງເຕືອນຊຳລະເງິນ QR — ຮ້ານເຕີມເກມ'
+        : params.isStoreOwnerRecipient
+        ? `ອໍເດີ້ສັ່ງຊື້ໃໝ່ — ${params.storeName || 'ຮ້ານຂອງທ່ານ'}`
         : 'ແຈ້ງເຕືອນຊຳລະເງິນ QR — ຮ້ານຄ້າ MiniShop'
       : isShopApp
       ? 'ຄຳຂໍສະໝັກເປີດຮ້ານຄ້າ / ຮ້ານເຕີມເກມໃໝ່'
@@ -6785,9 +6888,16 @@ export function createApiApp(): express.Express {
         </div>
       `;
 
-    // Button rules strictly separated by notification type:
-    // - QR payment: ONLY [ອະນຸມັດ] and [ປະຕິເສດ] (no View Details link)
-    // - Shop application, KYC, Support: [ອະນຸມັດ], [ປະຕິເສດ], AND [ເບິ່ງລາຍລະອຽດ]
+    const viewButtonLabel = isStoreChat
+      ? '💬 ເຂົ້າສູ່ເວັບໄຊຕອບແຊັດລູກຄ້າ'
+      : params.isStoreOwnerRecipient
+      ? '🔎 ເຂົ້າສູ່ເວັບໄຊເບິ່ງລາຍລະອຽດ'
+      : '🔎 ເບິ່ງລາຍລະອຽດເພີ່ມເຕີມ';
+
+    const showViewButton = Boolean(
+      params.viewUrl && (params.isStoreOwnerRecipient || !isPaymentEvent)
+    );
+
     const actionButtonsHtml = `
       ${
         params.approveUrl && params.rejectUrl
@@ -6798,27 +6908,35 @@ export function createApiApp(): express.Express {
           : ''
       }
       ${
-        params.viewUrl && !isPaymentEvent
+        showViewButton && params.viewUrl
           ? `<div style="margin-top:10px;text-align:center;">
-              <a href="${escapeEmailHtml(params.viewUrl)}" style="display:inline-block;background:#0284C7;color:#FFFFFF;text-decoration:none;font-weight:700;font-size:13px;padding:11px 22px;border-radius:10px;margin:4px;">🔎 ເບິ່ງລາຍລະອຽດເພີ່ມເຕີມ</a>
+              <a href="${escapeEmailHtml(params.viewUrl)}" style="display:inline-block;background:#0284C7;color:#FFFFFF;text-decoration:none;font-weight:700;font-size:13px;padding:11px 22px;border-radius:10px;margin:4px;">${viewButtonLabel}</a>
             </div>`
           : ''
       }
     `;
+
+    const topBadgeText = params.isStoreOwnerRecipient
+      ? `MINISHOP LAOS · ແຈ້ງເຕືອນເຈົ້າຂອງຮ້ານ (${escapeEmailHtml(params.storeName || 'Shop Owner')})`
+      : 'MINISHOP LAOS · ແຈ້ງເຕືອນລະບົບແອັດມິນ';
+
+    const footerNoteText = params.isStoreOwnerRecipient
+      ? 'ລິ້ງປອດໄພພ້ອມ Secure Token ມີອາຍຸ 24 ຊົ່ວໂມງ ສຳລັບເຈົ້າຂອງຮ້ານນີ້ເທົ່ານັ້ນ (ກົດອະນຸມັດ/ປະຕິເສດ ຫຼື ເປີດເວັບເພື່ອອັບເດດສະຖານະທັນທີ)'
+      : 'ລິ້ງປອດໄພພ້ອມ Secure Token ມີອາຍຸ 24 ຊົ່ວໂມງ ສຳລັບແອັດມິນ MiniShop ເທົ່ານັ້ນ (ກະລຸນາຢ່າສົ່ງຕໍ່ອີເມວນີ້)';
 
     return `<!doctype html>
 <html lang="lo">
 <body style="margin:0;padding:16px;background:#EFF6FF;font-family:'Noto Sans Lao',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
   <div style="max-width:560px;margin:0 auto;background:#FFFFFF;border-radius:18px;border:1px solid #BAE6FD;overflow:hidden;box-shadow:0 8px 24px rgba(2,132,199,0.12);">
     <div style="background:linear-gradient(135deg,#0284C7,#1D4ED8);padding:18px 20px;color:#FFFFFF;">
-      <div style="font-size:12px;opacity:0.9;font-weight:700;letter-spacing:0.4px;">MINISHOP LAOS · ແຈ້ງເຕືອນລະບົບແອັດມິນ</div>
+      <div style="font-size:12px;opacity:0.9;font-weight:700;letter-spacing:0.4px;">${topBadgeText}</div>
       <div style="font-size:17px;font-weight:800;margin-top:4px;">${escapeEmailHtml(headerTitle)}</div>
     </div>
     <div style="padding:16px 20px 22px 20px;">
       ${fourDetailsHtml}
       ${actionButtonsHtml}
       <div style="margin-top:18px;padding-top:12px;border-top:1px solid #E2E8F0;font-size:11px;color:#64748B;text-align:center;">
-        ລິ້ງປອດໄພພ້ອມ Secure Token ມີອາຍຸ 24 ຊົ່ວໂມງ ສຳລັບແອັດມິນ MiniShop ເທົ່ານັ້ນ (ກະລຸນາຢ່າສົ່ງຕໍ່ອີເມວນີ້)
+        ${footerNoteText}
       </div>
     </div>
   </div>
@@ -6826,7 +6944,7 @@ export function createApiApp(): express.Express {
 </html>`;
   }
 
-  // One-Click Admin Action & Auto-Login Magic Link from Gmail (Orders, Shop Applications, KYC, Support)
+  // One-Click Admin & Store Owner Action + Auto-Login Magic Link from Gmail (Orders, Store Chat, Shop Applications, KYC, Support)
   app.get('/api/admin/email-action', (req, res) => {
     const rawToken = typeof req.query.token === 'string' ? req.query.token : '';
     const parsed = verifyEmailActionToken(rawToken);
@@ -6845,16 +6963,43 @@ export function createApiApp(): express.Express {
 
     const authCfg = getSingleAuthorizedAdmin();
     const now = Date.now();
-    const adminPayload: AdminSessionPayload = {
-      accountId: 'super_admin',
-      adminId: authCfg.adminId,
-      phoneNormalized: authCfg.phoneNormalized,
-      displayName: 'Admin',
-      role: 'super_admin',
-      authMethod: 'password',
-      iat: now,
-      exp: now + ADMIN_SESSION_TTL_MS,
-    };
+    let adminPayload: AdminSessionPayload;
+
+    if (parsed.recipientRole === 'shop_owner' && parsed.storeId) {
+      const matchedManaged =
+        (parsed.accountId && persistentDb.managedAdmins[parsed.accountId]) ||
+        Object.values(persistentDb.managedAdmins).find(
+          (m) => m.role === 'shop_owner' && m.storeId === parsed.storeId
+        );
+      adminPayload = {
+        accountId: matchedManaged?.id || parsed.accountId || `shop-magic-${parsed.storeId}`,
+        adminId: matchedManaged?.adminId || parsed.shopCode || 'SHOP-OWNER',
+        phoneNormalized: matchedManaged?.phoneNormalized || parsed.ownerPhone || '0200000000',
+        displayName:
+          matchedManaged?.displayName ||
+          parsed.ownerDisplayName ||
+          parsed.storeName ||
+          'ເຈົ້າຂອງຮ້ານ',
+        role: 'shop_owner',
+        storeId: matchedManaged?.storeId || parsed.storeId,
+        storeName: matchedManaged?.storeName || parsed.storeName,
+        shopType: matchedManaged?.shopType || parsed.shopType || 'general',
+        authMethod: 'password',
+        iat: now,
+        exp: now + ADMIN_SESSION_TTL_MS,
+      };
+    } else {
+      adminPayload = {
+        accountId: 'super_admin',
+        adminId: authCfg.adminId,
+        phoneNormalized: authCfg.phoneNormalized,
+        displayName: 'Admin',
+        role: 'super_admin',
+        authMethod: 'password',
+        iat: now,
+        exp: now + ADMIN_SESSION_TTL_MS,
+      };
+    }
     const signedSessionToken = signAdminToken(adminPayload);
     res.setHeader(
       'Set-Cookie',
@@ -7516,6 +7661,7 @@ export function createApiApp(): express.Express {
       eventType?: unknown;
       orderId?: unknown;
       applicationId?: unknown;
+      sessionId?: unknown;
       customerId?: unknown;
       customerName?: unknown;
       customerPhone?: unknown;
@@ -7523,7 +7669,12 @@ export function createApiApp(): express.Express {
       shippingBranch?: unknown;
       paymentMethodLabel?: unknown;
       paymentAccountUsed?: unknown;
+      storeId?: unknown;
       storeName?: unknown;
+      storeOwnerEmail?: unknown;
+      shopCode?: unknown;
+      shopType?: unknown;
+      storeTargets?: unknown;
       total?: unknown;
       paymentStatus?: unknown;
       timestamp?: unknown;
@@ -7538,6 +7689,7 @@ export function createApiApp(): express.Express {
     const eventType = sanitizeShortString(body.eventType, 64);
     const orderId = sanitizeShortString(body.orderId, 64);
     const applicationId = sanitizeShortString(body.applicationId, 64);
+    const sessionId = sanitizeShortString(body.sessionId, 120);
     const customerId = sanitizeShortString(body.customerId, 64);
     const customerName = sanitizeShortString(body.customerName, 120);
     const customerPhone = sanitizeShortString(body.customerPhone, 32);
@@ -7545,7 +7697,16 @@ export function createApiApp(): express.Express {
     const shippingBranch = sanitizeShortString(body.shippingBranch, 240);
     const paymentMethodLabel = sanitizeShortString(body.paymentMethodLabel, 120);
     const paymentAccountUsed = sanitizeShortString(body.paymentAccountUsed, 240);
+    const storeId = sanitizeShortString(body.storeId, 100);
     const storeName = sanitizeShortString(body.storeName, 120);
+    const bodyStoreOwnerEmail = sanitizeShortString(body.storeOwnerEmail, 160).toLowerCase();
+    const bodyShopCode = sanitizeShortString(body.shopCode, 64);
+    const bodyShopType: 'general' | 'game_topup' | undefined =
+      body.shopType === 'game_topup'
+        ? 'game_topup'
+        : body.shopType === 'general'
+        ? 'general'
+        : undefined;
     const paymentStatus = sanitizeShortString(body.paymentStatus, 64);
     const timestamp = sanitizeShortString(body.timestamp, 64);
     const numericTotal =
@@ -7557,13 +7718,16 @@ export function createApiApp(): express.Express {
     const now = Date.now();
     const isPaymentEvent =
       eventType === 'qr_payment_opened' || eventType === 'qr_payment_game_topup';
+    const isStoreChatEvent = eventType === 'store_chat_opened';
     const isShopAppEvent = eventType === 'shop_application';
     const isKycEvent = eventType === 'kyc_submitted';
     const isKycStatusEvent =
       eventType === 'kyc_approved' || eventType === 'kyc_rejected';
     const isSupportEvent = eventType === 'support_contact';
 
-    const entityType: EmailEntityType = isShopAppEvent
+    const entityType: EmailEntityType = isStoreChatEvent
+      ? 'store_chat'
+      : isShopAppEvent
       ? 'shop_application'
       : isKycEvent || isKycStatusEvent
       ? 'kyc'
@@ -7576,11 +7740,13 @@ export function createApiApp(): express.Express {
         ? 'customers'
         : isShopAppEvent
         ? 'shop_apps'
-        : isSupportEvent
+        : isSupportEvent || isStoreChatEvent
         ? 'chats'
         : 'orders';
 
-    const targetEntityId = isShopAppEvent
+    const targetEntityId = isStoreChatEvent
+      ? sessionId || orderId || storeId || 'STORE_CHAT'
+      : isShopAppEvent
       ? applicationId || orderId || customerPhone || 'SHOP_APP'
       : isKycEvent
       ? customerId || orderId || 'KYC'
@@ -7588,101 +7754,161 @@ export function createApiApp(): express.Express {
       ? customerId || orderId || 'SUPPORT'
       : orderId || 'DASHBOARD';
 
-    // Strict Item 3 button rules:
-    // - QR Payment (qr_payment_opened / qr_payment_game_topup): ONLY [ອະນຸມັດ] & [ປະຕິເສດ] (NO view link)
-    // - Shop Application, KYC, Support: [ອະນຸມັດ], [ປະຕິເສດ], AND [ເບິ່ງລາຍລະອຽດເພີ່ມເຕີມ]
-    const shouldIncludeActionButtons =
-      (isPaymentEvent && Boolean(orderId)) ||
-      isShopAppEvent ||
-      isKycEvent ||
-      isSupportEvent;
+    const isValidEmail = (em?: string): em is string =>
+      Boolean(em && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em.trim()));
 
-    let approveUrl: string | undefined;
-    let rejectUrl: string | undefined;
-    if (shouldIncludeActionButtons) {
-      const approveToken = signEmailActionToken({
-        action: 'approve',
-        entityType,
-        orderId: targetEntityId,
-        tab: targetTab,
-        iat: now,
-        exp: now + EMAIL_ACTION_TTL_MS,
-      });
-      const rejectToken = signEmailActionToken({
-        action: 'reject',
-        entityType,
-        orderId: targetEntityId,
-        tab: targetTab,
-        iat: now,
-        exp: now + EMAIL_ACTION_TTL_MS,
-      });
-      approveUrl = `${baseUrl}/api/admin/email-action?token=${encodeURIComponent(approveToken)}`;
-      rejectUrl = `${baseUrl}/api/admin/email-action?token=${encodeURIComponent(rejectToken)}`;
+    interface ResolvedStoreOwnerTarget {
+      email: string;
+      storeId: string;
+      storeName: string;
+      shopCode?: string;
+      shopType: 'general' | 'game_topup';
+      accountId?: string;
+      ownerDisplayName?: string;
+      ownerPhone?: string;
     }
 
-    let viewUrl: string | undefined;
-    if (!isPaymentEvent) {
-      const viewToken = signEmailActionToken({
-        action: 'view',
-        entityType,
-        orderId: targetEntityId,
-        tab: targetTab,
-        iat: now,
-        exp: now + EMAIL_ACTION_TTL_MS,
+    const resolvedStoreOwners: ResolvedStoreOwnerTarget[] = [];
+    const seenOwnerKeys = new Set<string>();
+
+    const tryAddStoreOwner = (candidate: {
+      storeId?: string;
+      storeName?: string;
+      ownerEmail?: string;
+      shopCode?: string;
+      shopType?: 'general' | 'game_topup';
+    }) => {
+      const cStoreId = sanitizeShortString(candidate.storeId, 100);
+      const cStoreName = sanitizeShortString(candidate.storeName, 120);
+      const cEmailRaw = sanitizeShortString(candidate.ownerEmail, 160).toLowerCase();
+
+      const matchedAdmin = Object.values(persistentDb.managedAdmins || {}).find(
+        (m) =>
+          m.role === 'shop_owner' &&
+          ((cStoreId && m.storeId === cStoreId) ||
+            (cStoreName &&
+              m.storeName &&
+              m.storeName.trim().toLowerCase() === cStoreName.trim().toLowerCase()))
+      );
+      const matchedApp = Object.values(persistentDb.shopApplications || {}).find(
+        (a) =>
+          a.status === 'approved' &&
+          ((cStoreId && a.approvedStoreId === cStoreId) ||
+            (cStoreName &&
+              a.storeName &&
+              a.storeName.trim().toLowerCase() === cStoreName.trim().toLowerCase()))
+      );
+      const sharedStores = Array.isArray(persistentDb.shared.stores)
+        ? (persistentDb.shared.stores as Array<Record<string, unknown>>)
+        : [];
+      const matchedSharedStore = sharedStores.find(
+        (s) =>
+          s &&
+          ((cStoreId && s.id === cStoreId) ||
+            (cStoreName &&
+              typeof s.name === 'string' &&
+              s.name.trim().toLowerCase() === cStoreName.trim().toLowerCase()))
+      );
+
+      const finalEmail = [
+        matchedAdmin?.email,
+        matchedApp?.email,
+        typeof matchedSharedStore?.ownerEmail === 'string'
+          ? matchedSharedStore.ownerEmail
+          : undefined,
+        cEmailRaw,
+      ]
+        .map((e) => (typeof e === 'string' ? e.trim().toLowerCase() : ''))
+        .find((e) => isValidEmail(e));
+
+      const finalStoreId =
+        matchedAdmin?.storeId ||
+        matchedApp?.approvedStoreId ||
+        (typeof matchedSharedStore?.id === 'string' ? matchedSharedStore.id : '') ||
+        cStoreId;
+
+      if (!finalEmail || !finalStoreId) return;
+      const dedupeKey = `${finalEmail}|${finalStoreId}`;
+      if (seenOwnerKeys.has(dedupeKey)) return;
+      seenOwnerKeys.add(dedupeKey);
+
+      resolvedStoreOwners.push({
+        email: finalEmail,
+        storeId: finalStoreId,
+        storeName:
+          matchedAdmin?.storeName ||
+          matchedApp?.storeName ||
+          (typeof matchedSharedStore?.name === 'string' ? matchedSharedStore.name : '') ||
+          cStoreName ||
+          'ຮ້ານຄ້າ MiniShop',
+        shopCode:
+          matchedAdmin?.shopCode ||
+          matchedAdmin?.adminId ||
+          matchedApp?.approvedShopCode ||
+          (typeof matchedSharedStore?.shopCode === 'string'
+            ? matchedSharedStore.shopCode
+            : undefined) ||
+          sanitizeShortString(candidate.shopCode, 64) ||
+          undefined,
+        shopType:
+          matchedAdmin?.shopType === 'game_topup' ||
+          matchedApp?.shopType === 'game_topup' ||
+          matchedSharedStore?.shopType === 'game_topup' ||
+          candidate.shopType === 'game_topup'
+            ? 'game_topup'
+            : 'general',
+        accountId: matchedAdmin?.id || matchedApp?.approvedAdminAccountId,
+        ownerDisplayName: matchedAdmin?.displayName || matchedApp?.ownerFullName,
+        ownerPhone: matchedAdmin?.phoneNormalized || matchedApp?.phone,
       });
-      viewUrl = `${baseUrl}/api/admin/email-action?token=${encodeURIComponent(viewToken)}`;
-    }
-
-    const plainWithLinks = [
-      cleanMessage,
-      '',
-      ...(approveUrl ? [`✅ ອະນຸມັດທັນທີ: ${approveUrl}`] : []),
-      ...(rejectUrl ? [`❌ ປະຕິເສດທັນທີ: ${rejectUrl}`] : []),
-      ...(viewUrl
-        ? [`🔎 ເບິ່ງລາຍລະອຽດເພີ່ມເຕີມ (ເຂົ້າລະບົບແອັດມິນອັດຕະໂນມັດ): ${viewUrl}`]
-        : []),
-    ].join('\n');
-
-    const htmlBody = buildAdminActionEmailHtml({
-      subject: cleanSubject,
-      eventType,
-      orderId: targetEntityId,
-      customerName,
-      customerId,
-      customerPhone,
-      itemsSummary,
-      shippingBranch,
-      paymentMethodLabel,
-      paymentAccountUsed,
-      storeName,
-      total: numericTotal,
-      paymentStatus: paymentStatus || 'ລໍຖ້າກວດສອບການຊຳລະເງິນ',
-      timestamp,
-      plainMessage: cleanMessage,
-      approveUrl,
-      rejectUrl,
-      viewUrl,
-    });
-
-    const forwardPayload: Record<string, unknown> = {
-      subject: cleanSubject,
-      message: plainWithLinks,
-      htmlBody,
     };
-    if (viewUrl) forwardPayload.viewUrl = viewUrl;
-    if (approveUrl) forwardPayload.approveUrl = approveUrl;
-    if (rejectUrl) forwardPayload.rejectUrl = rejectUrl;
-    if (eventType) forwardPayload.eventType = eventType;
-    if (orderId) forwardPayload.orderId = orderId;
-    if (applicationId) forwardPayload.applicationId = applicationId;
-    if (customerId) forwardPayload.customerId = customerId;
-    if (customerName) forwardPayload.customerName = customerName;
-    if (customerPhone) forwardPayload.customerPhone = customerPhone;
-    if (itemsSummary) forwardPayload.itemsSummary = itemsSummary;
-    if (shippingBranch) forwardPayload.shippingBranch = shippingBranch;
-    if (numericTotal !== null) forwardPayload.total = numericTotal;
-    if (paymentStatus) forwardPayload.paymentStatus = paymentStatus;
-    if (timestamp) forwardPayload.timestamp = timestamp;
+
+    if (isPaymentEvent || isStoreChatEvent) {
+      if (Array.isArray(body.storeTargets)) {
+        for (const t of body.storeTargets.slice(0, 10)) {
+          if (t && typeof t === 'object') {
+            const rec = t as Record<string, unknown>;
+            tryAddStoreOwner({
+              storeId: typeof rec.storeId === 'string' ? rec.storeId : undefined,
+              storeName: typeof rec.storeName === 'string' ? rec.storeName : undefined,
+              ownerEmail: typeof rec.ownerEmail === 'string' ? rec.ownerEmail : undefined,
+              shopCode: typeof rec.shopCode === 'string' ? rec.shopCode : undefined,
+              shopType:
+                rec.shopType === 'game_topup'
+                  ? 'game_topup'
+                  : rec.shopType === 'general'
+                  ? 'general'
+                  : undefined,
+            });
+          }
+        }
+      }
+      if (storeId || storeName || bodyStoreOwnerEmail) {
+        tryAddStoreOwner({
+          storeId,
+          storeName,
+          ownerEmail: bodyStoreOwnerEmail,
+          shopCode: bodyShopCode,
+          shopType: bodyShopType || (eventType === 'qr_payment_game_topup' ? 'game_topup' : 'general'),
+        });
+      }
+      if (orderId && isSafeObjectKey(orderId) && persistentDb.orders[orderId]) {
+        const storedOrd = persistentDb.orders[orderId] as Record<string, unknown>;
+        const items = Array.isArray(storedOrd.items)
+          ? (storedOrd.items as Array<Record<string, unknown>>)
+          : [];
+        for (const it of items) {
+          if (it && (typeof it.storeId === 'string' || typeof it.storeName === 'string')) {
+            tryAddStoreOwner({
+              storeId: typeof it.storeId === 'string' ? it.storeId : undefined,
+              storeName: typeof it.storeName === 'string' ? it.storeName : undefined,
+              shopType:
+                storedOrd.orderType === 'game_topup' ? 'game_topup' : 'general',
+            });
+          }
+        }
+      }
+    }
 
     const webhookUrl = getCleanEnv('GMAIL_WEBHOOK_URL') || DEFAULT_GMAIL_WEBHOOK_URL;
     const callmebotPhone = getCleanEnv('CALLMEBOT_PHONE');
@@ -7690,36 +7916,271 @@ export function createApiApp(): express.Express {
     const telegramToken = getCleanEnv('TELEGRAM_BOT_TOKEN');
     const telegramChatId = getCleanEnv('TELEGRAM_CHAT_ID');
 
-    const combinedText = `${cleanSubject}\n\n${plainWithLinks}`;
+    const postToGmailWebhook = async (payload: Record<string, unknown>): Promise<boolean> => {
+      try {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 12000);
+        try {
+          const upstream = await fetch(webhookUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify(payload),
+            redirect: 'follow',
+            signal: controller.signal,
+          });
+          return upstream.ok;
+        } finally {
+          clearTimeout(timeout);
+        }
+      } catch {
+        return false;
+      }
+    };
 
     const tasks: Array<Promise<boolean>> = [];
 
-    // 1. Primary Gmail Apps Script Webhook
-    tasks.push(
-      (async () => {
-        try {
-          const controller = new AbortController();
-          const timeout = setTimeout(() => controller.abort(), 12000);
-          try {
-            const upstream = await fetch(webhookUrl, {
-              method: 'POST',
-              headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-              body: JSON.stringify(forwardPayload),
-              redirect: 'follow',
-              signal: controller.signal,
-            });
-            return upstream.ok;
-          } finally {
-            clearTimeout(timeout);
-          }
-        } catch {
-          return false;
-        }
-      })()
-    );
+    // A) Dedicated Store Owner Email Notifications (1: Order/QR Payment, 2: Store Live Chat)
+    for (const ownerTarget of resolvedStoreOwners) {
+      let ownerApproveUrl: string | undefined;
+      let ownerRejectUrl: string | undefined;
+      if (isPaymentEvent && Boolean(orderId)) {
+        const ownerApproveToken = signEmailActionToken({
+          action: 'approve',
+          entityType: 'order',
+          orderId: targetEntityId,
+          tab: 'orders',
+          recipientRole: 'shop_owner',
+          storeId: ownerTarget.storeId,
+          storeName: ownerTarget.storeName,
+          shopCode: ownerTarget.shopCode,
+          shopType: ownerTarget.shopType,
+          accountId: ownerTarget.accountId,
+          ownerDisplayName: ownerTarget.ownerDisplayName,
+          ownerPhone: ownerTarget.ownerPhone,
+          iat: now,
+          exp: now + EMAIL_ACTION_TTL_MS,
+        });
+        const ownerRejectToken = signEmailActionToken({
+          action: 'reject',
+          entityType: 'order',
+          orderId: targetEntityId,
+          tab: 'orders',
+          recipientRole: 'shop_owner',
+          storeId: ownerTarget.storeId,
+          storeName: ownerTarget.storeName,
+          shopCode: ownerTarget.shopCode,
+          shopType: ownerTarget.shopType,
+          accountId: ownerTarget.accountId,
+          ownerDisplayName: ownerTarget.ownerDisplayName,
+          ownerPhone: ownerTarget.ownerPhone,
+          iat: now,
+          exp: now + EMAIL_ACTION_TTL_MS,
+        });
+        ownerApproveUrl = `${baseUrl}/api/admin/email-action?token=${encodeURIComponent(ownerApproveToken)}`;
+        ownerRejectUrl = `${baseUrl}/api/admin/email-action?token=${encodeURIComponent(ownerRejectToken)}`;
+      }
+
+      const ownerViewToken = signEmailActionToken({
+        action: 'view',
+        entityType: isStoreChatEvent ? 'store_chat' : 'order',
+        orderId: targetEntityId,
+        tab: isStoreChatEvent ? 'chats' : 'orders',
+        recipientRole: 'shop_owner',
+        storeId: ownerTarget.storeId,
+        storeName: ownerTarget.storeName,
+        shopCode: ownerTarget.shopCode,
+        shopType: ownerTarget.shopType,
+        accountId: ownerTarget.accountId,
+        ownerDisplayName: ownerTarget.ownerDisplayName,
+        ownerPhone: ownerTarget.ownerPhone,
+        iat: now,
+        exp: now + EMAIL_ACTION_TTL_MS,
+      });
+      const ownerViewUrl = `${baseUrl}/api/admin/email-action?token=${encodeURIComponent(ownerViewToken)}`;
+
+      const ownerSubject = isStoreChatEvent
+        ? `💬 [${ownerTarget.storeName}] ລູກຄ້າແຊັດຫາຮ້ານຂອງທ່ານ — ${customerName || 'ລູກຄ້າ'}`
+        : `💳 [${ownerTarget.storeName}] ມີອໍເດີ້ໃໝ່ #${targetEntityId}${
+            numericTotal !== null ? ` · ₭${numericTotal.toLocaleString('en-US')}` : ''
+          }`;
+
+      const ownerPlain = [
+        cleanMessage,
+        '',
+        ...(ownerApproveUrl ? [`✅ ອະນຸມັດທັນທີ: ${ownerApproveUrl}`] : []),
+        ...(ownerRejectUrl ? [`❌ ປະຕິເສດທັນທີ: ${ownerRejectUrl}`] : []),
+        isStoreChatEvent
+          ? `💬 ເຂົ້າສູ່ເວັບໄຊຕອບແຊັດລູກຄ້າ: ${ownerViewUrl}`
+          : `🔎 ເຂົ້າສູ່ເວັບໄຊເບິ່ງລາຍລະອຽດ: ${ownerViewUrl}`,
+      ].join('\n');
+
+      const ownerHtml = buildAdminActionEmailHtml({
+        subject: ownerSubject,
+        eventType,
+        orderId: targetEntityId,
+        customerName,
+        customerId,
+        customerPhone,
+        itemsSummary,
+        shippingBranch,
+        paymentMethodLabel,
+        paymentAccountUsed,
+        storeName: ownerTarget.storeName,
+        total: numericTotal,
+        paymentStatus: paymentStatus || 'ລໍຖ້າກວດສອບການຊຳລະເງິນ',
+        timestamp,
+        plainMessage: cleanMessage,
+        approveUrl: ownerApproveUrl,
+        rejectUrl: ownerRejectUrl,
+        viewUrl: ownerViewUrl,
+        isStoreOwnerRecipient: true,
+      });
+
+      const ownerPayload: Record<string, unknown> = {
+        to: ownerTarget.email,
+        recipient: ownerTarget.email,
+        recipientEmail: ownerTarget.email,
+        email: ownerTarget.email,
+        targetEmail: ownerTarget.email,
+        storeOwnerEmail: ownerTarget.email,
+        recipientRole: 'shop_owner',
+        storeId: ownerTarget.storeId,
+        storeName: ownerTarget.storeName,
+        subject: ownerSubject,
+        message: ownerPlain,
+        htmlBody: ownerHtml,
+        viewUrl: ownerViewUrl,
+        eventType,
+        orderId: targetEntityId,
+        customerId,
+        customerName,
+        customerPhone,
+        itemsSummary,
+        shippingBranch,
+        paymentStatus,
+        timestamp,
+      };
+      if (ownerApproveUrl) ownerPayload.approveUrl = ownerApproveUrl;
+      if (ownerRejectUrl) ownerPayload.rejectUrl = ownerRejectUrl;
+      if (numericTotal !== null) ownerPayload.total = numericTotal;
+
+      tasks.push(postToGmailWebhook(ownerPayload));
+    }
+
+    // B) Primary Super Admin Email Notification (always for Admin events; skip duplicate if store_chat_opened already routed to a Store Owner email)
+    const shouldNotifySuperAdmin =
+      !isStoreChatEvent || resolvedStoreOwners.length === 0;
+
+    let plainWithLinks = cleanMessage;
+    if (shouldNotifySuperAdmin) {
+      const shouldIncludeActionButtons =
+        (isPaymentEvent && Boolean(orderId)) ||
+        isShopAppEvent ||
+        isKycEvent ||
+        isSupportEvent;
+
+      let approveUrl: string | undefined;
+      let rejectUrl: string | undefined;
+      if (shouldIncludeActionButtons) {
+        const approveToken = signEmailActionToken({
+          action: 'approve',
+          entityType,
+          orderId: targetEntityId,
+          tab: targetTab,
+          recipientRole: 'super_admin',
+          iat: now,
+          exp: now + EMAIL_ACTION_TTL_MS,
+        });
+        const rejectToken = signEmailActionToken({
+          action: 'reject',
+          entityType,
+          orderId: targetEntityId,
+          tab: targetTab,
+          recipientRole: 'super_admin',
+          iat: now,
+          exp: now + EMAIL_ACTION_TTL_MS,
+        });
+        approveUrl = `${baseUrl}/api/admin/email-action?token=${encodeURIComponent(approveToken)}`;
+        rejectUrl = `${baseUrl}/api/admin/email-action?token=${encodeURIComponent(rejectToken)}`;
+      }
+
+      let viewUrl: string | undefined;
+      if (!isPaymentEvent) {
+        const viewToken = signEmailActionToken({
+          action: 'view',
+          entityType,
+          orderId: targetEntityId,
+          tab: targetTab,
+          recipientRole: 'super_admin',
+          iat: now,
+          exp: now + EMAIL_ACTION_TTL_MS,
+        });
+        viewUrl = `${baseUrl}/api/admin/email-action?token=${encodeURIComponent(viewToken)}`;
+      }
+
+      plainWithLinks = [
+        cleanMessage,
+        '',
+        ...(approveUrl ? [`✅ ອະນຸມັດທັນທີ: ${approveUrl}`] : []),
+        ...(rejectUrl ? [`❌ ປະຕິເສດທັນທີ: ${rejectUrl}`] : []),
+        ...(viewUrl
+          ? [`🔎 ເບິ່ງລາຍລະອຽດເພີ່ມເຕີມ (ເຂົ້າລະບົບແອັດມິນອັດຕະໂນມັດ): ${viewUrl}`]
+          : []),
+      ].join('\n');
+
+      const htmlBody = buildAdminActionEmailHtml({
+        subject: cleanSubject,
+        eventType,
+        orderId: targetEntityId,
+        customerName,
+        customerId,
+        customerPhone,
+        itemsSummary,
+        shippingBranch,
+        paymentMethodLabel,
+        paymentAccountUsed,
+        storeName,
+        total: numericTotal,
+        paymentStatus: paymentStatus || 'ລໍຖ້າກວດສອບການຊຳລະເງິນ',
+        timestamp,
+        plainMessage: cleanMessage,
+        approveUrl,
+        rejectUrl,
+        viewUrl,
+        isStoreOwnerRecipient: false,
+      });
+
+      const forwardPayload: Record<string, unknown> = {
+        to: OWNER_ADMIN_EMAIL,
+        recipient: OWNER_ADMIN_EMAIL,
+        recipientEmail: OWNER_ADMIN_EMAIL,
+        recipientRole: 'super_admin',
+        subject: cleanSubject,
+        message: plainWithLinks,
+        htmlBody,
+      };
+      if (viewUrl) forwardPayload.viewUrl = viewUrl;
+      if (approveUrl) forwardPayload.approveUrl = approveUrl;
+      if (rejectUrl) forwardPayload.rejectUrl = rejectUrl;
+      if (eventType) forwardPayload.eventType = eventType;
+      if (orderId) forwardPayload.orderId = orderId;
+      if (applicationId) forwardPayload.applicationId = applicationId;
+      if (customerId) forwardPayload.customerId = customerId;
+      if (customerName) forwardPayload.customerName = customerName;
+      if (customerPhone) forwardPayload.customerPhone = customerPhone;
+      if (itemsSummary) forwardPayload.itemsSummary = itemsSummary;
+      if (shippingBranch) forwardPayload.shippingBranch = shippingBranch;
+      if (numericTotal !== null) forwardPayload.total = numericTotal;
+      if (paymentStatus) forwardPayload.paymentStatus = paymentStatus;
+      if (timestamp) forwardPayload.timestamp = timestamp;
+
+      tasks.push(postToGmailWebhook(forwardPayload));
+    }
+
+    const combinedText = `${cleanSubject}\n\n${plainWithLinks}`;
 
     // 2. Optional WhatsApp instant push via CallMeBot (when CALLMEBOT_PHONE + CALLMEBOT_APIKEY are configured)
-    if (callmebotPhone && callmebotKey) {
+    if (shouldNotifySuperAdmin && callmebotPhone && callmebotKey) {
       tasks.push(
         (async () => {
           try {
@@ -7744,7 +8205,7 @@ export function createApiApp(): express.Express {
     }
 
     // 3. Optional Telegram instant push (when TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID are configured)
-    if (telegramToken && telegramChatId) {
+    if (shouldNotifySuperAdmin && telegramToken && telegramChatId) {
       tasks.push(
         (async () => {
           try {
@@ -7777,7 +8238,11 @@ export function createApiApp(): express.Express {
     const results = await Promise.all(tasks);
     const forwarded = results.some(Boolean);
     // Always return HTTP 200 so non-critical webhook issues never surface as red browser console errors
-    res.json({ ok: true, forwarded });
+    res.json({
+      ok: true,
+      forwarded,
+      storeOwnersNotified: resolvedStoreOwners.map((s) => s.email),
+    });
   });
 
   // Ensure JSON parse / payload-size errors on /api/* return structured Lao JSON (never HTML)

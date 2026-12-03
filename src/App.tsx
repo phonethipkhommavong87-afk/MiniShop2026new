@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useRef } from 'react';
+import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import { User } from 'firebase/auth';
 import { ArrowLeft, LogOut, RefreshCw, ShieldCheck } from 'lucide-react';
 import {
@@ -83,11 +83,14 @@ import {
 import {
   adminUpdateCustomerKycInCloud,
   deductCustomerCheckoutBenefitsInCloud,
+  deleteAllOrdersFromCloud,
   deleteOrderFromCloud,
   deleteProductFromCloud,
+  deleteTestOrdersBeforeCutoffFromCloud,
   deleteVoucherFromCloud,
   ensureAndLoadUserCloudAccount,
   isAppAdminUser,
+  isOrderAfterPurgeCutoff,
   pushNotificationToCustomerCloud,
   redeemVoucherInCloud,
   saveBankSettingsToCloud,
@@ -111,6 +114,7 @@ import {
   SubmitShopApplicationPayload,
   addAdminExpenseOnServer,
   adminApproveShopApplicationOnServer,
+  adminClearAllOrdersOnServer,
   adminCreateCustomerOnServer,
   adminDeleteCustomerOnServer,
   adminRejectShopApplicationOnServer,
@@ -933,6 +937,26 @@ export default function App() {
   const [sessionExpiresAt, setSessionExpiresAt] = useState<number | null>(null);
   const [currentCustomerId, setCurrentCustomerId] = useState<string | null>(null);
   const [shopApplications, setShopApplications] = useState<ShopApplicationRecord[]>([]);
+  const storesWithOwnerEmail = useMemo<StoreProfile[]>(() => {
+    if (shopApplications.length === 0) return stores;
+    return stores.map((store) => {
+      if (store.ownerEmail) return store;
+      const matchedApp = shopApplications.find(
+        (app) =>
+          app.email &&
+          ((app.approvedStoreId && app.approvedStoreId === store.id) ||
+            (app.approvedShopCode &&
+              store.shopCode &&
+              app.approvedShopCode.toLowerCase() === store.shopCode.toLowerCase()) ||
+            app.storeName.trim().toLowerCase() === store.name.trim().toLowerCase())
+      );
+      if (!matchedApp?.email) return store;
+      return {
+        ...store,
+        ownerEmail: matchedApp.email,
+      };
+    });
+  }, [stores, shopApplications]);
   const [isShopRegistrationOpen, setIsShopRegistrationOpen] = useState(false);
   const knownPendingShopAppIdsRef = useRef<Set<string> | null>(null);
 
@@ -963,10 +987,10 @@ export default function App() {
   >({});
   const orderWatcherInitRef = useRef<boolean>(false);
 
-  // Admin Gmail Magic Link & One-Click Action deep-link state
+  // Admin & Store Owner Gmail Magic Link & One-Click Action deep-link state
   const [emailDeepLink, setEmailDeepLink] = useState<{
     action: 'approve' | 'reject' | 'view';
-    entityType?: 'order' | 'shop_application' | 'kyc' | 'support';
+    entityType?: 'order' | 'shop_application' | 'kyc' | 'support' | 'store_chat';
     orderId?: string;
     tab?: string;
     applied?: boolean;
@@ -983,7 +1007,8 @@ export default function App() {
           rawEntity === 'order' ||
           rawEntity === 'shop_application' ||
           rawEntity === 'kyc' ||
-          rawEntity === 'support'
+          rawEntity === 'support' ||
+          rawEntity === 'store_chat'
             ? rawEntity
             : 'order';
         window.history.replaceState({}, '', window.location.pathname || '/');
@@ -1434,11 +1459,12 @@ export default function App() {
         }
       }
 
-      if (Array.isArray(snapshot.orders) && snapshot.orders.length > 0) {
+      if (Array.isArray(snapshot.orders)) {
+        const cleanRemoteOrders = snapshot.orders.filter(isOrderAfterPurgeCutoff);
         setOrders((prev) => {
           const byId = new Map<string, OrderRecord>();
-          prev.forEach((o) => byId.set(o.orderId, o));
-          snapshot.orders!.forEach((remoteOrder) => {
+          prev.filter(isOrderAfterPurgeCutoff).forEach((o) => byId.set(o.orderId, o));
+          cleanRemoteOrders.forEach((remoteOrder) => {
             const existing = byId.get(remoteOrder.orderId);
             if (!existing) {
               byId.set(remoteOrder.orderId, remoteOrder);
@@ -1512,10 +1538,11 @@ export default function App() {
       });
     }
     if (Array.isArray(snap.orders)) {
+      const cleanSnapOrders = snap.orders.filter(isOrderAfterPurgeCutoff);
       setOrders((prev) => {
         const byId = new Map<string, OrderRecord>();
-        prev.forEach((o) => byId.set(o.orderId, o));
-        snap.orders.forEach((o) => byId.set(o.orderId, o));
+        prev.filter(isOrderAfterPurgeCutoff).forEach((o) => byId.set(o.orderId, o));
+        cleanSnapOrders.forEach((o) => byId.set(o.orderId, o));
         const merged = Array.from(byId.values()).sort(
           (a, b) => (b.orderTimestamp || 0) - (a.orderTimestamp || 0)
         );
@@ -2204,6 +2231,24 @@ export default function App() {
             isHydratingRemoteRef.current = false;
           }, 60);
 
+          if (isUserAdmin) {
+            try {
+              if (localStorage.getItem('minishop_orders_cutoff_purged_v1') !== 'done') {
+                void deleteTestOrdersBeforeCutoffFromCloud()
+                  .then(() => {
+                    try {
+                      localStorage.setItem('minishop_orders_cutoff_purged_v1', 'done');
+                    } catch {
+                      // ignore storage error
+                    }
+                  })
+                  .catch(() => {});
+              }
+            } catch {
+              // ignore storage error
+            }
+          }
+
           unsubCloud = subscribeCloudRealtime(user, {
             onPrivateProfile: (partialProfile) => {
               if (hasServerCustomerSessionRef.current) return;
@@ -2267,9 +2312,9 @@ export default function App() {
               }, 60);
             },
             onOrders: (cloudOrders) => {
-              const sortedCloud = [...cloudOrders].sort(
-                (a, b) => (b.orderTimestamp || 0) - (a.orderTimestamp || 0)
-              );
+              const sortedCloud = cloudOrders
+                .filter(isOrderAfterPurgeCutoff)
+                .sort((a, b) => (b.orderTimestamp || 0) - (a.orderTimestamp || 0));
 
               setOrders((prev) => {
                 if (hasReceivedInitialOrders) {
@@ -2349,7 +2394,7 @@ export default function App() {
                   return sortedCloud;
                 }
                 const byId = new Map<string, OrderRecord>();
-                prev.forEach((o) => byId.set(o.orderId, o));
+                prev.filter(isOrderAfterPurgeCutoff).forEach((o) => byId.set(o.orderId, o));
                 sortedCloud.forEach((o) => byId.set(o.orderId, o));
                 return Array.from(byId.values()).sort(
                   (a, b) => (b.orderTimestamp || 0) - (a.orderTimestamp || 0)
@@ -2710,7 +2755,7 @@ export default function App() {
             stores?: StoreProfile[];
           };
           if (msg?.type === 'orders_updated' && Array.isArray(msg.orders)) {
-            setOrders(msg.orders);
+            setOrders(msg.orders.filter(isOrderAfterPurgeCutoff));
           } else if (msg?.type === 'bank_updated' && msg.bankSettings) {
             setBankSettings(normalizeBankSettings(msg.bankSettings));
           } else if (
@@ -4009,6 +4054,33 @@ export default function App() {
     [broadcastLiveUpdate, pushNotification, showToast]
   );
 
+  const handleClearAllOrders = useCallback(async () => {
+    try {
+      await Promise.allSettled([
+        adminClearAllOrdersOnServer(),
+        isAppAdminUser(firebaseUserRef.current)
+          ? deleteAllOrdersFromCloud()
+          : Promise.resolve(0),
+      ]);
+      setOrders([]);
+      setPendingPaymentOrderId(null);
+      setActiveTrackingOrderId(null);
+      setReceiptOrderId(null);
+      try {
+        localStorage.removeItem(STORAGE_KEYS.ORDERS);
+        localStorage.setItem('minishop_orders_cutoff_purged_v1', 'done');
+      } catch {
+        // ignore storage error
+      }
+      broadcastLiveUpdate({ type: 'orders_updated', orders: [] });
+      showToast(
+        'ລຶບປະຫວັດຄຳສັ່ງຊື້ທັງໝົດສຳເລັດແລ້ວ (ຂໍ້ມູນລູກຄ້າ, ຮ້ານຄ້າ ແລະ ສິນຄ້າຍັງຢູ່ຄົບຖ້ວນ)'
+      );
+    } catch {
+      showToast('ບໍ່ສາມາດລຶບປະຫວັດຄຳສັ່ງຊື້ໄດ້ໃນຂະນະນີ້ ກະລຸນາລອງໃໝ່');
+    }
+  }, [broadcastLiveUpdate, showToast]);
+
   const handleAdminUpdateCustomerKyc = useCallback(
     (
       customerId: string,
@@ -4892,6 +4964,16 @@ export default function App() {
       return;
     }
 
+    if (entityType === 'store_chat') {
+      setEmailDeepLink((prev) => (prev ? { ...prev, applied: true } : prev));
+      const roleLabel =
+        adminSession.role === 'shop_owner' ? 'ເຈົ້າຂອງຮ້ານ' : 'ແອັດມິນ';
+      showToast(
+        `ເຂົ້າສູ່ລະບົບ${roleLabel}ອັດຕະໂນມັດແລ້ວ — ກຳລັງເປີດໜ້າແຊັດລູກຄ້າ`
+      );
+      return;
+    }
+
     if (entityType === 'support') {
       setEmailDeepLink((prev) => (prev ? { ...prev, applied: true } : prev));
       if (emailDeepLink.action === 'approve') {
@@ -4907,12 +4989,14 @@ export default function App() {
     }
 
     // Default entityType === 'order'
+    const actorLabel =
+      adminSession.role === 'shop_owner' ? 'ເຈົ້າຂອງຮ້ານ' : 'ແອັດມິນ';
     if (emailDeepLink.action === 'view') {
       setEmailDeepLink((prev) => (prev ? { ...prev, applied: true } : prev));
       showToast(
         targetId
-          ? `ເຂົ້າສູ່ລະບົບແອັດມິນອັດຕະໂນມັດແລ້ວ — ກຳລັງເປີດອໍເດີ້ #${targetId}`
-          : 'ເຂົ້າສູ່ລະບົບແອັດມິນອັດຕະໂນມັດແລ້ວ'
+          ? `ເຂົ້າສູ່ລະບົບ${actorLabel}ອັດຕະໂນມັດແລ້ວ — ກຳລັງເປີດອໍເດີ້ #${targetId}`
+          : `ເຂົ້າສູ່ລະບົບ${actorLabel}ອັດຕະໂນມັດແລ້ວ`
       );
       return;
     }
@@ -4943,6 +5027,7 @@ export default function App() {
   }, [
     emailDeepLink,
     adminSession.authenticated,
+    adminSession.role,
     orders,
     registeredCustomers,
     handleConfirmBankPaymentReceived,
@@ -8004,6 +8089,7 @@ export default function App() {
               onAdminSetOrderOutcome={handleAdminSetOrderOutcome}
               onMarkOrderOutOfStockRefund={handleMarkOrderOutOfStockRefund}
               onUploadShippingBill={handleUploadShippingBill}
+              onClearAllOrders={handleClearAllOrders}
               bankSettings={bankSettings}
               onSaveBankSettings={handleSaveBankSettings}
               adminExpenses={adminExpenses}
@@ -8402,12 +8488,13 @@ export default function App() {
           <GameTopUpComingSoonView
             game={selectedGameTopUp}
             games={gameTopUps}
-            stores={stores}
+            stores={storesWithOwnerEmail}
             fallbackBankSettings={bankSettings}
             currentCustomer={currentCustomer}
             onSelectGame={(nextGame) => setSelectedGameTopUp(nextGame)}
             onOpenStoreChat={(store) => setActiveStoreChat({ store })}
             onSubmitGameTopUpOrder={({
+              orderId: draftOrderId,
               game,
               store,
               pkg,
@@ -8415,6 +8502,7 @@ export default function App() {
               amount,
               slipUrl,
             }: {
+              orderId?: string;
               game: GameTopUpItem;
               store?: StoreProfile;
               pkg?: GameTopUpPackage;
@@ -8422,7 +8510,9 @@ export default function App() {
               amount: number;
               slipUrl?: string;
             }) => {
-              const orderId = `GAME-${Date.now().toString(36).toUpperCase().slice(-6)}`;
+              const orderId =
+                draftOrderId ||
+                `GAME-${Date.now().toString(36).toUpperCase().slice(-6)}`;
               const fieldsSummary = Object.entries(customFields)
                 .filter(([, v]) => Boolean(v))
                 .map(([k, v]) => `${k}: ${v}`)
@@ -8743,6 +8833,7 @@ export default function App() {
               onAdminSetOrderOutcome={handleAdminSetOrderOutcome}
               onMarkOrderOutOfStockRefund={handleMarkOrderOutOfStockRefund}
               onUploadShippingBill={handleUploadShippingBill}
+              onClearAllOrders={handleClearAllOrders}
               bankSettings={bankSettings}
               onSaveBankSettings={handleSaveBankSettings}
               adminExpenses={adminExpenses}
@@ -8823,7 +8914,7 @@ export default function App() {
       <ProductDetailModal
         product={selectedProduct}
         allProducts={products}
-        stores={stores}
+        stores={storesWithOwnerEmail}
         language={language}
         cartQuantityByProductId={cartQuantityByProductId}
         currentCustomerName={currentCustomer.fullName}
@@ -8856,7 +8947,10 @@ export default function App() {
       {/* Store Live Chat Modal */}
       {activeStoreChat && (
         <StoreChatModal
-          store={activeStoreChat.store}
+          store={
+            storesWithOwnerEmail.find((s) => s.id === activeStoreChat.store.id) ||
+            activeStoreChat.store
+          }
           product={activeStoreChat.product}
           language={language}
           customerId={currentCustomer.customerId}
@@ -8896,6 +8990,7 @@ export default function App() {
         }}
         cart={cart}
         orders={orders}
+        stores={storesWithOwnerEmail}
         vouchers={vouchers}
         onClaimVoucher={handleClaimVoucher}
         onUpdateQuantity={updateCartQuantity}

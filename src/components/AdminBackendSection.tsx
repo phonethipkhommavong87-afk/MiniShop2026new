@@ -170,6 +170,7 @@ interface AdminBackendSectionProps {
   ) => void;
   onMarkOrderOutOfStockRefund?: (orderId: string) => void;
   onUploadShippingBill?: (orderId: string, billImageUrl: string) => void;
+  onClearAllOrders?: () => Promise<void> | void;
   // Bank, Income/Expense & Payment Monitor
   bankSettings: BankAccountSettings;
   onSaveBankSettings: (settings: BankAccountSettings) => void;
@@ -256,6 +257,7 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
   onAdminSetOrderOutcome,
   onMarkOrderOutOfStockRefund,
   onUploadShippingBill,
+  onClearAllOrders,
   bankSettings,
   onSaveBankSettings,
   adminExpenses,
@@ -985,6 +987,11 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
             onConfirmBankPaymentReceived={onConfirmBankPaymentReceived}
             onMarkOrderOutOfStockRefund={onMarkOrderOutOfStockRefund}
             onUploadShippingBill={onUploadShippingBill}
+            onClearAllOrders={
+              !isEffectiveShopOwner && adminRole === 'super_admin'
+                ? onClearAllOrders
+                : undefined
+            }
           />
         )}
 

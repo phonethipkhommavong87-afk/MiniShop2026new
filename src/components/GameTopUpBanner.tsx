@@ -656,6 +656,7 @@ interface GameTopUpComingSoonViewProps {
   onSelectGame?: (game: GameTopUpItem | null) => void;
   onOpenStoreChat?: (store: StoreProfile) => void;
   onSubmitGameTopUpOrder?: (payload: {
+    orderId?: string;
     game: GameTopUpItem;
     store?: StoreProfile;
     pkg?: GameTopUpPackage;
@@ -704,6 +705,7 @@ export const GameTopUpComingSoonView: React.FC<GameTopUpComingSoonViewProps> = (
   const [slipDataUrl, setSlipDataUrl] = useState<string>('');
   const [slipError, setSlipError] = useState<string>('');
   const slipInputRef = useRef<HTMLInputElement | null>(null);
+  const draftOrderIdRef = useRef<string>('');
 
   useEffect(() => {
     setSelectedPackageId(game?.packages?.[0]?.id || null);
@@ -713,6 +715,7 @@ export const GameTopUpComingSoonView: React.FC<GameTopUpComingSoonViewProps> = (
     setCustomFieldErrors({});
     setSlipDataUrl('');
     setSlipError('');
+    draftOrderIdRef.current = '';
   }, [game?.id]);
 
   // Live 1-second countdown timer during Step 2 (QR Payment)
@@ -1422,6 +1425,8 @@ export const GameTopUpComingSoonView: React.FC<GameTopUpComingSoonViewProps> = (
           setCountdownSecLeft((payConfig?.countdownMinutes || 15) * 60);
           setPayStep(2);
 
+          const draftOrderId = `GAME-${Date.now().toString(36).toUpperCase().slice(-6)}`;
+          draftOrderIdRef.current = draftOrderId;
           const fieldSummary = fieldsToRender
             .map((f) => `${f.label}: ${(customFieldValues[f.id] || '').trim()}`)
             .filter((s) => !s.endsWith(': '))
@@ -1430,7 +1435,7 @@ export const GameTopUpComingSoonView: React.FC<GameTopUpComingSoonViewProps> = (
             ? `${activeGame.name} — ${selectedPkg.name} (${selectedPkg.amountLabel})`
             : activeGame.name;
           void notifyQrPaymentOpenedWebhook({
-            orderId: `GT-${Date.now().toString().slice(-6)}`,
+            orderId: draftOrderId,
             itemsSummary: fieldSummary ? `${pkgLabel} [${fieldSummary}]` : pkgLabel,
             total: payableAmount,
             customerName: currentCustomer?.fullName || 'ລູກຄ້າເຕີມເກມ',
@@ -1440,7 +1445,10 @@ export const GameTopUpComingSoonView: React.FC<GameTopUpComingSoonViewProps> = (
             paymentMethodLabel: payConfig?.bankName || fallbackBankSettings?.bankName || 'QR ໂອນເງິນເຕີມເກມ',
             paymentAccountUsed: payConfig?.accountNumber || fallbackBankSettings?.accountNumber,
             mode: 'game_topup',
+            storeId: linkedStore?.id || activeGame.storeId,
             storeName: linkedStore?.name || activeGame.storeName,
+            storeOwnerEmail: linkedStore?.ownerEmail,
+            shopCode: linkedStore?.shopCode,
           });
         };
 
@@ -1471,6 +1479,7 @@ export const GameTopUpComingSoonView: React.FC<GameTopUpComingSoonViewProps> = (
             labeledValues[f.label] = (customFieldValues[f.id] || '').trim();
           });
           onSubmitGameTopUpOrder?.({
+            orderId: draftOrderIdRef.current || undefined,
             game: activeGame,
             store: linkedStore,
             pkg: selectedPkg,

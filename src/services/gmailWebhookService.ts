@@ -1,11 +1,20 @@
 export const GMAIL_WEBHOOK_ENDPOINT = '/api/notifications/gmail-webhook';
 
+export interface StoreEmailTarget {
+  storeId?: string;
+  storeName?: string;
+  ownerEmail?: string;
+  shopCode?: string;
+  shopType?: 'general' | 'game_topup';
+}
+
 export interface GmailWebhookPayload {
   subject: string;
   message: string;
   eventType?: string;
   orderId?: string;
   applicationId?: string;
+  sessionId?: string;
   customerId?: string;
   customerName?: string;
   customerPhone?: string;
@@ -13,7 +22,12 @@ export interface GmailWebhookPayload {
   shippingBranch?: string;
   paymentMethodLabel?: string;
   paymentAccountUsed?: string;
+  storeId?: string;
   storeName?: string;
+  storeOwnerEmail?: string;
+  shopCode?: string;
+  shopType?: 'general' | 'game_topup';
+  storeTargets?: StoreEmailTarget[];
   total?: number;
   paymentStatus?: string;
   timestamp?: string;
@@ -82,6 +96,51 @@ export function notifySupportContactWebhook(params: {
   );
 }
 
+export function notifyStoreChatWebhook(params: {
+  storeId: string;
+  storeName: string;
+  storeOwnerEmail?: string;
+  shopCode?: string;
+  shopType?: 'general' | 'game_topup';
+  sessionId: string;
+  customerId?: string;
+  customerName: string;
+  customerPhone: string;
+  messageText?: string;
+  productName?: string;
+}): Promise<boolean> {
+  const timeStr = new Date().toLocaleString('lo-LA');
+  const shopTypeLabel =
+    params.shopType === 'game_topup' ? 'ຮ້ານເຕີມເກມ' : 'ຮ້ານຄ້າ';
+  const lines = [
+    `💬 ລູກຄ້າເປີດແຊັດຕິດຕໍ່${shopTypeLabel}: ${params.storeName}`,
+    `ລູກຄ້າ: ${params.customerName} (${params.customerId || '-'}) · ໂທ ${params.customerPhone}`,
+    ...(params.productName ? [`ສິນຄ້າທີ່ສົນໃຈ: ${params.productName}`] : []),
+    `ຂໍ້ຄວາມ: ${params.messageText || 'ລູກຄ້າເປີດຫ້ອງແຊັດເພື່ອສອບຖາມຮ້ານຂອງທ່ານ'}`,
+    `ເວລາ: ${timeStr}`,
+    `ເປີດເວັບ: https://www.minishoplaos.net`,
+  ];
+  return sendGmailWebhookNotification(
+    `💬 [${params.storeName}] ລູກຄ້າແຊັດຫາຮ້ານຂອງທ່ານ — ${params.customerName}`,
+    lines.join('\n'),
+    {
+      eventType: 'store_chat_opened',
+      sessionId: params.sessionId,
+      orderId: params.sessionId,
+      storeId: params.storeId,
+      storeName: params.storeName,
+      storeOwnerEmail: params.storeOwnerEmail,
+      shopCode: params.shopCode,
+      shopType: params.shopType,
+      customerId: params.customerId,
+      customerName: params.customerName,
+      customerPhone: params.customerPhone,
+      itemsSummary: params.messageText || params.productName || 'ເປີດແຊັດສອບຖາມຮ້ານຄ້າ',
+      timestamp: timeStr,
+    }
+  );
+}
+
 export function notifyQrPaymentOpenedWebhook(params: {
   orderId: string;
   itemsSummary: string;
@@ -93,7 +152,12 @@ export function notifyQrPaymentOpenedWebhook(params: {
   paymentMethodLabel?: string;
   paymentAccountUsed?: string;
   mode?: 'store' | 'game_topup';
+  storeId?: string;
   storeName?: string;
+  storeOwnerEmail?: string;
+  shopCode?: string;
+  shopType?: 'general' | 'game_topup';
+  storeTargets?: StoreEmailTarget[];
 }): Promise<boolean> {
   const timeStr = new Date().toLocaleString('lo-LA');
   const isGame = params.mode === 'game_topup';
@@ -121,7 +185,12 @@ export function notifyQrPaymentOpenedWebhook(params: {
       shippingBranch: params.shippingBranch,
       paymentMethodLabel: params.paymentMethodLabel,
       paymentAccountUsed: params.paymentAccountUsed,
+      storeId: params.storeId,
       storeName: params.storeName,
+      storeOwnerEmail: params.storeOwnerEmail,
+      shopCode: params.shopCode,
+      shopType: isGame ? 'game_topup' : 'general',
+      storeTargets: params.storeTargets,
       total: params.total,
       paymentStatus: 'ລໍຖ້າກວດສອບການຊຳລະເງິນ',
       timestamp: timeStr,

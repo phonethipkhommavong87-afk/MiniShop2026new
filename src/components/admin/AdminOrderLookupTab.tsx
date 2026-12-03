@@ -13,6 +13,7 @@ import {
   RotateCcw,
   Search,
   Store,
+  Trash2,
   Upload,
   X,
   XCircle,
@@ -68,6 +69,7 @@ interface AdminOrderLookupTabProps {
   onConfirmBankPaymentReceived: (orderId: string) => void;
   onMarkOrderOutOfStockRefund?: (orderId: string) => void;
   onUploadShippingBill?: (orderId: string, billImageUrl: string) => void;
+  onClearAllOrders?: () => Promise<void> | void;
 }
 
 type StatusFilter = 'all' | 'pending' | 'active' | 'completed' | 'cancelled';
@@ -87,7 +89,9 @@ export const AdminOrderLookupTab: React.FC<AdminOrderLookupTabProps> = ({
   onConfirmBankPaymentReceived,
   onMarkOrderOutOfStockRefund,
   onUploadShippingBill,
+  onClearAllOrders,
 }) => {
+  const [isClearingOrders, setIsClearingOrders] = useState(false);
   const t = ADMIN_I18N[language] || ADMIN_I18N.lo;
   const { formatPrice } = useCurrency();
   const [searchQuery, setSearchQuery] = useState(initialSearchQuery);
@@ -366,8 +370,35 @@ export const AdminOrderLookupTab: React.FC<AdminOrderLookupTabProps> = ({
             </p>
           </div>
 
-          <div className="text-xs text-slate-500 font-mono-tabular whitespace-nowrap shrink-0">
-            ທັງໝົດ {orders.length} · ສຳເລັດ {counts.completed} · ຍົກເລີກ {counts.cancelled}
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <div className="text-xs text-slate-500 font-mono-tabular whitespace-nowrap">
+              ທັງໝົດ {orders.length} · ສຳເລັດ {counts.completed} · ຍົກເລີກ {counts.cancelled}
+            </div>
+            {onClearAllOrders && orders.length > 0 && (
+              <button
+                type="button"
+                disabled={isClearingOrders}
+                onClick={async () => {
+                  const confirmed = window.confirm(
+                    `ຢືນຢັນລຶບປະຫວັດຄຳສັ່ງຊື້ທັງໝົດ (${orders.length} ລາຍການ)?\nຂໍ້ມູນລູກຄ້າ, ຮ້ານຄ້າ ແລະ ສິນຄ້າຈະຍັງຢູ່ຄົບຖ້ວນ.`
+                  );
+                  if (!confirmed) return;
+                  setIsClearingOrders(true);
+                  try {
+                    await onClearAllOrders();
+                    setSelectedOrderId(null);
+                  } finally {
+                    setIsClearingOrders(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition-colors disabled:opacity-50 cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>
+                  {isClearingOrders ? 'ກຳລັງລຶບ...' : 'ລຶບປະຫວັດຄຳສັ່ງຊື້ທັງໝົດ'}
+                </span>
+              </button>
+            )}
           </div>
         </div>
 
