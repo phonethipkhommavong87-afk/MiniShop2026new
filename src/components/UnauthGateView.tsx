@@ -121,7 +121,7 @@ export const UnauthGateView: React.FC<UnauthGateViewProps> = ({
                     Mini Shop
                   </h1>
                   <p className="text-xs font-semibold text-[#0369A1] mt-0.5">
-                    ຮ້ານຄ້າອອນລາຍສຳລັບສະມາຊິກ
+                    ຊື້ເຄື່ອງອອນລາຍສຳລັບສະມາຊິກ
                   </p>
                 </div>
               </div>
@@ -129,10 +129,10 @@ export const UnauthGateView: React.FC<UnauthGateViewProps> = ({
               <div className="p-4 rounded-2xl bg-white/65 border border-white/90 shadow-[inset_0_1px_1px_rgba(255,255,255,0.95)] space-y-2">
                 <div className="flex items-center gap-2 text-sm font-extrabold text-[#0A2540]">
                   <Lock className="w-4 h-4 text-[#0284C7] shrink-0" />
-                  <span>ກະລຸນາເຂົ້າສູ່ລະບົບກ່ອນໃຊ້ບໍລິການ</span>
+                  <span>ເຂົ້າລະບົບກ່ອນເຂົ້າຊົມຮ້ານ</span>
                 </div>
-                <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                  ເພື່ອຄວາມປອດໄພ ແລະ ການບໍລິການທີ່ຄົບຖ້ວນ ທ່ານຕ້ອງເຂົ້າສູ່ລະບົບ ຫຼື ລົງທະບຽນສະມາຊິກກ່ອນ ຈຶ່ງຈະສາມາດເບິ່ງລາຍການສິນຄ້າ ໂປຣໂມຊັນ ກະຕ່າສິນຄ້າ ແລະ ບໍລິການອື່ນໆຂອງຮ້ານໄດ້
+                <p className="text-xs sm:text-sm text-slate-600 leading-relaxed text-pretty">
+                  ລົງຊື່ເຂົ້າໃຊ້ດ້ວຍເບີໂທຂອງທ່ານ ເພື່ອເບິ່ງລາຄາສິນຄ້າ, ເກັບບັດສ່ວນຫຼຸດ ແລະ ຕິດຕາມພັດສະດຸໃນບັນຊີດຽວ.
                 </p>
               </div>
 
@@ -143,7 +143,7 @@ export const UnauthGateView: React.FC<UnauthGateViewProps> = ({
                   className="btn-3d-blue w-full min-h-[48px] inline-flex items-center justify-center gap-2.5 px-5 py-3 text-sm font-extrabold rounded-2xl transition-all active:scale-[0.98] cursor-pointer"
                 >
                   <LogIn className="w-4 h-4 shrink-0" />
-                  <span>ເຂົ້າສູ່ລະບົບ (ສຳລັບສະມາຊິກ)</span>
+                  <span>ເຂົ້າສູ່ລະບົບໄປເລືອກຊື້</span>
                 </button>
 
                 <button
@@ -152,7 +152,7 @@ export const UnauthGateView: React.FC<UnauthGateViewProps> = ({
                   className="glass-capsule w-full min-h-[48px] inline-flex items-center justify-center gap-2.5 px-5 py-3 text-sm font-extrabold text-[#0B3B68] rounded-2xl transition-all active:scale-[0.98] cursor-pointer"
                 >
                   <UserPlus className="w-4 h-4 text-[#0284C7] shrink-0" />
-                  <span>ລົງທະບຽນສະມາຊິກໃໝ່</span>
+                  <span>ສະໝັກສະມາຊິກໃໝ່ຟຣີ</span>
                 </button>
               </div>
             </section>
@@ -169,14 +169,14 @@ export const UnauthGateView: React.FC<UnauthGateViewProps> = ({
                       ຍິນດີຕ້ອນຮັບສູ່ Mini Shop
                     </h2>
                     <p className="text-xs sm:text-sm font-semibold text-[#0369A1]">
-                      ແຈ້ງການສຳລັບລູກຄ້າ ແລະ ສະມາຊິກ
+                      ແຫຼ່ງລວມຮ້ານຄ້າ ແລະ ເຕີມເກມໃນລາວ
                     </p>
                   </div>
                 </div>
 
                 <div className="p-5 sm:p-6 rounded-2xl bg-gradient-to-br from-white/85 via-[#F0F8FF]/80 to-[#E0F2FE]/70 border border-white shadow-[0_10px_28px_-14px_rgba(10,52,99,0.22),inset_0_1px_1px_rgba(255,255,255,0.95)]">
-                  <p className="text-base sm:text-lg font-bold text-[#0A2540] leading-relaxed">
-                    ກະລຸນາເຂົ້າສູ່ເວັບໄຊເພື່ອເບິ່ງສິນຄ້າ ແລະ ສັ່ງຊື້ສິນຄ້າໄດ້ ຖ້າຫາກວ່າຍັງບໍ່ມີສະມາຊິກ ກະລຸນາລົງທະບຽນສະມາຊິກກ່ອນ ຂໍຂອບໃຈ
+                  <p className="text-base sm:text-lg font-bold text-[#0A2540] leading-relaxed text-pretty">
+                    ເຂົ້າລະບົບແລ້ວເລືອກຊື້ສິນຄ້າ ຫຼື ເຕີມເກມໄດ້ທັນທີ — ຖ້າຍັງບໍ່ເຄີຍມີບັນຊີ ສາມາດສະໝັກດ້ວຍເບີໂທໃຊ້ເວລາບໍ່ເຖິງນາທີ.
                   </p>
                 </div>
 
@@ -184,39 +184,39 @@ export const UnauthGateView: React.FC<UnauthGateViewProps> = ({
                   <div className="p-4 rounded-2xl bg-white/65 border border-white/90 shadow-[inset_0_1px_1px_rgba(255,255,255,0.9)] space-y-1.5">
                     <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#0284C7]">
                       <CheckCircle2 className="w-4 h-4 shrink-0" />
-                      <span>ຂັ້ນຕອນທີ 1</span>
+                      <span>01 · ສະໝັກດ້ວຍເບີໂທ</span>
                     </div>
                     <p className="text-xs sm:text-sm font-bold text-[#0A2540]">
-                      ລົງທະບຽນສະມາຊິກ
+                      ໃຊ້ເບີ 020 ຢືນຢັນ OTP
                     </p>
                     <p className="text-xs text-[#3C5675] leading-relaxed">
-                      ສ້າງບັນຊີສະມາຊິກໃໝ່ໄດ້ຟຣີ ສະດວກ ແລະ ວ່ອງໄວ
+                      ບໍ່ເສຍຄ່າສະໝັກ ບັນທຶກທີ່ຢູ່ຂົນສົ່ງໄວ້ໄດ້ເລີຍ
                     </p>
                   </div>
 
                   <div className="p-4 rounded-2xl bg-white/65 border border-white/90 shadow-[inset_0_1px_1px_rgba(255,255,255,0.9)] space-y-1.5">
                     <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#0284C7]">
                       <CheckCircle2 className="w-4 h-4 shrink-0" />
-                      <span>ຂັ້ນຕອນທີ 2</span>
+                      <span>02 · ເລືອກຊື້ຕາມໃຈ</span>
                     </div>
                     <p className="text-xs sm:text-sm font-bold text-[#0A2540]">
-                      ເຂົ້າສູ່ລະບົບເວັບໄຊ
+                      ທັງເຄື່ອງໃຊ້, ແຟຊັນ ແລະ ເຕີມເກມ
                     </p>
                     <p className="text-xs text-[#3C5675] leading-relaxed">
-                      ເຂົ້າເຖິງສິນຄ້າຫຼາກຫຼາຍໝວດໝູ່ ແລະ ໂປຣໂມຊັນພິເສດ
+                      ຖາມຮ້ານຄ້າຜ່ານແຊັດໂດຍກົງກ່ອນກົດສັ່ງໄດ້
                     </p>
                   </div>
 
                   <div className="p-4 rounded-2xl bg-white/65 border border-white/90 shadow-[inset_0_1px_1px_rgba(255,255,255,0.9)] space-y-1.5">
                     <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#0284C7]">
                       <CheckCircle2 className="w-4 h-4 shrink-0" />
-                      <span>ຂັ້ນຕອນທີ 3</span>
+                      <span>03 · ໂອນ QR ແລ້ວລໍຮັບ</span>
                     </div>
                     <p className="text-xs sm:text-sm font-bold text-[#0A2540]">
-                      ເລືອກຊື້ ແລະ ສັ່ງຊື້ສິນຄ້າ
+                      ເຊັກບິນ ແລະ ຂົນສົ່ງໃນໜ້າດຽວ
                     </p>
                     <p className="text-xs text-[#3C5675] leading-relaxed">
-                      ຕິດຕາມສະຖານະການຈັດສົ່ງໄດ້ຕະຫຼອດ 24 ຊົ່ວໂມງ
+                      ຮອງຮັບ BCEL One, LDB, JDB ແລະ ສົ່ງທົ່ວປະເທດ
                     </p>
                   </div>
                 </div>
@@ -224,7 +224,7 @@ export const UnauthGateView: React.FC<UnauthGateViewProps> = ({
 
               <div className="flex items-center gap-2.5 pt-4 border-t border-white/80 text-xs font-semibold text-[#3B6086]">
                 <ShieldCheck className="w-4 h-4 text-[#0284C7] shrink-0" />
-                <span>ລະບົບສະມາຊິກ Mini Shop · ປອດໄພ ໝັ້ນໃຈທຸກການສັ່ງຊື້</span>
+                <span>ທຸກຄຳສັ່ງຊື້ມີໃບບິນຢືນຢັນ ແລະ ທີມງານຊ່ວຍເບິ່ງແຍງ 08:00–20:00 ທຸກມື້</span>
               </div>
             </section>
           </div>
@@ -233,8 +233,8 @@ export const UnauthGateView: React.FC<UnauthGateViewProps> = ({
 
       <footer className="relative z-10 w-full bg-white/70 backdrop-blur-xl border-t border-white/85 py-5">
         <div className="w-full max-w-none px-4 sm:px-6 lg:px-8 xl:px-10 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs font-medium text-[#3B6086]">
-          <span>Mini Shop · ກະລຸນາເຂົ້າສູ່ລະບົບເພື່ອເຂົ້າເຖິງບໍລິການທັງໝົດ</span>
-          <span>Mini Shop · ຊັອບປິ້ງອອນລາຍສະດວກ ປອດໄພ</span>
+          <span>Mini Shop Laos</span>
+          <span>ບໍລິການສັ່ງຊື້ສິນຄ້າ ແລະ ເຕີມເກມອອນລາຍ</span>
         </div>
       </footer>
     </div>

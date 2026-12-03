@@ -72,7 +72,7 @@ export const WishlistView: React.FC<WishlistViewProps> = ({
               ລາຍການທີ່ມັກ ({savedProducts.length})
             </h1>
             <p className="text-xs text-slate-600">
-              ສິນຄ້າທີ່ທ່ານບັນທຶກໄວ້ເພື່ອເບິ່ງພາຍຫຼັງ
+              ສິນຄ້າທີ່ເກັບໄວ້ເບິ່ງພາຍຫຼັງ
             </p>
           </div>
         </div>
@@ -82,8 +82,8 @@ export const WishlistView: React.FC<WishlistViewProps> = ({
       {/* Explicit Lao Notice: Cannot pay directly in Wishlist — must view product or add to cart first */}
       <div className="px-4 py-3 rounded-2xl bg-amber-50/90 border border-amber-200 flex items-start gap-2.5 text-xs text-amber-950">
         <Info className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-        <p className="font-semibold leading-relaxed">
-          ໜ້ານີ້ໃຊ້ສຳລັບເກັບລາຍການສິນຄ້າທີ່ມັກເທົ່ານັ້ນ (ບໍ່ສາມາດຊຳລະເງິນໃນໜ້ານີ້ໄດ້) — ຫາກຕ້ອງການສັ່ງຊື້ ກະລຸນາກົດເຂົ້າເບິ່ງລາຍລະອຽດສິນຄ້າ ຫຼື ກົດ &ldquo;ເພີ່ມໃສ່ກະຕ່າ&rdquo; ກ່ອນຈຶ່ງດຳເນີນການຊຳລະເງິນ.
+        <p className="font-semibold leading-relaxed text-pretty">
+          ໜ້ານີ້ໃຊ້ເກັບສິນຄ້າທີ່ສົນໃຈໄວ້ກ່ອນ — ຖ້າພ້ອມສັ່ງຊື້ ກົດເບິ່ງລາຍລະອຽດ ຫຼື ກົດ &ldquo;ເພີ່ມໃສ່ກະຕ່າ&rdquo; ແລ້ວໄປຊຳລະໃນກະຕ່າໄດ້ເລີຍ.
         </p>
       </div>
 
@@ -92,12 +92,12 @@ export const WishlistView: React.FC<WishlistViewProps> = ({
           <div className="w-16 h-16 rounded-full bg-rose-50 border border-rose-200 text-rose-500 flex items-center justify-center mx-auto">
             <Heart className="w-8 h-8" />
           </div>
-          <div className="space-y-1">
+          <div className="space-y-1.5">
             <p className="font-display text-base font-extrabold text-[#0A2540]">
-              ຍັງບໍ່ມີສິນຄ້າໃນລາຍການທີ່ມັກ
+              ຍັງບໍ່ມີສິນຄ້າທີ່ເກັບໄວ້
             </p>
-            <p className="text-xs text-slate-500">
-              ກົດໄອຄອນຮູບຫົວໃຈ &ldquo;ບັນທຶກເປັນລາຍການທີ່ມັກ&rdquo; ຢູ່ມຸມຂວາເທິງຂອງຮູບສິນຄ້າເພື່ອບັນທຶກໄວ້ໄດ້ເລີຍ
+            <p className="text-xs text-slate-500 max-w-sm mx-auto text-pretty">
+              ຖ້າເຫັນສິນຄ້າທີ່ຖືກໃຈ ແຕະຮູບຫົວໃຈມຸມຂວາເທິງຂອງຮູບສິນຄ້າເພື່ອເກັບໄວ້ເບິ່ງຄືນພາຍຫຼັງ
             </p>
           </div>
           <button
@@ -105,7 +105,7 @@ export const WishlistView: React.FC<WishlistViewProps> = ({
             onClick={onGoHome}
             className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full btn-3d-blue text-xs font-extrabold cursor-pointer"
           >
-            <span>ເລືອກເບິ່ງສິນຄ້າໜ້າຫຼັກ</span>
+            <span>ໄປເບິ່ງສິນຄ້າໜ້າຮ້ານ</span>
           </button>
         </div>
       ) : (

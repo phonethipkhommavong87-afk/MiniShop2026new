@@ -734,7 +734,7 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
                   setNewDisplayName(e.target.value);
                   clearFieldError('newDisplayName');
                 }}
-                placeholder="ເຊັ່ນ ທ້າວ ສົມຊາຍ (ເຈົ້າຂອງຮ້ານ)"
+                placeholder="ເຊັ່ນ ວຽງແກ້ວ ພົມມະຈັນ"
                 className={`w-full px-3 py-2 text-xs sm:text-sm bg-white border rounded-xl focus:outline-none ${
                   fieldErrors.newDisplayName
                     ? 'border-rose-500 ring-2 ring-rose-200 bg-rose-50/40'
@@ -855,7 +855,7 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="font-bold text-amber-950 flex items-center gap-1.5">
                   <Store className="w-4 h-4 text-amber-600" />
-                  <span>ຂໍ້ມູນຮ້ານຄ້າ & ເອກະສານ (ສະໝັກໃຫ້ລູກຄ້າ — ປົດລັອກຊ່ອງບໍ່ບັງຄັບ)</span>
+                  <span>ຂໍ້ມູນຮ້ານຄ້າ ແລະ ເອກະສານ (ຊ່ອງເສີມບໍ່ບັງຄັບ)</span>
                 </p>
               </div>
 

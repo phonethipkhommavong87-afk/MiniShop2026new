@@ -65,7 +65,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               ການຕັ້ງຄ່າ
             </h1>
             <p className="text-xs text-slate-600">
-              ປັບໂໝດໜ້າຈໍ, ພາສາ ແລະ ສະກຸນເງິນ, ສະຫຼັບບັນຊີ ແລະ ອອກຈາກລະບົບ
+              ຈັດການໜ້າຈໍ, ພາສາ ແລະ ບັນຊີຂອງທ່ານ
             </p>
           </div>
         </div>
@@ -82,14 +82,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               ) : (
                 <Sun className="w-4 h-4 text-amber-500" />
               )}
-              <span>ປັບໂໝດໜ້າຈໍ (ໂໝດມືດ / ໂໝດສະຫວ່າງ)</span>
+              <span>ໂໝດໜ້າຈໍ</span>
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              ເລືອກໂໝດໜ້າຈໍທີ່ຕ້ອງການ ແລ້ວກົດ &ldquo;ຢືນຢັນປ່ຽນໂໝດໜ້າຈໍ&rdquo; ເພື່ອປ່ຽນສີໜ້າເວັບທັນທີ
+              ເລືອກສີພື້ນຫຼັງທີ່ສະບາຍຕາແລ້ວກົດບັນທຶກ
             </p>
           </div>
           <span className="px-3 py-1 rounded-full bg-sky-50 border border-sky-200 text-[11px] font-extrabold text-sky-800">
-            ປັດຈຸບັນ: {themeMode === 'dark' ? 'ໂໝດມືດ' : 'ໂໝດສະຫວ່າງ'}
+            ກຳລັງໃຊ້: {themeMode === 'dark' ? 'ໂໝດມືດ' : 'ໂໝດສະຫວ່າງ'}
           </span>
         </div>
 
@@ -112,7 +112,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 ໂໝດສະຫວ່າງ
               </p>
               <p className="text-[11px] text-slate-500 mt-0.5">
-                ພື້ນຫຼັງສີຟ້າ-ຂາວສົດໃສ ອ່ານງ່າຍໃນເວລາກາງເວັນ
+                ໂທນຂາວ-ຟ້າ ອ່ານຊັດເຈນຕອນກາງເວັນ
               </p>
             </div>
             {draftTheme === 'light' && (
@@ -138,7 +138,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <div className="min-w-0 flex-1">
               <p className="text-sm font-extrabold text-white">ໂໝດມືດ</p>
               <p className="text-[11px] text-slate-300 mt-0.5">
-                ພື້ນຫຼັງສີເຂັ້ມ ສະບາຍຕາໃນເວລາກາງຄືນ
+                ໂທນເຂັ້ມ ຫຼຸດແສງແຍງຕາຕອນກາງຄືນ
               </p>
             </div>
             {draftTheme === 'dark' && (
@@ -154,12 +154,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <span className="text-xs font-bold text-emerald-700 inline-flex items-center gap-1.5">
               <Check className="w-4 h-4" />
               <span>
-                ປ່ຽນເປັນ{themeMode === 'dark' ? 'ໂໝດມືດ' : 'ໂໝດສະຫວ່າງ'}ສຳເລັດແລ້ວ!
+                ປ່ຽນເປັນ{themeMode === 'dark' ? 'ໂໝດມືດ' : 'ໂໝດສະຫວ່າງ'}ແລ້ວ
               </span>
             </span>
           ) : (
             <span className="text-[11px] text-slate-500">
-              ກົດປຸ່ມຢືນຢັນເພື່ອນຳໃຊ້ໂໝດໜ້າຈໍທີ່ເລືອກ
+              ຮູບພາບສິນຄ້າຈະຍັງຄົງສີສົດໃສຕາມເດີມໃນທັງ 2 ໂໝດ
             </span>
           )}
           <button
@@ -169,7 +169,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl btn-3d-blue text-xs font-extrabold cursor-pointer active:scale-[0.98]"
           >
             <Check className="w-4 h-4" />
-            <span>ຢືນຢັນປ່ຽນໂໝດໜ້າຈໍ</span>
+            <span>ບັນທຶກໂໝດໜ້າຈໍ</span>
           </button>
         </div>
       </div>
@@ -187,7 +187,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
             <div className="min-w-0">
               <p className="text-sm font-extrabold text-[#0A2540]">
-                ປ່ຽນພາສາ ແລະ ສະກຸນເງິນ
+                ພາສາ ແລະ ສະກຸນເງິນ
               </p>
               <p className="text-xs text-slate-500 truncate">
                 {currentLang?.nativeLabel || 'ພາສາລາວ'} · {currencyOption.symbol}{' '}
@@ -212,7 +212,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 ສະຫຼັບບັນຊີ
               </p>
               <p className="text-xs text-slate-500 truncate">
-                ປ່ຽນໄປໃຊ້ບັນຊີລູກຄ້າອື່ນ ຫຼື ລົງທະບຽນບັນຊີໃໝ່
+                ເຂົ້າໃຊ້ບັນຊີອື່ນ ຫຼື ສະໝັກໃໝ່
               </p>
             </div>
           </div>
@@ -233,7 +233,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 ອອກຈາກລະບົບ
               </p>
               <p className="text-xs text-rose-600/80 truncate">
-                ອອກຈາກບັນຊີປັດຈຸບັນຢ່າງປອດໄພ
+                ອອກຈາກບັນຊີໃນເຄື່ອງນີ້
               </p>
             </div>
           </div>

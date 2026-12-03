@@ -44,10 +44,10 @@ export const StoreCreditView: React.FC<StoreCreditViewProps> = ({
           </div>
           <div>
             <h1 className="font-display text-lg sm:text-xl font-bold text-sky-950">
-              ຍອດສະສົມ (Store Credit)
+              ຍອດສະສົມຂອງຂ້ອຍ
             </h1>
             <p className="text-xs text-slate-500">
-              ຍອດເງິນຄືນຈາກກໍລະນີສິນຄ້າໝົດ ໃຊ້ຫັກຫຼຸດໃນຄຳສັ່ງຊື້ຄັ້ງຕໍ່ໄປ
+              ເງິນຄືນຈາກອໍເດີ້ສິນຄ້າໝົດ ໃຊ້ຫັກຫຼຸດໃນອໍເດີ້ຖັດໄປໄດ້ທັນທີ
             </p>
           </div>
         </div>
@@ -68,7 +68,7 @@ export const StoreCreditView: React.FC<StoreCreditViewProps> = ({
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-white/20 backdrop-blur-xs text-xs font-bold">
               <Sparkles className="w-3.5 h-3.5" />
-              <span>ຍອດສະສົມຄົງເຫຼືອຂອງທ່ານ</span>
+              <span>ຍອດທີ່ໃຊ້ໄດ້</span>
             </span>
             {currentCustomer && (
               <span className="text-xs font-mono-tabular text-sky-100">
@@ -83,7 +83,7 @@ export const StoreCreditView: React.FC<StoreCreditViewProps> = ({
                 {formatPrice(balance)}
               </p>
               <p className="text-xs text-sky-100 mt-1">
-                ພ້ອມໃຊ້ງານອັດຕະໂນມັດໃນໜ້າກະຕ່າ ແລະ ຊຳລະເງິນ
+                ເລືອກຫັກຍອດນີ້ໄດ້ເລີຍໃນໜ້າກະຕ່າສິນຄ້າ
               </p>
             </div>
             <div className="w-16 h-16 rounded-2xl bg-white/95 p-2 shadow-md hidden sm:flex items-center justify-center shrink-0">
@@ -99,10 +99,10 @@ export const StoreCreditView: React.FC<StoreCreditViewProps> = ({
             <button
               type="button"
               onClick={onOpenCart}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white hover:bg-sky-50 text-sky-900 text-xs sm:text-sm font-bold shadow-xs transition-colors"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white hover:bg-sky-50 text-sky-900 text-xs sm:text-sm font-bold shadow-xs transition-colors cursor-pointer"
             >
               <ShoppingBag className="w-4 h-4 text-sky-600" />
-              <span>ໃຊ້ຍອດສະສົມສັ່ງຊື້ສິນຄ້າເລີຍ</span>
+              <span>ໄປໃຊ້ຍອດນີ້ທີ່ກະຕ່າ</span>
             </button>
           )}
         </div>
@@ -114,9 +114,9 @@ export const StoreCreditView: React.FC<StoreCreditViewProps> = ({
           <Info className="w-4 h-4" />
         </div>
         <div className="space-y-1">
-          <p className="text-xs font-bold text-amber-950">ເງື່ອນໄຂການໃຊ້ງານຍອດສະສົມ</p>
-          <p className="text-xs sm:text-sm font-semibold text-amber-900 leading-relaxed">
-            ຍອດທີ່ຄືນເງິນໃນລະບົບນີ້ຈະທຳການໃຊ້ໃນຍອດຄຳສັ່ງຊື້ຄັ້ງຕໍ່ໄປ ບໍ່ສາມາດຖອນອອກໄດ້
+          <p className="text-xs font-bold text-amber-950">ໝາຍເຫດການໃຊ້ຍອດສະສົມ</p>
+          <p className="text-xs sm:text-sm font-semibold text-amber-900 leading-relaxed text-pretty">
+            ຍອດເງິນຄືນນີ້ໃຊ້ຫັກຄ່າສິນຄ້າໃນຄຳສັ່ງຊື້ຄັ້ງຕໍ່ໄປເທົ່ານັ້ນ ບໍ່ສາມາດຖອນເປັນເງິນສົດໄດ້
           </p>
         </div>
       </div>
@@ -133,9 +133,9 @@ export const StoreCreditView: React.FC<StoreCreditViewProps> = ({
 
         {history.length === 0 ? (
           <div className="p-8 text-center space-y-1.5">
-            <p className="text-sm font-bold text-slate-700">ຍັງບໍ່ມີລາຍການເຄື່ອນໄຫວຍອດສະສົມ</p>
-            <p className="text-xs text-slate-500">
-              ຫາກຄຳສັ່ງຊື້ທີ່ຊຳລະເງິນແລ້ວເກີດກໍລະນີສິນຄ້າໝົດ ແອັດມິນຈະຄືນຍອດເຂົ້າຍອດສະສົມໃຫ້ທັນທີໂດຍອັດຕະໂນມັດ
+            <p className="text-sm font-bold text-slate-700">ຍັງບໍ່ມີປະຫວັດຍອດສະສົມ</p>
+            <p className="text-xs text-slate-500 max-w-sm mx-auto text-pretty">
+              ຖ້າສິນຄ້າທີ່ທ່ານຊຳລະແລ້ວໝົດສະຕັອກ ຮ້ານຈະຄືນຍອດເຂົ້ານີ້ໃຫ້ເພື່ອໃຊ້ສັ່ງເຄື່ອງຄັ້ງຕໍ່ໄປ
             </p>
           </div>
         ) : (

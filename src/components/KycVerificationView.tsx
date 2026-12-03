@@ -805,7 +805,7 @@ export const KycVerificationView: React.FC<KycVerificationViewProps> = ({
                       setBankAccountName(e.target.value);
                       setBankConfirmed(false);
                     }}
-                    placeholder="ເຊັ່ນ SOMCHAI PHOMMAVONG MR"
+                    placeholder="ເຊັ່ນ BOUNMEE XAYYAVONG MR"
                     className={`w-full px-3.5 py-2.5 text-sm bg-white border-2 rounded-xl focus:outline-none ${
                       hasDigitsInBankName
                         ? 'border-rose-500 text-rose-900'

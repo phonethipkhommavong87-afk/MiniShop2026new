@@ -64,18 +64,18 @@ type SupportFlowStep =
 const ADMIN_AVATAR_URL = '/assets/aistudio/images__2__27efdbd2.jpg';
 
 const QUICK_TOPICS = [
-  { id: 'product', label: 'ແຈ້ງບັນຫາກ່ຽວກັບສິນຄ້າ' },
-  { id: 'payment', label: 'ແຈ້ງບັນຫາກ່ຽວກັບການຊຳລະເງິນ' },
-  { id: 'not_received', label: 'ແຈ້ງບັນຫາບໍ່ໄດ້ຮັບສິນຄ້າ' },
-  { id: 'damaged', label: 'ແຈ້ງບັນຫາສິນຄ້າເສຍຫາຍ' },
-  { id: 'agent', label: 'ຕິດຕໍ່ພະນັກງານ' },
+  { id: 'product', label: 'ສິນຄ້າມີບັນຫາ' },
+  { id: 'payment', label: 'ໂອນເງິນ / ຢືນຢັນຍອດ' },
+  { id: 'not_received', label: 'ຍັງບໍ່ໄດ້ຮັບເຄື່ອງ' },
+  { id: 'damaged', label: 'ສິນຄ້າແຕກຫັກ / ເສຍຫາຍ' },
+  { id: 'agent', label: 'ລົມກັບພະນັກງານໂດຍກົງ' },
 ] as const;
 
 const PAYMENT_SUB_OPTIONS = [
-  { id: 'failed', label: 'ຊຳລະເງິນບໍ່ສຳເລັດ' },
-  { id: 'unapproved', label: 'ຊຳລະສຳເລັດແລ້ວແຕ່ຍັງບໍ່ໄດ້ຮັບການອະນຸມັດຍອດ' },
-  { id: 'cannot_pay', label: 'ບໍ່ສາມາດຊຳລະເງິນໄດ້' },
-  { id: 'refund', label: 'ຕ້ອງການເງິນຄືນ' },
+  { id: 'failed', label: 'ໂອນບໍ່ຜ່ານ / ຊຳລະບໍ່ສຳເລັດ' },
+  { id: 'unapproved', label: 'ໂອນແລ້ວແຕ່ຍອດຍັງບໍ່ອັບເດດ' },
+  { id: 'cannot_pay', label: 'ສະແກນ QR ຫຼື ກົດຊຳລະບໍ່ໄດ້' },
+  { id: 'refund', label: 'ສອບຖາມເລື່ອງເງິນຄືນ' },
 ] as const;
 
 export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
@@ -1030,14 +1030,14 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
                 <Sparkles className="w-3.5 h-3.5 text-blue-600 shrink-0" />
                 <span>
                   {hasCustomerSelectedTopic
-                    ? 'ປ່ຽນຫົວຂໍ້ຕິດຕໍ່ ຫຼື ກົດ "ຕິດຕໍ່ພະນັກງານ" ໄດ້ທຸກເວລາ'
-                    : 'ກະລຸນາເລືອກຫົວຂໍ້ຕິດຕໍ່ດ້ານລຸ່ມກ່ອນ ເພື່ອປົດລັອກຊ່ອງພິມຂໍ້ຄວາມ ແລະ ສົ່ງຮູບພາບ'}
+                    ? 'ປ່ຽນຫົວຂໍ້ ຫຼື ກົດ "ລົມກັບພະນັກງານໂດຍກົງ" ໄດ້ຕະຫຼອດ'
+                    : 'ເລືອກຫົວຂໍ້ດ້ານລຸ່ມກ່ອນ ຈຶ່ງຈະພິມຂໍ້ຄວາມ ແລະ ແນບຮູບໄດ້'}
                 </span>
               </p>
               {!hasCustomerSelectedTopic && (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-100 border border-amber-200 text-amber-800 text-[10px] font-bold">
                   <Lock className="w-3 h-3" />
-                  <span>ລັອກຊ່ອງແຊັດຈົນກວ່າຈະເລືອກຫົວຂໍ້</span>
+                  <span>ເລືອກຫົວຂໍ້ກ່ອນພິມ</span>
                 </span>
               )}
             </div>
@@ -1175,10 +1175,10 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
               onChange={(e) => setInputText(e.target.value)}
               placeholder={
                 isComposerLocked
-                  ? 'ກະລຸນາເລືອກຫົວຂໍ້ຕິດຕໍ່ດ້ານເທິງກ່ອນເພື່ອປົດລັອກຊ່ອງພິມ...'
+                  ? 'ເລືອກຫົວຂໍ້ດ້ານເທິງກ່ອນ ຈຶ່ງຈະພິມຂໍ້ຄວາມໄດ້...'
                   : session.status === 'waiting_agent'
-                  ? 'ພິມຂໍ້ຄວາມເພີ່ມເຕີມລໍຖ້າພະນັກງານຕອບກັບ...'
-                  : 'ພິມຂໍ້ຄວາມຫາແອັດມິນ...'
+                  ? 'ພິມຂໍ້ຄວາມເພີ່ມເຕີມລະຫວ່າງລໍພະນັກງານຕອບ...'
+                  : 'ພິມຂໍ້ຄວາມຫາທີມງານ...'
               }
               className="flex-1 min-w-0 px-4 py-2 text-xs sm:text-sm border-2 border-blue-500 rounded-full focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-200 bg-white disabled:bg-slate-100 disabled:border-blue-300 disabled:text-slate-400 disabled:cursor-not-allowed transition-all"
             />

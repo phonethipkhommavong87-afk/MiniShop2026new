@@ -1990,7 +1990,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                     required
                     value={createFullName}
                     onChange={(e) => setCreateFullName(e.target.value)}
-                    placeholder="ເຊັ່ນ ສົມຊາຍ ໃຈດີ"
+                    placeholder="ເຊັ່ນ ບຸນມີ ໄຊຍະວົງ"
                     className="w-full px-3 py-2 border border-sky-200 rounded-xl focus:outline-none focus:border-sky-500"
                   />
                 </div>

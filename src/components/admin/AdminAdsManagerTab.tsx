@@ -436,21 +436,21 @@ export const AdminAdsManagerTab: React.FC<AdminAdsManagerTabProps> = ({
                 onChange={(e) => setSelectedStoreId(e.target.value)}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-sky-200 bg-white text-sm font-bold text-slate-800 focus:outline-none focus:border-sky-500"
               >
-                <optgroup label="ຮ້ານເຕີມເກມ (Game Top-Up)">
+                <optgroup label="ຮ້ານເຕີມເກມ">
                   {stores
                     .filter((s) => s.shopType === 'game_topup')
                     .map((s) => (
                       <option key={s.id} value={s.id}>
-                        🎮 {s.name} ({s.shopCode || s.id})
+                        {s.name} ({s.shopCode || s.id})
                       </option>
                     ))}
                 </optgroup>
-                <optgroup label="ຮ້ານຄ້າທົ່ວໄປ (General Stores)">
+                <optgroup label="ຮ້ານຄ້າທົ່ວໄປ">
                   {stores
                     .filter((s) => s.shopType !== 'game_topup')
                     .map((s) => (
                       <option key={s.id} value={s.id}>
-                        🏪 {s.name} ({s.shopCode || s.id})
+                        {s.name} ({s.shopCode || s.id})
                       </option>
                     ))}
                 </optgroup>

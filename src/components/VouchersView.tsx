@@ -68,7 +68,7 @@ export const VouchersView: React.FC<VouchersViewProps> = ({
     e.preventDefault();
     const trimmed = codeInput.trim();
     if (!trimmed) {
-      setFeedback({ status: 'fail', text: 'ລົ້ມເຫຼວ — ກະລຸນາປ້ອນລະຫັດບັດສ່ວນຫຼຸດ' });
+      setFeedback({ status: 'fail', text: 'ກະລຸນາພິມລະຫັດບັດສ່ວນຫຼຸດກ່ອນກົດເກັບ' });
       return;
     }
 
@@ -76,11 +76,11 @@ export const VouchersView: React.FC<VouchersViewProps> = ({
     if (res.ok) {
       setFeedback({
         status: 'success',
-        text: `ສຳເລັດ — ເກັບບັດສ່ວນຫຼຸດ ${res.voucher?.code || trimmed} ຮຽບຮ້ອຍແລ້ວ`,
+        text: `ເກັບບັດ ${res.voucher?.code || trimmed} ໄວ້ແລ້ວ ໃຊ້ຫຼຸດຕອນຊຳລະເງິນໄດ້ເລີຍ`,
       });
       setCodeInput('');
     } else {
-      setFeedback({ status: 'fail', text: res.message.startsWith('ລົ້ມເຫຼວ') ? res.message : `ລົ້ມເຫຼວ — ${res.message}` });
+      setFeedback({ status: 'fail', text: res.message.replace(/^ລົ້ມເຫຼວ\s*[—-]\s*/, '') });
     }
   };
 
@@ -101,7 +101,7 @@ export const VouchersView: React.FC<VouchersViewProps> = ({
               ບັດສ່ວນຫຼຸດຂອງຂ້ອຍ
             </h1>
             <p className="text-xs text-slate-500">
-              ປ້ອນລະຫັດບັດສ່ວນຫຼຸດຈາກແອັດມິນເພື່ອເກັບໄວ້ໃຊ້ຫຼຸດລາຄາຕອນຊຳລະເງິນ
+              ໃສ່ລະຫັດທີ່ໄດ້ຮັບຈາກຮ້ານ ເພື່ອເກັບໄວ້ຫັກຫຼຸດຕອນຈ່າຍເງິນ
             </p>
           </div>
         </div>
@@ -122,10 +122,10 @@ export const VouchersView: React.FC<VouchersViewProps> = ({
             className="text-sm font-bold text-sky-950 flex items-center gap-1.5"
           >
             <Sparkles className="w-4 h-4 text-rose-500" />
-            <span>ປ້ອນລະຫັດບັດສ່ວນຫຼຸດ</span>
+            <span>ໃສ່ລະຫັດສ່ວນຫຼຸດ</span>
           </label>
           <p className="text-xs text-slate-500">
-            ຕົວຢ່າງລະຫັດຈາກລະບົບ:{' '}
+            ຮູບແບບລະຫັດເຊັ່ນ{' '}
             <span className="font-mono-tabular font-semibold text-sky-700">#minishop1234567</span>
           </p>
         </div>
@@ -144,9 +144,9 @@ export const VouchersView: React.FC<VouchersViewProps> = ({
           />
           <button
             type="submit"
-            className="px-6 py-3 rounded-xl bg-gradient-to-r from-sky-600 to-cyan-500 hover:from-sky-700 hover:to-cyan-600 text-white text-sm font-bold shadow-xs transition-all whitespace-nowrap shrink-0"
+            className="px-5 py-3 rounded-xl bg-gradient-to-r from-sky-600 to-cyan-500 hover:from-sky-700 hover:to-cyan-600 text-white text-sm font-bold shadow-xs transition-all whitespace-nowrap shrink-0 cursor-pointer"
           >
-            ຢືນຢັນ
+            ເກັບບັດສ່ວນຫຼຸດ
           </button>
         </div>
 

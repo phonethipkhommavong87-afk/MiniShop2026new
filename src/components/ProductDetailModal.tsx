@@ -461,7 +461,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
 
     const entry: ProductReview = {
       id: `user-rev-${Date.now()}`,
-      reviewerName: currentCustomerName || 'Customer',
+      reviewerName: currentCustomerName || 'ລູກຄ້າ Mini Shop',
       rating: newReviewStars,
       dateLabel:
         language === 'th'

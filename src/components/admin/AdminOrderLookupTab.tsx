@@ -874,8 +874,8 @@ export const AdminOrderLookupTab: React.FC<AdminOrderLookupTabProps> = ({
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="font-bold text-sky-950">
                           {shippingNotifyByOrder[order.orderId].sentAutomatically
-                            ? `✅ ສົ່ງຂໍ້ຄວາມແຈ້ງເຕືອນຈັດສົ່ງອັດຕະໂນມັດແລ້ວ (${shippingNotifyByOrder[order.orderId].sentVia})`
-                            : '📲 ພ້ອມສົ່ງຂໍ້ຄວາມ WhatsApp ແຈ້ງເຕືອນລູກຄ້າ'}
+                            ? `ສົ່ງຂໍ້ຄວາມແຈ້ງເຕືອນຈັດສົ່ງແລ້ວ (${shippingNotifyByOrder[order.orderId].sentVia})`
+                            : 'ພ້ອມສົ່ງຂໍ້ຄວາມ WhatsApp ແຈ້ງລູກຄ້າ'}
                         </span>
                         <span className="font-mono-tabular text-[11px] text-sky-800">
                           {shippingNotifyByOrder[order.orderId].senderPhone} →{' '}
@@ -893,7 +893,7 @@ export const AdminOrderLookupTab: React.FC<AdminOrderLookupTabProps> = ({
                             rel="noopener noreferrer"
                             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs"
                           >
-                            <span>📲 ກົດສົ່ງ WhatsApp ຈາກເບີ 02097315462 ຫາລູກຄ້າທັນທີ</span>
+                            <span>ສົ່ງ WhatsApp ຈາກເບີ 02097315462 ຫາລູກຄ້າ</span>
                           </a>
                         )}
                     </div>
