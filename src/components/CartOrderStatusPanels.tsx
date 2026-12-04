@@ -1,12 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
-  Calendar,
   Camera,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
   Clock,
+  ImagePlus,
   MapPin,
   Package,
   ReceiptText,
@@ -15,7 +15,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import { CreditCardCheckIcon, GradientSendIcon } from './ChatAndPayIcons';
+import { CreditCardCheckIcon } from './ChatAndPayIcons';
 import {
   AppLanguage,
   CartHubTab,
@@ -28,6 +28,7 @@ import { SYSTEM_FEE_PER_ITEM } from '../data/pricing';
 import { BankLogo, CUSTOMER_BANK_OPTIONS } from './BankLogos';
 import { useCurrency } from '../context/CurrencyContext';
 import { ImageLightboxModal } from './ImageLightboxModal';
+import { compressImageFileToDataUrl } from '../utils/safeImage';
 
 export function resolveOrderStage(order: OrderRecord): OrderFulfillmentStage {
   if (order.fulfillmentStage) return order.fulfillmentStage;
@@ -960,25 +961,14 @@ interface CartOrderStatusPanelsProps {
   onResumePendingOrder: (orderId: string) => void;
   onCancelPendingOrder: (orderId: string) => void;
   onConfirmOrderReceived: (orderId: string) => void;
-  onSubmitOrderReview: (orderId: string, rating: number, comment: string) => void;
+  onSubmitOrderReview: (
+    orderId: string,
+    rating: number,
+    comment: string,
+    photos?: string[]
+  ) => void;
   onOpenReceipt: (order: OrderRecord) => void;
   onGoToCart: () => void;
-}
-
-function getOrderEpochMs(order: OrderRecord): number {
-  if (typeof order.orderTimestamp === 'number' && !Number.isNaN(order.orderTimestamp)) {
-    return order.orderTimestamp;
-  }
-  const parsed = Date.parse(order.orderDate);
-  if (!Number.isNaN(parsed)) return parsed;
-  return Date.now();
-}
-
-function toLocalDateInputValue(date: Date): string {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, '0');
-  const d = String(date.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
 }
 
 export const CartOrderStatusPanels: React.FC<CartOrderStatusPanelsProps> = ({
@@ -995,14 +985,6 @@ export const CartOrderStatusPanels: React.FC<CartOrderStatusPanelsProps> = ({
   const t = TRANSLATIONS[language];
   const { formatPrice } = useCurrency();
   const [expandedOrderIds, setExpandedOrderIds] = useState<Record<string, boolean>>({});
-  const [reviewDrafts, setReviewDrafts] = useState<
-    Record<string, { rating: number; comment: string }>
-  >({});
-
-  // History date range filter state
-  const [fromDate, setFromDate] = useState<string>('');
-  const [toDate, setToDate] = useState<string>('');
-  const [activePreset, setActivePreset] = useState<'all' | 'today' | '7d' | '30d' | 'custom'>('all');
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [proofLightbox, setProofLightbox] = useState<{
     url: string;
@@ -1010,13 +992,148 @@ export const CartOrderStatusPanels: React.FC<CartOrderStatusPanelsProps> = ({
     subcaption?: string;
   } | null>(null);
 
+  // Product Review Modal state (rating + comment + up to 3 photos, locked after submission)
+  const [reviewModalOrder, setReviewModalOrder] = useState<OrderRecord | null>(null);
+  const [reviewRating, setReviewRating] = useState<number>(5);
+  const [reviewComment, setReviewComment] = useState<string>('');
+  const [reviewPhotos, setReviewPhotos] = useState<string[]>([]);
+  const [reviewPhotoError, setReviewPhotoError] = useState<string | null>(null);
+  const [isUploadingReviewPhoto, setIsUploadingReviewPhoto] = useState(false);
+
+  const reviewLabels = useMemo(() => {
+    if (language === 'th') {
+      return {
+        reviewBtn: 'รีวิวสินค้า',
+        reviewedLockedBtn: 'รีวิวสำเร็จแล้ว',
+        modalTitle: 'รีวิวสินค้า',
+        ratingLabel: 'ให้คะแนนสินค้า',
+        commentLabel: 'เขียนความคิดเห็น / รีวิวสินค้า',
+        commentPlaceholder: 'บอกเล่าความประทับใจ คุณภาพสินค้า หรือการบริการ...',
+        photoLabel: 'อัปโหลดรูปภาพสินค้า (สูงสุด 3 รูป)',
+        addPhotoBtn: 'เพิ่มรูปภาพ',
+        uploading: 'กำลังอัปโหลด...',
+        submitBtn: 'ส่งรีวิวสินค้า',
+        cancelBtn: 'ยกเลิก',
+        proofSectionTitle: 'หลักฐานการแพ็คสินค้า & การจัดส่งสำเร็จ (กดเพื่อขยาย)',
+        packingProofLabel: 'หลักฐานการแพ็คสินค้า',
+        deliveryProofLabel: 'หลักฐานการจัดส่งถึงมือลูกค้า',
+      };
+    }
+    if (language === 'en') {
+      return {
+        reviewBtn: 'Review Product',
+        reviewedLockedBtn: 'Reviewed',
+        modalTitle: 'Product Review',
+        ratingLabel: 'Rate this product',
+        commentLabel: 'Write your review',
+        commentPlaceholder: 'Share product quality, packaging, or delivery experience...',
+        photoLabel: 'Upload product photos (max 3)',
+        addPhotoBtn: 'Add Photo',
+        uploading: 'Uploading...',
+        submitBtn: 'Submit Review',
+        cancelBtn: 'Cancel',
+        proofSectionTitle: 'Packing & Delivery Evidence Photos (Tap to zoom)',
+        packingProofLabel: 'Packing Evidence',
+        deliveryProofLabel: 'Delivery Evidence',
+      };
+    }
+    if (language === 'zh') {
+      return {
+        reviewBtn: '评价商品',
+        reviewedLockedBtn: '已评价',
+        modalTitle: '商品评价',
+        ratingLabel: '商品评分',
+        commentLabel: '评价内容',
+        commentPlaceholder: '分享商品质量、包装或配送体验...',
+        photoLabel: '上传商品照片（最多3张）',
+        addPhotoBtn: '添加图片',
+        uploading: '上传中...',
+        submitBtn: '提交评价',
+        cancelBtn: '取消',
+        proofSectionTitle: '打包及送达凭证照片（点击放大）',
+        packingProofLabel: '打包凭证',
+        deliveryProofLabel: '送达凭证',
+      };
+    }
+    return {
+      reviewBtn: 'ຣີວິວສິນຄ້າ',
+      reviewedLockedBtn: 'ຣີວິວສຳເລັດແລ້ວ',
+      modalTitle: 'ຣີວິວສິນຄ້າ',
+      ratingLabel: 'ໃຫ້ຄະແນນສິນຄ້າ',
+      commentLabel: 'ຂຽນຄອມເມັ້ນ / ຄວາມຄິດເຫັນ',
+      commentPlaceholder: 'ບອກເລົ່າຄວາມປະທັບໃຈ ຄຸນນະພາບສິນຄ້າ ຫຼື ການບໍລິການ...',
+      photoLabel: 'ອັບໂຫຼດຮູບພາບສິນຄ້າ (ສູງສຸດ 3 ຮູບ)',
+      addPhotoBtn: 'ເພີ່ມຮູບພາບ',
+      uploading: 'ກຳລັງອັບໂຫຼດ...',
+      submitBtn: 'ສົ່ງຣີວິວສິນຄ້າ',
+      cancelBtn: 'ຍົກເລີກ',
+      proofSectionTitle: 'ຫຼັກຖານການແພັກສິນຄ້າ & ການຈັດສົ່ງສຳເລັດ (ກົດເພື່ອຂະຫຍາຍ)',
+      packingProofLabel: 'ຫຼັກຖານການແພັກສິນຄ້າ',
+      deliveryProofLabel: 'ຫຼັກຖານການຈັດສົ່ງເຖິງມືລູກຄ້າ',
+    };
+  }, [language]);
+
+  const openReviewModal = (order: OrderRecord) => {
+    if (order.review) return; // Strictly locked if already reviewed
+    setReviewModalOrder(order);
+    setReviewRating(5);
+    setReviewComment('');
+    setReviewPhotos([]);
+    setReviewPhotoError(null);
+  };
+
+  const handleUploadReviewPhotos = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (files.length === 0) return;
+    const remainingSlots = Math.max(0, 3 - reviewPhotos.length);
+    if (remainingSlots <= 0) return;
+
+    setIsUploadingReviewPhoto(true);
+    setReviewPhotoError(null);
+    try {
+      const nextUrls: string[] = [];
+      for (const file of files.slice(0, remainingSlots)) {
+        const compressed = await compressImageFileToDataUrl(file, 960, 0.82);
+        nextUrls.push(compressed);
+      }
+      setReviewPhotos((prev) => [...prev, ...nextUrls].slice(0, 3));
+    } catch {
+      setReviewPhotoError(
+        language === 'th'
+          ? 'ไม่สามารถอัปโหลดรูปภาพได้ กรุณาเลือกไฟล์รูปภาพอื่น'
+          : 'ບໍ່ສາມາດອັບໂຫຼດຮູບພາບໄດ້ ກະລຸນາເລືອກໄຟລ໌ອື່ນ'
+      );
+    } finally {
+      setIsUploadingReviewPhoto(false);
+    }
+  };
+
+  const handleConfirmSubmitReview = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reviewModalOrder || reviewModalOrder.review) return;
+    const trimmed = reviewComment.trim();
+    if (reviewRating <= 0 && !trimmed && reviewPhotos.length === 0) return;
+    onSubmitOrderReview(
+      reviewModalOrder.orderId,
+      reviewRating,
+      trimmed,
+      reviewPhotos.length > 0 ? reviewPhotos : undefined
+    );
+    setReviewModalOrder(null);
+    setReviewComment('');
+    setReviewPhotos([]);
+  };
+
   useEffect(() => {
     if (activeTab !== 'payment') return;
     const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, [activeTab]);
 
-  const stageOrders = useMemo(() => {
+  const displayedOrders = useMemo(() => {
     return orders.filter((order) => {
       const st = resolveOrderStage(order);
       if (activeTab === 'payment') {
@@ -1028,72 +1145,10 @@ export const CartOrderStatusPanels: React.FC<CartOrderStatusPanelsProps> = ({
     });
   }, [orders, activeTab]);
 
-  const filteredHistoryOrders = useMemo(() => {
-    if (activeTab !== 'history') return stageOrders;
-    return stageOrders.filter((order) => {
-      const ts = getOrderEpochMs(order);
-      if (fromDate) {
-        const start = new Date(`${fromDate}T00:00:00`).getTime();
-        if (!Number.isNaN(start) && ts < start) return false;
-      }
-      if (toDate) {
-        const end = new Date(`${toDate}T23:59:59.999`).getTime();
-        if (!Number.isNaN(end) && ts > end) return false;
-      }
-      return true;
-    });
-  }, [activeTab, stageOrders, fromDate, toDate]);
-
-  const displayedOrders =
-    activeTab === 'history' ? filteredHistoryOrders : stageOrders;
-
-  const applyDatePreset = (preset: 'all' | 'today' | '7d' | '30d') => {
-    setActivePreset(preset);
-    if (preset === 'all') {
-      setFromDate('');
-      setToDate('');
-      return;
-    }
-    const now = new Date();
-    const todayStr = toLocalDateInputValue(now);
-    if (preset === 'today') {
-      setFromDate(todayStr);
-      setToDate(todayStr);
-      return;
-    }
-    const past = new Date(now);
-    past.setDate(now.getDate() - (preset === '7d' ? 6 : 29));
-    setFromDate(toLocalDateInputValue(past));
-    setToDate(todayStr);
-  };
-
   const toggleExpanded = (orderId: string) => {
     setExpandedOrderIds((prev) => ({
       ...prev,
       [orderId]: !prev[orderId],
-    }));
-  };
-
-  const getDraft = (orderId: string) =>
-    reviewDrafts[orderId] || { rating: 0, comment: '' };
-
-  const setDraftRating = (orderId: string, star: number) => {
-    setReviewDrafts((prev) => {
-      const current = prev[orderId] || { rating: 0, comment: '' };
-      return {
-        ...prev,
-        [orderId]: {
-          ...current,
-          rating: current.rating === star ? 0 : star,
-        },
-      };
-    });
-  };
-
-  const setDraftComment = (orderId: string, comment: string) => {
-    setReviewDrafts((prev) => ({
-      ...prev,
-      [orderId]: { ...(prev[orderId] || { rating: 0, comment: '' }), comment },
     }));
   };
 
@@ -1108,89 +1163,6 @@ export const CartOrderStatusPanels: React.FC<CartOrderStatusPanelsProps> = ({
 
   return (
     <div className="space-y-3">
-      {/* Date Range Filter for Order History (Permanent Archive) */}
-      {activeTab === 'history' && (
-        <div className="p-3 rounded-2xl bg-[#F4FAFF] border border-sky-200 space-y-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="inline-flex items-center gap-1.5 text-xs font-bold text-sky-950">
-              <Calendar className="w-3.5 h-3.5 text-sky-600 shrink-0" />
-              <span>{t.tabHistory}</span>
-              <span className="font-mono-tabular text-[11px] font-semibold text-sky-700 bg-white border border-sky-200 px-2 py-0.5 rounded-md">
-                {filteredHistoryOrders.length}/{stageOrders.length}
-              </span>
-            </div>
-
-            {(fromDate || toDate) && (
-              <button
-                type="button"
-                onClick={() => applyDatePreset('all')}
-                className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 hover:underline"
-              >
-                <X className="w-3 h-3" />
-                <span>{t.historyClearFilter}</span>
-              </button>
-            )}
-          </div>
-
-          {/* Quick Presets */}
-          <div className="flex flex-wrap items-center gap-1.5">
-            {(
-              [
-                { id: 'all', label: t.historyFilterAll },
-                { id: 'today', label: t.historyFilterToday },
-                { id: '7d', label: t.historyFilter7Days },
-                { id: '30d', label: t.historyFilter30Days },
-              ] as const
-            ).map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => applyDatePreset(p.id)}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
-                  activePreset === p.id
-                    ? 'bg-sky-600 text-white border-sky-600'
-                    : 'bg-white text-slate-700 border-sky-200 hover:bg-sky-50'
-                }`}
-              >
-                {p.label}
-              </button>
-            ))}
-          </div>
-
-          {/* Exact From Date -> To Date Picker */}
-          <div className="grid grid-cols-2 gap-2">
-            <label className="block">
-              <span className="block text-[10px] font-semibold text-slate-500 mb-1">
-                {t.historyFilterFrom}
-              </span>
-              <input
-                type="date"
-                value={fromDate}
-                onChange={(e) => {
-                  setFromDate(e.target.value);
-                  setActivePreset('custom');
-                }}
-                className="w-full px-2.5 py-1.5 text-xs font-mono-tabular bg-white border border-sky-200 rounded-lg focus:outline-none focus:border-sky-500"
-              />
-            </label>
-            <label className="block">
-              <span className="block text-[10px] font-semibold text-slate-500 mb-1">
-                {t.historyFilterTo}
-              </span>
-              <input
-                type="date"
-                value={toDate}
-                onChange={(e) => {
-                  setToDate(e.target.value);
-                  setActivePreset('custom');
-                }}
-                className="w-full px-2.5 py-1.5 text-xs font-mono-tabular bg-white border border-sky-200 rounded-lg focus:outline-none focus:border-sky-500"
-              />
-            </label>
-          </div>
-        </div>
-      )}
-
       {/* Empty State */}
       {displayedOrders.length === 0 ? (
         <div className="py-12 px-4 rounded-2xl bg-[#F8FCFF] border border-sky-100 text-center space-y-3">
@@ -1235,7 +1207,7 @@ export const CartOrderStatusPanels: React.FC<CartOrderStatusPanelsProps> = ({
               .filter(Boolean)
               .join(' · ');
 
-            const draft = getDraft(order.orderId);
+            const isReviewed = Boolean(order.review);
 
             return (
               <div
@@ -1275,12 +1247,12 @@ export const CartOrderStatusPanels: React.FC<CartOrderStatusPanelsProps> = ({
                   />
                 )}
 
-                {/* Compact Vertical Product Rows (Uncropped Thumbnails + Full Visibility) */}
+                {/* Compact Vertical Product Rows (Uncropped Thumbnails + Right-Side Review Button in History) */}
                 <div className="divide-y divide-slate-100 px-3">
                   {order.items.map((item, idx) => (
                     <div
                       key={`${order.orderId}-${item.productId}-${idx}`}
-                      className="py-2 flex items-center gap-2.5"
+                      className="py-2.5 flex items-center gap-2.5"
                     >
                       <div className="w-11 h-11 rounded-lg bg-slate-50 border border-slate-200 p-1 flex items-center justify-center shrink-0">
                         {item.image ? (
@@ -1302,9 +1274,33 @@ export const CartOrderStatusPanels: React.FC<CartOrderStatusPanelsProps> = ({
                           {item.variant} · ×{item.quantity}
                         </p>
                       </div>
-                      <span className="font-mono-tabular text-xs font-bold text-slate-900 whitespace-nowrap shrink-0">
-                        {formatPrice(item.unitPrice * item.quantity)}
-                      </span>
+                      <div className="flex flex-col items-end gap-1.5 shrink-0">
+                        <span className="font-mono-tabular text-xs font-bold text-slate-900 whitespace-nowrap">
+                          {formatPrice(item.unitPrice * item.quantity)}
+                        </span>
+                        {/* Right-side Review Product / Reviewed Locked button on first row of delivered orders */}
+                        {stage === 'delivered' && idx === 0 && (
+                          isReviewed ? (
+                            <button
+                              type="button"
+                              disabled
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-300 text-emerald-700 text-[10.5px] font-extrabold cursor-not-allowed select-none"
+                            >
+                              <CheckCircle2 className="w-3 h-3 shrink-0" />
+                              <span>{reviewLabels.reviewedLockedBtn}</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => openReviewModal(order)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-800 text-[10.5px] font-extrabold transition-colors cursor-pointer shadow-2xs"
+                            >
+                              <Star className="w-3 h-3 text-amber-500 fill-amber-400 shrink-0" />
+                              <span>{reviewLabels.reviewBtn}</span>
+                            </button>
+                          )
+                        )}
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -1342,12 +1338,12 @@ export const CartOrderStatusPanels: React.FC<CartOrderStatusPanelsProps> = ({
                   </div>
                 </div>
 
-                {/* Live Camera Proof Photos (Packing & Delivery Evidence) */}
+                {/* Packing & Delivery Evidence Photos (Persists permanently on completed deliveries) */}
                 {(order.packingProofImageUrl || order.deliveryProofImageUrl) && (
                   <div className="px-3 py-2.5 bg-sky-50/70 border-t border-sky-100 space-y-1.5">
                     <p className="text-[11px] font-bold text-sky-900 flex items-center gap-1.5">
                       <Camera className="w-3.5 h-3.5 text-sky-600 shrink-0" />
-                      <span>ຮູບພາບຫຼັກຖານການດຳເນີນງານຈາກຮ້ານຄ້າ (ກົດເພື່ອຂະຫຍາຍ)</span>
+                      <span>{reviewLabels.proofSectionTitle}</span>
                     </p>
                     <div className="flex flex-wrap gap-2">
                       {order.packingProofImageUrl && (
@@ -1356,7 +1352,7 @@ export const CartOrderStatusPanels: React.FC<CartOrderStatusPanelsProps> = ({
                           onClick={() =>
                             setProofLightbox({
                               url: order.packingProofImageUrl!,
-                              caption: `ຫຼັກຖານການແພັກສິນຄ້າ · #${order.orderId}`,
+                              caption: `${reviewLabels.packingProofLabel} · #${order.orderId}`,
                               subcaption: order.packingProofAt,
                             })
                           }
@@ -1364,12 +1360,12 @@ export const CartOrderStatusPanels: React.FC<CartOrderStatusPanelsProps> = ({
                         >
                           <img
                             src={order.packingProofImageUrl}
-                            alt="ຫຼັກຖານການແພັກສິນຄ້າ"
+                            alt={reviewLabels.packingProofLabel}
                             className="w-11 h-11 rounded-lg object-cover border border-indigo-100 shrink-0"
                           />
                           <div className="min-w-0">
                             <p className="text-[11px] font-bold text-indigo-900">
-                              ຫຼັກຖານການແພັກສິນຄ້າ
+                              {reviewLabels.packingProofLabel}
                             </p>
                             {order.packingProofAt && (
                               <p className="text-[10px] text-slate-500 font-mono-tabular">
@@ -1385,7 +1381,7 @@ export const CartOrderStatusPanels: React.FC<CartOrderStatusPanelsProps> = ({
                           onClick={() =>
                             setProofLightbox({
                               url: order.deliveryProofImageUrl!,
-                              caption: `ຫຼັກຖານການຈັດສົ່ງເຖິງທີ່ໝາຍ · #${order.orderId}`,
+                              caption: `${reviewLabels.deliveryProofLabel} · #${order.orderId}`,
                               subcaption: order.deliveryProofAt,
                             })
                           }
@@ -1393,12 +1389,12 @@ export const CartOrderStatusPanels: React.FC<CartOrderStatusPanelsProps> = ({
                         >
                           <img
                             src={order.deliveryProofImageUrl}
-                            alt="ຫຼັກຖານການຈັດສົ່ງເຖິງທີ່ໝາຍ"
+                            alt={reviewLabels.deliveryProofLabel}
                             className="w-11 h-11 rounded-lg object-cover border border-emerald-100 shrink-0"
                           />
                           <div className="min-w-0">
                             <p className="text-[11px] font-bold text-emerald-900">
-                              ຫຼັກຖານການຈັດສົ່ງເຖິງທີ່ໝາຍ
+                              {reviewLabels.deliveryProofLabel}
                             </p>
                             {order.deliveryProofAt && (
                               <p className="text-[10px] text-slate-500 font-mono-tabular">
@@ -1681,9 +1677,9 @@ export const CartOrderStatusPanels: React.FC<CartOrderStatusPanelsProps> = ({
                         </button>
                       </div>
 
-                      {/* Optional Flexible Star Rating (0-5) & Optional Comment Review */}
-                      {order.review ? (
-                        <div className="p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-1">
+                      {/* Submitted Review Display (Permanent & Locked — Order Details Remain Visible) */}
+                      {order.review && (
+                        <div className="p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-2">
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-1">
                               {order.review.rating > 0 && (
@@ -1701,7 +1697,7 @@ export const CartOrderStatusPanels: React.FC<CartOrderStatusPanelsProps> = ({
                                 </div>
                               )}
                               <span className="text-[11px] font-bold text-emerald-800">
-                                {t.reviewedBadge}
+                                {reviewLabels.reviewedLockedBtn}
                               </span>
                             </div>
                             <span className="text-[10px] text-slate-500 font-mono-tabular">
@@ -1713,66 +1709,31 @@ export const CartOrderStatusPanels: React.FC<CartOrderStatusPanelsProps> = ({
                               “{order.review.comment}”
                             </p>
                           )}
-                        </div>
-                      ) : (
-                        <form
-                          onSubmit={(e) => {
-                            e.preventDefault();
-                            const trimmed = draft.comment.trim();
-                            if (draft.rating === 0 && !trimmed) return;
-                            onSubmitOrderReview(
-                              order.orderId,
-                              draft.rating,
-                              trimmed
-                            );
-                          }}
-                          className="p-2.5 rounded-xl bg-amber-50/60 border border-amber-200 space-y-2"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-[11px] font-bold text-amber-950">
-                              {t.rateAndReviewTitle}
-                            </span>
-                            <div className="flex items-center gap-0.5">
-                              {[1, 2, 3, 4, 5].map((star) => (
+                          {order.review.photos && order.review.photos.length > 0 && (
+                            <div className="flex flex-wrap gap-2 pt-0.5">
+                              {order.review.photos.map((photoUrl, photoIdx) => (
                                 <button
-                                  key={star}
+                                  key={`${order.orderId}-rev-img-${photoIdx}`}
                                   type="button"
-                                  onClick={() => setDraftRating(order.orderId, star)}
-                                  aria-label={`${star} stars`}
-                                  className="p-0.5 hover:scale-110 transition-transform"
+                                  onClick={() =>
+                                    setProofLightbox({
+                                      url: photoUrl,
+                                      caption: `${reviewLabels.modalTitle} · #${order.orderId}`,
+                                      subcaption: order.review?.reviewedAt,
+                                    })
+                                  }
+                                  className="w-14 h-14 rounded-lg overflow-hidden border border-emerald-200 hover:border-emerald-400 bg-white cursor-zoom-in shrink-0"
                                 >
-                                  <Star
-                                    className={`w-4 h-4 ${
-                                      star <= draft.rating
-                                        ? 'text-amber-400 fill-amber-400'
-                                        : 'text-slate-300'
-                                    }`}
+                                  <img
+                                    src={photoUrl}
+                                    alt={`Review photo ${photoIdx + 1}`}
+                                    className="w-full h-full object-cover"
                                   />
                                 </button>
                               ))}
                             </div>
-                          </div>
-
-                          <div className="flex items-center gap-1.5">
-                            <input
-                              type="text"
-                              value={draft.comment}
-                              onChange={(e) =>
-                                setDraftComment(order.orderId, e.target.value)
-                              }
-                              placeholder={t.reviewPlaceholder}
-                              className="flex-1 min-w-0 px-3 py-1.5 text-xs bg-white border-2 border-blue-500 rounded-full focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-200"
-                            />
-                            <button
-                              type="submit"
-                              disabled={draft.rating === 0 && !draft.comment.trim()}
-                              className="inline-flex items-center gap-1.5 pl-1 pr-3 py-1 text-xs font-bold text-blue-700 bg-white border-2 border-blue-500 hover:bg-blue-50 disabled:opacity-50 disabled:cursor-not-allowed rounded-full transition-colors shrink-0 cursor-pointer shadow-xs"
-                            >
-                              <GradientSendIcon className="w-6 h-6 shrink-0" />
-                              <span>{t.submitReviewBtn}</span>
-                            </button>
-                          </div>
-                        </form>
+                          )}
+                        </div>
                       )}
                     </div>
                   )}
@@ -1780,6 +1741,200 @@ export const CartOrderStatusPanels: React.FC<CartOrderStatusPanelsProps> = ({
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* Product Review Modal (Stars + Comment + Photo Upload, Locked Once Submitted) */}
+      {reviewModalOrder && (
+        <div
+          className="fixed inset-0 z-[85] flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-3.5 sm:p-5 overflow-y-auto overscroll-contain"
+          role="dialog"
+          aria-modal="true"
+          aria-label={reviewLabels.modalTitle}
+          onClick={() => setReviewModalOrder(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md bg-white border border-sky-200 rounded-3xl shadow-2xl overflow-hidden my-auto"
+          >
+            {/* Modal Header */}
+            <div className="px-5 py-3.5 bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#2563EB] text-white flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2 min-w-0">
+                <Star className="w-5 h-5 text-amber-300 fill-amber-300 shrink-0" />
+                <div className="min-w-0">
+                  <h3 className="font-display text-sm sm:text-base font-extrabold truncate">
+                    {reviewLabels.modalTitle}
+                  </h3>
+                  <p className="text-[11px] text-sky-100 font-mono-tabular truncate">
+                    #{reviewModalOrder.orderId}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReviewModalOrder(null)}
+                className="p-1.5 rounded-full bg-white/15 hover:bg-white/25 text-white transition-colors cursor-pointer"
+                aria-label={reviewLabels.cancelBtn}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleConfirmSubmitReview} className="p-5 space-y-4">
+              {/* Product preview */}
+              {reviewModalOrder.items[0] && (
+                <div className="flex items-center gap-3 p-2.5 rounded-2xl bg-[#F6FBFE] border border-sky-100">
+                  <div className="w-12 h-12 rounded-xl bg-white border border-slate-200 p-1 flex items-center justify-center shrink-0">
+                    {reviewModalOrder.items[0].image ? (
+                      <img
+                        src={reviewModalOrder.items[0].image}
+                        alt={reviewModalOrder.items[0].name}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-contain"
+                      />
+                    ) : (
+                      <Package className="w-5 h-5 text-sky-400" />
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-bold text-slate-900 line-clamp-2">
+                      {reviewModalOrder.items[0].name}
+                    </p>
+                    {reviewModalOrder.items.length > 1 && (
+                      <p className="text-[10.5px] text-sky-700 font-semibold mt-0.5">
+                        +{reviewModalOrder.items.length - 1} {t.itemsUnit}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Star Rating Picker */}
+              <div className="space-y-1.5 text-center">
+                <p className="text-xs font-bold text-slate-700">
+                  {reviewLabels.ratingLabel}
+                </p>
+                <div className="flex items-center justify-center gap-1.5">
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <button
+                      key={star}
+                      type="button"
+                      onClick={() => setReviewRating(star)}
+                      aria-label={`${star} stars`}
+                      className="p-1 hover:scale-110 active:scale-95 transition-transform cursor-pointer"
+                    >
+                      <Star
+                        className={`w-7 h-7 ${
+                          star <= reviewRating
+                            ? 'text-amber-400 fill-amber-400 drop-shadow-xs'
+                            : 'text-slate-300'
+                        }`}
+                      />
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Comment Box */}
+              <div className="space-y-1.5">
+                <label className="block text-xs font-bold text-slate-700">
+                  {reviewLabels.commentLabel}
+                </label>
+                <textarea
+                  rows={3}
+                  value={reviewComment}
+                  onChange={(e) => setReviewComment(e.target.value)}
+                  placeholder={reviewLabels.commentPlaceholder}
+                  className="w-full px-3.5 py-2.5 text-xs sm:text-sm bg-white border border-sky-200 rounded-2xl focus:outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-200 resize-none"
+                />
+              </div>
+
+              {/* Photo Upload */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-slate-700">
+                    {reviewLabels.photoLabel}
+                  </span>
+                  {reviewPhotos.length < 3 && (
+                    <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-800 text-[11px] font-bold cursor-pointer transition-colors">
+                      <ImagePlus className="w-3.5 h-3.5 text-sky-600" />
+                      <span>
+                        {isUploadingReviewPhoto
+                          ? reviewLabels.uploading
+                          : reviewLabels.addPhotoBtn}
+                      </span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        multiple
+                        disabled={isUploadingReviewPhoto}
+                        onChange={(e) => void handleUploadReviewPhotos(e)}
+                        className="hidden"
+                      />
+                    </label>
+                  )}
+                </div>
+
+                {reviewPhotoError && (
+                  <p className="text-[11px] font-bold text-rose-600">
+                    {reviewPhotoError}
+                  </p>
+                )}
+
+                {reviewPhotos.length > 0 && (
+                  <div className="flex flex-wrap gap-2">
+                    {reviewPhotos.map((url, idx) => (
+                      <div
+                        key={`draft-photo-${idx}`}
+                        className="relative w-16 h-16 rounded-xl overflow-hidden border border-sky-200 bg-slate-50"
+                      >
+                        <img
+                          src={url}
+                          alt={`Upload ${idx + 1}`}
+                          className="w-full h-full object-cover"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setReviewPhotos((prev) =>
+                              prev.filter((_, i) => i !== idx)
+                            )
+                          }
+                          className="absolute top-0.5 right-0.5 w-5 h-5 rounded-full bg-slate-900/75 text-white flex items-center justify-center hover:bg-rose-600 transition-colors cursor-pointer"
+                          aria-label="Remove photo"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Action Buttons */}
+              <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-sky-100">
+                <button
+                  type="button"
+                  onClick={() => setReviewModalOrder(null)}
+                  className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-bold transition-colors cursor-pointer"
+                >
+                  {reviewLabels.cancelBtn}
+                </button>
+                <button
+                  type="submit"
+                  disabled={
+                    isUploadingReviewPhoto ||
+                    (reviewRating <= 0 &&
+                      !reviewComment.trim() &&
+                      reviewPhotos.length === 0)
+                  }
+                  className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-700 hover:to-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-extrabold shadow-sm transition-all cursor-pointer"
+                >
+                  {reviewLabels.submitBtn}
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
 

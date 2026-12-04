@@ -5,9 +5,11 @@ import {
   RefreshCw,
   RotateCcw,
   SwitchCamera,
+  Upload,
   X,
   AlertTriangle,
 } from 'lucide-react';
+import { compressImageFileToDataUrl } from '../utils/safeImage';
 
 export interface LiveCameraCaptureModalProps {
   isOpen: boolean;
@@ -16,12 +18,13 @@ export interface LiveCameraCaptureModalProps {
   guideType?: 'card' | 'face' | 'proof';
   initialFacingMode?: 'user' | 'environment';
   allowCameraSwitch?: boolean;
+  allowFileUpload?: boolean;
   onCapture: (dataUrl: string) => void;
   onClose: () => void;
 }
 
 /**
- * Strictly live-camera-only capture modal (zero <input type="file"> upload allowed).
+ * Camera capture modal with optional device photo upload (when allowFileUpload=true).
  * Supports front/rear camera switching when allowCameraSwitch is true,
  * live framing overlays (card / face / proof), and JPEG compression.
  */
@@ -32,6 +35,7 @@ export const LiveCameraCaptureModal: React.FC<LiveCameraCaptureModalProps> = ({
   guideType = 'card',
   initialFacingMode = 'environment',
   allowCameraSwitch = false,
+  allowFileUpload = false,
   onCapture,
   onClose,
 }) => {
@@ -44,6 +48,7 @@ export const LiveCameraCaptureModal: React.FC<LiveCameraCaptureModalProps> = ({
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [capturedUrl, setCapturedUrl] = useState<string | null>(null);
   const [isStarting, setIsStarting] = useState(false);
+  const [isUploadingFile, setIsUploadingFile] = useState(false);
 
   const stopStream = useCallback(() => {
     if (streamRef.current) {
@@ -166,6 +171,23 @@ export const LiveCameraCaptureModal: React.FC<LiveCameraCaptureModalProps> = ({
     startCamera(facingMode);
   };
 
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setIsUploadingFile(true);
+    setCameraError(null);
+    try {
+      const compressed = await compressImageFileToDataUrl(file, 960, 0.84);
+      stopStream();
+      setCapturedUrl(compressed);
+    } catch {
+      setCameraError('ບໍ່ສາມາດອັບໂຫຼດຮູບພາບໄດ້ ກະລຸນາເລືອກໄຟລ໌ຮູບພາບອື່ນ');
+    } finally {
+      setIsUploadingFile(false);
+    }
+  };
+
   const handleConfirm = () => {
     if (!capturedUrl) return;
     const finalImage = capturedUrl;
@@ -196,7 +218,9 @@ export const LiveCameraCaptureModal: React.FC<LiveCameraCaptureModalProps> = ({
               <span className="truncate">{title}</span>
             </h3>
             <p className="text-[11px] text-sky-300 mt-0.5">
-              {facingMode === 'user' ? 'ກຳລັງໃຊ້ກ້ອງໜ້າ' : 'ກຳລັງໃຊ້ກ້ອງຫຼັງ'} · ຖ່າຍຮູບສົດເທົ່ານັ້ນ
+              {allowFileUpload
+                ? 'ຖ່າຍຮູບສົດ ຫຼື ອັບໂຫຼດຮູບພາບຫຼັກຖານຈາກເຄື່ອງໄດ້'
+                : `${facingMode === 'user' ? 'ກຳລັງໃຊ້ກ້ອງໜ້າ' : 'ກຳລັງໃຊ້ກ້ອງຫຼັງ'} · ຖ່າຍຮູບສົດເທົ່ານັ້ນ`}
             </p>
           </div>
           <button
@@ -232,14 +256,31 @@ export const LiveCameraCaptureModal: React.FC<LiveCameraCaptureModalProps> = ({
               <p className="text-xs sm:text-sm text-rose-200 leading-relaxed">
                 {cameraError}
               </p>
-              <button
-                type="button"
-                onClick={() => startCamera(facingMode)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold"
-              >
-                <RefreshCw className="w-3.5 h-3.5" />
-                <span>ລອງເປີດກ້ອງໃໝ່</span>
-              </button>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => startCamera(facingMode)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>ລອງເປີດກ້ອງໃໝ່</span>
+                </button>
+                {allowFileUpload && (
+                  <label className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer">
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>
+                      {isUploadingFile ? 'ກຳລັງອັບໂຫຼດ...' : 'ອັບໂຫຼດຮູບຈາກເຄື່ອງ'}
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      disabled={isUploadingFile}
+                      onChange={(e) => void handleFileUpload(e)}
+                      className="hidden"
+                    />
+                  </label>
+                )}
+              </div>
             </div>
           ) : (
             <>
@@ -285,7 +326,7 @@ export const LiveCameraCaptureModal: React.FC<LiveCameraCaptureModalProps> = ({
                 className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs sm:text-sm font-bold border border-slate-700 cursor-pointer"
               >
                 <RotateCcw className="w-4 h-4" />
-                <span>ຖ່າຍໃໝ່</span>
+                <span>{allowFileUpload ? 'ເລືອກ / ຖ່າຍໃໝ່' : 'ຖ່າຍໃໝ່'}</span>
               </button>
               <button
                 type="button"
@@ -305,14 +346,29 @@ export const LiveCameraCaptureModal: React.FC<LiveCameraCaptureModalProps> = ({
                   className="inline-flex items-center justify-center gap-1.5 px-3.5 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-200 text-xs font-bold border border-slate-700 cursor-pointer"
                 >
                   <SwitchCamera className="w-4 h-4 shrink-0" />
-                  <span>ສະຫຼັບກ້ອງໜ້າ / ກ້ອງຫຼັງ</span>
+                  <span>ສະຫຼັບກ້ອງ</span>
                 </button>
+              )}
+              {allowFileUpload && (
+                <label className="inline-flex items-center justify-center gap-1.5 px-4 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-extrabold shadow-md cursor-pointer">
+                  <Upload className="w-4 h-4 shrink-0" />
+                  <span>
+                    {isUploadingFile ? 'ກຳລັງອັບໂຫຼດ...' : 'ອັບໂຫຼດຮູບ'}
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    disabled={isUploadingFile}
+                    onChange={(e) => void handleFileUpload(e)}
+                    className="hidden"
+                  />
+                </label>
               )}
               <button
                 type="button"
                 disabled={!cameraReady || isStarting}
                 onClick={handleTakePhoto}
-                className="flex-1 min-w-[160px] inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:bg-slate-700 disabled:text-slate-400 text-white text-sm font-extrabold shadow-md cursor-pointer"
+                className="flex-1 min-w-[140px] inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:bg-slate-700 disabled:text-slate-400 text-white text-sm font-extrabold shadow-md cursor-pointer"
               >
                 <Camera className="w-5 h-5" />
                 <span>ຖ່າຍຮູບ</span>

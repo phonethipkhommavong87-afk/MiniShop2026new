@@ -138,7 +138,12 @@ interface CartCheckoutDrawerProps {
   onCancelExpiredOrder: (orderId: string, isAutoExpired?: boolean) => void;
   onResumePendingOrder: (orderId: string) => void;
   onConfirmOrderReceived: (orderId: string) => void;
-  onSubmitOrderReview: (orderId: string, rating: number, comment: string) => void;
+  onSubmitOrderReview: (
+    orderId: string,
+    rating: number,
+    comment: string,
+    photos?: string[]
+  ) => void;
   onOpenReceipt: (order: OrderRecord) => void;
   onSubmitPaymentProof: (
     orderId: string,
@@ -251,9 +256,14 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
     }
   }, [open, initialStep, pendingOrder, focusItemKey]);
 
+  const prevAddressCountRef = useRef<number>(
+    currentCustomer?.addresses?.length || 0
+  );
+
   // Sync customer contact & strictly select from saved Profile addresses only
   useEffect(() => {
     if (!currentCustomer) {
+      prevAddressCountRef.current = 0;
       setSelectedAddressId('');
       setCarrierId(undefined);
       setProvince('');
@@ -266,6 +276,9 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
     setCustomerPhone(currentCustomer.phone);
 
     const profileAddresses = currentCustomer.addresses || [];
+    const prevCount = prevAddressCountRef.current;
+    prevAddressCountRef.current = profileAddresses.length;
+
     if (profileAddresses.length === 0) {
       setSelectedAddressId('');
       setCarrierId(undefined);
@@ -276,9 +289,12 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
       return;
     }
 
-    const activeSaved =
-      profileAddresses.find((a) => a.id === selectedAddressId) ||
-      profileAddresses[0];
+    // If customer just added a new address (e.g. returned from Profile), select the newest one immediately
+    const justAddedNewAddress = profileAddresses.length > prevCount;
+    const activeSaved = justAddedNewAddress
+      ? profileAddresses[profileAddresses.length - 1]
+      : profileAddresses.find((a) => a.id === selectedAddressId) ||
+        profileAddresses[0];
     const inferredCarrier = getCarrierInfoByNameOrId(
       activeSaved.carrierId,
       activeSaved.shippingBranch
@@ -1819,15 +1835,35 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
                       })}
                     </div>
 
-                    <p className="text-[11px] text-slate-500 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 leading-relaxed">
-                      {language === 'th'
-                        ? 'เลือกได้เฉพาะที่ตั้งจัดส่งที่บันทึกไว้ในโปรไฟล์เท่านั้น หากต้องการเพิ่มหรือเปลี่ยนที่ตั้ง กรุณาไปจัดการในหน้าโปรไฟล์'
-                        : language === 'en'
-                        ? 'Only shipping locations saved in your Profile can be selected here. Manage addresses in your Profile.'
-                        : language === 'zh'
-                        ? '此处仅可选择已在个人资料中保存的收货地址，如需新增或修改请前往个人资料。'
-                        : 'ເລືອກໄດ້ສະເພາະທີ່ຕັ້ງຈັດສົ່ງທີ່ບັນທຶກໄວ້ໃນໂປຣໄຟລ໌ເທົ່ານັ້ນ ຫາກຕ້ອງການເພີ່ມ ຫຼື ປ່ຽນທີ່ຕັ້ງ ກະລຸນາໄປຈັດການໃນໜ້າໂປຣໄຟລ໌'}
-                    </p>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 leading-relaxed">
+                      <p className="flex-1 min-w-[200px]">
+                        {language === 'th'
+                          ? 'เลือกได้เฉพาะที่ตั้งจัดส่งที่บันทึกไว้ในโปรไฟล์เท่านั้น หากเพิ่มที่อยู่ใหม่แล้วระบบจะพากลับหน้าชำระเงินอัตโนมัติ'
+                          : language === 'en'
+                          ? 'Select a saved Profile shipping address. Adding a new address will automatically return you to Checkout.'
+                          : language === 'zh'
+                          ? '请选择个人资料中保存的收货地址，新增并保存后将自动返回结算页面。'
+                          : 'ເລືອກໄດ້ສະເພາະທີ່ຕັ້ງຈັດສົ່ງທີ່ບັນທຶກໄວ້ໃນໂປຣໄຟລ໌ ຫາກເພີ່ມທີ່ຢູ່ໃໝ່ແລ້ວລະບົບຈະພາກັບມາໜ້າຊຳລະເງິນອັດຕະໂນມັດ'}
+                      </p>
+                      {onGoToProfileAddress && savedAddresses.length < 3 && (
+                        <button
+                          type="button"
+                          onClick={onGoToProfileAddress}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[11px] font-bold shrink-0 transition-colors cursor-pointer"
+                        >
+                          <Plus className="w-3 h-3" />
+                          <span>
+                            {language === 'th'
+                              ? 'เพิ่มที่อยู่ใหม่'
+                              : language === 'en'
+                              ? 'Add Address'
+                              : language === 'zh'
+                              ? '新增地址'
+                              : 'ເພີ່ມທີ່ຢູ່ໃໝ່'}
+                          </span>
+                        </button>
+                      )}
+                    </div>
                   </>
                 ) : (
                   <div className="p-5 rounded-2xl bg-amber-50/80 border-2 border-amber-200 text-center space-y-3">

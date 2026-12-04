@@ -261,6 +261,7 @@ export type CartHubTab =
 export interface OrderReview {
   rating: number;
   comment: string;
+  photos?: string[];
   reviewedAt: string;
   reviewerName: string;
 }

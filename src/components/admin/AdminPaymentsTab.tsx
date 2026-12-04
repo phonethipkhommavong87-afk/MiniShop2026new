@@ -1655,30 +1655,66 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
                         ₭{order.total.toLocaleString('en-US')}
                       </strong>
                     </p>
-                    {(order.packingProofImageUrl || order.deliveryProofImageUrl) && (
-                      <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                        {order.packingProofImageUrl && (
+                    <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                      {order.packingProofImageUrl && (
+                        <button
+                          type="button"
+                          onClick={() => setSlipLightboxUrl(order.packingProofImageUrl || null)}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-indigo-50 border border-indigo-200 text-[10px] font-bold text-indigo-800 cursor-zoom-in"
+                        >
+                          <Camera className="w-3 h-3" />
+                          <span>ຮູບແພັກສິນຄ້າ</span>
+                        </button>
+                      )}
+                      {order.deliveryProofImageUrl && (
+                        <button
+                          type="button"
+                          onClick={() => setSlipLightboxUrl(order.deliveryProofImageUrl || null)}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 border border-emerald-200 text-[10px] font-bold text-emerald-800 cursor-zoom-in"
+                        >
+                          <Camera className="w-3 h-3" />
+                          <span>ຮູບຈັດສົ່ງສຳເລັດ</span>
+                        </button>
+                      )}
+                      {currentStage !== 'cancelled' && (
+                        <>
                           <button
                             type="button"
-                            onClick={() => setSlipLightboxUrl(order.packingProofImageUrl || null)}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-indigo-50 border border-indigo-200 text-[10px] font-bold text-indigo-800 cursor-zoom-in"
+                            onClick={() =>
+                              setPendingProofCapture({
+                                orderId: order.orderId,
+                                stage: 'packing',
+                              })
+                            }
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white hover:bg-indigo-50 border border-indigo-200 text-[10px] font-bold text-indigo-700 transition-colors cursor-pointer"
                           >
-                            <Camera className="w-3 h-3" />
-                            <span>ຮູບແພັກສິນຄ້າ</span>
+                            <Upload className="w-3 h-3" />
+                            <span>
+                              {order.packingProofImageUrl
+                                ? 'ປ່ຽນຮູບແພັກ'
+                                : 'ອັບໂຫຼດຮູບແພັກສິນຄ້າ'}
+                            </span>
                           </button>
-                        )}
-                        {order.deliveryProofImageUrl && (
                           <button
                             type="button"
-                            onClick={() => setSlipLightboxUrl(order.deliveryProofImageUrl || null)}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 border border-emerald-200 text-[10px] font-bold text-emerald-800 cursor-zoom-in"
+                            onClick={() =>
+                              setPendingProofCapture({
+                                orderId: order.orderId,
+                                stage: 'delivered',
+                              })
+                            }
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white hover:bg-emerald-50 border border-emerald-200 text-[10px] font-bold text-emerald-700 transition-colors cursor-pointer"
                           >
-                            <Camera className="w-3 h-3" />
-                            <span>ຮູບຈັດສົ່ງສຳເລັດ</span>
+                            <Upload className="w-3 h-3" />
+                            <span>
+                              {order.deliveryProofImageUrl
+                                ? 'ປ່ຽນຮູບຈັດສົ່ງ'
+                                : 'ອັບໂຫຼດຮູບຈັດສົ່ງ (Rider Smart)'}
+                            </span>
                           </button>
-                        )}
-                      </div>
-                    )}
+                        </>
+                      )}
+                    </div>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -1780,21 +1816,22 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
         initialCategory={reportCategory}
         onExportToGoogleSheets={onExportFinanceReportToGoogleSheets}
       />
-      {/* Mandatory Live Camera Proof Modal for Packing / Delivered */}
+      {/* Store Packing & Rider Smart Delivery Proof Modal (Camera + File Upload) */}
       <LiveCameraCaptureModal
         isOpen={Boolean(pendingProofCapture)}
         title={
           pendingProofCapture?.stage === 'packing'
-            ? 'ຖ່າຍຮູບຫຼັກຖານການແພັກສິນຄ້າ'
-            : 'ຖ່າຍຮູບຫຼັກຖານການຈັດສົ່ງເຖິງທີ່ໝາຍ'
+            ? 'ອັບໂຫຼດ / ຖ່າຍຮູບຫຼັກຖານການແພັກສິນຄ້າ (ຮ້ານຄ້າ)'
+            : 'ອັບໂຫຼດ / ຖ່າຍຮູບຫຼັກຖານການຈັດສົ່ງ (ຮ້ານຄ້າ / Rider Smart)'
         }
         instructionText={
           pendingProofCapture?.stage === 'packing'
-            ? 'ກະລຸນາຖ່າຍຮູບຫຼັກຖານການແພັກສິນຄ້າ'
-            : 'ກະລຸນາຖ່າຍຮູບຫຼັກຖານການຈັດສົ່ງເຖິງທີ່ໝາຍ'
+            ? 'ສາມາດຖ່າຍຮູບສົດ ຫຼື ອັບໂຫຼດຮູບພາບຕອນແພັກສິນຄ້າເພື່ອເກັບເປັນຫຼັກຖານໃນລະບົບ'
+            : 'ສາມາດຖ່າຍຮູບສົດ ຫຼື ອັບໂຫຼດຮູບພາບຕອນສົ່ງສິນຄ້າເຖິງມືລູກຄ້າ (ຮູບຈະສະແດງຄ້າງໄວ້ໃນໜ້າລາຍລະອຽດຈັດສົ່ງສຳເລັດ)'
         }
         initialFacingMode="environment"
         allowCameraSwitch={true}
+        allowFileUpload={true}
         guideType="proof"
         onClose={() => setPendingProofCapture(null)}
         onCapture={(capturedDataUrl) => {

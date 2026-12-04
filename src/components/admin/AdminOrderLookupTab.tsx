@@ -1030,12 +1030,54 @@ export const AdminOrderLookupTab: React.FC<AdminOrderLookupTabProps> = ({
                       )}
                     </div>
 
-                    {(order.packingProofImageUrl || order.deliveryProofImageUrl) && (
-                      <div className="pt-2 border-t border-sky-100 space-y-1.5">
+                    <div className="pt-2 border-t border-sky-100 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <p className="text-[11px] font-bold text-sky-900 flex items-center gap-1.5">
                           <Camera className="w-3.5 h-3.5 text-sky-600" />
-                          <span>ຫຼັກຖານຮູບຖ່າຍສົດຈາກກ້ອງ (ກົດເພື່ອຊູມ)</span>
+                          <span>ຫຼັກຖານຮູບພາບການແພັກສິນຄ້າ & ການຈັດສົ່ງ (ຮ້ານຄ້າ / Rider Smart)</span>
                         </p>
+                        {order.fulfillmentStage !== 'cancelled' && (
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPendingProofCapture({
+                                  orderId: order.orderId,
+                                  stage: 'packing',
+                                  note: noteVal || undefined,
+                                })
+                              }
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-indigo-50 border border-indigo-200 text-[11px] font-bold text-indigo-800 transition-colors cursor-pointer"
+                            >
+                              <Upload className="w-3.5 h-3.5" />
+                              <span>
+                                {order.packingProofImageUrl
+                                  ? 'ປ່ຽນຮູບແພັກສິນຄ້າ'
+                                  : 'ອັບໂຫຼດຮູບແພັກສິນຄ້າ'}
+                              </span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPendingProofCapture({
+                                  orderId: order.orderId,
+                                  stage: 'delivered',
+                                  note: noteVal || undefined,
+                                })
+                              }
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-800 transition-colors cursor-pointer"
+                            >
+                              <Upload className="w-3.5 h-3.5" />
+                              <span>
+                                {order.deliveryProofImageUrl
+                                  ? 'ປ່ຽນຮູບຈັດສົ່ງ (Rider Smart)'
+                                  : 'ອັບໂຫຼດຮູບຈັດສົ່ງ (Rider Smart)'}
+                              </span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                      {(order.packingProofImageUrl || order.deliveryProofImageUrl) && (
                         <div className="flex flex-wrap gap-2">
                           {order.packingProofImageUrl && (
                             <button
@@ -1079,7 +1121,7 @@ export const AdminOrderLookupTab: React.FC<AdminOrderLookupTabProps> = ({
                                   images: [
                                     {
                                       url: order.deliveryProofImageUrl!,
-                                      caption: `ຫຼັກຖານການຈັດສົ່ງເຖິງທີ່ໝາຍ · #${order.orderId}`,
+                                      caption: `ຫຼັກຖານການຈັດສົ່ງເຖິງມືລູກຄ້າ · #${order.orderId}`,
                                       subcaption: order.deliveryProofAt,
                                     },
                                   ],
@@ -1090,12 +1132,12 @@ export const AdminOrderLookupTab: React.FC<AdminOrderLookupTabProps> = ({
                             >
                               <img
                                 src={order.deliveryProofImageUrl}
-                                alt="ຫຼັກຖານການຈັດສົ່ງເຖິງທີ່ໝາຍ"
+                                alt="ຫຼັກຖານການຈັດສົ່ງເຖິງມືລູກຄ້າ"
                                 className="w-12 h-12 rounded-lg object-cover border border-emerald-100"
                               />
                               <div>
                                 <p className="text-[11px] font-bold text-emerald-900">
-                                  ຫຼັກຖານການຈັດສົ່ງເຖິງທີ່ໝາຍ
+                                  ຫຼັກຖານການຈັດສົ່ງເຖິງມືລູກຄ້າ
                                 </p>
                                 {order.deliveryProofAt && (
                                   <p className="text-[10px] font-mono-tabular text-slate-500">
@@ -1106,8 +1148,8 @@ export const AdminOrderLookupTab: React.FC<AdminOrderLookupTabProps> = ({
                             </button>
                           )}
                         </div>
-                      </div>
-                    )}
+                      )}
+                    </div>
 
                     {(order.deliveredAt || order.cancelledAt || order.adminStatusNote) && (
                       <div className="text-[11px] text-slate-500 flex flex-wrap items-center gap-3 pt-1">
@@ -1260,16 +1302,17 @@ export const AdminOrderLookupTab: React.FC<AdminOrderLookupTabProps> = ({
         isOpen={Boolean(pendingProofCapture)}
         title={
           pendingProofCapture?.stage === 'packing'
-            ? 'ຖ່າຍຮູບຫຼັກຖານການແພັກສິນຄ້າ'
-            : 'ຖ່າຍຮູບຫຼັກຖານການຈັດສົ່ງເຖິງທີ່ໝາຍ'
+            ? 'ອັບໂຫຼດ / ຖ່າຍຮູບຫຼັກຖານການແພັກສິນຄ້າ (ຮ້ານຄ້າ)'
+            : 'ອັບໂຫຼດ / ຖ່າຍຮູບຫຼັກຖານການຈັດສົ່ງ (ຮ້ານຄ້າ / Rider Smart)'
         }
         instructionText={
           pendingProofCapture?.stage === 'packing'
-            ? 'ກະລຸນາຖ່າຍຮູບຫຼັກຖານການແພັກສິນຄ້າ'
-            : 'ກະລຸນາຖ່າຍຮູບຫຼັກຖານການຈັດສົ່ງເຖິງທີ່ໝາຍ'
+            ? 'ສາມາດຖ່າຍຮູບສົດ ຫຼື ອັບໂຫຼດຮູບພາບຕອນແພັກສິນຄ້າເພື່ອເກັບເປັນຫຼັກຖານໃນລະບົບ'
+            : 'ສາມາດຖ່າຍຮູບສົດ ຫຼື ອັບໂຫຼດຮູບພາບຕອນສົ່ງສິນຄ້າເຖິງມືລູກຄ້າ (ຮູບຈະສະແດງຄ້າງໄວ້ໃນໜ້າລາຍລະອຽດຈັດສົ່ງສຳເລັດ)'
         }
         initialFacingMode="environment"
         allowCameraSwitch={true}
+        allowFileUpload={true}
         guideType="proof"
         onClose={() => setPendingProofCapture(null)}
         onCapture={(capturedDataUrl) => {

@@ -834,6 +834,10 @@ export default function App() {
   const [cartHubTab, setCartHubTab] = useState<CartHubTab>('cart');
   const [cartInitialStep, setCartInitialStep] = useState<'cart' | 'checkout'>('cart');
   const [cartFocusItemKey, setCartFocusItemKey] = useState<string | null>(null);
+  const [returnToCheckoutAfterAddressSave, setReturnToCheckoutAfterAddressSave] =
+    useState(false);
+  const [autoOpenProfileAddressForm, setAutoOpenProfileAddressForm] =
+    useState(false);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -7462,16 +7466,27 @@ export default function App() {
   );
 
   const handleSubmitOrderReview = useCallback(
-    (orderId: string, rating: number, comment: string) => {
+    (orderId: string, rating: number, comment: string, photos?: string[]) => {
       const targetOrder = ordersRef.current.find((o) => o.orderId === orderId);
+      // Lock: prevent duplicate review submission once already reviewed
+      if (targetOrder?.review) {
+        return;
+      }
       const reviewedAt = new Date().toLocaleString('lo-LA');
       const reviewerName = currentCustomer?.fullName || 'Mini Shop Customer';
+      const cleanedPhotos = Array.isArray(photos)
+        ? photos.filter((u) => typeof u === 'string' && u.length > 0).slice(0, 3)
+        : undefined;
       const updatedOrder: OrderRecord | null = targetOrder
         ? {
             ...targetOrder,
             review: {
               rating,
               comment,
+              photos:
+                cleanedPhotos && cleanedPhotos.length > 0
+                  ? cleanedPhotos
+                  : undefined,
               reviewedAt,
               reviewerName,
             },
@@ -7508,12 +7523,16 @@ export default function App() {
         target: { kind: 'cart_tab', tab: 'history', orderId },
       });
       showToast(
-        rating > 0
-          ? `ຂອບໃຈສຳລັບການຣີວິວ ${rating} ດາວ!`
-          : 'ຂອບໃຈສຳລັບຄວາມຄິດເຫັນຂອງທ່ານ!'
+        language === 'th'
+          ? 'รีวิวสินค้าสำเร็จแล้ว ขอบคุณสำหรับความคิดเห็น!'
+          : language === 'en'
+          ? 'Product review submitted. Thank you!'
+          : language === 'zh'
+          ? '商品评价已提交，感谢您的反馈！'
+          : 'ຣີວິວສິນຄ້າສຳເລັດແລ້ວ ຂອບໃຈສຳລັບຄວາມຄິດເຫັນ!'
       );
     },
-    [currentCustomer?.fullName, pushNotification, showToast]
+    [currentCustomer?.fullName, language, pushNotification, showToast]
   );
 
   const handleProductReviewPosted = useCallback(
@@ -9008,11 +9027,22 @@ export default function App() {
                 onUpdatePhone={handleUpdateCustomerPhone}
                 onAddAddress={(addr) => {
                   addAddressToCustomer(currentCustomer.customerId, addr);
+                  if (returnToCheckoutAfterAddressSave) {
+                    setReturnToCheckoutAfterAddressSave(false);
+                    setCartHubTab('cart');
+                    setCartInitialStep('checkout');
+                    setIsCartOpen(true);
+                  }
                 }}
                 onDeleteAddress={deleteCustomerAddress}
                 onAddBankAccount={handleAddCustomerBankAccount}
                 onDeleteBankAccount={handleDeleteCustomerBankAccount}
                 onSwitchToAdminMode={handleRequestSwitchToAdminMode}
+                autoOpenAddressForm={autoOpenProfileAddressForm}
+                onConsumedAutoOpenAddressForm={() =>
+                  setAutoOpenProfileAddressForm(false)
+                }
+                returnToCheckoutNotice={returnToCheckoutAfterAddressSave}
               />
             </div>
           );
@@ -9361,6 +9391,8 @@ export default function App() {
           onReRequestPaymentApproval={handleReRequestPaymentApproval}
           onPaymentCompletedRedirect={handlePaymentCompletedRedirect}
           onGoToProfileAddress={() => {
+            setReturnToCheckoutAfterAddressSave(true);
+            setAutoOpenProfileAddressForm(true);
             setIsCartOpen(false);
             setCartFocusItemKey(null);
             setActiveView('profile');

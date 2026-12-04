@@ -62,6 +62,9 @@ interface CustomerProfileSectionProps {
   onDeleteBankAccount?: (accountId: string) => void;
   isAdminAccount?: boolean;
   onSwitchToAdminMode?: () => void;
+  autoOpenAddressForm?: boolean;
+  onConsumedAutoOpenAddressForm?: () => void;
+  returnToCheckoutNotice?: boolean;
 }
 
 function cropImageToSquareDataUrl(file: File, size = 600): Promise<string> {
@@ -123,6 +126,9 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
   onDeleteBankAccount,
   isAdminAccount,
   onSwitchToAdminMode,
+  autoOpenAddressForm = false,
+  onConsumedAutoOpenAddressForm,
+  returnToCheckoutNotice = false,
 }) => {
   const t = TRANSLATIONS[language];
   const { formatPrice } = useCurrency();
@@ -164,6 +170,14 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
 
   // Delivery location toggle inside Edit Profile -> Address
   const [showAddForm, setShowAddForm] = useState(false);
+
+  useEffect(() => {
+    if (!autoOpenAddressForm || !currentCustomer) return;
+    setEditProfileTab('address');
+    setShowEditProfileModal(true);
+    setShowAddForm(currentCustomer.addresses.length < MAX_SAVED_ADDRESSES);
+    onConsumedAutoOpenAddressForm?.();
+  }, [autoOpenAddressForm, currentCustomer, onConsumedAutoOpenAddressForm]);
 
   const handleAvatarFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -1046,6 +1060,21 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
 
               {editProfileTab === 'address' && (
                 <div className="space-y-4">
+                  {returnToCheckoutNotice && (
+                    <div className="px-3.5 py-2.5 rounded-xl bg-sky-50 border border-sky-200 text-xs font-bold text-sky-900 flex items-center gap-2">
+                      <CheckCircle2 className="w-4 h-4 text-sky-600 shrink-0" />
+                      <span>
+                        {language === 'th'
+                          ? 'เพิ่มและบันทึกที่อยู่เสร็จแล้ว ระบบจะพากลับไปหน้าชำระเงินทันที'
+                          : language === 'en'
+                          ? 'After saving your address, you will return directly to Checkout.'
+                          : language === 'zh'
+                          ? '保存地址后将自动返回结算页面'
+                          : 'ຫຼັງຈາກບັນທຶກທີ່ຢູ່ສຳເລັດ ລະບົບຈະພາກັບໄປໜ້າຊຳລະເງິນທັນທີ'}
+                      </span>
+                    </div>
+                  )}
+
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-xs font-bold text-slate-700">
                       ທີ່ຕັ້ງຈັດສົ່ງທີ່ບັນທຶກໄວ້ ({currentCustomer.addresses.length}/
@@ -1094,6 +1123,9 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                           shippingBranch: sel.shippingBranch,
                         });
                         setShowAddForm(false);
+                        if (returnToCheckoutNotice) {
+                          setShowEditProfileModal(false);
+                        }
                       }}
                     />
                   )}
