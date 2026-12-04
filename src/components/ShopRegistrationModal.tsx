@@ -257,6 +257,176 @@ export const ShopRegistrationModal: React.FC<ShopRegistrationModalProps> = ({
     return map;
   }, [existingApplication]);
 
+  const sectionTypeRef = useRef<HTMLDivElement | null>(null);
+  const sectionInfoRef = useRef<HTMLDivElement | null>(null);
+  const sectionLocationRef = useRef<HTMLDivElement | null>(null);
+  const sectionDocsRef = useRef<HTMLDivElement | null>(null);
+  const sectionBankRef = useRef<HTMLDivElement | null>(null);
+
+  const [previewCodeDigits] = useState<string>(() =>
+    String(Math.floor(1000 + Math.random() * 9000))
+  );
+
+  const liveShopCode = useMemo(() => {
+    if (existingApplication?.approvedShopCode) {
+      return existingApplication.approvedShopCode;
+    }
+    return shopType === 'game_topup'
+      ? `GAMESHOP-${previewCodeDigits}`
+      : `SHOP-${previewCodeDigits}`;
+  }, [existingApplication?.approvedShopCode, shopType, previewCodeDigits]);
+
+  const registrationProgress = useMemo(() => {
+    const hasStoreName =
+      storeName.trim().length > 0 && !containsProfanity(storeName);
+    const hasOwnerName = ownerFullName.trim().length > 0;
+    const hasPhone = phone.replace(/\D/g, '').length >= 6;
+    const hasCategory = productCategoryText.trim().length > 0;
+    const hasLogo = Boolean(logoUrl);
+    const hasBanner = Boolean(bannerUrl);
+    const hasProvince = Boolean(province.trim());
+    const hasDistrict = Boolean(district.trim());
+    const hasVillage = Boolean(village.trim());
+    const hasDocNumber = docNumber.trim().length > 0;
+    const hasDocFront = Boolean(docFrontImageUrl);
+    const hasDocBack = Boolean(docBackImageUrl);
+    const hasDocSelfie = Boolean(docSelfieImageUrl);
+    const hasOwnerFace = Boolean(ownerFaceImageUrl);
+    const hasBankName = bankAccountName.trim().length > 0;
+    const hasBankNumber = bankAccountNumber.replace(/\D/g, '').length >= 4;
+    const hasValidEmail = emailCheck.status === 'valid';
+
+    // Weighted progress across all 5 sections (total = 100%)
+    let score = 0;
+    // 0. Shop type selected (8%)
+    score += 8;
+    // 1. Store & owner basic info (42%)
+    if (hasStoreName) score += 12;
+    if (hasOwnerName) score += 8;
+    if (hasPhone) score += 8;
+    if (hasCategory) score += 6;
+    if (shopType === 'game_topup') {
+      if (hasLogo) score += 4;
+      if (hasBanner) score += 4;
+    } else if (hasLogo) {
+      score += 8;
+    }
+    // 2. Location (22%)
+    if (hasProvince) score += 7;
+    if (hasDistrict) score += 7;
+    if (hasVillage) score += locationConfirmed ? 8 : 6;
+    // 3. Identity documents (12%)
+    let docScore = 0;
+    if (hasDocNumber) docScore += 3;
+    if (hasDocFront) docScore += 4;
+    if ((docType === 'id_card' && hasDocBack) || hasDocSelfie) docScore += 3;
+    if (hasOwnerFace) docScore += 2;
+    score += Math.min(12, docScore);
+    // 4. Bank & Email (16%)
+    if (hasBankName) score += 5;
+    if (hasBankNumber) score += 5;
+    if (hasValidEmail) score += 6;
+
+    const formPercent = Math.min(100, Math.max(0, Math.round(score)));
+    const isApproved = existingApplication?.status === 'approved';
+    const percent =
+      isApproved || modalStep === 'done'
+        ? 100
+        : modalStep === 'agreement'
+        ? acceptedAgreement
+          ? 100
+          : Math.max(formPercent, 95)
+        : modalStep === 'summary'
+        ? Math.max(formPercent, 90)
+        : formPercent;
+
+    const sections = [
+      {
+        id: 'type' as const,
+        step: 1,
+        label: 'ປະເພດຮ້ານ',
+        done: true,
+        partial: true,
+      },
+      {
+        id: 'info' as const,
+        step: 2,
+        label: 'ຂໍ້ມູນຮ້ານ',
+        done: hasStoreName && hasOwnerName && hasPhone,
+        partial:
+          hasStoreName || hasOwnerName || hasPhone || hasCategory || hasLogo,
+      },
+      {
+        id: 'location' as const,
+        step: 3,
+        label: 'ທີ່ຕັ້ງ',
+        done: hasProvince && hasDistrict && hasVillage,
+        partial: hasProvince || hasDistrict || hasVillage,
+      },
+      {
+        id: 'docs' as const,
+        step: 4,
+        label: 'ເອກະສານ',
+        done: hasDocFront && (hasDocSelfie || hasOwnerFace || hasDocBack),
+        partial:
+          hasDocNumber ||
+          hasDocFront ||
+          hasDocBack ||
+          hasDocSelfie ||
+          hasOwnerFace,
+      },
+      {
+        id: 'bank' as const,
+        step: 5,
+        label: 'ບັນຊີ & ອີເມວ',
+        done: hasBankName && hasBankNumber && hasValidEmail,
+        partial: hasBankName || hasBankNumber || hasValidEmail,
+      },
+    ];
+
+    return { percent, sections };
+  }, [
+    shopType,
+    storeName,
+    ownerFullName,
+    phone,
+    productCategoryText,
+    logoUrl,
+    bannerUrl,
+    province,
+    district,
+    village,
+    locationConfirmed,
+    docType,
+    docNumber,
+    docFrontImageUrl,
+    docBackImageUrl,
+    docSelfieImageUrl,
+    ownerFaceImageUrl,
+    bankAccountName,
+    bankAccountNumber,
+    emailCheck.status,
+    existingApplication?.status,
+    modalStep,
+    acceptedAgreement,
+  ]);
+
+  const scrollToSection = (
+    sectionId: 'type' | 'info' | 'location' | 'docs' | 'bank'
+  ) => {
+    const map = {
+      type: sectionTypeRef,
+      info: sectionInfoRef,
+      location: sectionLocationRef,
+      docs: sectionDocsRef,
+      bank: sectionBankRef,
+    };
+    map[sectionId].current?.scrollIntoView({
+      behavior: 'smooth',
+      block: 'start',
+    });
+  };
+
   if (!isOpen) return null;
 
   const selectedBank =
@@ -484,29 +654,105 @@ export const ShopRegistrationModal: React.FC<ShopRegistrationModalProps> = ({
         aria-label="ສະໝັກຮ້ານຄ້າ"
       >
         <div className="w-full max-w-3xl bg-white border border-sky-200 rounded-3xl shadow-2xl overflow-hidden max-h-[calc(100dvh-1.75rem)] sm:max-h-[92dvh] flex flex-col my-auto">
-          {/* Header */}
-          <div className="px-5 py-4 bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#2563EB] text-white flex items-center justify-between gap-3 shrink-0">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-2xl bg-white/20 border border-white/30 flex items-center justify-center shrink-0">
-                <Store className="w-5 h-5" />
+          {/* Header — Lao Modern UI with Live Auto Shop Code & Real-Time Progress Bar */}
+          <div className="px-5 pt-4 pb-3.5 bg-gradient-to-r from-[#0284C7] via-[#1B6BE6] to-[#2563EB] text-white shrink-0">
+            <div className="flex items-start sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="w-11 h-11 rounded-full bg-white text-[#0A2540] shadow-[0_4px_14px_rgba(0,0,0,0.18)] flex items-center justify-center shrink-0">
+                  {shopType === 'game_topup' ? (
+                    <Gamepad2 className="w-5 h-5 text-indigo-700" />
+                  ) : (
+                    <Store className="w-5 h-5 text-[#0A2540]" />
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="font-display text-base sm:text-lg font-extrabold leading-tight">
+                      ສະໝັກຮ້ານຄ້າ (ຮ້ານຄ້າທົ່ວໄປ / ຮ້ານເຕີມເກມ)
+                    </h2>
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/20 border border-white/30 text-[11px] font-extrabold font-mono-tabular text-white shadow-xs shrink-0">
+                      <span className="w-2 h-2 rounded-full bg-emerald-300 shadow-[0_0_6px_rgba(110,231,183,0.95)]" />
+                      <span>{liveShopCode}</span>
+                    </span>
+                  </div>
+                  <p className="text-[11px] sm:text-xs text-sky-100/95 mt-0.5 truncate">
+                    ເລືອກປະເພດຮ້ານຄ້າ • ລະບົບອອກລະຫັດຮ້ານອັດຕະໂນມັດ ແລະ ແຈ້ງເຕືອນທັນທີ
+                  </p>
+                </div>
               </div>
-              <div className="min-w-0">
-                <h2 className="font-display text-base sm:text-lg font-extrabold truncate">
-                  ສະໝັກຮ້ານຄ້າ (ຮ້ານຄ້າທົ່ວໄປ / ຮ້ານເຕີມເກມ)
-                </h2>
-                <p className="text-[11px] text-sky-100 truncate">
-                  ເລືອກປະເພດຮ້ານຄ້າ · ລະບົບອອກລະຫັດຮ້ານອັດຕະໂນມັດ ແລະ ແຈ້ງເຕືອນແອັດມິນທັນທີ
-                </p>
-              </div>
+              <button
+                type="button"
+                onClick={onClose}
+                className="w-9 h-9 rounded-full bg-white/20 hover:bg-white/30 border border-white/25 text-white flex items-center justify-center transition-colors shrink-0 cursor-pointer"
+                aria-label="ປິດໜ້າຕ່າງ"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={onClose}
-              className="p-2 rounded-xl bg-white/15 hover:bg-white/25 text-white transition-colors shrink-0 cursor-pointer"
-              aria-label="ປິດໜ້າຕ່າງ"
-            >
-              <X className="w-4 h-4" />
-            </button>
+
+            {/* Live Progress Bar & Percentage */}
+            {currentCustomer && (
+              <div className="mt-3.5 space-y-2.5">
+                <div className="flex items-center gap-3">
+                  <div
+                    className="flex-1 h-2 rounded-full bg-[#0A2540]/30 overflow-hidden"
+                    role="progressbar"
+                    aria-valuenow={registrationProgress.percent}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-label="ຄວາມຄືບໜ້າການປ້ອນຂໍ້ມູນ"
+                  >
+                    <div
+                      className="h-full rounded-full transition-all duration-500 ease-out"
+                      style={{
+                        width: `${Math.max(4, registrationProgress.percent)}%`,
+                        background:
+                          registrationProgress.percent >= 100
+                            ? 'linear-gradient(90deg, #34D399 0%, #6EE7B7 50%, #A7F3D0 100%)'
+                            : 'linear-gradient(90deg, #5EEAD4 0%, #99F6E4 48%, #FDE68A 100%)',
+                        boxShadow: '0 0 10px rgba(153, 246, 228, 0.55)',
+                      }}
+                    />
+                  </div>
+                  <span className="text-[11px] sm:text-xs font-extrabold font-mono-tabular text-white whitespace-nowrap shrink-0">
+                    ຄວາມຄືບໜ້າ {registrationProgress.percent}%
+                  </span>
+                </div>
+
+                {/* Clickable Section Progress Checklist */}
+                {!isAlreadyApproved && modalStep === 'form' && (
+                  <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                    {registrationProgress.sections.map((sec) => (
+                      <button
+                        key={sec.id}
+                        type="button"
+                        onClick={() => scrollToSection(sec.id)}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold whitespace-nowrap shrink-0 border transition-all cursor-pointer ${
+                          sec.done
+                            ? 'bg-emerald-400/25 border-emerald-200/60 text-white hover:bg-emerald-400/35'
+                            : sec.partial
+                            ? 'bg-white/20 border-amber-200/60 text-white hover:bg-white/30'
+                            : 'bg-white/10 border-white/20 text-sky-100 hover:bg-white/20'
+                        }`}
+                      >
+                        <span
+                          className={`w-4 h-4 rounded-full inline-flex items-center justify-center text-[10px] font-extrabold shrink-0 ${
+                            sec.done
+                              ? 'bg-emerald-300 text-[#064E3B]'
+                              : sec.partial
+                              ? 'bg-amber-200 text-[#78350F]'
+                              : 'bg-white/20 text-white'
+                          }`}
+                        >
+                          {sec.done ? <Check className="w-2.5 h-2.5 stroke-[3]" /> : sec.step}
+                        </span>
+                        <span>{sec.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="p-4 sm:p-6 overflow-y-auto flex-1 space-y-5">
@@ -841,7 +1087,10 @@ export const ShopRegistrationModal: React.FC<ShopRegistrationModalProps> = ({
                 )}
 
                 {/* Section 0: Shop Type Selector */}
-                <div className="p-4 rounded-2xl bg-[#F8FCFF] border border-sky-200 space-y-2.5">
+                <div
+                  ref={sectionTypeRef}
+                  className="scroll-mt-4 p-4 rounded-2xl bg-[#F8FCFF] border border-sky-200 space-y-2.5"
+                >
                   <label className="text-xs font-extrabold text-sky-950 block">
                     ເລືອກປະເພດຮ້ານຄ້າທີ່ຕ້ອງການສະໝັກ *
                   </label>
@@ -891,7 +1140,10 @@ export const ShopRegistrationModal: React.FC<ShopRegistrationModalProps> = ({
                 </div>
 
                 {/* Section 1: Basic Store Info */}
-                <div className="p-4 rounded-2xl bg-[#F8FCFF] border border-sky-100 space-y-3.5">
+                <div
+                  ref={sectionInfoRef}
+                  className="scroll-mt-4 p-4 rounded-2xl bg-[#F8FCFF] border border-sky-100 space-y-3.5"
+                >
                   <h3 className="text-xs font-extrabold text-sky-900 flex items-center gap-1.5">
                     <Store className="w-4 h-4 text-sky-600" />
                     <span>1. ຂໍ້ມູນຮ້ານຄ້າ ແລະ ເຈົ້າຂອງຮ້ານ</span>
@@ -1078,7 +1330,10 @@ export const ShopRegistrationModal: React.FC<ShopRegistrationModalProps> = ({
                 </div>
 
                 {/* Section 2: Cascading Shop Location */}
-                <div className="p-4 rounded-2xl bg-[#F8FCFF] border border-sky-100 space-y-3">
+                <div
+                  ref={sectionLocationRef}
+                  className="scroll-mt-4 p-4 rounded-2xl bg-[#F8FCFF] border border-sky-100 space-y-3"
+                >
                   <h3 className="text-xs font-extrabold text-sky-900 flex items-center gap-1.5">
                     <MapPin className="w-4 h-4 text-sky-600" />
                     <span>2. ສະຖານທີ່ຕັ້ງຮ້ານ (ເລືອກແຂວງ → ເລືອກເມືອງ → ຊື່ບ້ານ)</span>
@@ -1198,7 +1453,10 @@ export const ShopRegistrationModal: React.FC<ShopRegistrationModalProps> = ({
                 </div>
 
                 {/* Section 3: Identity Document (Flexible Upload OR Live Camera — Unlocked) */}
-                <div className="p-4 rounded-2xl bg-[#F8FCFF] border border-sky-100 space-y-3.5">
+                <div
+                  ref={sectionDocsRef}
+                  className="scroll-mt-4 p-4 rounded-2xl bg-[#F8FCFF] border border-sky-100 space-y-3.5"
+                >
                   <h3 className="text-xs font-extrabold text-sky-900 flex items-center gap-1.5">
                     <FileCheck2 className="w-4 h-4 text-sky-600" />
                     <span>3. ເອກະສານປະຈຳຕົວ (ບໍ່ຈຳກັດຮູບແບບ — ອັບໂຫຼດຮູບ ຫຼື ຖ່າຍກ້ອງໄດ້ຕາມສະດວກ)</span>
@@ -1408,7 +1666,10 @@ export const ShopRegistrationModal: React.FC<ShopRegistrationModalProps> = ({
                 </div>
 
                 {/* Section 4: Bank Account & Email (Unlocked — Bank name does NOT need to match owner name) */}
-                <div className="p-4 rounded-2xl bg-[#F8FCFF] border border-sky-100 space-y-3.5">
+                <div
+                  ref={sectionBankRef}
+                  className="scroll-mt-4 p-4 rounded-2xl bg-[#F8FCFF] border border-sky-100 space-y-3.5"
+                >
                   <h3 className="text-xs font-extrabold text-sky-900 flex items-center gap-1.5">
                     <Landmark className="w-4 h-4 text-sky-600" />
                     <span>4. ບັນຊີລາຍຮັບ-ລາຍຈ່າຍ ແລະ ອີເມວຮ້ານຄ້າ (ບໍ່ບັງຄັບຊື່ບັນຊີຕົງກັບຊື່ເຈົ້າຂອງ)</span>
