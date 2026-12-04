@@ -91,9 +91,9 @@ export const FloatingBottomNav: React.FC<FloatingBottomNavProps> = ({
       aria-label={labels.ariaLabel}
       data-floating-bottom-nav="true"
     >
-      {/* White pill capsule background with smooth center convex bump */}
+      {/* Mobile (< 768px): Compact floating pill capsule SVG */}
       <svg
-        className="pill-bg-svg"
+        className="pill-bg-svg md:hidden"
         viewBox="0 0 430 76"
         preserveAspectRatio="none"
         aria-hidden="true"
@@ -104,6 +104,22 @@ export const FloatingBottomNav: React.FC<FloatingBottomNavProps> = ({
           fill="#FFFFFF"
         />
       </svg>
+
+      {/* Desktop / Tablet (>= 768px): Full-width edge-to-edge bar with centered convex arch */}
+      <div className="pill-desktop-bg hidden md:block" aria-hidden="true">
+        <div className="pill-desktop-bar" />
+        <svg
+          className="pill-desktop-arch"
+          viewBox="0 0 160 20"
+          preserveAspectRatio="none"
+        >
+          <path
+            className="pill-bg-path"
+            d="M 0,12 C 30,12 46,0 80,0 C 114,0 130,12 160,12 L 160,20 L 0,20 Z"
+            fill="#FFFFFF"
+          />
+        </svg>
+      </div>
 
       <div className="pill-items-grid">
         {/* 1. ໜ້າຫຼັກ (Home) */}

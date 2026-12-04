@@ -8618,6 +8618,15 @@ export default function App() {
           activeView !== 'admin' ? 'pb-24' : ''
         }`}
       >
+        <div
+          key={`route-bar-${activeView}-${selectedGameTopUp?.id || 'root'}-${catalogStoreFilter?.id || 'all'}-${catalogCollection}`}
+          aria-hidden="true"
+          className="animate-route-progress fixed top-16 left-0 right-0 h-[3px] z-[35] pointer-events-none bg-gradient-to-r from-[#38BDF8] via-[#0EA5E9] to-[#0284C7] shadow-[0_0_10px_rgba(14,165,233,0.65)]"
+        />
+        <div
+          key={`page-enter-${activeView}-${selectedGameTopUp?.id || 'root'}-${catalogStoreFilter?.id || 'all'}-${catalogCollection}`}
+          className="animate-page-enter"
+        >
         <SafeSection name={`MainView:${activeView}`} resetKey={activeView}>
         {activeView === 'home' && (
           <PostLoginHomeView
@@ -9176,6 +9185,7 @@ export default function App() {
           </div>
         )}
         </SafeSection>
+        </div>
       </main>
 
       {/* Product Detail Modal */}

@@ -47,48 +47,6 @@ export const Navbar: React.FC<NavbarProps> = ({
 }) => {
   const t = TRANSLATIONS[language];
 
-  const desktopLinks: Array<{
-    id: NavbarDesktopView;
-    label: string;
-    badge?: number;
-  }> = [
-    {
-      id: 'home',
-      label:
-        language === 'th'
-          ? 'หน้าหลัก'
-          : language === 'en'
-          ? 'Home'
-          : language === 'zh'
-          ? '首页'
-          : 'ໜ້າຫຼັກ',
-    },
-    {
-      id: 'categories',
-      label:
-        language === 'th'
-          ? 'สินค้าทั้งหมด'
-          : language === 'en'
-          ? 'Catalog'
-          : language === 'zh'
-          ? '全部商品'
-          : 'ສິນຄ້າທັງໝົດ',
-    },
-    {
-      id: 'notifications',
-      label: t.menuNotifications,
-      badge: unreadNotificationCount,
-    },
-    {
-      id: 'support',
-      label: t.menuSupport,
-    },
-    {
-      id: 'profile',
-      label: t.menuProfile,
-    },
-  ];
-
   return (
     <header className="sticky top-0 z-30 w-full max-w-full overflow-x-clip bg-gradient-to-r from-white/95 via-[#EDF6FF]/94 to-[#DCF0FF]/94 md:from-white/82 md:via-[#EDF6FF]/82 md:to-[#DCF0FF]/82 backdrop-blur-md md:backdrop-blur-2xl border-b border-white/90 shadow-[0_8px_28px_-10px_rgba(10,52,99,0.2),inset_0_-1px_0_rgba(125,211,252,0.4)]">
       <div className="w-full max-w-none px-3 sm:px-6 lg:px-8 xl:px-10 h-16 flex items-center justify-between gap-2 sm:gap-4 lg:gap-8">
@@ -102,7 +60,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           >
             <Menu className="w-5 h-5 stroke-[2.4]" />
             {unreadNotificationCount > 0 && (
-              <span className="lg:hidden badge-3d-red absolute -top-1.5 -right-1.5 min-w-[20px] h-[20px] px-1 rounded-full text-[10px] font-extrabold font-mono-tabular flex items-center justify-center">
+              <span className="badge-3d-red absolute -top-1.5 -right-1.5 min-w-[20px] h-[20px] px-1 rounded-full text-[10px] font-extrabold font-mono-tabular flex items-center justify-center">
                 {unreadNotificationCount > 99 ? '99+' : unreadNotificationCount}
               </span>
             )}
@@ -121,37 +79,6 @@ export const Navbar: React.FC<NavbarProps> = ({
             </p>
           </button>
         </div>
-
-        {/* Center: Clean Horizontal Desktop Navigation Links */}
-        {onNavigateView && (
-          <nav
-            aria-label="Desktop navigation"
-            className="hidden lg:flex items-center gap-2 xl:gap-3 text-sm font-semibold"
-          >
-            {desktopLinks.map((link) => {
-              const isActive = activeView === link.id;
-              return (
-                <button
-                  key={link.id}
-                  type="button"
-                  onClick={() => onNavigateView(link.id)}
-                  className={`relative px-3.5 py-2 rounded-full whitespace-nowrap shrink-0 transition-all cursor-pointer inline-flex items-center gap-1.5 ${
-                    isActive
-                      ? 'btn-3d-blue text-white font-bold'
-                      : 'text-[#1E3A5F] hover:text-[#0369A1] hover:bg-white/75'
-                  }`}
-                >
-                  <span>{link.label}</span>
-                  {link.badge && link.badge > 0 ? (
-                    <span className="badge-3d-red min-w-[20px] h-[20px] px-1.5 rounded-full text-[10px] font-extrabold font-mono-tabular flex items-center justify-center">
-                      {link.badge > 99 ? '99+' : link.badge}
-                    </span>
-                  ) : null}
-                </button>
-              );
-            })}
-          </nav>
-        )}
 
         {/* Right: Frosted Glass Return Capsule + 3D Glossy Shopping Bag + Top-Right Refresh Button */}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">

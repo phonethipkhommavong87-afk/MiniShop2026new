@@ -971,6 +971,7 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
           </div>
         )}
 
+        <div key={`admin-tab-${activeTab}`} className="animate-page-enter">
         <SafeSection name={`AdminTab:${activeTab}`} resetKey={activeTab}>
         {/* TAB 1: Product SKU & Customer Order History + Bills + Shipping Bill + Out-of-Stock Refund */}
         {activeTab === 'orders' && (
@@ -1360,6 +1361,7 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
           </div>
         )}
         </SafeSection>
+        </div>
         </div>
       </div>
     </section>
