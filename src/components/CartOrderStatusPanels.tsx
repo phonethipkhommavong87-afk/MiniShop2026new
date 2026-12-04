@@ -1702,23 +1702,46 @@ export const CartOrderStatusPanels: React.FC<CartOrderStatusPanelsProps> = ({
                   )}
 
                   {stage === 'shipping' && (
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => onOpenReceipt(order)}
-                        className="px-3 py-2 text-xs font-bold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-xl inline-flex items-center gap-1.5 transition-colors"
-                      >
-                        <ReceiptText className="w-3.5 h-3.5 shrink-0" />
-                        <span>{t.viewReceiptBtn}</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onConfirmOrderReceived(order.orderId)}
-                        className="flex-1 inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-xs transition-colors"
-                      >
-                        <CheckCircle2 className="w-4 h-4 shrink-0" />
-                        <span>{t.confirmReceivedBtn}</span>
-                      </button>
+                    <div className="space-y-2">
+                      <p className="text-[11px] font-medium text-orange-800 bg-orange-50/80 border border-orange-200 rounded-xl px-3 py-2 flex items-center gap-1.5">
+                        <Truck className="w-3.5 h-3.5 text-orange-600 shrink-0" />
+                        <span>
+                          {language === 'th'
+                            ? 'สินค้าอยู่ระหว่างการจัดส่ง · รอแอดมินร้านค้าหรือไรเดอร์ยืนยันเมื่อส่งถึงมือลูกค้า'
+                            : language === 'en'
+                            ? 'Order is out for delivery · Store admin or rider will confirm once handed over'
+                            : language === 'zh'
+                            ? '商品正在配送中 · 送达后将由商家管理员或骑手确认收货'
+                            : 'ສິນຄ້າຢູ່ລະຫວ່າງການຈັດສົ່ງ · ລໍຖ້າແອັດມິນຮ້ານຄ້າ ຫຼື ໄຣເດີ້ຢືນຢັນເມື່ອສົ່ງເຖິງມືລູກຄ້າ'}
+                        </span>
+                      </p>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => toggleExpanded(order.orderId)}
+                          className="flex-1 inline-flex items-center justify-center gap-1 px-3 py-2 text-xs font-bold text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl transition-colors cursor-pointer"
+                        >
+                          {isExpanded ? (
+                            <>
+                              <ChevronUp className="w-3.5 h-3.5 shrink-0" />
+                              <span>{t.hideDetailsBtn}</span>
+                            </>
+                          ) : (
+                            <>
+                              <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+                              <span>{t.viewBillDetailsBtn}</span>
+                            </>
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onOpenReceipt(order)}
+                          className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-bold text-white bg-sky-600 hover:bg-sky-700 rounded-xl transition-colors cursor-pointer"
+                        >
+                          <ReceiptText className="w-3.5 h-3.5 shrink-0" />
+                          <span>{t.viewReceiptBtn}</span>
+                        </button>
+                      </div>
                     </div>
                   )}
 
