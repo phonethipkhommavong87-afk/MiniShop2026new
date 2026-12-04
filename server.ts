@@ -454,7 +454,28 @@ interface PersistentMiniShopDb {
   adminExpenses: StoredAdminExpense[];
   supportChatSessions: Record<string, Record<string, unknown>>;
   shopApplications: Record<string, StoredShopApplicationRecord>;
+  errorLogs?: StoredErrorLogEntry[];
 }
+
+interface StoredErrorLogEntry {
+  id: string;
+  timestamp: string;
+  origin: 'frontend' | 'backend';
+  source: string;
+  fileName: string;
+  lineNumber: number | null;
+  columnNumber: number | null;
+  cause: string;
+  route?: string;
+  method?: string;
+  componentName?: string;
+  url?: string;
+}
+
+const FRIENDLY_SYSTEM_ERROR_LAO =
+  'ລະບົບກຳລັງປັບປຸງຂໍ້ມູນຊົ່ວຄາວ ກະລຸນາລໍຖ້າຈັກໜ່ອຍ ຫຼື ກົດໂຫຼດໜ້າເວັບໃໝ່ອີກຄັ້ງ.';
+
+const MAX_STORED_ERROR_LOGS = 200;
 
 function createEmptyDb(): PersistentMiniShopDb {
   return {
@@ -470,6 +491,7 @@ function createEmptyDb(): PersistentMiniShopDb {
     adminExpenses: [],
     supportChatSessions: {},
     shopApplications: {},
+    errorLogs: [],
   };
 }
 
@@ -533,6 +555,9 @@ function loadPersistentDb(): PersistentMiniShopDb {
         typeof parsed.shopApplications === 'object'
           ? parsed.shopApplications
           : {},
+      errorLogs: Array.isArray(parsed.errorLogs)
+        ? parsed.errorLogs.slice(0, MAX_STORED_ERROR_LOGS)
+        : [],
     };
   } catch {
     return createEmptyDb();
@@ -540,6 +565,131 @@ function loadPersistentDb(): PersistentMiniShopDb {
 }
 
 const persistentDb: PersistentMiniShopDb = loadPersistentDb();
+
+function parseServerErrorLocation(err: unknown): {
+  fileName: string;
+  lineNumber: number | null;
+  columnNumber: number | null;
+  cause: string;
+} {
+  let cause = 'Unknown server error';
+  let stack = '';
+  if (err instanceof Error) {
+    cause = err.message || err.name || cause;
+    stack = err.stack || '';
+  } else if (typeof err === 'string') {
+    cause = err;
+  } else if (err && typeof err === 'object') {
+    const obj = err as Record<string, unknown>;
+    if (typeof obj.message === 'string') cause = obj.message;
+    if (typeof obj.stack === 'string') stack = obj.stack;
+  }
+
+  let fileName = 'server.ts';
+  let lineNumber: number | null = null;
+  let columnNumber: number | null = null;
+
+  if (stack) {
+    for (const line of stack.split('\n')) {
+      const m = line.match(/(?:at\s+.*?\(?|@)([^\s()@]+):(\d+):(\d+)\)?/);
+      if (m) {
+        fileName = m[1];
+        lineNumber = Number(m[2]) || null;
+        columnNumber = Number(m[3]) || null;
+        break;
+      }
+    }
+  }
+
+  return {
+    fileName: fileName.slice(0, 260),
+    lineNumber,
+    columnNumber,
+    cause: cause.slice(0, 500),
+  };
+}
+
+function recordSystemErrorLog(
+  entry: Omit<StoredErrorLogEntry, 'id' | 'timestamp'> & {
+    id?: string;
+    timestamp?: string;
+  }
+): StoredErrorLogEntry {
+  const fullEntry: StoredErrorLogEntry = {
+    id:
+      entry.id ||
+      `srv_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
+    timestamp: entry.timestamp || new Date().toISOString(),
+    origin: entry.origin,
+    source: entry.source.slice(0, 64),
+    fileName: entry.fileName.slice(0, 260),
+    lineNumber:
+      typeof entry.lineNumber === 'number' && Number.isFinite(entry.lineNumber)
+        ? entry.lineNumber
+        : null,
+    columnNumber:
+      typeof entry.columnNumber === 'number' &&
+      Number.isFinite(entry.columnNumber)
+        ? entry.columnNumber
+        : null,
+    cause: entry.cause.slice(0, 500),
+    route: entry.route ? entry.route.slice(0, 200) : undefined,
+    method: entry.method ? entry.method.slice(0, 16) : undefined,
+    componentName: entry.componentName
+      ? entry.componentName.slice(0, 120)
+      : undefined,
+    url: entry.url ? entry.url.slice(0, 300) : undefined,
+  };
+
+  console.error(
+    `[AutoErrorLogger:${fullEntry.origin}] source=${fullEntry.source} file=${fullEntry.fileName}:${fullEntry.lineNumber ?? '?'} route=${fullEntry.route || '-'} cause=${fullEntry.cause}`
+  );
+
+  try {
+    if (!Array.isArray(persistentDb.errorLogs)) {
+      persistentDb.errorLogs = [];
+    }
+    persistentDb.errorLogs.unshift(fullEntry);
+    if (persistentDb.errorLogs.length > MAX_STORED_ERROR_LOGS) {
+      persistentDb.errorLogs.length = MAX_STORED_ERROR_LOGS;
+    }
+    savePersistentDb();
+  } catch {
+    // Logging must never crash request handling
+  }
+
+  return fullEntry;
+}
+
+// Global Node.js process crash guards (prevent unexpected uncaught errors from killing the server)
+let processCrashGuardsInstalled = false;
+function installProcessCrashGuards(): void {
+  if (processCrashGuardsInstalled) return;
+  processCrashGuardsInstalled = true;
+  process.on('uncaughtException', (err) => {
+    const loc = parseServerErrorLocation(err);
+    recordSystemErrorLog({
+      origin: 'backend',
+      source: 'uncaughtException',
+      fileName: loc.fileName,
+      lineNumber: loc.lineNumber,
+      columnNumber: loc.columnNumber,
+      cause: loc.cause,
+    });
+  });
+  process.on('unhandledRejection', (reason) => {
+    const loc = parseServerErrorLocation(reason);
+    recordSystemErrorLog({
+      origin: 'backend',
+      source: 'unhandledRejection',
+      fileName: loc.fileName,
+      lineNumber: loc.lineNumber,
+      columnNumber: loc.columnNumber,
+      cause: loc.cause,
+    });
+  });
+}
+installProcessCrashGuards();
 
 function savePersistentDb(): void {
   try {
@@ -8333,12 +8483,68 @@ export function createApiApp(): express.Express {
     });
   });
 
-  // Ensure JSON parse / payload-size errors on /api/* return structured Lao JSON (never HTML)
+  // Auto Error Logger: receive frontend runtime / boundary / API-retry error reports safely
+  app.post('/api/system/error-log', mutationFormLimiter, (req, res) => {
+    try {
+      const body =
+        req.body && typeof req.body === 'object'
+          ? (req.body as Record<string, unknown>)
+          : {};
+      const cause = sanitizeShortString(body.cause, 500);
+      if (!cause) {
+        res.status(200).json({ ok: true, skipped: true });
+        return;
+      }
+      const saved = recordSystemErrorLog({
+        id: sanitizeShortString(body.id, 64) || undefined,
+        timestamp: sanitizeShortString(body.timestamp, 64) || undefined,
+        origin: 'frontend',
+        source: sanitizeShortString(body.source, 64) || 'frontend',
+        fileName: sanitizeShortString(body.fileName, 260) || 'unknown',
+        lineNumber:
+          typeof body.lineNumber === 'number' &&
+          Number.isFinite(body.lineNumber)
+            ? body.lineNumber
+            : null,
+        columnNumber:
+          typeof body.columnNumber === 'number' &&
+          Number.isFinite(body.columnNumber)
+            ? body.columnNumber
+            : null,
+        cause,
+        componentName: sanitizeShortString(body.componentName, 120) || undefined,
+        url: sanitizeShortString(body.url, 300) || undefined,
+      });
+      res.status(200).json({ ok: true, id: saved.id });
+    } catch {
+      res.status(200).json({ ok: false });
+    }
+  });
+
+  // Super Admin Error Logs Inspector (view recent frontend + backend error diagnostics)
+  app.get('/api/admin/error-logs', (req, res) => {
+    const adminSession = verifyAdminToken(extractAdminTokenFromReq(req));
+    if (!adminSession || adminSession.role === 'shop_owner') {
+      res.status(401).json({ error: 'ກະລຸນາເຂົ້າສູ່ລະບົບແອັດມິນກ່ອນ' });
+      return;
+    }
+    const logs = Array.isArray(persistentDb.errorLogs)
+      ? persistentDb.errorLogs
+      : [];
+    res.json({ ok: true, count: logs.length, logs: logs.slice(0, 100) });
+  });
+
+  // Ensure unknown /api/* routes always return structured JSON 404 (never fall through to HTML)
+  app.all('/api/*', (_req, res) => {
+    res.status(404).json({ error: 'ບໍ່ພົບເສັ້ນທາງ API ທີ່ຮ້ອງຂໍ' });
+  });
+
+  // Global Backend Error Middleware: catches ALL uncaught Express errors, logs file/line/cause,
+  // and responds with the polite Lao recovery message (never exposes raw stack traces or crashes)
   app.use(
-    '/api',
     (
-      err: { status?: number; type?: string; message?: string },
-      _req: express.Request,
+      err: { status?: number; statusCode?: number; type?: string; message?: string; stack?: string },
+      req: express.Request,
       res: express.Response,
       next: express.NextFunction
     ) => {
@@ -8346,24 +8552,61 @@ export function createApiApp(): express.Express {
         next();
         return;
       }
+      if (res.headersSent) {
+        return;
+      }
       if (err.type === 'entity.too.large' || err.status === 413) {
         res.status(413).json({
+          ok: false,
           error: 'ຂະໜາດຮູບພາບ ຫຼື ຂໍ້ມູນໃຫຍ່ເກີນໄປ ກະລຸນາລອງລົດຂະໜາດຮູບພາບແລ້ວບັນທຶກໃໝ່',
         });
         return;
       }
       if (err.type === 'entity.parse.failed' || err.status === 400) {
-        res.status(400).json({ error: 'ຮູບແບບຂໍ້ມູນທີ່ສົ່ງມາບໍ່ຖືກຕ້ອງ' });
+        res.status(400).json({
+          ok: false,
+          error: 'ຮູບແບບຂໍ້ມູນທີ່ສົ່ງມາບໍ່ຖືກຕ້ອງ',
+        });
         return;
       }
-      res.status(err.status || 500).json({ error: 'ເກີດຂໍ້ຜິດພາດພາຍໃນເຊີບເວີ ກະລຸນາລອງໃໝ່' });
+
+      const loc = parseServerErrorLocation(err);
+      recordSystemErrorLog({
+        origin: 'backend',
+        source: 'express_error_middleware',
+        fileName: loc.fileName,
+        lineNumber: loc.lineNumber,
+        columnNumber: loc.columnNumber,
+        cause: loc.cause,
+        route: req.originalUrl || req.path,
+        method: req.method,
+      });
+
+      const statusCode =
+        typeof err.status === 'number' && err.status >= 400 && err.status < 600
+          ? err.status
+          : typeof err.statusCode === 'number' &&
+            err.statusCode >= 400 &&
+            err.statusCode < 600
+          ? err.statusCode
+          : 500;
+
+      if (req.path.startsWith('/api') || req.headers.accept?.includes('application/json')) {
+        res.status(statusCode).json({
+          ok: false,
+          error: FRIENDLY_SYSTEM_ERROR_LAO,
+        });
+        return;
+      }
+
+      res
+        .status(statusCode)
+        .setHeader('Content-Type', 'text/html; charset=utf-8')
+        .send(
+          `<!doctype html><html lang="lo"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mini Shop</title></head><body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#F6FBFE;font-family:system-ui,sans-serif;padding:24px;"><div style="max-width:420px;width:100%;background:#fff;border:1px solid #bae6fd;border-radius:24px;padding:24px;text-align:center;box-shadow:0 4px 20px rgba(2,132,199,.08);"><p style="margin:0 0 16px;color:#334155;font-size:14px;line-height:1.6;">${FRIENDLY_SYSTEM_ERROR_LAO}</p><button onclick="window.location.reload()" style="background:#0284c7;color:#fff;border:none;border-radius:12px;padding:10px 20px;font-size:14px;font-weight:600;cursor:pointer;">ໂຫຼດໜ້າເວັບໃໝ່</button></div></body></html>`
+        );
     }
   );
-
-  // Ensure unknown /api/* routes always return structured JSON 404 (never fall through to HTML)
-  app.all('/api/*', (_req, res) => {
-    res.status(404).json({ error: 'ບໍ່ພົບເສັ້ນທາງ API ທີ່ຮ້ອງຂໍ' });
-  });
 
   return app;
 }

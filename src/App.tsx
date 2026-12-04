@@ -218,6 +218,8 @@ import { SplashAdModal } from './components/SplashAdModal';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { FlyToCartOverlay, FlyingCartItem } from './components/FlyToCartOverlay';
 import { StoreReceiptModal } from './components/StoreReceiptModal';
+import { SafeSection } from './components/ErrorBoundary';
+import { safeArray, safeStorageGet } from './utils/safeData';
 import { resolveOrderStage } from './components/CartOrderStatusPanels';
 import {
   PaymentAcceptModal,
@@ -391,12 +393,13 @@ const LEGACY_TEST_ORDER_KEYS = [
 ];
 
 function readStorage<T>(key: string, fallback: T): T {
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : fallback;
-  } catch {
-    return fallback;
+  const value = safeStorageGet<T>(key, fallback);
+  if (Array.isArray(fallback)) {
+    return safeArray(value, fallback as unknown[]).filter(
+      (item) => item !== null && item !== undefined
+    ) as unknown as T;
   }
+  return value;
 }
 
 function getPaymentMethodLabel(method: PaymentMethod): string {
@@ -8228,6 +8231,7 @@ export default function App() {
           </div>
         </header>
         <main className="relative z-10 flex-1 glass-surface-scope">
+          <SafeSection name="StandaloneAdminBackend" resetKey={adminSession.adminId}>
             <AdminBackendSection
               language={language}
               adminDisplayName={adminSession.displayName || adminSession.adminId || OWNER_ADMIN_ID}
@@ -8319,13 +8323,16 @@ export default function App() {
               initialFocusOrderId={emailDeepLink?.orderId}
               shippingNotifyByOrder={shippingNotifyByOrder}
             />
+          </SafeSection>
         </main>
         {activeReceiptOrder && (
-          <StoreReceiptModal
-            order={activeReceiptOrder}
-            language={language}
-            onClose={() => setReceiptOrderId(null)}
-          />
+          <SafeSection name="StandaloneReceiptModal" variant="inline" resetKey={receiptOrderId}>
+            <StoreReceiptModal
+              order={activeReceiptOrder}
+              language={language}
+              onClose={() => setReceiptOrderId(null)}
+            />
+          </SafeSection>
         )}
         {toastMessage && (
           <SwipeableToast
@@ -8515,34 +8522,37 @@ export default function App() {
       />
 
       {(activeView === 'home' || activeView === 'categories') && (
-        <TopSearchBar
-          products={products}
-          stores={stores}
-          language={language}
-          searchQuery={catalogSearchQuery}
-          onSearchChange={setCatalogSearchQuery}
-          onSubmitSearch={(overrideQuery) => {
-            if (typeof overrideQuery === 'string') {
-              setCatalogSearchQuery(overrideQuery);
-            }
-            setCatalogStoreFilter(null);
-            setCatalogCategory('all');
-            setCatalogCollection('all');
-            navigateTo('categories');
-          }}
-          onSelectProduct={(p) => setSelectedProduct(p)}
-          onSelectStore={(store) => {
-            setCatalogStoreFilter(store);
-            setCatalogSearchQuery('');
-            setCatalogCategory('all');
-            setCatalogCollection('all');
-            navigateTo('categories');
-          }}
-          onOpenImageScan={() => setIsScanModalOpen(true)}
-        />
+        <SafeSection name="TopSearchBar" variant="inline" resetKey={activeView}>
+          <TopSearchBar
+            products={products}
+            stores={stores}
+            language={language}
+            searchQuery={catalogSearchQuery}
+            onSearchChange={setCatalogSearchQuery}
+            onSubmitSearch={(overrideQuery) => {
+              if (typeof overrideQuery === 'string') {
+                setCatalogSearchQuery(overrideQuery);
+              }
+              setCatalogStoreFilter(null);
+              setCatalogCategory('all');
+              setCatalogCollection('all');
+              navigateTo('categories');
+            }}
+            onSelectProduct={(p) => setSelectedProduct(p)}
+            onSelectStore={(store) => {
+              setCatalogStoreFilter(store);
+              setCatalogSearchQuery('');
+              setCatalogCategory('all');
+              setCatalogCollection('all');
+              navigateTo('categories');
+            }}
+            onOpenImageScan={() => setIsScanModalOpen(true)}
+          />
+        </SafeSection>
       )}
 
       <main className="relative z-10 flex-1 glass-surface-scope">
+        <SafeSection name={`MainView:${activeView}`} resetKey={activeView}>
         {activeView === 'home' && (
           <PostLoginHomeView
             products={products}
@@ -9099,135 +9109,166 @@ export default function App() {
             </div>
           </div>
         )}
+        </SafeSection>
       </main>
 
       {/* Product Detail Modal */}
-      <ProductDetailModal
-        product={selectedProduct}
-        allProducts={products}
-        stores={storesWithOwnerEmail}
-        language={language}
-        cartQuantityByProductId={cartQuantityByProductId}
-        currentCustomerName={currentCustomer.fullName}
-        onClose={() => setSelectedProduct(null)}
-        onGoHome={() => {
-          setSelectedProduct(null);
-          navigateTo('home');
-        }}
-        onSelectProduct={(p) => setSelectedProduct(p)}
-        onOpenStoreChat={(store, product) =>
-          setActiveStoreChat({ store, product })
-        }
-        onViewStoreProducts={(store) => {
-          setSelectedProduct(null);
-          setCatalogStoreFilter(store);
-          setCatalogSearchQuery('');
-          setCatalogCategory('all');
-          setCatalogCollection('all');
-          navigateTo('categories');
-        }}
-        onAddToCart={(p, v, qty, size, rect, brand, customOpts, customDelta) =>
-          addToCart(p, v, qty, size, rect, false, brand, customOpts, customDelta)
-        }
-        onBuyNow={(p, v, qty, size, brand, customOpts, customDelta) =>
-          handleBuyNow(p, v, qty, size, brand, customOpts, customDelta)
-        }
-        onProductReviewPosted={handleProductReviewPosted}
-      />
+      <SafeSection
+        name="ProductDetailModal"
+        variant="inline"
+        resetKey={selectedProduct?.id || 'closed'}
+      >
+        <ProductDetailModal
+          product={selectedProduct}
+          allProducts={products}
+          stores={storesWithOwnerEmail}
+          language={language}
+          cartQuantityByProductId={cartQuantityByProductId}
+          currentCustomerName={currentCustomer.fullName}
+          onClose={() => setSelectedProduct(null)}
+          onGoHome={() => {
+            setSelectedProduct(null);
+            navigateTo('home');
+          }}
+          onSelectProduct={(p) => setSelectedProduct(p)}
+          onOpenStoreChat={(store, product) =>
+            setActiveStoreChat({ store, product })
+          }
+          onViewStoreProducts={(store) => {
+            setSelectedProduct(null);
+            setCatalogStoreFilter(store);
+            setCatalogSearchQuery('');
+            setCatalogCategory('all');
+            setCatalogCollection('all');
+            navigateTo('categories');
+          }}
+          onAddToCart={(p, v, qty, size, rect, brand, customOpts, customDelta) =>
+            addToCart(p, v, qty, size, rect, false, brand, customOpts, customDelta)
+          }
+          onBuyNow={(p, v, qty, size, brand, customOpts, customDelta) =>
+            handleBuyNow(p, v, qty, size, brand, customOpts, customDelta)
+          }
+          onProductReviewPosted={handleProductReviewPosted}
+        />
+      </SafeSection>
 
       {/* Store Live Chat Modal */}
       {activeStoreChat && (
-        <StoreChatModal
-          store={
-            storesWithOwnerEmail.find((s) => s.id === activeStoreChat.store.id) ||
-            activeStoreChat.store
-          }
-          product={activeStoreChat.product}
-          language={language}
-          customerId={currentCustomer.customerId}
-          customerName={currentCustomer.fullName}
-          customerPhone={currentCustomer.phone}
-          onClose={() => setActiveStoreChat(null)}
-        />
+        <SafeSection
+          name="StoreChatModal"
+          variant="inline"
+          resetKey={activeStoreChat.store.id}
+        >
+          <StoreChatModal
+            store={
+              storesWithOwnerEmail.find((s) => s.id === activeStoreChat.store.id) ||
+              activeStoreChat.store
+            }
+            product={activeStoreChat.product}
+            language={language}
+            customerId={currentCustomer.customerId}
+            customerName={currentCustomer.fullName}
+            customerPhone={currentCustomer.phone}
+            onClose={() => setActiveStoreChat(null)}
+          />
+        </SafeSection>
       )}
 
       {/* Product Image Scan Modal */}
-      <ProductImageScanModal
-        open={isScanModalOpen}
-        products={products}
-        language={language}
-        onClose={() => setIsScanModalOpen(false)}
-        onSelectProduct={(p) => setSelectedProduct(p)}
-        onAddToCart={(p, v, size) => addToCart(p, v, 1, size)}
-        onBuyNow={(p, v, size) => handleBuyNow(p, v, 1, size)}
-      />
+      <SafeSection
+        name="ProductImageScanModal"
+        variant="silent"
+        resetKey={isScanModalOpen}
+      >
+        <ProductImageScanModal
+          open={isScanModalOpen}
+          products={products}
+          language={language}
+          onClose={() => setIsScanModalOpen(false)}
+          onSelectProduct={(p) => setSelectedProduct(p)}
+          onAddToCart={(p, v, size) => addToCart(p, v, 1, size)}
+          onBuyNow={(p, v, size) => handleBuyNow(p, v, 1, size)}
+        />
+      </SafeSection>
 
       {/* Cart, 5-Menu Order Tracking Hub, Lao Shipping, 4-Bank QR Payment */}
-      <CartCheckoutDrawer
-        open={isCartOpen}
-        language={language}
-        activeTab={cartHubTab}
-        onChangeTab={setCartHubTab}
-        initialStep={cartInitialStep}
-        focusItemKey={cartFocusItemKey}
-        onClose={() => {
-          setIsCartOpen(false);
-          setCartFocusItemKey(null);
-        }}
-        onGoHome={() => {
-          setIsCartOpen(false);
-          setCartFocusItemKey(null);
-          navigateTo('home');
-        }}
-        cart={cart}
-        orders={orders}
-        stores={storesWithOwnerEmail}
-        vouchers={vouchers}
-        onClaimVoucher={handleClaimVoucher}
-        onUpdateQuantity={updateCartQuantity}
-        onUpdateCartItemVariant={handleUpdateCartItemVariant}
-        onRemoveItem={removeCartItem}
-        currentCustomer={currentCustomer}
-        bankSettings={bankSettings}
-        pendingOrder={pendingPaymentOrder}
-        discountRate={activeDiscountRate}
-        onRequireLogin={() => {
-          setIsCartOpen(false);
-          setAuthGateMode('choice');
-          setShowAuthGate(true);
-        }}
-        onCreatePendingOrder={(draft) =>
-          setPendingConfirm({ kind: 'create-order', draft })
-        }
-        onCancelExpiredOrder={handleCancelExpiredOrder}
-        onResumePendingOrder={(orderId) => {
-          setPendingConfirm({ kind: 'resume-order-qr', orderId });
-        }}
-        onConfirmOrderReceived={handleConfirmOrderReceived}
-        onSubmitOrderReview={handleSubmitOrderReview}
-        onOpenReceipt={(order) => setReceiptOrderId(order.orderId)}
-        onSubmitPaymentProof={handleSubmitPaymentProof}
-        onReRequestPaymentApproval={handleReRequestPaymentApproval}
-        onPaymentCompletedRedirect={handlePaymentCompletedRedirect}
-        onGoToProfileAddress={() => {
-          setIsCartOpen(false);
-          setCartFocusItemKey(null);
-          setActiveView('profile');
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }}
-      />
+      <SafeSection
+        name="CartCheckoutDrawer"
+        variant="section"
+        resetKey={isCartOpen}
+      >
+        <CartCheckoutDrawer
+          open={isCartOpen}
+          language={language}
+          activeTab={cartHubTab}
+          onChangeTab={setCartHubTab}
+          initialStep={cartInitialStep}
+          focusItemKey={cartFocusItemKey}
+          onClose={() => {
+            setIsCartOpen(false);
+            setCartFocusItemKey(null);
+          }}
+          onGoHome={() => {
+            setIsCartOpen(false);
+            setCartFocusItemKey(null);
+            navigateTo('home');
+          }}
+          cart={cart}
+          orders={orders}
+          stores={storesWithOwnerEmail}
+          vouchers={vouchers}
+          onClaimVoucher={handleClaimVoucher}
+          onUpdateQuantity={updateCartQuantity}
+          onUpdateCartItemVariant={handleUpdateCartItemVariant}
+          onRemoveItem={removeCartItem}
+          currentCustomer={currentCustomer}
+          bankSettings={bankSettings}
+          pendingOrder={pendingPaymentOrder}
+          discountRate={activeDiscountRate}
+          onRequireLogin={() => {
+            setIsCartOpen(false);
+            setAuthGateMode('choice');
+            setShowAuthGate(true);
+          }}
+          onCreatePendingOrder={(draft) =>
+            setPendingConfirm({ kind: 'create-order', draft })
+          }
+          onCancelExpiredOrder={handleCancelExpiredOrder}
+          onResumePendingOrder={(orderId) => {
+            setPendingConfirm({ kind: 'resume-order-qr', orderId });
+          }}
+          onConfirmOrderReceived={handleConfirmOrderReceived}
+          onSubmitOrderReview={handleSubmitOrderReview}
+          onOpenReceipt={(order) => setReceiptOrderId(order.orderId)}
+          onSubmitPaymentProof={handleSubmitPaymentProof}
+          onReRequestPaymentApproval={handleReRequestPaymentApproval}
+          onPaymentCompletedRedirect={handlePaymentCompletedRedirect}
+          onGoToProfileAddress={() => {
+            setIsCartOpen(false);
+            setCartFocusItemKey(null);
+            setActiveView('profile');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+        />
+      </SafeSection>
 
       {/* Pre-QR Payment Acceptance Confirmation Modal (Blue Accept / Red Decline) */}
-      <PaymentAcceptModal
-        open={Boolean(paymentAcceptSummary)}
-        language={language}
-        summary={paymentAcceptSummary}
-        isProcessing={isConfirmProcessing}
-        onAccept={handleConfirmExecution}
-        onDecline={() => {
-          if (!isConfirmProcessing) setPendingConfirm(null);
-        }}
-      />
+      <SafeSection
+        name="PaymentAcceptModal"
+        variant="inline"
+        resetKey={Boolean(paymentAcceptSummary)}
+      >
+        <PaymentAcceptModal
+          open={Boolean(paymentAcceptSummary)}
+          language={language}
+          summary={paymentAcceptSummary}
+          isProcessing={isConfirmProcessing}
+          onAccept={handleConfirmExecution}
+          onDecline={() => {
+            if (!isConfirmProcessing) setPendingConfirm(null);
+          }}
+        />
+      </SafeSection>
 
       {/* Explicit Confirmation Dialog for Workspace sync actions */}
       <ConfirmDialog
@@ -9244,127 +9285,163 @@ export default function App() {
       />
 
       {/* Auth Gate Modal for Switch Account (Phone + Password / Register Only) */}
-      <AuthGateModal
-        open={showAuthGate}
-        initialMode={authGateMode}
-        language={language}
-        registeredCustomers={registeredCustomers}
-        onLoginSuccess={handleLoginSuccess}
-        onLoginWithCredentials={handleLoginWithCredentials}
-        onCompleteRegistration={handleCompleteRegistration}
-        onGoogleCustomerSignIn={handleGoogleCustomerSignIn}
-        getKnownRegisteredPhoneProfile={handleGetKnownRegisteredPhoneProfile}
-        onForgotPasswordResetSuccess={handleForgotPasswordResetSuccess}
-        blockedNotice={blockedAuthNotice}
-        onClearBlockedNotice={() => setBlockedAuthNotice(null)}
-        onClose={() => setShowAuthGate(false)}
-      />
+      <SafeSection name="AuthGateModal" variant="inline" resetKey={showAuthGate}>
+        <AuthGateModal
+          open={showAuthGate}
+          initialMode={authGateMode}
+          language={language}
+          registeredCustomers={registeredCustomers}
+          onLoginSuccess={handleLoginSuccess}
+          onLoginWithCredentials={handleLoginWithCredentials}
+          onCompleteRegistration={handleCompleteRegistration}
+          onGoogleCustomerSignIn={handleGoogleCustomerSignIn}
+          getKnownRegisteredPhoneProfile={handleGetKnownRegisteredPhoneProfile}
+          onForgotPasswordResetSuccess={handleForgotPasswordResetSuccess}
+          blockedNotice={blockedAuthNotice}
+          onClearBlockedNotice={() => setBlockedAuthNotice(null)}
+          onClose={() => setShowAuthGate(false)}
+        />
+      </SafeSection>
 
       {/* Admin Mode Login / Register Modal (Phone + Password) */}
-      <AdminLoginModal
-        isOpen={showAdminLoginModal}
-        onSuccess={handleAdminLoginSuccess}
-        onClose={() => setShowAdminLoginModal(false)}
-      />
+      <SafeSection
+        name="AdminLoginModal"
+        variant="inline"
+        resetKey={showAdminLoginModal}
+      >
+        <AdminLoginModal
+          isOpen={showAdminLoginModal}
+          onSuccess={handleAdminLoginSuccess}
+          onClose={() => setShowAdminLoginModal(false)}
+        />
+      </SafeSection>
 
       {/* Owner Email Approval Confirmation Modal (?admin_approve=token&req=requestId) */}
-      <AdminEmailApprovalModal
-        approvalToken={pendingAdminApproval?.token || null}
-        approvalRequestId={pendingAdminApproval?.requestId || null}
-        language={language}
-        workspaceConfig={workspaceConfig}
-        onUpdateWorkspaceSheet={(meta) =>
-          setWorkspaceConfig((prev) => ({
-            ...prev,
-            spreadsheetId: meta.spreadsheetId,
-            spreadsheetTitle: meta.title,
-            spreadsheetUrl: meta.spreadsheetUrl,
-          }))
-        }
-        onApprovedSession={handleAdminEmailApprovalSuccess}
-        onClose={() => setPendingAdminApproval(null)}
-      />
+      <SafeSection
+        name="AdminEmailApprovalModal"
+        variant="inline"
+        resetKey={pendingAdminApproval?.requestId || 'none'}
+      >
+        <AdminEmailApprovalModal
+          approvalToken={pendingAdminApproval?.token || null}
+          approvalRequestId={pendingAdminApproval?.requestId || null}
+          language={language}
+          workspaceConfig={workspaceConfig}
+          onUpdateWorkspaceSheet={(meta) =>
+            setWorkspaceConfig((prev) => ({
+              ...prev,
+              spreadsheetId: meta.spreadsheetId,
+              spreadsheetTitle: meta.title,
+              spreadsheetUrl: meta.spreadsheetUrl,
+            }))
+          }
+          onApprovedSession={handleAdminEmailApprovalSuccess}
+          onClose={() => setPendingAdminApproval(null)}
+        />
+      </SafeSection>
 
       {/* Mandatory Post-Login Terms & Policy Gate (Must Check Both Boxes Before 3-Second Promo Popup) */}
-      <PostLoginTermsModal
-        open={showPostLoginTerms}
-        sessionKey={termsSessionKey}
-        language={language}
-        onAcceptAll={handleAcceptPostLoginTerms}
-      />
+      <SafeSection
+        name="PostLoginTermsModal"
+        variant="inline"
+        resetKey={showPostLoginTerms}
+      >
+        <PostLoginTermsModal
+          open={showPostLoginTerms}
+          sessionKey={termsSessionKey}
+          language={language}
+          onAcceptAll={handleAcceptPostLoginTerms}
+        />
+      </SafeSection>
 
       {/* 3-Card Real-Time Promotional Ad Popup (Rotates Every 5 Minutes Endlessly) */}
-      <SplashAdModal
-        open={showSplashAd}
-        sessionKey={splashAdKey}
-        language={language}
-        popupAds={promoAds.filter((a) => a.adType === 'popup')}
-        products={products}
-        gameTopUps={gameTopUps}
-        onClose={handleCloseSplashAd}
-        onSelectProduct={(productId) => {
-          const found = products.find((p) => p.id === productId);
-          if (found) setSelectedProduct(found);
-        }}
-        onSelectGame={(gm) => {
-          setSelectedGameTopUp(gm);
-          navigateTo('game-topup');
-        }}
-        onViewPromotions={() => {
-          setShowSplashAd(false);
-          setCatalogCollection('promotion');
-          setCatalogCategory('all');
-          navigateTo('categories');
-        }}
-      />
+      <SafeSection name="SplashAdModal" variant="silent" resetKey={splashAdKey}>
+        <SplashAdModal
+          open={showSplashAd}
+          sessionKey={splashAdKey}
+          language={language}
+          popupAds={promoAds.filter((a) => a.adType === 'popup')}
+          products={products}
+          gameTopUps={gameTopUps}
+          onClose={handleCloseSplashAd}
+          onSelectProduct={(productId) => {
+            const found = products.find((p) => p.id === productId);
+            if (found) setSelectedProduct(found);
+          }}
+          onSelectGame={(gm) => {
+            setSelectedGameTopUp(gm);
+            navigateTo('game-topup');
+          }}
+          onViewPromotions={() => {
+            setShowSplashAd(false);
+            setCatalogCollection('promotion');
+            setCatalogCategory('all');
+            navigateTo('categories');
+          }}
+        />
+      </SafeSection>
 
       {/* Customer Shop Registration Modal (Live Camera Only KYC + Location + Email Validation + Agreement) */}
-      <ShopRegistrationModal
-        isOpen={isShopRegistrationOpen}
-        onClose={() => setIsShopRegistrationOpen(false)}
-        currentCustomer={currentCustomer}
-        existingApplication={
-          shopApplications.find(
-            (a) => a.customerId === currentCustomer.customerId
-          ) || null
-        }
-        onRequireLogin={() => {
-          setIsShopRegistrationOpen(false);
-          setAuthGateMode('login');
-          setShowAuthGate(true);
-        }}
-        onSubmitApplication={handleSubmitShopApplication}
-      />
+      <SafeSection
+        name="ShopRegistrationModal"
+        variant="inline"
+        resetKey={isShopRegistrationOpen}
+      >
+        <ShopRegistrationModal
+          isOpen={isShopRegistrationOpen}
+          onClose={() => setIsShopRegistrationOpen(false)}
+          currentCustomer={currentCustomer}
+          existingApplication={
+            shopApplications.find(
+              (a) => a.customerId === currentCustomer.customerId
+            ) || null
+          }
+          onRequireLogin={() => {
+            setIsShopRegistrationOpen(false);
+            setAuthGateMode('login');
+            setShowAuthGate(true);
+          }}
+          onSubmitApplication={handleSubmitShopApplication}
+        />
+      </SafeSection>
 
       {/* Official Store Receipt Modal (Shown Immediately After Payment & Accessible in Order Tracking) */}
-      <StoreReceiptModal
-        order={activeReceiptOrder}
-        language={language}
-        onClose={() => setReceiptOrderId(null)}
-        onGoHome={() => {
-          setReceiptOrderId(null);
-          navigateTo('home');
-        }}
-        onViewTracking={(orderId) => {
-          const target = orders.find((o) => o.orderId === orderId);
-          const stage = target ? resolveOrderStage(target) : 'paid';
-          const nextTab: CartHubTab =
-            stage === 'delivered'
-              ? 'history'
-              : stage === 'shipping'
-              ? 'shipping'
-              : stage === 'packing'
-              ? 'packing'
-              : 'payment';
-          setReceiptOrderId(null);
-          setActiveTrackingOrderId(orderId);
-          setCartHubTab(nextTab);
-          setIsCartOpen(true);
-        }}
-      />
+      <SafeSection
+        name="StoreReceiptModal"
+        variant="inline"
+        resetKey={receiptOrderId || 'none'}
+      >
+        <StoreReceiptModal
+          order={activeReceiptOrder}
+          language={language}
+          onClose={() => setReceiptOrderId(null)}
+          onGoHome={() => {
+            setReceiptOrderId(null);
+            navigateTo('home');
+          }}
+          onViewTracking={(orderId) => {
+            const target = orders.find((o) => o.orderId === orderId);
+            const stage = target ? resolveOrderStage(target) : 'paid';
+            const nextTab: CartHubTab =
+              stage === 'delivered'
+                ? 'history'
+                : stage === 'shipping'
+                ? 'shipping'
+                : stage === 'packing'
+                ? 'packing'
+                : 'payment';
+            setReceiptOrderId(null);
+            setActiveTrackingOrderId(orderId);
+            setCartHubTab(nextTab);
+            setIsCartOpen(true);
+          }}
+        />
+      </SafeSection>
 
       {/* Fly-to-Cart Animated Thumbnail Overlay */}
-      <FlyToCartOverlay items={flyingCartItems} />
+      <SafeSection name="FlyToCartOverlay" variant="silent">
+        <FlyToCartOverlay items={flyingCartItems} />
+      </SafeSection>
 
       {toastMessage && (
         <SwipeableToast

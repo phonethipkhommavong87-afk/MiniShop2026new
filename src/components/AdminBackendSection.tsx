@@ -58,6 +58,7 @@ import { AdminGameTopUpTab } from './admin/AdminGameTopUpTab';
 import { AdminAdsManagerTab } from './admin/AdminAdsManagerTab';
 import { GameTopUpItem } from './GameTopUpBanner';
 import { getStoreIdForProduct } from '../data/storeReviews';
+import { SafeSection } from './ErrorBoundary';
 import {
   readSupportSessions,
   startFirestoreChatSync,
@@ -970,6 +971,7 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
           </div>
         )}
 
+        <SafeSection name={`AdminTab:${activeTab}`} resetKey={activeTab}>
         {/* TAB 1: Product SKU & Customer Order History + Bills + Shipping Bill + Out-of-Stock Refund */}
         {activeTab === 'orders' && (
           <AdminOrderLookupTab
@@ -1357,6 +1359,7 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
             </div>
           </div>
         )}
+        </SafeSection>
         </div>
       </div>
     </section>
