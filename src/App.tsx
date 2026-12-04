@@ -8216,7 +8216,7 @@ export default function App() {
             </div>
           </div>
         </header>
-        <main className="relative z-10 flex-1 glass-surface-scope">
+        <main className="relative flex-1 glass-surface-scope">
           <SafeSection name="StandaloneAdminBackend" resetKey={adminSession.adminId}>
             <AdminBackendSection
               language={language}
@@ -8537,7 +8537,7 @@ export default function App() {
         </SafeSection>
       )}
 
-      <main className="relative z-10 flex-1 glass-surface-scope">
+      <main className="relative flex-1 glass-surface-scope">
         <SafeSection name={`MainView:${activeView}`} resetKey={activeView}>
         {activeView === 'home' && (
           <PostLoginHomeView

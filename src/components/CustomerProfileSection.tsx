@@ -1,4 +1,5 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Camera,
   Check,
@@ -280,6 +281,18 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
     setShowEditProfileModal(false);
   };
 
+  useEffect(() => {
+    if (!showLargeAvatar && !showEditProfileModal) return;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    const prevBodyOverflow = document.body.style.overflow;
+    document.documentElement.style.overflow = 'hidden';
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      document.body.style.overflow = prevBodyOverflow;
+    };
+  }, [showLargeAvatar, showEditProfileModal]);
+
   return (
     <section id="account" className="w-full py-8 sm:py-10 bg-transparent">
       <div className="w-full max-w-none px-4 sm:px-6 lg:px-8 xl:px-10 space-y-6">
@@ -553,165 +566,172 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
       </div>
 
       {/* Large Square Avatar Viewer Modal with 2 Clean Choices: Change Photo & Change Frame */}
-      {showLargeAvatar && currentCustomer && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0C4A6E]/65 backdrop-blur-xs p-3.5 sm:p-5 overflow-y-auto overscroll-contain"
-          role="dialog"
-          aria-modal="true"
-          aria-label={t.largeAvatarTitle}
-          onClick={() => setShowLargeAvatar(false)}
-        >
+      {showLargeAvatar &&
+        currentCustomer &&
+        typeof document !== 'undefined' &&
+        createPortal(
           <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md bg-white border border-sky-200 rounded-3xl shadow-2xl overflow-hidden max-h-[calc(100dvh-1.75rem)] sm:max-h-[90dvh] flex flex-col my-auto"
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-[#0C4A6E]/65 backdrop-blur-xs p-3.5 sm:p-5 overflow-y-auto overscroll-contain"
+            role="dialog"
+            aria-modal="true"
+            aria-label={t.largeAvatarTitle}
+            onClick={() => setShowLargeAvatar(false)}
           >
-            <div className="px-5 py-3.5 border-b border-sky-100 flex items-center justify-between gap-3 bg-[#F6FBFE] shrink-0">
-              <h3 className="font-display text-base font-bold text-sky-950 truncate">
-                {t.largeAvatarTitle}
-              </h3>
-              <BackReturnButton
-                compact
-                label={t.backBtn}
-                onClick={() => setShowLargeAvatar(false)}
-              />
-            </div>
-
-            <div className="p-5 space-y-4 flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y">
-              <div
-                style={
-                  currentCustomer.avatarFrameColor &&
-                  currentCustomer.avatarFrameColor !== 'none'
-                    ? { borderColor: currentCustomer.avatarFrameColor }
-                    : undefined
-                }
-                className={`w-full aspect-square rounded-2xl transition-all ${
-                  currentCustomer.avatarFrameColor &&
-                  currentCustomer.avatarFrameColor !== 'none'
-                    ? `border-[4px] p-[3px] bg-white ${
-                        currentCustomer.avatarFrameColor === '#FFFFFF'
-                          ? 'ring-1 ring-slate-200'
-                          : ''
-                      }`
-                    : 'border border-sky-200 bg-sky-50'
-                }`}
-              >
-                <div className="w-full h-full rounded-[11px] overflow-hidden bg-sky-50 flex items-center justify-center">
-                  {currentCustomer.avatarUrl ? (
-                    <img
-                      src={currentCustomer.avatarUrl}
-                      alt={currentCustomer.fullName}
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <div className="flex flex-col items-center justify-center text-sky-500 gap-2">
-                      <User className="w-20 h-20" />
-                      <p className="text-xs font-medium text-slate-500">
-                        {currentCustomer.fullName}
-                      </p>
-                    </div>
-                  )}
-                </div>
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md bg-white border border-sky-200 rounded-3xl shadow-2xl overflow-hidden max-h-[calc(100dvh-2.5rem)] sm:max-h-[90dvh] flex flex-col my-auto"
+            >
+              <div className="px-5 py-3.5 border-b border-sky-100 flex items-center justify-between gap-3 bg-[#F6FBFE] shrink-0">
+                <h3 className="font-display text-base font-bold text-sky-950 truncate">
+                  {t.largeAvatarTitle}
+                </h3>
+                <BackReturnButton
+                  compact
+                  label={t.backBtn}
+                  onClick={() => setShowLargeAvatar(false)}
+                />
               </div>
 
-              {/* Quick trigger into Unified Edit Profile Modal */}
-              {isKycVerified && (
-                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-900 flex items-start gap-2">
-                  <Lock className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
-                  <span>{KYC_LOCKED_EXACT_MSG}</span>
+              <div className="p-5 space-y-4 flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y">
+                <div
+                  style={
+                    currentCustomer.avatarFrameColor &&
+                    currentCustomer.avatarFrameColor !== 'none'
+                      ? { borderColor: currentCustomer.avatarFrameColor }
+                      : undefined
+                  }
+                  className={`w-full aspect-square rounded-2xl transition-all ${
+                    currentCustomer.avatarFrameColor &&
+                    currentCustomer.avatarFrameColor !== 'none'
+                      ? `border-[4px] p-[3px] bg-white ${
+                          currentCustomer.avatarFrameColor === '#FFFFFF'
+                            ? 'ring-1 ring-slate-200'
+                            : ''
+                        }`
+                      : 'border border-sky-200 bg-sky-50'
+                  }`}
+                >
+                  <div className="w-full h-full rounded-[11px] overflow-hidden bg-sky-50 flex items-center justify-center">
+                    {currentCustomer.avatarUrl ? (
+                      <img
+                        src={currentCustomer.avatarUrl}
+                        alt={currentCustomer.fullName}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <div className="flex flex-col items-center justify-center text-sky-500 gap-2">
+                        <User className="w-20 h-20" />
+                        <p className="text-xs font-medium text-slate-500">
+                          {currentCustomer.fullName}
+                        </p>
+                      </div>
+                    )}
+                  </div>
                 </div>
-              )}
-              <div className="grid grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  disabled={isKycVerified}
-                  onClick={() => {
-                    if (isKycVerified) return;
-                    handleOpenUnifiedEditModal('avatar');
-                  }}
-                  className="inline-flex items-center justify-center gap-2 px-3.5 py-3 text-xs sm:text-sm font-semibold text-white bg-sky-600 hover:bg-sky-700 disabled:bg-slate-300 disabled:cursor-not-allowed rounded-xl transition-colors"
-                >
-                  {isKycVerified ? (
-                    <Lock className="w-4 h-4 shrink-0" />
-                  ) : (
-                    <Camera className="w-4 h-4 shrink-0" />
-                  )}
-                  <span className="truncate">ປ່ຽນຮູບໂປຣໄຟລ໌</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleOpenUnifiedEditModal('frame')}
-                  className="inline-flex items-center justify-center gap-2 px-3.5 py-3 text-xs sm:text-sm font-semibold text-sky-900 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-xl transition-colors"
-                >
-                  <Frame className="w-4 h-4 shrink-0 text-sky-700" />
-                  <span className="truncate">ປ່ຽນກອບຮູບ</span>
-                </button>
+
+                {/* Quick trigger into Unified Edit Profile Modal */}
+                {isKycVerified && (
+                  <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-900 flex items-start gap-2">
+                    <Lock className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                    <span>{KYC_LOCKED_EXACT_MSG}</span>
+                  </div>
+                )}
+                <div className="grid grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    disabled={isKycVerified}
+                    onClick={() => {
+                      if (isKycVerified) return;
+                      handleOpenUnifiedEditModal('avatar');
+                    }}
+                    className="inline-flex items-center justify-center gap-2 px-3.5 py-3 text-xs sm:text-sm font-semibold text-white bg-sky-600 hover:bg-sky-700 disabled:bg-slate-300 disabled:cursor-not-allowed rounded-xl transition-colors"
+                  >
+                    {isKycVerified ? (
+                      <Lock className="w-4 h-4 shrink-0" />
+                    ) : (
+                      <Camera className="w-4 h-4 shrink-0" />
+                    )}
+                    <span className="truncate">ປ່ຽນຮູບໂປຣໄຟລ໌</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleOpenUnifiedEditModal('frame')}
+                    className="inline-flex items-center justify-center gap-2 px-3.5 py-3 text-xs sm:text-sm font-semibold text-sky-900 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-xl transition-colors"
+                  >
+                    <Frame className="w-4 h-4 shrink-0 text-sky-700" />
+                    <span className="truncate">ປ່ຽນກອບຮູບ</span>
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
 
       {/* Unified "ແກ້ໄຂໂປຣໄຟລ໌" Modal (Name, Phone, Avatar, Frame, Address, Wallet) */}
-      {showEditProfileModal && currentCustomer && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0C4A6E]/60 backdrop-blur-xs p-3.5 sm:p-5 overflow-y-auto overscroll-contain"
-          role="dialog"
-          aria-modal="true"
-          aria-label="ແກ້ໄຂໂປຣໄຟລ໌"
-          onClick={() => setShowEditProfileModal(false)}
-        >
+      {showEditProfileModal &&
+        currentCustomer &&
+        typeof document !== 'undefined' &&
+        createPortal(
           <div
-            onClick={(e) => e.stopPropagation()}
-            className={`w-full ${
-              editProfileTab === 'address' || editProfileTab === 'wallet'
-                ? 'max-w-xl'
-                : 'max-w-md'
-            } bg-white border border-sky-200 rounded-3xl shadow-2xl overflow-hidden max-h-[calc(100dvh-1.75rem)] sm:max-h-[92dvh] flex flex-col my-auto transition-all`}
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-[#0C4A6E]/60 backdrop-blur-xs p-3.5 sm:p-5 overflow-y-auto overscroll-contain"
+            role="dialog"
+            aria-modal="true"
+            aria-label="ແກ້ໄຂໂປຣໄຟລ໌"
+            onClick={() => setShowEditProfileModal(false)}
           >
-            <div className="px-5 py-4 border-b border-sky-100 flex items-center justify-between gap-3 bg-[#F6FBFE] shrink-0">
-              <div className="min-w-0">
-                <h3 className="font-display text-base font-bold text-sky-950 truncate">
-                  {editProfileTab === 'menu'
-                    ? 'ແກ້ໄຂໂປຣໄຟລ໌ & ຕັ້ງຄ່າ'
-                    : editProfileTab === 'name'
-                    ? 'ແກ້ໄຂຊື່-ນາມສະກຸນ'
-                    : editProfileTab === 'phone'
-                    ? 'ປ່ຽນເບີໂທລະສັບ'
-                    : editProfileTab === 'avatar'
-                    ? 'ປ່ຽນຮູບໂປຣໄຟລ໌'
-                    : editProfileTab === 'address'
-                    ? 'ທີ່ຢູ່ / ທີ່ຕັ້ງຈັດສົ່ງ'
-                    : editProfileTab === 'wallet'
-                    ? 'ກະເປົາເງິນ & ບັນຊີຮັບຊຳລະເງິນ'
-                    : 'ປ່ຽນກອບຮູບໂປຣໄຟລ໌'}
-                </h3>
-                <p className="text-[11px] text-slate-500 truncate">
-                  {editProfileTab === 'menu'
-                    ? 'ເລືອກລາຍການທີ່ຕ້ອງການແກ້ໄຂ ຫຼື ຕັ້ງຄ່າ'
-                    : editProfileTab === 'address'
-                    ? 'ຈັດການສາຂາຂົນສົ່ງ HAL / ອະນຸສິດ ທີ່ບັນທຶກໄວ້'
-                    : editProfileTab === 'wallet'
-                    ? 'ຈັດການບັນຊີທະນາຄານຮັບຊຳລະເງິນຂອງທ່ານ'
-                    : 'ກວດສອບຂໍ້ມູນແລ້ວກົດ ຢືນຢັນ'}
-                </p>
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className={`w-full ${
+                editProfileTab === 'address' || editProfileTab === 'wallet'
+                  ? 'max-w-xl'
+                  : 'max-w-md'
+              } bg-white border border-sky-200 rounded-3xl shadow-2xl overflow-hidden max-h-[calc(100dvh-2.5rem)] sm:max-h-[90dvh] flex flex-col my-auto transition-all`}
+            >
+              <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-sky-100 flex items-center justify-between gap-3 bg-[#F6FBFE] shrink-0">
+                <div className="min-w-0">
+                  <h3 className="font-display text-base font-bold text-sky-950 truncate">
+                    {editProfileTab === 'menu'
+                      ? 'ແກ້ໄຂໂປຣໄຟລ໌ & ຕັ້ງຄ່າ'
+                      : editProfileTab === 'name'
+                      ? 'ແກ້ໄຂຊື່-ນາມສະກຸນ'
+                      : editProfileTab === 'phone'
+                      ? 'ປ່ຽນເບີໂທລະສັບ'
+                      : editProfileTab === 'avatar'
+                      ? 'ປ່ຽນຮູບໂປຣໄຟລ໌'
+                      : editProfileTab === 'address'
+                      ? 'ທີ່ຢູ່ / ທີ່ຕັ້ງຈັດສົ່ງ'
+                      : editProfileTab === 'wallet'
+                      ? 'ກະເປົາເງິນ & ບັນຊີຮັບຊຳລະເງິນ'
+                      : 'ປ່ຽນກອບຮູບໂປຣໄຟລ໌'}
+                  </h3>
+                  <p className="text-[11px] text-slate-500 truncate">
+                    {editProfileTab === 'menu'
+                      ? 'ເລືອກລາຍການທີ່ຕ້ອງການແກ້ໄຂ ຫຼື ຕັ້ງຄ່າ'
+                      : editProfileTab === 'address'
+                      ? 'ຈັດການສາຂາຂົນສົ່ງ HAL / ອະນຸສິດ ທີ່ບັນທຶກໄວ້'
+                      : editProfileTab === 'wallet'
+                      ? 'ຈັດການບັນຊີທະນາຄານຮັບຊຳລະເງິນຂອງທ່ານ'
+                      : 'ກວດສອບຂໍ້ມູນແລ້ວກົດ ຢືນຢັນ'}
+                  </p>
+                </div>
+                <BackReturnButton
+                  compact
+                  label="ກັບຄືນ"
+                  onClick={() => {
+                    if (editProfileTab === 'phone' && phoneStep === 'new-phone') {
+                      setPhoneStep('password');
+                    } else if (editProfileTab !== 'menu') {
+                      setShowAddForm(false);
+                      setEditProfileTab('menu');
+                    } else {
+                      setShowEditProfileModal(false);
+                    }
+                  }}
+                />
               </div>
-              <BackReturnButton
-                compact
-                label="ກັບຄືນ"
-                onClick={() => {
-                  if (editProfileTab === 'phone' && phoneStep === 'new-phone') {
-                    setPhoneStep('password');
-                  } else if (editProfileTab !== 'menu') {
-                    setShowAddForm(false);
-                    setEditProfileTab('menu');
-                  } else {
-                    setShowEditProfileModal(false);
-                  }
-                }}
-              />
-            </div>
 
-            <div className="p-5 overflow-y-auto space-y-4">
+              <div className="p-4 sm:p-5 flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y space-y-4">
               {editProfileTab === 'menu' && (
                 <div className="space-y-2.5">
                   {/* Locked warning banner when KYC is verified */}
@@ -1425,7 +1445,8 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
               )}
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </section>
   );

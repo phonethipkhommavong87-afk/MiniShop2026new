@@ -698,7 +698,7 @@ html[data-theme="dark"] video {
   .fixed.inset-0.flex.items-center.justify-center:not([data-fullscreen-dialog="true"]):not([aria-hidden="true"]):not(:has([data-side-drawer="true"])) {
     height: 100dvh;
     max-height: 100dvh;
-    padding: max(0.875rem, env(safe-area-inset-top)) max(0.875rem, env(safe-area-inset-right)) max(0.875rem, env(safe-area-inset-bottom)) max(0.875rem, env(safe-area-inset-left)) !important;
+    padding: max(1.25rem, env(safe-area-inset-top)) max(0.875rem, env(safe-area-inset-right)) max(1.25rem, env(safe-area-inset-bottom)) max(0.875rem, env(safe-area-inset-left)) !important;
     overflow-y: auto !important;
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
@@ -709,7 +709,7 @@ html[data-theme="dark"] video {
   [role="dialog"].fixed.inset-0:not([data-fullscreen-dialog="true"]):not(:has([data-side-drawer="true"])) > div,
   .fixed.inset-0.flex.items-center.justify-center:not([data-fullscreen-dialog="true"]):not([aria-hidden="true"]):not(:has([data-side-drawer="true"])) > div {
     max-width: calc(100vw - 1.75rem);
-    max-height: calc(100dvh - 1.75rem);
+    max-height: calc(100dvh - 2.5rem);
     margin-top: auto;
     margin-bottom: auto;
   }
