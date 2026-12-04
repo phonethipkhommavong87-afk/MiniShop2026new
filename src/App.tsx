@@ -44,7 +44,6 @@ import {
 import {
   DEFAULT_PRODUCTS,
   REMOVED_SAMPLE_PRODUCT_IDS,
-  STORE_LOGO_URL,
 } from './data/products';
 import {
   applyRemoteStores,
@@ -215,6 +214,7 @@ import { ShopRegistrationModal } from './components/ShopRegistrationModal';
 import { AmbientGlassBackground } from './components/AmbientGlassBackground';
 import { ProductColorFiltersSvg } from './components/ProductColorFiltersSvg';
 import { SplashAdModal } from './components/SplashAdModal';
+import { MiniShopPreloader } from './components/MiniShopPreloader';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { FlyToCartOverlay, FlyingCartItem } from './components/FlyToCartOverlay';
 import { StoreReceiptModal } from './components/StoreReceiptModal';
@@ -588,6 +588,53 @@ export default function App() {
   // Branded Splash Screen with Store Logo shown cleanly on initial load / browser reload (Item 4)
   const [showBootSplash, setShowBootSplash] = useState(true);
   const [isRefreshingPage, setIsRefreshingPage] = useState(false);
+  const [pageLoader, setPageLoader] = useState<{
+    active: boolean;
+    fading: boolean;
+    runId: number;
+  }>({ active: false, fading: false, runId: 0 });
+  const pageLoaderFadeTimerRef = useRef<number | null>(null);
+  const pageLoaderHideTimerRef = useRef<number | null>(null);
+  const prevScreenRouteKeyRef = useRef<string | null>(null);
+
+  const clearPageLoaderTimers = useCallback(() => {
+    if (pageLoaderFadeTimerRef.current !== null) {
+      window.clearTimeout(pageLoaderFadeTimerRef.current);
+      pageLoaderFadeTimerRef.current = null;
+    }
+    if (pageLoaderHideTimerRef.current !== null) {
+      window.clearTimeout(pageLoaderHideTimerRef.current);
+      pageLoaderHideTimerRef.current = null;
+    }
+  }, []);
+
+  const triggerPagePreloader = useCallback(
+    (holdMs = 1500) => {
+      if (typeof document !== 'undefined') {
+        const initialBootLoader = document.getElementById('minishop-preloader');
+        if (initialBootLoader && initialBootLoader.style.opacity !== '0') {
+          return;
+        }
+      }
+      clearPageLoaderTimers();
+      setPageLoader((prev) => ({
+        active: true,
+        fading: false,
+        runId: prev.runId + 1,
+      }));
+      pageLoaderFadeTimerRef.current = window.setTimeout(() => {
+        setPageLoader((prev) => (prev.active ? { ...prev, fading: true } : prev));
+        pageLoaderHideTimerRef.current = window.setTimeout(() => {
+          setPageLoader((prev) => ({ ...prev, active: false, fading: false }));
+          pageLoaderHideTimerRef.current = null;
+        }, 600);
+        pageLoaderFadeTimerRef.current = null;
+      }, holdMs);
+    },
+    [clearPageLoaderTimers]
+  );
+
+  useEffect(() => clearPageLoaderTimers, [clearPageLoaderTimers]);
   // Shared Store Link (/store/:storeId) deep-link state (Item 2)
   const [pendingSharedStoreId, setPendingSharedStoreId] = useState<string | null>(() => {
     if (typeof window === 'undefined') return null;
@@ -1904,6 +1951,33 @@ export default function App() {
     };
   }, [isRestoringSession]);
 
+  // Run Mini Shop preloader animation on every page/view transition across the entire site
+  const currentScreenRouteKey = !currentCustomer
+    ? adminSession.authenticated && activeView === 'admin'
+      ? 'direct-admin'
+      : 'unauth-gate'
+    : `app:${activeView}`;
+
+  useEffect(() => {
+    if (showBootSplash || (!currentCustomer && isRestoringSession)) {
+      return;
+    }
+    if (prevScreenRouteKeyRef.current === null) {
+      prevScreenRouteKeyRef.current = currentScreenRouteKey;
+      return;
+    }
+    if (prevScreenRouteKeyRef.current !== currentScreenRouteKey) {
+      prevScreenRouteKeyRef.current = currentScreenRouteKey;
+      triggerPagePreloader(1500);
+    }
+  }, [
+    currentScreenRouteKey,
+    showBootSplash,
+    currentCustomer,
+    isRestoringSession,
+    triggerPagePreloader,
+  ]);
+
   // Shared Store Link (/store/:storeId) enforcement & auto-redirect after login/register (Item 2)
   useEffect(() => {
     if (!pendingSharedStoreId) return;
@@ -2643,6 +2717,7 @@ export default function App() {
   const handleSoftRefreshCurrentPage = useCallback(async () => {
     if (isRefreshingPage) return;
     setIsRefreshingPage(true);
+    triggerPagePreloader(1500);
     const startedAt = Date.now();
     try {
       const tasks: Array<Promise<unknown>> = [
@@ -2688,6 +2763,7 @@ export default function App() {
     }
   }, [
     isRefreshingPage,
+    triggerPagePreloader,
     applySharedStorefrontSnapshot,
     hydrateCustomerSessionSnapshot,
     hydrateAdminFullSnapshot,
@@ -8177,36 +8253,13 @@ export default function App() {
     return null;
   })();
 
+  const pageLoaderOverlay = pageLoader.active ? (
+    <MiniShopPreloader key={pageLoader.runId} fading={pageLoader.fading} />
+  ) : null;
+
   // Item 4: Branded Splash Screen with Store Logo shown on app load / page reload
   if (showBootSplash || (!currentCustomer && isRestoringSession)) {
-    return (
-      <div
-        role="status"
-        aria-live="polite"
-        className="fixed inset-0 z-50 min-h-screen w-full flex flex-col items-center justify-center p-6 bg-gradient-to-br from-[#F4FAFF] via-[#E5F2FF] to-[#CFE4FF] text-[#0A2540]"
-      >
-        <div className="relative flex items-center justify-center mb-5">
-          <span
-            aria-hidden="true"
-            className="absolute w-28 h-28 rounded-full border-4 border-sky-200/80 border-t-sky-600 animate-spin"
-          />
-          <div className="relative w-22 h-22 rounded-full p-1 bg-white shadow-[0_12px_32px_-8px_rgba(2,132,199,0.45)] border-2 border-sky-100 overflow-hidden flex items-center justify-center">
-            <img
-              src={STORE_LOGO_URL}
-              alt="Mini Shop Logo"
-              referrerPolicy="no-referrer"
-              className="w-full h-full rounded-full object-cover"
-            />
-          </div>
-        </div>
-        <p className="font-display text-xl font-extrabold tracking-tight text-[#0A2540]">
-          Mini Shop
-        </p>
-        <p className="text-xs font-semibold text-[#0369A1] mt-1.5">
-          ກຳລັງໂຫຼດຂໍ້ມູນຮ້ານຄ້າ...
-        </p>
-      </div>
-    );
+    return <MiniShopPreloader />;
   }
 
   // Direct Admin Auto-Login entry (e.g. clicking Magic Link / Approve / Reject from Gmail without prior customer login)
@@ -8363,6 +8416,7 @@ export default function App() {
             {toastMessage}
           </SwipeableToast>
         )}
+        {pageLoaderOverlay}
       </div>
     );
   }
@@ -8423,6 +8477,7 @@ export default function App() {
             {toastMessage}
           </SwipeableToast>
         )}
+        {pageLoaderOverlay}
       </>
     );
   }
@@ -9472,6 +9527,7 @@ export default function App() {
           {toastMessage}
         </SwipeableToast>
       )}
+      {pageLoaderOverlay}
     </div>
     </WishlistProvider>
   );
