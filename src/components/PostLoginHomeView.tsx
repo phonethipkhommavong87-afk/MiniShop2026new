@@ -4,10 +4,12 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  Gamepad2,
   ShoppingCart,
   Star,
   ArrowUp,
   Video,
+  Zap,
 } from 'lucide-react';
 import { CreditCardCheckIcon } from './ChatAndPayIcons';
 import {
@@ -36,8 +38,11 @@ import {
 import { RedDiscountBadge } from './RedDiscountBadge';
 import { ProductMediaBox } from './ProductMediaBox';
 import { StoreLogoAvatar } from './StoreLogoAvatar';
-import { GameTopUpBanner, GameTopUpItem } from './GameTopUpBanner';
-import { LOGO_GAMING_CATEGORY_URL } from '../data/brandLogos';
+import { GameTopUpItem } from './GameTopUpBanner';
+import {
+  BANNER_GAME_PUBG_MOBILE_URL,
+  LOGO_GAMING_CATEGORY_URL,
+} from '../data/brandLogos';
 import { getProductStoreMeta } from '../data/storeReviews';
 import { useCurrency } from '../context/CurrencyContext';
 
@@ -304,7 +309,7 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
     return interleaveEligibleByCategory(candidates);
   }, [products, stores, language, todayKey]);
 
-  // Active General Store Banner Ads (strictly isolated from Game Top-Up banners)
+  // Active General & Game Top-Up Banner Ads (shown together inside the main Ad Banner)
   const activeGeneralBannerAds = useMemo(
     () =>
       generalBannerAds.filter(
@@ -316,12 +321,180 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
     [generalBannerAds, nowMs]
   );
 
-  const isAuto30Mode =
-    activeGeneralBannerAds.length > 0 || eligible30Pool.length > 0;
+  const activeGameBannerAds = useMemo(
+    () =>
+      gameBannerAds.filter(
+        (ad) =>
+          ad.adType === 'banner' &&
+          ad.shopType === 'game_topup' &&
+          ad.expiresAt > nowMs
+      ),
+    [gameBannerAds, nowMs]
+  );
 
-  const promoSlides = useMemo(() => {
-    // 1. Prioritize real-time published General Store Banner Ads (randomly rotated every 15m endlessly)
-    if (activeGeneralBannerAds.length > 0) {
+  const gameTopUpStores = useMemo(
+    () => (stores || []).filter((s) => s.shopType === 'game_topup'),
+    [stores]
+  );
+
+  const isAuto30Mode =
+    activeGeneralBannerAds.length > 0 ||
+    activeGameBannerAds.length > 0 ||
+    eligible30Pool.length > 0;
+
+  interface HeroPromoSlide {
+    id: string;
+    kind: 'product' | 'game_topup';
+    badge: string;
+    title: string;
+    subtitle: string;
+    gradient: string;
+    product?: Product;
+    game?: GameTopUpItem;
+    customBannerImageUrl?: string;
+    bgImageUrl?: string;
+    gameThumbUrl?: string;
+    effectiveDiscount?: number;
+    isCouponSlide: boolean;
+  }
+
+  const promoSlides = useMemo<HeroPromoSlide[]>(() => {
+    const storeById = new Map(gameTopUpStores.map((s) => [s.id, s]));
+    const activeGames = (gameTopUps || []).filter((g) => !g.paused);
+
+    // Build Game Top-Up Ad Banner slides (prioritize published Game Top-Up Banner Ads,
+    // otherwise feature Game Top-Up shops that have banners)
+    const gameAdSlides: HeroPromoSlide[] =
+      activeGameBannerAds.length > 0
+        ? activeGameBannerAds.map((ad, idx) => {
+            const matchedGame = activeGames.find((g) => g.id === ad.itemId);
+            const linkedStore = storeById.get(ad.storeId);
+            const resolvedGame: GameTopUpItem = matchedGame
+              ? {
+                  ...matchedGame,
+                  storeName: ad.storeName || matchedGame.storeName,
+                  storeLogoUrl:
+                    linkedStore?.logoUrl || ad.storeLogoUrl || matchedGame.storeLogoUrl,
+                }
+              : {
+                  id: `ad-banner-${ad.id}`,
+                  name: ad.itemName,
+                  currencyName:
+                    language === 'en'
+                      ? 'Game Top-Up Promo'
+                      : language === 'th'
+                      ? 'โปรเติมเกม'
+                      : language === 'zh'
+                      ? '游戏充值特惠'
+                      : 'ໂປຣເຕີມເກມ',
+                  discountBadge: ad.discountPercent > 0 ? `-${ad.discountPercent}%` : '',
+                  headline: ad.itemName,
+                  subtitle: `${ad.storeName}`,
+                  image: ad.imageUrl || linkedStore?.bannerUrl || BANNER_GAME_PUBG_MOBILE_URL,
+                  logoUrl: linkedStore?.logoUrl || ad.storeLogoUrl || LOGO_GAMING_CATEGORY_URL,
+                  gradient: 'from-[#0F172A] via-[#1E3A8A] to-[#0284C7]',
+                  accentColor: 'text-cyan-200',
+                  storeId: ad.storeId,
+                  storeName: ad.storeName,
+                  storeLogoUrl: linkedStore?.logoUrl || ad.storeLogoUrl,
+                };
+            return {
+              id: `game-banner-ad-${rotationSlotIndex}-${ad.id}`,
+              kind: 'game_topup',
+              badge: ad.storeName || resolvedGame.name,
+              title: ad.itemName || resolvedGame.headline,
+              subtitle:
+                language === 'en'
+                  ? `Game Top-Up · ${ad.storeName}`
+                  : language === 'th'
+                  ? `ร้านเติมเกม · ${ad.storeName}`
+                  : language === 'zh'
+                  ? `游戏充值店 · ${ad.storeName}`
+                  : `ຮ້ານເຕີມເກມ · ${ad.storeName}`,
+              gradient: SLIDE_GRADIENTS[(idx + 3) % SLIDE_GRADIENTS.length],
+              game: resolvedGame,
+              bgImageUrl:
+                ad.imageUrl || linkedStore?.bannerUrl || resolvedGame.image,
+              gameThumbUrl:
+                linkedStore?.logoUrl || ad.storeLogoUrl || resolvedGame.logoUrl || LOGO_GAMING_CATEGORY_URL,
+              effectiveDiscount: ad.discountPercent,
+              isCouponSlide: false,
+            };
+          })
+        : gameTopUpStores.slice(0, 3).map((shop, idx) => {
+            const firstShopGame = activeGames.find((g) => g.storeId === shop.id);
+            const syntheticGame: GameTopUpItem = firstShopGame || {
+              id: `shop-banner-${shop.id}`,
+              name: shop.name,
+              currencyName:
+                language === 'en'
+                  ? 'Game Top-Up / Diamonds / Coupons'
+                  : language === 'th'
+                  ? 'เติมเกม / เพชร / คูปอง'
+                  : language === 'zh'
+                  ? '游戏充值 / 钻石 / 点券'
+                  : 'ເຕີມເກມ / ເພັດ / ຄູປອງ',
+              discountBadge: shop.shopCode || 'Game Top-Up',
+              headline:
+                language === 'en'
+                  ? `${shop.name} · Online Game Top-Up`
+                  : language === 'th'
+                  ? `${shop.name} · รับเติมเกมออนไลน์`
+                  : language === 'zh'
+                  ? `${shop.name} · 在线游戏充值`
+                  : `${shop.name} · ຮັບເຕີມເກມອອນລາຍ`,
+              subtitle:
+                language === 'en'
+                  ? `Direct ID top-up with ${shop.name}`
+                  : language === 'th'
+                  ? `เติมเพชรและคูปองเข้าไอดีโดยตรงกับ ${shop.name}`
+                  : language === 'zh'
+                  ? `${shop.name} 账号直充，快速到账`
+                  : `ເຕີມເພັດ ແລະ ຄູປອງເຂົ້າໄອດີໂດຍກົງກັບຮ້ານ ${shop.name}`,
+              image: shop.bannerUrl || BANNER_GAME_PUBG_MOBILE_URL,
+              logoUrl: shop.logoUrl || LOGO_GAMING_CATEGORY_URL,
+              gradient: 'from-[#0F172A] via-[#1E3A8A] to-[#0284C7]',
+              accentColor: 'text-cyan-200',
+              storeId: shop.id,
+              storeName: shop.name,
+              storeLogoUrl: shop.logoUrl,
+            };
+            return {
+              id: `game-shop-ad-${rotationSlotIndex}-${shop.id}`,
+              kind: 'game_topup',
+              badge: shop.shopCode ? `${shop.name} · ${shop.shopCode}` : shop.name,
+              title: syntheticGame.headline,
+              subtitle: syntheticGame.subtitle,
+              gradient: 'from-[#0F172A] via-[#1E3A8A] to-[#0284C7]',
+              game: firstShopGame || undefined,
+              bgImageUrl: shop.bannerUrl || firstShopGame?.image || BANNER_GAME_PUBG_MOBILE_URL,
+              gameThumbUrl: shop.logoUrl || firstShopGame?.logoUrl || LOGO_GAMING_CATEGORY_URL,
+              isCouponSlide: false,
+            };
+          });
+
+    const mergeWithGameAds = (generalSlides: HeroPromoSlide[]): HeroPromoSlide[] => {
+      if (gameAdSlides.length === 0) return generalSlides.slice(0, MAX_SLIDES_PER_WINDOW);
+      const merged: HeroPromoSlide[] = [];
+      let gIdx = 0;
+      let gmIdx = 0;
+      while (
+        merged.length < MAX_SLIDES_PER_WINDOW &&
+        (gIdx < generalSlides.length || gmIdx < gameAdSlides.length)
+      ) {
+        if (gIdx < generalSlides.length) merged.push(generalSlides[gIdx++]);
+        if (gIdx < generalSlides.length && merged.length < MAX_SLIDES_PER_WINDOW) {
+          merged.push(generalSlides[gIdx++]);
+        }
+        if (gmIdx < gameAdSlides.length && merged.length < MAX_SLIDES_PER_WINDOW) {
+          merged.push(gameAdSlides[gmIdx++]);
+        }
+      }
+      return merged;
+    };
+
+    // 1. Prioritize real-time published Banner Ads (General + Game Top-Up)
+    if (activeGeneralBannerAds.length > 0 || activeGameBannerAds.length > 0) {
       const shuffled = [...activeGeneralBannerAds];
       let seed = (rotationSlotIndex * 37 + 11) % 2147483647;
       if (seed <= 0) seed += 2147483646;
@@ -330,23 +503,27 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
         const j = seed % (i + 1);
         [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
       }
-      return shuffled.slice(0, MAX_SLIDES_PER_WINDOW).map((ad, idx) => {
-        const matchedProduct =
-          products.find((p) => p.id === ad.itemId) || products[0];
-        return {
-          id: `general-banner-ad-${rotationSlotIndex}-${ad.id}`,
-          badge: `ໂຄສະນາຮ້ານຄ້າ · ${ad.storeName}`,
-          title: ad.itemName,
-          subtitle: matchedProduct
-            ? `${formatPrice(matchedProduct.price)} · ສະຕັອກ ${ad.stock} ຊິ້ນ`
-            : `${formatPrice(ad.itemPrice)} · ສະຕັອກ ${ad.stock} ຊິ້ນ`,
-          gradient: SLIDE_GRADIENTS[idx % SLIDE_GRADIENTS.length],
-          product: matchedProduct,
-          customBannerImageUrl: ad.imageUrl,
-          effectiveDiscount: ad.discountPercent,
-          isCouponSlide: false,
-        };
-      });
+      const genSlides: HeroPromoSlide[] = shuffled
+        .slice(0, MAX_SLIDES_PER_WINDOW)
+        .map((ad, idx) => {
+          const matchedProduct =
+            products.find((p) => p.id === ad.itemId) || products[0];
+          return {
+            id: `general-banner-ad-${rotationSlotIndex}-${ad.id}`,
+            kind: 'product',
+            badge: `${ad.storeName}`,
+            title: ad.itemName,
+            subtitle: matchedProduct
+              ? `${formatPrice(matchedProduct.price)} · ${ad.stock}`
+              : `${formatPrice(ad.itemPrice)} · ${ad.stock}`,
+            gradient: SLIDE_GRADIENTS[idx % SLIDE_GRADIENTS.length],
+            product: matchedProduct,
+            customBannerImageUrl: ad.imageUrl,
+            effectiveDiscount: ad.discountPercent,
+            isCouponSlide: false,
+          };
+        });
+      return mergeWithGameAds(genSlides);
     }
 
     if (eligible30Pool.length > 0) {
@@ -364,7 +541,7 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
 
       const selectedBatch = shuffledPool.slice(0, batchSize);
 
-      return selectedBatch.map((entry, idx) => {
+      const genSlides: HeroPromoSlide[] = selectedBatch.map((entry, idx) => {
         const catLabel = getLocalizedCategoryLabel(
           entry.product.category,
           language,
@@ -372,6 +549,7 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
         );
         return {
           id: `promo30-slot${rotationSlotIndex}-${entry.product.id}`,
+          kind: 'product',
           badge: `${entry.storeName} · ${catLabel}`,
           title: getLocalizedProductName(entry.product, language),
           subtitle: `${formatPrice(entry.product.price)}${
@@ -384,6 +562,7 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
           isCouponSlide: false,
         };
       });
+      return mergeWithGameAds(genSlides);
     }
 
     const promoList = products.filter((p) => (p.discountPercent || 0) > 0);
@@ -392,9 +571,10 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
     const p2 = promoList[1] || products[1] || products[0];
     const p3 = bogoList[0] || promoList[2] || products[0];
 
-    return [
+    const fallbackSlides: HeroPromoSlide[] = [
       {
         id: 'slide-1',
+        kind: 'product',
         badge: t.promoSlide1Badge,
         title: t.promoSlide1Title,
         subtitle: p1
@@ -407,11 +587,14 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
       },
       {
         id: 'slide-2',
+        kind: 'product',
         badge: p2?.discountPercent
           ? `${t.promoSlide2BadgePrefix} -${p2.discountPercent}%`
           : t.colBestSeller,
         title: p2 ? getLocalizedProductName(p2, language) : 'Mini Shop',
-        subtitle: p2 ? `${formatPrice(p2.price)} · ${p2.promotion}` : '',
+        subtitle: p2
+          ? `${formatPrice(p2.price)} · ${getLocalizedProductPromotion(p2, language)}`
+          : '',
         gradient: SLIDE_GRADIENTS[1],
         product: p2,
         effectiveDiscount: p2?.discountPercent,
@@ -419,6 +602,7 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
       },
       {
         id: 'slide-3',
+        kind: 'product',
         badge: t.promoSlide3Badge,
         title: p3 ? getLocalizedProductName(p3, language) : 'Buy 1 Get 1',
         subtitle: p3 ? `${formatPrice(p3.price)} · ${t.bogoPromoLabel}` : '',
@@ -428,7 +612,19 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
         isCouponSlide: false,
       },
     ];
-  }, [activeGeneralBannerAds, eligible30Pool, rotationSlotIndex, products, language, t, formatPrice]);
+    return mergeWithGameAds(fallbackSlides);
+  }, [
+    activeGeneralBannerAds,
+    activeGameBannerAds,
+    gameTopUpStores,
+    gameTopUps,
+    eligible30Pool,
+    rotationSlotIndex,
+    products,
+    language,
+    t,
+    formatPrice,
+  ]);
 
   const safeActiveSlide =
     promoSlides.length > 0 ? activeSlide % promoSlides.length : 0;
@@ -546,13 +742,20 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
   }, [products, language]);
 
   // Filter + deduplicate by ID + randomly intersperse Admin-created stores & products across Home
+  // Strictly exclude any game_topup shop items from the general home product feed
   const displayedFeed = useMemo(() => {
+    const gameTopUpStoreIds = new Set(
+      stores.filter((s) => s.shopType === 'game_topup').map((s) => s.id)
+    );
     const customStoreIds = new Set(
-      stores.filter((s) => s.isCustom).map((s) => s.id)
+      stores
+        .filter((s) => s.isCustom && s.shopType !== 'game_topup')
+        .map((s) => s.id)
     );
     const seen = new Set<string>();
     const base = products.filter((p) => {
       if (p.paused) return false;
+      if (p.storeId && gameTopUpStoreIds.has(p.storeId)) return false;
       if (seen.has(p.id)) return false;
       seen.add(p.id);
       if (
@@ -747,6 +950,18 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
               key={slide.id}
               className={`w-full shrink-0 h-[275px] sm:h-[310px] flex items-center bg-gradient-to-br ${slide.gradient} px-5 py-6 pb-9 sm:px-8 sm:py-8 sm:pb-10 text-white relative overflow-hidden`}
             >
+              {slide.kind === 'game_topup' && slide.bgImageUrl?.trim() && (
+                <>
+                  <img
+                    src={slide.bgImageUrl.trim()}
+                    alt={slide.title}
+                    loading="lazy"
+                    decoding="async"
+                    className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-r from-slate-950/88 via-slate-950/60 to-slate-950/30 pointer-events-none" />
+                </>
+              )}
               <div
                 aria-hidden="true"
                 className="pointer-events-none absolute -right-10 -bottom-12 w-48 h-48 rounded-full bg-white/15 blur-xl"
@@ -755,8 +970,11 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
               <div className="relative z-10 w-full flex items-center justify-between gap-4 sm:gap-8">
                 <div className="space-y-2.5 sm:space-y-3 flex-1 min-w-0">
                   <div className="inline-flex items-center gap-2 flex-wrap">
-                    <span className="rounded-lg bg-white/20 backdrop-blur-xs px-3 py-1 text-[11px] sm:text-xs font-medium text-white max-w-full truncate">
-                      {slide.badge}
+                    <span className="inline-flex items-center gap-1.5 rounded-lg bg-white/20 backdrop-blur-xs px-3 py-1 text-[11px] sm:text-xs font-medium text-white max-w-full truncate">
+                      {slide.kind === 'game_topup' && (
+                        <Gamepad2 className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+                      )}
+                      <span className="truncate">{slide.badge}</span>
                     </span>
                     {slide.effectiveDiscount && slide.effectiveDiscount > 0 && (
                       <RedDiscountBadge
@@ -772,7 +990,7 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
                   </div>
 
                   <h1
-                    className="font-display text-xl sm:text-3xl font-bold tracking-tight leading-snug line-clamp-2"
+                    className="font-display text-xl sm:text-3xl font-bold tracking-tight leading-snug line-clamp-2 drop-shadow-[0_2px_6px_rgba(0,0,0,0.45)]"
                     style={{ textWrap: 'balance' }}
                   >
                     {slide.title}
@@ -783,7 +1001,49 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
                   </p>
 
                   <div className="pt-1 flex flex-wrap items-center gap-2.5">
-                    {slide.isCouponSlide ? (
+                    {slide.kind === 'game_topup' ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (slide.game) {
+                              onSelectGameTopUp(slide.game);
+                            } else {
+                              onOpenGameTopUpHub?.();
+                            }
+                          }}
+                          className="min-h-[40px] inline-flex items-center gap-1.5 px-4 sm:px-5 py-2 rounded-full bg-gradient-to-r from-cyan-400 to-sky-400 hover:from-cyan-300 hover:to-sky-300 text-slate-950 text-xs sm:text-sm font-extrabold shadow-[0_8px_18px_-4px_rgba(10,37,64,0.35)] transition-all hover:-translate-y-0.5 whitespace-nowrap cursor-pointer"
+                        >
+                          <Zap className="w-3.5 h-3.5 fill-slate-950 shrink-0" />
+                          <span>
+                            {language === 'en'
+                              ? 'Top Up Now'
+                              : language === 'th'
+                              ? 'เติมทันที'
+                              : language === 'zh'
+                              ? '立即充值'
+                              : 'ເຕີມທັນທີ'}
+                          </span>
+                        </button>
+                        {onOpenGameTopUpHub && (
+                          <button
+                            type="button"
+                            onClick={onOpenGameTopUpHub}
+                            className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-white/20 hover:bg-white/30 backdrop-blur-md border border-white/40 text-white text-xs sm:text-sm font-semibold transition-all whitespace-nowrap cursor-pointer"
+                          >
+                            <span>
+                              {language === 'en'
+                                ? 'All Top-Up Shops'
+                                : language === 'th'
+                                ? 'ดูร้านเติมเกมทั้งหมด'
+                                : language === 'zh'
+                                ? '全部充值店铺'
+                                : 'ຮ້ານເຕີມເກມທັງໝົດ'}
+                            </span>
+                          </button>
+                        )}
+                      </>
+                    ) : slide.isCouponSlide ? (
                       <button
                         type="button"
                         onClick={onClaimCoupon}
@@ -837,36 +1097,59 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
                   </div>
                 </div>
 
-                {slide.product && (
-                  <div
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => onSelectProduct(slide.product!)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        onSelectProduct(slide.product!);
+                {slide.kind === 'game_topup' ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (slide.game) {
+                        onSelectGameTopUp(slide.game);
+                      } else {
+                        onOpenGameTopUpHub?.();
                       }
                     }}
-                    className="relative w-24 h-24 sm:w-40 sm:h-40 rounded-2xl bg-white/95 p-1.5 shadow-lg shrink-0 overflow-hidden hover:scale-[1.02] transition-transform cursor-pointer focus-visible:outline-2 focus-visible:outline-white"
-                    aria-label={getLocalizedProductName(slide.product, language)}
+                    className="relative w-24 h-24 sm:w-40 sm:h-40 rounded-2xl bg-slate-900/85 border-2 border-white/60 p-1.5 shadow-xl shrink-0 overflow-hidden hover:scale-[1.02] transition-transform cursor-pointer focus-visible:outline-2 focus-visible:outline-white"
+                    aria-label={slide.title}
                   >
-                    {'customBannerImageUrl' in slide &&
-                    typeof slide.customBannerImageUrl === 'string' &&
-                    slide.customBannerImageUrl.trim() ? (
-                      <img
-                        src={slide.customBannerImageUrl.trim()}
-                        alt={slide.title}
-                        className="w-full h-full object-cover rounded-xl"
-                      />
-                    ) : (
-                      <ProductMediaBox
-                        product={slide.product}
-                        language={language}
-                        className="h-full rounded-xl"
-                      />
-                    )}
-                  </div>
+                    <img
+                      src={slide.gameThumbUrl || LOGO_GAMING_CATEGORY_URL}
+                      alt={slide.title}
+                      loading="lazy"
+                      decoding="async"
+                      className="w-full h-full object-contain rounded-xl"
+                    />
+                  </button>
+                ) : (
+                  slide.product && (
+                    <div
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => onSelectProduct(slide.product!)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          onSelectProduct(slide.product!);
+                        }
+                      }}
+                      className="relative w-24 h-24 sm:w-40 sm:h-40 rounded-2xl bg-white/95 p-1.5 shadow-lg shrink-0 overflow-hidden hover:scale-[1.02] transition-transform cursor-pointer focus-visible:outline-2 focus-visible:outline-white"
+                      aria-label={getLocalizedProductName(slide.product, language)}
+                    >
+                      {'customBannerImageUrl' in slide &&
+                      typeof slide.customBannerImageUrl === 'string' &&
+                      slide.customBannerImageUrl.trim() ? (
+                        <img
+                          src={slide.customBannerImageUrl.trim()}
+                          alt={slide.title}
+                          className="w-full h-full object-cover rounded-xl"
+                        />
+                      ) : (
+                        <ProductMediaBox
+                          product={slide.product}
+                          language={language}
+                          className="h-full rounded-xl"
+                        />
+                      )}
+                    </div>
+                  )
                 )}
               </div>
             </div>
@@ -969,16 +1252,6 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
           </button>
         </div>
       </section>
-
-      {/* Category 2.6: Separate Game Top-Up Promo Banner */}
-      <GameTopUpBanner
-        language={language}
-        games={gameTopUps}
-        gameTopUpStores={(stores || []).filter((s) => s.shopType === 'game_topup')}
-        bannerAds={gameBannerAds}
-        onSelectGame={onSelectGameTopUp}
-        onViewAllGames={onOpenGameTopUpHub}
-      />
 
       {/* Home Product Feed (Unique Store Logos, Halved Prices, 50 New Everyday Products, Video Badges) */}
       <section aria-label={t.homeCatalogTitle} className="space-y-4">

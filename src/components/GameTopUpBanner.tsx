@@ -735,6 +735,59 @@ export const GameTopUpComingSoonView: React.FC<GameTopUpComingSoonViewProps> = (
         ? gameList
         : gameList.filter((item) => item.storeId === selectedShopFilterId);
 
+    const hubCopy =
+      language === 'en'
+        ? {
+            title: 'Game Top-Up Category',
+            subtitle: (n: number) =>
+              `Browse all Game Top-Up shops and packages (${n} items)`,
+            shopsTitle: (n: number) => `Game Top-Up Shops (${n})`,
+            showAllShops: 'Show all top-up shops',
+            itemsCount: (n: number) => `${n} top-up items`,
+            viewingShop: 'Viewing this shop',
+            viewShopItems: 'View shop packages',
+            chatShop: 'Chat',
+            noItemsForShop: 'This shop has not added packages yet — tap Chat to top up directly.',
+          }
+        : language === 'th'
+        ? {
+            title: 'ประเภทเติมเกม',
+            subtitle: (n: number) =>
+              `รวมร้านเติมเกมและแพ็กเกจเพชร/คูปองทั้งหมด (${n} รายการ)`,
+            shopsTitle: (n: number) => `ร้านเติมเกมทั้งหมด (${n} ร้าน)`,
+            showAllShops: 'แสดงร้านเติมเกมทั้งหมด',
+            itemsCount: (n: number) => `${n} รายการเติมเกม`,
+            viewingShop: 'กำลังดูร้านนี้',
+            viewShopItems: 'ดูรายการของร้าน',
+            chatShop: 'แชทร้าน',
+            noItemsForShop: 'ร้านนี้ยังไม่ได้เพิ่มแพ็กเกจ — กดแชทร้านเพื่อสอบถามหรือเติมได้ทันที',
+          }
+        : language === 'zh'
+        ? {
+            title: '游戏充值专区',
+            subtitle: (n: number) =>
+              `汇聚所有游戏充值店铺与点券/钻石套餐（共 ${n} 项）`,
+            shopsTitle: (n: number) => `游戏充值店铺（${n} 家）`,
+            showAllShops: '显示全部充值店铺',
+            itemsCount: (n: number) => `${n} 个充值项目`,
+            viewingShop: '正在查看该店',
+            viewShopItems: '查看店铺套餐',
+            chatShop: '联系客服',
+            noItemsForShop: '该店铺暂未上架单独套餐，请点击联系客服直接充值。',
+          }
+        : {
+            title: 'ໝວດເຕີມເກມອອນລາຍ',
+            subtitle: (n: number) =>
+              `ລວມຮ້ານເຕີມເກມ ແລະ ແພັກເກັດເພັດ/ຄູປອງທັງໝົດ (${n} ລາຍການ)`,
+            shopsTitle: (n: number) => `ຮ້ານເຕີມເກມທັງໝົດ (${n} ຮ້ານ)`,
+            showAllShops: 'ສະແດງທຸກຮ້ານເຕີມເກມ',
+            itemsCount: (n: number) => `${n} ລາຍການເຕີມເກມ`,
+            viewingShop: 'ກຳລັງເບິ່ງຮ້ານນີ້',
+            viewShopItems: 'ເບິ່ງລາຍການຂອງຮ້ານ',
+            chatShop: 'ແຊັດຮ້ານ',
+            noItemsForShop: 'ຮ້ານນີ້ຍັງບໍ່ໄດ້ເພີ່ມແພັກເກັດ — ກົດແຊັດຮ້ານເພື່ອເຕີມໄດ້ເລີຍ',
+          };
+
     return (
       <section className="w-full max-w-none px-4 sm:px-6 lg:px-8 xl:px-10 pt-5 pb-16 min-h-[75vh] space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -742,16 +795,16 @@ export const GameTopUpComingSoonView: React.FC<GameTopUpComingSoonViewProps> = (
             <div className="w-12 h-12 rounded-2xl bg-white border border-sky-200 shadow-sm p-1 flex items-center justify-center shrink-0">
               <img
                 src={LOGO_GAMING_CATEGORY_URL}
-                alt="ເຕີມເກມ"
+                alt={hubCopy.title}
                 className="w-full h-full object-contain"
               />
             </div>
             <div>
               <h1 className="font-display text-xl sm:text-2xl font-extrabold text-[#0A2540]">
-                ສູນເຕີມເກມອອນລາຍ
+                {hubCopy.title}
               </h1>
               <p className="text-xs sm:text-sm text-[#3C5675] font-medium">
-                ເລືອກຮ້ານເຕີມເກມ ຫຼື ແພັກເກັດເພັດ/ຄູປອງ ({filteredGames.length} ລາຍການ)
+                {hubCopy.subtitle(filteredGames.length)}
               </p>
             </div>
           </div>
@@ -759,13 +812,13 @@ export const GameTopUpComingSoonView: React.FC<GameTopUpComingSoonViewProps> = (
           <PageNavBar language={language} onBack={onBack} onGoHome={onGoHome} />
         </div>
 
-        {/* Dedicated Game Top-Up Shops Strip (with Shop Logo, Banner & Direct Chat) */}
+        {/* Dedicated Game Top-Up Shops Strip (all game_topup shops grouped together here) */}
         {gameTopUpStores.length > 0 && (
           <div className="space-y-3">
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <h2 className="font-display text-sm sm:text-base font-extrabold text-[#0A2540] flex items-center gap-2">
                 <Store className="w-4 h-4 text-sky-600" />
-                <span>ຮ້ານເຕີມເກມທີ່ເປີດໃຫ້ບໍລິການ ({gameTopUpStores.length})</span>
+                <span>{hubCopy.shopsTitle(gameTopUpStores.length)}</span>
               </h2>
               {selectedShopFilterId !== 'all' && (
                 <button
@@ -773,7 +826,7 @@ export const GameTopUpComingSoonView: React.FC<GameTopUpComingSoonViewProps> = (
                   onClick={() => setSelectedShopFilterId('all')}
                   className="text-xs font-bold text-sky-700 hover:text-sky-900 underline cursor-pointer"
                 >
-                  ສະແດງທຸກຮ້ານເຕີມເກມ
+                  {hubCopy.showAllShops}
                 </button>
               )}
             </div>
@@ -806,7 +859,7 @@ export const GameTopUpComingSoonView: React.FC<GameTopUpComingSoonViewProps> = (
                           </p>
                           <p className="text-[11px] text-cyan-200 font-semibold truncate">
                             {shop.shopCode ? `${shop.shopCode} · ` : ''}
-                            {shopItemCount} ລາຍການເຕີມເກມ
+                            {hubCopy.itemsCount(shopItemCount)}
                           </p>
                         </div>
                       </div>
@@ -824,7 +877,7 @@ export const GameTopUpComingSoonView: React.FC<GameTopUpComingSoonViewProps> = (
                             : 'bg-sky-50 hover:bg-sky-100 text-[#0B3B68] border border-sky-200'
                         }`}
                       >
-                        {isSelected ? 'ກຳລັງເບິ່ງຮ້ານນີ້' : 'ເບິ່ງລາຍການຂອງຮ້ານ'}
+                        {isSelected ? hubCopy.viewingShop : hubCopy.viewShopItems}
                       </button>
                       {onOpenStoreChat && (
                         <button
@@ -833,7 +886,7 @@ export const GameTopUpComingSoonView: React.FC<GameTopUpComingSoonViewProps> = (
                           className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl btn-3d-blue text-white text-xs font-extrabold cursor-pointer shrink-0"
                         >
                           <MessageCircle className="w-3.5 h-3.5" />
-                          <span>ແຊັດຮ້ານ</span>
+                          <span>{hubCopy.chatShop}</span>
                         </button>
                       )}
                     </div>
@@ -841,6 +894,21 @@ export const GameTopUpComingSoonView: React.FC<GameTopUpComingSoonViewProps> = (
                 );
               })}
             </div>
+          </div>
+        )}
+
+        {filteredGames.length === 0 && selectedShopFilterId !== 'all' && (
+          <div className="glass-panel rounded-2xl p-5 text-center space-y-2">
+            <p className="text-xs sm:text-sm font-semibold text-slate-600">
+              {hubCopy.noItemsForShop}
+            </p>
+            <button
+              type="button"
+              onClick={() => setSelectedShopFilterId('all')}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold cursor-pointer"
+            >
+              {hubCopy.showAllShops}
+            </button>
           </div>
         )}
 
