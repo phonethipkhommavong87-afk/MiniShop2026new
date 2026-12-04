@@ -606,7 +606,7 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
                 onClick={() => onSelectCollectionShortcut(id)}
                 className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-sky-50/90 hover:bg-sky-100 border border-sky-200 text-[11px] sm:text-xs font-bold text-sky-900 whitespace-nowrap shrink-0 transition-colors"
               >
-                <Logo className="w-4 h-4 shrink-0" />
+                <Logo className="h-4 w-auto max-w-[26px] shrink-0" />
                 <span>{label}</span>
               </button>
             ))}
@@ -620,9 +620,17 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
                 <img
                   src={LOGO_GAMING_CATEGORY_URL}
                   alt="ເຕີມເກມ"
-                  className="w-4 h-4 object-contain shrink-0"
+                  className="h-4 w-auto max-w-[24px] object-contain shrink-0"
                 />
-                <span>ເຕີມເກມ</span>
+                <span>
+                  {language === 'en'
+                    ? 'Game Top-Up'
+                    : language === 'th'
+                    ? 'เติมเกม'
+                    : language === 'zh'
+                    ? '游戏充值'
+                    : 'ເຕີມເກມ'}
+                </span>
               </button>
             )}
 
@@ -924,9 +932,11 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
               key={id}
               type="button"
               onClick={() => onSelectCollectionShortcut(id)}
-              className={`glass-card rounded-3xl py-3.5 px-3 sm:py-4 sm:px-4 flex flex-col items-center justify-center gap-2 hover:-translate-y-0.5 transition-all duration-200 min-h-[96px] cursor-pointer ${accentBg}`}
+              className={`group glass-card rounded-3xl py-3.5 px-3 sm:py-4 sm:px-4 flex flex-col items-center justify-center gap-2 hover:-translate-y-0.5 transition-all duration-200 min-h-[104px] sm:min-h-[116px] cursor-pointer ${accentBg}`}
             >
-              <Logo className="w-11 h-11 sm:w-12 sm:h-12 drop-shadow-[0_6px_12px_rgba(14,165,233,0.28)] transition-transform duration-200 hover:scale-105" />
+              <span className="h-14 sm:h-16 w-full flex items-center justify-center">
+                <Logo className="h-12 sm:h-14 w-auto max-w-[118px] sm:max-w-[132px] drop-shadow-[0_6px_10px_rgba(15,23,42,0.14)] transition-transform duration-200 group-hover:scale-105" />
+              </span>
               <span className="text-xs sm:text-sm font-bold text-[#0A2540] whitespace-nowrap">
                 {label}
               </span>
@@ -937,15 +947,24 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
           <button
             type="button"
             onClick={() => onOpenGameTopUpHub?.()}
-            className="col-span-2 sm:col-span-1 glass-card rounded-3xl py-3.5 px-3 sm:py-4 sm:px-4 flex flex-col items-center justify-center gap-1.5 hover:-translate-y-0.5 hover:bg-indigo-50/60 hover:border-indigo-300 transition-all duration-200 min-h-[96px] cursor-pointer"
+            className="group col-span-2 sm:col-span-1 glass-card rounded-3xl py-3.5 px-3 sm:py-4 sm:px-4 flex flex-col items-center justify-center gap-2 hover:-translate-y-0.5 hover:bg-indigo-50/60 hover:border-indigo-300 transition-all duration-200 min-h-[104px] sm:min-h-[116px] cursor-pointer"
           >
-            <img
-              src={LOGO_GAMING_CATEGORY_URL}
-              alt="ເຕີມເກມ"
-              className="w-12 h-12 sm:w-14 sm:h-14 object-contain drop-shadow-[0_6px_12px_rgba(37,99,235,0.28)] transition-transform duration-200 hover:scale-105"
-            />
+            <span className="h-14 sm:h-16 w-full flex items-center justify-center">
+              <img
+                src={LOGO_GAMING_CATEGORY_URL}
+                alt="ເຕີມເກມ"
+                className="h-14 sm:h-16 w-auto max-w-[124px] sm:max-w-[136px] object-contain drop-shadow-[0_6px_12px_rgba(37,99,235,0.22)] transition-transform duration-200 group-hover:scale-105 select-none"
+                draggable={false}
+              />
+            </span>
             <span className="text-xs sm:text-sm font-extrabold text-[#0A2540] whitespace-nowrap">
-              ເຕີມເກມ
+              {language === 'en'
+                ? 'Game Top-Up'
+                : language === 'th'
+                ? 'เติมเกม'
+                : language === 'zh'
+                ? '游戏充值'
+                : 'ເຕີມເກມ'}
             </span>
           </button>
         </div>
