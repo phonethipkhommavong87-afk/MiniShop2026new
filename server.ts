@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import crypto from 'crypto';
 import fs from 'fs';
+import http from 'http';
 import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -8633,13 +8634,21 @@ async function startServer() {
     app.use('/src/assets', express.static(srcAssetsDir, { maxAge: '7d' }));
   }
 
+  const httpServer = http.createServer(app);
+
   if (process.env.NODE_ENV !== 'production') {
     const vitePkg = 'vite';
     const { createServer: createViteServer } = (await import(
       /* @vite-ignore */ vitePkg
     )) as typeof import('vite');
+    const hmrEnabled = process.env.DISABLE_HMR !== 'true';
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      // Share the Express HTTP server for the HMR WebSocket so it works behind
+      // proxies that only forward the app port (Vite's default 24678 is unreachable).
+      server: {
+        middlewareMode: true,
+        hmr: hmrEnabled ? { server: httpServer } : false,
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);
@@ -8678,7 +8687,7 @@ async function startServer() {
   }
 
   const PORT = Number(process.env.PORT) || 3000;
-  app.listen(PORT, '0.0.0.0', () => {
+  httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`Mini Shop server listening on http://0.0.0.0:${PORT}`);
   });
 }
