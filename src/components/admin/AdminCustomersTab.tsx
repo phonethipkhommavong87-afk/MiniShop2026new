@@ -46,6 +46,7 @@ import { compressImageFileToDataUrl } from '../../utils/safeImage';
 import { ImageLightboxModal } from '../ImageLightboxModal';
 import { AdminPasswordConfirmModal } from './AdminPasswordConfirmModal';
 import { adminBulkCustomersActionOnServer } from '../../services/accountSyncService';
+import { adminSetCustomerBlockedInCloud } from '../../services/firebaseDb';
 
 function formatOfflineDurationLao(lastActiveAt: number | undefined, nowTs: number): string {
   if (!lastActiveAt || !Number.isFinite(lastActiveAt)) {
@@ -892,6 +893,17 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                         action: 'block',
                         customerIds: selectedCustomerIds,
                       });
+                      await Promise.allSettled(
+                        selectedCustomerIds.map((cid) => {
+                          const target = customers.find((c) => c.customerId === cid);
+                          return adminSetCustomerBlockedInCloud(
+                            target?.firebaseUid,
+                            cid,
+                            true,
+                            target?.kyc
+                          );
+                        })
+                      );
                       setCustomerActionBanner(`ບລັອກບັນຊີລູກຄ້າ ${selectedCustomerIds.length} ລາຍການແລ້ວ`);
                       setSelectedCustomerIds([]);
                       onCustomersBulkUpdated?.();
@@ -914,6 +926,17 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                         action: 'unblock',
                         customerIds: selectedCustomerIds,
                       });
+                      await Promise.allSettled(
+                        selectedCustomerIds.map((cid) => {
+                          const target = customers.find((c) => c.customerId === cid);
+                          return adminSetCustomerBlockedInCloud(
+                            target?.firebaseUid,
+                            cid,
+                            false,
+                            target?.kyc
+                          );
+                        })
+                      );
                       setCustomerActionBanner(`ປົດບລັອກບັນຊີລູກຄ້າ ${selectedCustomerIds.length} ລາຍການແລ້ວ`);
                       setSelectedCustomerIds([]);
                       onCustomersBulkUpdated?.();

@@ -132,6 +132,7 @@ service cloud.firestore {
           'termsAccepted', 'termsAcceptedAt', 'registeredAt',
           'addresses', 'bankAccounts', 'storeCreditBalance',
           'storeCreditHistory', 'savedVoucherCodes', 'usedVoucherCodes', 'kyc',
+          'blocked', 'blockedAt',
           'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.ownerUid) &&
@@ -160,6 +161,8 @@ service cloud.firestore {
         (!('savedVoucherCodes' in data) || isValidStringList(data.savedVoucherCodes, 500)) &&
         (!('usedVoucherCodes' in data) || isValidStringList(data.usedVoucherCodes, 200)) &&
         (!('kyc' in data) || data.kyc is map) &&
+        isValidOptionalBool(data, 'blocked') &&
+        isValidOptionalString(data, 'blockedAt', 64) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }

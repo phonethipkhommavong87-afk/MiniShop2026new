@@ -41,6 +41,8 @@ interface AuthGateModalProps {
   onGoogleCustomerSignIn?: () => Promise<void>;
   getKnownRegisteredPhoneProfile?: (phone: string) => Partial<CustomerProfile> | null;
   onForgotPasswordResetSuccess?: (profile: CustomerProfile, newPassword: string) => void;
+  blockedNotice?: string | null;
+  onClearBlockedNotice?: () => void;
   onClose: () => void;
 }
 
@@ -92,6 +94,8 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
   onCompleteRegistration,
   getKnownRegisteredPhoneProfile,
   onForgotPasswordResetSuccess,
+  blockedNotice,
+  onClearBlockedNotice,
   onClose,
 }) => {
   const c = AUTH_COPY;
@@ -524,6 +528,35 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
         </div>
 
         <div className="p-6 overflow-y-auto">
+          {blockedNotice && (
+            <div
+              role="alert"
+              className="mb-4 p-3.5 rounded-2xl bg-rose-50 border-2 border-rose-300 text-rose-900 flex items-start gap-2.5 shadow-xs"
+            >
+              <div className="w-8 h-8 rounded-xl bg-rose-600 text-white flex items-center justify-center shrink-0 mt-0.5">
+                <Lock className="w-4 h-4" />
+              </div>
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <p className="text-xs font-extrabold text-rose-800">
+                  ບັນຊີຖືກບລັອກຊົ່ວຄາວ
+                </p>
+                <p className="text-xs font-semibold text-rose-900 leading-relaxed">
+                  {blockedNotice}
+                </p>
+              </div>
+              {onClearBlockedNotice && (
+                <button
+                  type="button"
+                  onClick={onClearBlockedNotice}
+                  aria-label="ປິດແຈ້ງເຕືອນ"
+                  className="p-1 text-rose-500 hover:text-rose-800 rounded-lg cursor-pointer shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+          )}
+
           {mode === 'choice' && (
             <div className="space-y-4">
               <p className="text-sm text-slate-600 text-center leading-relaxed">
@@ -643,20 +676,22 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
                 </div>
               </div>
 
-              {loginError && (
+              {loginError && loginError !== blockedNotice && (
                 <div className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3.5 py-2.5 space-y-1.5">
-                  <p className="font-semibold">{loginError}</p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      resetForgotState(loginPhone);
-                      setMode('forgot');
-                    }}
-                    className="inline-flex items-center gap-1 text-[11px] font-bold text-sky-700 hover:text-sky-900 underline cursor-pointer"
-                  >
-                    <KeyRound className="w-3.5 h-3.5" />
-                    <span>ລືມລະຫັດຜ່ານ? ກົດທີ່ນີ້ເພື່ອຕັ້ງລະຫັດຜ່ານໃໝ່ຜ່ານ SMS OTP</span>
-                  </button>
+                  <p className="font-semibold leading-relaxed">{loginError}</p>
+                  {!loginError.includes('ບລັອກ') && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        resetForgotState(loginPhone);
+                        setMode('forgot');
+                      }}
+                      className="inline-flex items-center gap-1 text-[11px] font-bold text-sky-700 hover:text-sky-900 underline cursor-pointer"
+                    >
+                      <KeyRound className="w-3.5 h-3.5" />
+                      <span>ລືມລະຫັດຜ່ານ? ກົດທີ່ນີ້ເພື່ອຕັ້ງລະຫັດຜ່ານໃໝ່ຜ່ານ SMS OTP</span>
+                    </button>
+                  )}
                 </div>
               )}
 
@@ -1113,8 +1148,8 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
                 </div>
               </div>
 
-              {regError && (
-                <p className="text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3.5 py-2.5">
+              {regError && regError !== blockedNotice && (
+                <p className="text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3.5 py-2.5 leading-relaxed">
                   {regError}
                 </p>
               )}

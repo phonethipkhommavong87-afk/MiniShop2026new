@@ -94,6 +94,18 @@ async function parseResponse<T>(res: Response): Promise<T> {
   return data;
 }
 
+export const BLOCKED_ACCOUNT_ERROR_LAO =
+  'ບັນຊີຂອງທ່ານຖືກບລັອກຊົ່ວຄາວ ບໍ່ສາມາດເຂົ້າສູ່ລະບົບໄດ້. ກະລຸນາຕິດຕໍ່ຫາຜູ້ພັດທະນາ ຫຼື ແອັດມິນ ເພື່ອຂໍປົດບລັອກບັນຊີຂອງທ່ານ. ຂໍຂອບໃຈ.';
+
+export function isBlockedAccountError(err: unknown): boolean {
+  if (!err) return false;
+  if (typeof err === 'object' && (err as { blocked?: unknown }).blocked === true) {
+    return true;
+  }
+  const msg = err instanceof Error ? err.message : typeof err === 'string' ? err : '';
+  return msg.includes('ບລັອກ') || msg.includes('ລະງັບ');
+}
+
 export async function fetchCustomerSessionSnapshot(): Promise<CustomerSessionSnapshot> {
   const res = await fetch('/api/customer/session', {
     method: 'GET',
@@ -136,8 +148,19 @@ export async function syncFirebaseCustomerSessionOnServer(payload: {
       headers: getCustomerAuthHeaders(true),
       body: JSON.stringify(payload),
     });
+    const data = (await res.json().catch(() => null)) as
+      | (CustomerSessionSnapshot & { error?: string })
+      | null;
+    if (res.status === 403 && (data?.blocked || isBlockedAccountError(data?.error))) {
+      hasActiveServerCustomerSession = false;
+      inMemoryCustomerToken = null;
+      return {
+        authenticated: false,
+        blocked: true,
+        error: data?.error || BLOCKED_ACCOUNT_ERROR_LAO,
+      };
+    }
     if (!res.ok) return null;
-    const data = (await res.json().catch(() => null)) as CustomerSessionSnapshot | null;
     if (data?.authenticated) {
       hasActiveServerCustomerSession = true;
     }
@@ -364,7 +387,8 @@ export async function adminUpdateCustomerOnServer(
 
 export async function adminToggleCustomerBlockOnServer(
   customerId: string,
-  blocked: boolean
+  blocked: boolean,
+  meta?: { phone?: string; fullName?: string; firebaseUid?: string }
 ): Promise<CustomerProfile> {
   const res = await fetch(
     `/api/admin/customers/${encodeURIComponent(customerId)}/block`,
@@ -372,7 +396,12 @@ export async function adminToggleCustomerBlockOnServer(
       method: 'POST',
       credentials: 'include',
       headers: getAdminAuthHeaders(true),
-      body: JSON.stringify({ blocked }),
+      body: JSON.stringify({
+        blocked,
+        ...(meta?.phone ? { phone: meta.phone } : {}),
+        ...(meta?.fullName ? { fullName: meta.fullName } : {}),
+        ...(meta?.firebaseUid ? { firebaseUid: meta.firebaseUid } : {}),
+      }),
     }
   );
   const data = await parseResponse<{ ok: boolean; profile: CustomerProfile }>(res);
@@ -631,6 +660,8 @@ export async function pingCustomerPresenceOnServer(): Promise<{
   ok: boolean;
   status?: number;
   unauthorized?: boolean;
+  blocked?: boolean;
+  error?: string;
 }> {
   if (!hasActiveServerCustomerSession || !inMemoryCustomerToken) {
     return { ok: false, unauthorized: true };
@@ -643,9 +674,20 @@ export async function pingCustomerPresenceOnServer(): Promise<{
       body: JSON.stringify({}),
     });
     if (res.status === 401 || res.status === 403 || res.status === 404) {
+      let blocked = false;
+      let errorMsg: string | undefined;
+      if (res.status === 403) {
+        const data = (await res.json().catch(() => null)) as
+          | { blocked?: boolean; error?: string }
+          | null;
+        if (data?.blocked || isBlockedAccountError(data?.error)) {
+          blocked = true;
+          errorMsg = data?.error || BLOCKED_ACCOUNT_ERROR_LAO;
+        }
+      }
       hasActiveServerCustomerSession = false;
       inMemoryCustomerToken = null;
-      return { ok: false, status: res.status, unauthorized: true };
+      return { ok: false, status: res.status, unauthorized: true, blocked, error: errorMsg };
     }
     return { ok: res.ok, status: res.status, unauthorized: false };
   } catch {

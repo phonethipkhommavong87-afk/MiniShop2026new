@@ -5,6 +5,7 @@ export type RealtimeEventType =
   | 'shop_application_created'
   | 'shop_applications_updated'
   | 'customers_updated'
+  | 'customer_blocked'
   | 'customer_deleted'
   | 'orders_updated'
   | 'managed_admins_updated'
@@ -20,6 +21,7 @@ export interface RealtimeEventPayload {
   shopType?: 'general' | 'game_topup';
   applicationId?: string;
   customerId?: string;
+  blocked?: boolean;
   sessionId?: string;
   storeId?: string;
 }

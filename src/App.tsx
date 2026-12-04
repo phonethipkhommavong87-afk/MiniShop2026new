@@ -81,6 +81,7 @@ import {
   waitForFirebaseAuthReady,
 } from './services/firebaseAuth';
 import {
+  adminSetCustomerBlockedInCloud,
   adminUpdateCustomerKycInCloud,
   deductCustomerCheckoutBenefitsInCloud,
   deleteAllOrdersFromCloud,
@@ -109,6 +110,7 @@ import {
 } from './services/supportChatService';
 import { subscribeRealtimeEvents } from './services/realtimeSyncService';
 import {
+  BLOCKED_ACCOUNT_ERROR_LAO,
   CustomerSessionSnapshot,
   SharedStorefrontSnapshot,
   SubmitShopApplicationPayload,
@@ -128,6 +130,7 @@ import {
   fetchPromoAdsFromServer,
   fetchPublicStorefrontSnapshot,
   hasActiveCustomerServerSession,
+  isBlockedAccountError,
   loginCustomerOnServer,
   logoutCustomerOnServer,
   pingCustomerPresenceOnServer,
@@ -577,6 +580,7 @@ function getKycProgressRank(status?: CustomerKycData['status']): number {
 export default function App() {
   // Auth Gate Modal, Admin Login Modal, Mandatory Post-Login Terms Gate & 3-Second Promo Splash Ad State
   const [showAuthGate, setShowAuthGate] = useState(false);
+  const [blockedAuthNotice, setBlockedAuthNotice] = useState<string | null>(null);
   const [isRestoringSession, setIsRestoringSession] = useState(true);
   // Branded Splash Screen with Store Logo shown cleanly on initial load / browser reload (Item 4)
   const [showBootSplash, setShowBootSplash] = useState(true);
@@ -1350,6 +1354,45 @@ export default function App() {
     []
   );
 
+  const forceLogoutBlockedCustomer = useCallback(
+    (reason?: string, targetCustomerId?: string | null) => {
+      const notice =
+        reason && reason.trim() ? reason.trim() : BLOCKED_ACCOUNT_ERROR_LAO;
+      const cidToMark = targetCustomerId || currentCustomerIdRef.current;
+      hasServerCustomerSessionRef.current = false;
+      firebaseUserRef.current = null;
+      setFirebaseUser(null);
+      setCurrentCustomerId(null);
+      setSessionExpiresAt(null);
+      setIsCartOpen(false);
+      setIsDrawerOpen(false);
+      setActiveStoreChat(null);
+      setSelectedProduct(null);
+      setShowPostLoginTerms(false);
+      setActiveView('home');
+      setIsRestoringSession(false);
+      if (cidToMark) {
+        setRegisteredCustomers((prev) =>
+          prev.map((c) =>
+            c.customerId === cidToMark ? { ...c, blocked: true } : c
+          )
+        );
+      }
+      setBlockedAuthNotice(notice);
+      setAuthGateMode('login');
+      setShowAuthGate(true);
+      setToastMessage(notice);
+      void logoutGoogle().catch(() => {});
+      void logoutCustomerOnServer().catch(() => {});
+    },
+    []
+  );
+
+  const forceLogoutBlockedCustomerRef = useRef(forceLogoutBlockedCustomer);
+  useEffect(() => {
+    forceLogoutBlockedCustomerRef.current = forceLogoutBlockedCustomer;
+  }, [forceLogoutBlockedCustomer]);
+
   const hydrateCustomerSessionSnapshot = useCallback(
     (
       snapshot: CustomerSessionSnapshot,
@@ -1358,12 +1401,7 @@ export default function App() {
       applySharedStorefrontSnapshot(snapshot.shared);
 
       if (snapshot.blocked) {
-        hasServerCustomerSessionRef.current = false;
-        setCurrentCustomerId(null);
-        setSessionExpiresAt(null);
-        setShowAuthGate(true);
-        setAuthGateMode('login');
-        showToast('ບັນຊີຖືກລະງັບ ກະລຸນາຕິດຕໍ່ແອັດມິນ');
+        forceLogoutBlockedCustomer(snapshot.error, snapshot.profile?.customerId);
         return;
       }
 
@@ -1675,10 +1713,13 @@ export default function App() {
 
   // Sync verified Firebase customer into an Express HttpOnly cookie session for rock-solid mobile persistence
   const establishServerCustomerBridge = useCallback(
-    async (user: User, profileHint?: Partial<CustomerProfile>) => {
+    async (
+      user: User,
+      profileHint?: Partial<CustomerProfile>
+    ): Promise<{ blocked: boolean; error?: string }> => {
       try {
         const idToken = await getFirebaseCustomerIdToken(user);
-        if (!idToken) return;
+        if (!idToken) return { blocked: false };
         const resolvedTermsAccepted =
           profileHint?.termsAccepted === true ||
           isCustomerTermsAcceptedLocally({
@@ -1699,6 +1740,14 @@ export default function App() {
           termsAccepted: resolvedTermsAccepted,
           termsAcceptedAt: profileHint?.termsAcceptedAt,
         });
+        if (synced?.blocked) {
+          const errMsg = synced.error || BLOCKED_ACCOUNT_ERROR_LAO;
+          forceLogoutBlockedCustomer(
+            errMsg,
+            profileHint?.customerId || currentCustomerIdRef.current
+          );
+          return { blocked: true, error: errMsg };
+        }
         if (synced?.authenticated) {
           hasServerCustomerSessionRef.current = true;
           if (synced.profile?.termsAccepted) {
@@ -1722,11 +1771,17 @@ export default function App() {
             setShowPostLoginTerms(false);
           }
         }
+        return { blocked: false };
       } catch {
         // Firebase Auth remains active even if server bridge fails transiently
+        return { blocked: false };
       }
     },
-    [isCustomerTermsAcceptedLocally, markCustomerTermsAcceptedLocally]
+    [
+      forceLogoutBlockedCustomer,
+      isCustomerTermsAcceptedLocally,
+      markCustomerTermsAcceptedLocally,
+    ]
   );
 
   // Initial cross-device server hydration on mount + adaptive fast polling (2s for Admin/active QR, 10s idle)
@@ -1913,6 +1968,29 @@ export default function App() {
         return;
       }
 
+      if (evt.type === 'customer_blocked' && evt.customerId) {
+        const nextBlocked = evt.blocked !== false;
+        setRegisteredCustomers((prev) =>
+          prev.map((c) =>
+            c.customerId === evt.customerId
+              ? { ...c, blocked: nextBlocked }
+              : c
+          )
+        );
+        if (
+          nextBlocked &&
+          currentCustomerIdRef.current &&
+          evt.customerId === currentCustomerIdRef.current
+        ) {
+          forceLogoutBlockedCustomer(BLOCKED_ACCOUNT_ERROR_LAO, evt.customerId);
+          return;
+        }
+        if (adminAuthenticatedRef.current) {
+          void hydrateAdminFullSnapshot().catch(() => {});
+        }
+        return;
+      }
+
       if (evt.type === 'presence_updated') {
         if (adminAuthenticatedRef.current) {
           void hydrateAdminFullSnapshot().catch(() => {});
@@ -1942,6 +2020,7 @@ export default function App() {
           evt.type === 'orders_updated' ||
           evt.type === 'customers_updated' ||
           evt.type === 'customer_deleted' ||
+          evt.type === 'customer_blocked' ||
           evt.type === 'shop_applications_updated'
         ) {
           try {
@@ -1963,6 +2042,7 @@ export default function App() {
     };
   }, [
     applySharedStorefrontSnapshot,
+    forceLogoutBlockedCustomer,
     hydrateAdminFullSnapshot,
     hydrateCustomerSessionSnapshot,
   ]);
@@ -2007,6 +2087,11 @@ export default function App() {
         return;
       }
       const result = await pingCustomerPresenceOnServer();
+      if (result.blocked) {
+        stopHeartbeat();
+        forceLogoutBlockedCustomer(result.error, currentCustomerIdRef.current);
+        return;
+      }
       if (result.unauthorized) {
         hasServerCustomerSessionRef.current = false;
         stopHeartbeat();
@@ -2028,7 +2113,7 @@ export default function App() {
     return () => {
       stopHeartbeat();
     };
-  }, [currentCustomerId, isRestoringSession]);
+  }, [currentCustomerId, forceLogoutBlockedCustomer, isRestoringSession]);
 
   // If a fresh account reset just ran on this browser, also sign out any lingering server/Firebase sessions
   const isClearingResetAuthRef = useRef<boolean>(DID_RESET_ACCOUNTS_THIS_LOAD);
@@ -2169,6 +2254,14 @@ export default function App() {
         fallbackWorkspace
       )
         .then(({ profile, workspace }) => {
+          if (profile.blocked) {
+            forceLogoutBlockedCustomer(
+              BLOCKED_ACCOUNT_ERROR_LAO,
+              profile.customerId
+            );
+            return;
+          }
+
           const acceptedAlready =
             profile.termsAccepted === true ||
             isCustomerTermsAcceptedLocally({ ...profile, firebaseUid: user.uid });
@@ -2251,6 +2344,13 @@ export default function App() {
 
           unsubCloud = subscribeCloudRealtime(user, {
             onPrivateProfile: (partialProfile) => {
+              if (partialProfile.blocked) {
+                forceLogoutBlockedCustomer(
+                  BLOCKED_ACCOUNT_ERROR_LAO,
+                  partialProfile.customerId || currentCustomerIdRef.current
+                );
+                return;
+              }
               if (hasServerCustomerSessionRef.current) return;
               const targetId =
                 partialProfile.customerId || currentCustomerIdRef.current;
@@ -2816,11 +2916,10 @@ export default function App() {
               )
             );
             if (msg.blocked && currentCustomerIdRef.current === msg.customerId) {
-              hasServerCustomerSessionRef.current = false;
-              setCurrentCustomerId(null);
-              setSessionExpiresAt(null);
-              setShowAuthGate(true);
-              setAuthGateMode('login');
+              forceLogoutBlockedCustomerRef.current(
+                BLOCKED_ACCOUNT_ERROR_LAO,
+                msg.customerId
+              );
             }
           }
         };
@@ -4485,18 +4584,50 @@ export default function App() {
 
   const handleToggleBlockCustomer = useCallback(
     async (customerId: string, blocked: boolean) => {
-      const updated = await adminToggleCustomerBlockOnServer(
-        customerId,
-        blocked
+      const targetCustomer = registeredCustomersRef.current.find(
+        (c) => c.customerId === customerId
       );
+      let updated: CustomerProfile | null = null;
+      let serverError: unknown = null;
+      try {
+        updated = await adminToggleCustomerBlockOnServer(customerId, blocked, {
+          phone: targetCustomer?.phone,
+          fullName: targetCustomer?.fullName,
+          firebaseUid: targetCustomer?.firebaseUid,
+        });
+      } catch (err) {
+        serverError = err;
+      }
+
+      let cloudUpdated = false;
+      if (isAppAdminUser(firebaseUserRef.current)) {
+        try {
+          cloudUpdated = await adminSetCustomerBlockedInCloud(
+            targetCustomer?.firebaseUid,
+            customerId,
+            blocked,
+            targetCustomer?.kyc
+          );
+        } catch {
+          cloudUpdated = false;
+        }
+      }
+
+      if (!updated && !cloudUpdated && serverError) {
+        throw serverError;
+      }
+
+      const blockedAtValue = blocked
+        ? updated?.blockedAt || new Date().toLocaleString('lo-LA')
+        : undefined;
       setRegisteredCustomers((prev) =>
         prev.map((c) =>
           c.customerId === customerId
             ? {
                 ...c,
-                ...updated,
+                ...(updated || {}),
                 blocked,
-                blockedAt: blocked ? updated.blockedAt : undefined,
+                blockedAt: blockedAtValue,
               }
             : c
         )
@@ -5761,13 +5892,15 @@ export default function App() {
     const cleanPhone = normalizePhoneCanonical(data.phone);
     const cleanPassword = data.password.trim();
     const cleanName = data.fullName.trim();
+    setBlockedAuthNotice(null);
 
     if (
       registeredCustomersRef.current.some(
         (c) => normalizePhoneCanonical(c.phone) === cleanPhone && c.blocked
       )
     ) {
-      throw new Error('ບັນຊີຖືກລະງັບ ກະລຸນາຕິດຕໍ່ແອັດມິນ');
+      setBlockedAuthNotice(BLOCKED_ACCOUNT_ERROR_LAO);
+      throw new Error(BLOCKED_ACCOUNT_ERROR_LAO);
     }
 
     isPhoneAuthInProgressRef.current = true;
@@ -5806,6 +5939,11 @@ export default function App() {
             avatarUrl: data.avatarUrl,
             language,
           });
+          if (serverSnap.blocked || serverSnap.profile?.blocked) {
+            const msg = serverSnap.error || BLOCKED_ACCOUNT_ERROR_LAO;
+            setBlockedAuthNotice(msg);
+            throw new Error(msg);
+          }
           if (serverSnap.authenticated && serverSnap.profile) {
             const srvProfile = serverSnap.profile;
             if (adminSession.authenticated && !isAdminPhoneNumber(cleanPhone)) {
@@ -5837,6 +5975,14 @@ export default function App() {
             return;
           }
         } catch (srvErr) {
+          if (isBlockedAccountError(srvErr)) {
+            const msg =
+              srvErr instanceof Error && srvErr.message.includes('ບລັອກ')
+                ? srvErr.message
+                : BLOCKED_ACCOUNT_ERROR_LAO;
+            setBlockedAuthNotice(msg);
+            throw new Error(msg);
+          }
           throw srvErr instanceof Error
             ? srvErr
             : fbRegError instanceof Error
@@ -5895,9 +6041,11 @@ export default function App() {
         workspace = initialWorkspace;
       }
 
-      if (adminSession.authenticated && !isPhoneAdmin) {
-        void logoutAdminAccount();
-        setAdminSession({ authenticated: false });
+      if (profile.blocked) {
+        await logoutGoogle().catch(() => {});
+        await logoutCustomerOnServer().catch(() => {});
+        setBlockedAuthNotice(BLOCKED_ACCOUNT_ERROR_LAO);
+        throw new Error(BLOCKED_ACCOUNT_ERROR_LAO);
       }
 
       const regTermsAccepted = hasCustomerAcceptedTerms({
@@ -5912,6 +6060,20 @@ export default function App() {
             termsAcceptedAt: profile.termsAcceptedAt || new Date().toISOString(),
           }
         : { ...profile, firebaseUid: user.uid };
+
+      // Strictly verify with server before allowing entry (blocks re-registration of blocked phones)
+      const bridgeResult = await establishServerCustomerBridge(
+        user,
+        resolvedRegProfile
+      );
+      if (bridgeResult.blocked) {
+        throw new Error(bridgeResult.error || BLOCKED_ACCOUNT_ERROR_LAO);
+      }
+
+      if (adminSession.authenticated && !isPhoneAdmin) {
+        void logoutAdminAccount();
+        setAdminSession({ authenticated: false });
+      }
 
       saveLocalCustomerAuthRehydrate(resolvedRegProfile, cleanPassword);
 
@@ -5956,7 +6118,6 @@ export default function App() {
         password: cleanPassword,
         avatarUrl: resolvedRegProfile.avatarUrl,
       }).catch(() => {});
-      void establishServerCustomerBridge(user, resolvedRegProfile);
       setIsRestoringSession(false);
 
       showToast(`ລົງທະບຽນສຳເລັດ! ຍິນດີຕ້ອນຮັບ ${resolvedRegProfile.fullName}`);
@@ -5972,13 +6133,15 @@ export default function App() {
   const handleLoginWithCredentials = async (phone: string, password: string) => {
     const cleanPhone = normalizePhoneCanonical(phone);
     const cleanPassword = password.trim();
+    setBlockedAuthNotice(null);
 
     if (
       registeredCustomersRef.current.some(
         (c) => normalizePhoneCanonical(c.phone) === cleanPhone && c.blocked
       )
     ) {
-      throw new Error('ບັນຊີຖືກລະງັບ ກະລຸນາຕິດຕໍ່ແອັດມິນ');
+      setBlockedAuthNotice(BLOCKED_ACCOUNT_ERROR_LAO);
+      throw new Error(BLOCKED_ACCOUNT_ERROR_LAO);
     }
 
     isPhoneAuthInProgressRef.current = true;
@@ -6008,11 +6171,13 @@ export default function App() {
             password: cleanPassword,
             ...(matchingFallback ? { localFallbackProfile: matchingFallback } : {}),
           });
+          if (serverSnap.blocked || serverSnap.profile?.blocked) {
+            const msg = serverSnap.error || BLOCKED_ACCOUNT_ERROR_LAO;
+            setBlockedAuthNotice(msg);
+            throw new Error(msg);
+          }
           if (serverSnap.authenticated && serverSnap.profile) {
             const srvProfile = serverSnap.profile;
-            if (srvProfile.blocked) {
-              throw new Error('ບັນຊີຖືກລະງັບ ກະລຸນາຕິດຕໍ່ແອັດມິນ');
-            }
             if (
               adminSession.authenticated &&
               adminSession.adminId &&
@@ -6046,11 +6211,13 @@ export default function App() {
             return;
           }
         } catch (srvErr) {
-          if (
-            srvErr instanceof Error &&
-            srvErr.message.includes('ລະງັບ')
-          ) {
-            throw srvErr;
+          if (isBlockedAccountError(srvErr)) {
+            const msg =
+              srvErr instanceof Error && srvErr.message.includes('ບລັອກ')
+                ? srvErr.message
+                : BLOCKED_ACCOUNT_ERROR_LAO;
+            setBlockedAuthNotice(msg);
+            throw new Error(msg);
           }
         }
         throw fbLoginError instanceof Error
@@ -6117,17 +6284,10 @@ export default function App() {
       }
 
       if (profile.blocked) {
-        void logoutGoogle();
-        throw new Error('ບັນຊີຖືກລະງັບ ກະລຸນາຕິດຕໍ່ແອັດມິນ');
-      }
-
-      if (
-        adminSession.authenticated &&
-        adminSession.adminId &&
-        profile.customerId !== adminSession.adminId
-      ) {
-        void logoutAdminAccount();
-        setAdminSession({ authenticated: false });
+        await logoutGoogle().catch(() => {});
+        await logoutCustomerOnServer().catch(() => {});
+        setBlockedAuthNotice(BLOCKED_ACCOUNT_ERROR_LAO);
+        throw new Error(BLOCKED_ACCOUNT_ERROR_LAO);
       }
 
       const loginTermsAccepted = hasCustomerAcceptedTerms({
@@ -6142,6 +6302,24 @@ export default function App() {
             termsAcceptedAt: profile.termsAcceptedAt || new Date().toISOString(),
           }
         : { ...profile, firebaseUid: user.uid };
+
+      // Strictly verify with Express server before granting access (even if password is correct)
+      const bridgeResult = await establishServerCustomerBridge(
+        user,
+        resolvedLoginProfile
+      );
+      if (bridgeResult.blocked) {
+        throw new Error(bridgeResult.error || BLOCKED_ACCOUNT_ERROR_LAO);
+      }
+
+      if (
+        adminSession.authenticated &&
+        adminSession.adminId &&
+        profile.customerId !== adminSession.adminId
+      ) {
+        void logoutAdminAccount();
+        setAdminSession({ authenticated: false });
+      }
 
       saveLocalCustomerAuthRehydrate(resolvedLoginProfile, cleanPassword);
 
@@ -6183,7 +6361,6 @@ export default function App() {
         isHydratingRemoteRef.current = false;
       }, 60);
 
-      void establishServerCustomerBridge(user, resolvedLoginProfile);
       setIsRestoringSession(false);
 
       showToast(`ເຂົ້າສູ່ລະບົບສຳເລັດ (${resolvedLoginProfile.fullName})`);
@@ -6225,6 +6402,7 @@ export default function App() {
   );
 
   const handleGoogleCustomerSignIn = useCallback(async () => {
+    setBlockedAuthNotice(null);
     const user = await googleCustomerSignIn();
     hadFirebaseUserRef.current = true;
 
@@ -6256,26 +6434,10 @@ export default function App() {
       }
     );
 
-    isHydratingRemoteRef.current = true;
-    setRegisteredCustomers((prev) => {
-      const exists = prev.some((c) => c.customerId === profile.customerId);
-      return exists
-        ? prev.map((c) =>
-            c.customerId === profile.customerId ? { ...c, ...profile } : c
-          )
-        : [profile, ...prev];
-    });
-    setCurrentCustomerId(profile.customerId);
-    setSessionExpiresAt(Date.now() + AUTH_SESSION_DURATION_MS);
-    setCart(workspace.cart);
-    setWelcomeCouponClaimed(workspace.welcomeCouponClaimed);
-    setLanguage(workspace.language === 'th' ? 'lo' : workspace.language);
-    setNotifications(workspace.notifications);
-    setViewHistory([]);
-    setActiveView('home');
-    setIsDrawerOpen(false);
-    setShowAuthGate(false);
-    setShowSplashAd(false);
+    if (profile.blocked) {
+      forceLogoutBlockedCustomer(BLOCKED_ACCOUNT_ERROR_LAO, profile.customerId);
+      return;
+    }
 
     const googleTermsAccepted = hasCustomerAcceptedTerms({
       ...profile,
@@ -6290,14 +6452,38 @@ export default function App() {
         }
       : { ...profile, firebaseUid: user.uid };
 
+    const bridgeResult = await establishServerCustomerBridge(
+      user,
+      resolvedGoogleProfile
+    );
+    if (bridgeResult.blocked) {
+      return;
+    }
+
+    isHydratingRemoteRef.current = true;
+    setRegisteredCustomers((prev) => {
+      const exists = prev.some((c) => c.customerId === resolvedGoogleProfile.customerId);
+      return exists
+        ? prev.map((c) =>
+            c.customerId === resolvedGoogleProfile.customerId
+              ? { ...c, ...resolvedGoogleProfile }
+              : c
+          )
+        : [resolvedGoogleProfile, ...prev];
+    });
+    setCurrentCustomerId(resolvedGoogleProfile.customerId);
+    setSessionExpiresAt(Date.now() + AUTH_SESSION_DURATION_MS);
+    setCart(workspace.cart);
+    setWelcomeCouponClaimed(workspace.welcomeCouponClaimed);
+    setLanguage(workspace.language === 'th' ? 'lo' : workspace.language);
+    setNotifications(workspace.notifications);
+    setViewHistory([]);
+    setActiveView('home');
+    setIsDrawerOpen(false);
+    setShowAuthGate(false);
+    setShowSplashAd(false);
+
     if (googleTermsAccepted) {
-      setRegisteredCustomers((prev) =>
-        prev.map((c) =>
-          c.customerId === resolvedGoogleProfile.customerId
-            ? { ...c, ...resolvedGoogleProfile }
-            : c
-        )
-      );
       markCustomerTermsAcceptedLocally(resolvedGoogleProfile);
       setShowPostLoginTerms(false);
       if (profile.termsAccepted !== true) {
@@ -6310,11 +6496,11 @@ export default function App() {
     window.setTimeout(() => {
       isHydratingRemoteRef.current = false;
     }, 60);
-    void establishServerCustomerBridge(user, resolvedGoogleProfile);
     setIsRestoringSession(false);
     showToast(`ເຂົ້າສູ່ລະບົບດ້ວຍ Google ສຳເລັດ (${profile.fullName})`);
   }, [
     establishServerCustomerBridge,
+    forceLogoutBlockedCustomer,
     hasCustomerAcceptedTerms,
     markCustomerTermsAcceptedLocally,
     showToast,
@@ -6323,9 +6509,10 @@ export default function App() {
 
   const handleLoginSuccess = (customer: CustomerProfile) => {
     if (customer.blocked) {
-      showToast('ບັນຊີຖືກລະງັບ ກະລຸນາຕິດຕໍ່ແອັດມິນ');
+      forceLogoutBlockedCustomer(BLOCKED_ACCOUNT_ERROR_LAO, customer.customerId);
       return;
     }
+    setBlockedAuthNotice(null);
     // If switching to a different customer account, revoke any prior Admin Mode session
     if (
       adminSession.authenticated &&
@@ -8180,6 +8367,8 @@ export default function App() {
           onRefresh={() => void handleSoftRefreshCurrentPage()}
           isRefreshing={isRefreshingPage}
           sharedStoreBannerName={sharedStoreForBanner}
+          blockedNotice={blockedAuthNotice}
+          onClearBlockedNotice={() => setBlockedAuthNotice(null)}
         />
 
         <AuthGateModal
@@ -8193,6 +8382,8 @@ export default function App() {
           onGoogleCustomerSignIn={handleGoogleCustomerSignIn}
           getKnownRegisteredPhoneProfile={handleGetKnownRegisteredPhoneProfile}
           onForgotPasswordResetSuccess={handleForgotPasswordResetSuccess}
+          blockedNotice={blockedAuthNotice}
+          onClearBlockedNotice={() => setBlockedAuthNotice(null)}
           onClose={() => setShowAuthGate(false)}
         />
 
@@ -9064,6 +9255,8 @@ export default function App() {
         onGoogleCustomerSignIn={handleGoogleCustomerSignIn}
         getKnownRegisteredPhoneProfile={handleGetKnownRegisteredPhoneProfile}
         onForgotPasswordResetSuccess={handleForgotPasswordResetSuccess}
+        blockedNotice={blockedAuthNotice}
+        onClearBlockedNotice={() => setBlockedAuthNotice(null)}
         onClose={() => setShowAuthGate(false)}
       />
 

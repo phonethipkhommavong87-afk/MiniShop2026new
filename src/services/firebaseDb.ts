@@ -310,7 +310,7 @@ export async function ensureAndLoadUserCloudAccount(
       usedVoucherCodes: Array.isArray(d.usedVoucherCodes)
         ? (d.usedVoucherCodes.slice(0, 200) as string[])
         : undefined,
-      kyc: d.kyc && typeof d.kyc === 'object' ? (d.kyc as CustomerKycData) : undefined,
+      ...extractCloudKycAndBlock(d),
     };
   } else {
     const privatePayload: Record<string, unknown> = {
@@ -655,6 +655,104 @@ export async function adminUpdateCustomerKycInCloud(
 
   if (notification) {
     await pushNotificationToCustomerCloud(uid, customerId, notification);
+  }
+}
+
+function extractCloudKycAndBlock(d: Record<string, unknown>): {
+  kyc?: CustomerKycData;
+  blocked?: boolean;
+  blockedAt?: string;
+} {
+  const rawKyc =
+    d.kyc && typeof d.kyc === 'object' ? (d.kyc as Record<string, unknown>) : null;
+  const blocked = Boolean(d.blocked === true || rawKyc?.accountBlocked === true);
+  const blockedAt =
+    typeof d.blockedAt === 'string' && d.blockedAt
+      ? d.blockedAt
+      : typeof rawKyc?.accountBlockedAt === 'string' && rawKyc.accountBlockedAt
+      ? rawKyc.accountBlockedAt
+      : undefined;
+
+  let cleanKyc: CustomerKycData | undefined;
+  if (rawKyc) {
+    const hasRealKycData = Boolean(
+      (typeof rawKyc.docNumber === 'string' && rawKyc.docNumber.trim()) ||
+        (typeof rawKyc.submittedAt === 'string' && rawKyc.submittedAt.trim()) ||
+        (typeof rawKyc.verifiedAt === 'string' && rawKyc.verifiedAt.trim()) ||
+        rawKyc.status === 'pending' ||
+        rawKyc.status === 'verified' ||
+        rawKyc.status === 'rejected'
+    );
+    if (hasRealKycData) {
+      const { accountBlocked: _ab, accountBlockedAt: _aba, ...rest } = rawKyc;
+      void _ab;
+      void _aba;
+      cleanKyc = rest as unknown as CustomerKycData;
+    }
+  }
+
+  return {
+    kyc: cleanKyc,
+    blocked,
+    blockedAt: blocked ? blockedAt : undefined,
+  };
+}
+
+/**
+ * Admin-only: Persist customer blocked status in Cloud Firestore `users/{uid}/private/profile`
+ * using the live-rules-compatible `kyc` map (`accountBlocked` + `locked: true`),
+ * ensuring instant cross-device force-logout via Firestore `onSnapshot` and preventing
+ * re-login even on cold Vercel serverless containers.
+ */
+export async function adminSetCustomerBlockedInCloud(
+  targetUidInput: string | undefined,
+  customerId: string,
+  blocked: boolean,
+  existingKyc?: CustomerKycData
+): Promise<boolean> {
+  const uid = targetUidInput || (await resolveCustomerUidByCustomerId(customerId));
+  if (!uid) return false;
+  const privatePath = `users/${uid}/private/profile`;
+  const privateRef = doc(db, 'users', uid, 'private', 'profile');
+  const publicRef = doc(db, 'users', uid);
+  try {
+    const existingSnap = await getDoc(privateRef).catch(() => null);
+    const existingRaw = existingSnap?.exists()
+      ? (existingSnap.data()?.kyc as Record<string, unknown> | undefined)
+      : undefined;
+    const baseKyc: Record<string, unknown> = existingKyc
+      ? {
+          ...(stripUndefinedDeep(existingKyc) as unknown as Record<
+            string,
+            unknown
+          >),
+        }
+      : existingRaw && typeof existingRaw === 'object'
+      ? { ...existingRaw }
+      : {};
+
+    const nextKyc: Record<string, unknown> = {
+      ...baseKyc,
+      status:
+        typeof baseKyc.status === 'string' && baseKyc.status
+          ? baseKyc.status
+          : 'unverified',
+      locked: blocked ? true : Boolean(existingKyc?.locked),
+      accountBlocked: blocked,
+      accountBlockedAt: blocked ? new Date().toLocaleString('lo-LA') : '',
+    };
+
+    await updateDoc(privateRef, {
+      kyc: stripUndefinedDeep(nextKyc),
+      updatedAt: serverTimestamp(),
+    });
+    await updateDoc(publicRef, {
+      updatedAt: serverTimestamp(),
+    }).catch(() => {});
+    return true;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, privatePath);
+    return false;
   }
 }
 
@@ -1278,7 +1376,7 @@ export function subscribeCloudRealtime(
           usedVoucherCodes: Array.isArray(d.usedVoucherCodes)
             ? (d.usedVoucherCodes.slice(0, 200) as string[])
             : undefined,
-          kyc: d.kyc && typeof d.kyc === 'object' ? (d.kyc as CustomerKycData) : undefined,
+          ...extractCloudKycAndBlock(d),
         });
       },
       (error) => {
@@ -1409,10 +1507,7 @@ export function subscribeCloudRealtime(
                     usedVoucherCodes: Array.isArray(d.usedVoucherCodes)
                       ? (d.usedVoucherCodes.slice(0, 200) as string[])
                       : undefined,
-                    kyc:
-                      d.kyc && typeof d.kyc === 'object'
-                        ? (d.kyc as CustomerKycData)
-                        : undefined,
+                    ...extractCloudKycAndBlock(d),
                   } as CustomerProfile;
                 }
               } catch {

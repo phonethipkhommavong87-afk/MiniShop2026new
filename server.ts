@@ -1360,7 +1360,8 @@ function isCustomerIdTaken(candidate: string): boolean {
   return false;
 }
 
-const BLOCKED_ACCOUNT_ERROR_LAO = 'ບັນຊີຖືກລະງັບ ກະລຸນາຕິດຕໍ່ແອັດມິນ';
+const BLOCKED_ACCOUNT_ERROR_LAO =
+  'ບັນຊີຂອງທ່ານຖືກບລັອກຊົ່ວຄາວ ບໍ່ສາມາດເຂົ້າສູ່ລະບົບໄດ້. ກະລຸນາຕິດຕໍ່ຫາຜູ້ພັດທະນາ ຫຼື ແອັດມິນ ເພື່ອຂໍປົດບລັອກບັນຊີຂອງທ່ານ. ຂໍຂອບໃຈ.';
 
 function generateServerCustomerId(): string {
   for (let i = 0; i < 120; i += 1) {
@@ -1773,6 +1774,7 @@ export function createApiApp(): express.Express {
       | 'shop_application_created'
       | 'shop_applications_updated'
       | 'customers_updated'
+      | 'customer_blocked'
       | 'customer_deleted'
       | 'orders_updated'
       | 'managed_admins_updated'
@@ -3124,7 +3126,15 @@ export function createApiApp(): express.Express {
       '0200000000';
 
     if (verifiedPhone && isPhoneBlocked(verifiedPhone)) {
-      res.status(403).json({ error: BLOCKED_ACCOUNT_ERROR_LAO });
+      res.setHeader(
+        'Set-Cookie',
+        buildCustomerCookieHeader('', 0, isSecureRequest(req))
+      );
+      res.status(403).json({
+        authenticated: false,
+        blocked: true,
+        error: BLOCKED_ACCOUNT_ERROR_LAO,
+      });
       return;
     }
 
@@ -3139,7 +3149,15 @@ export function createApiApp(): express.Express {
     }
 
     if (record && (record.blocked || isPhoneBlocked(record.phoneNormalized))) {
-      res.status(403).json({ error: BLOCKED_ACCOUNT_ERROR_LAO });
+      res.setHeader(
+        'Set-Cookie',
+        buildCustomerCookieHeader('', 0, isSecureRequest(req))
+      );
+      res.status(403).json({
+        authenticated: false,
+        blocked: true,
+        error: BLOCKED_ACCOUNT_ERROR_LAO,
+      });
       return;
     }
 
@@ -3383,7 +3401,13 @@ export function createApiApp(): express.Express {
     }
 
     if (isPhoneBlocked(phoneNormalized)) {
+      res.setHeader(
+        'Set-Cookie',
+        buildCustomerCookieHeader('', 0, isSecureRequest(req))
+      );
       res.status(403).json({
+        authenticated: false,
+        blocked: true,
         error: BLOCKED_ACCOUNT_ERROR_LAO,
       });
       return;
@@ -3393,7 +3417,13 @@ export function createApiApp(): express.Express {
 
     if (record) {
       if (record.blocked) {
+        res.setHeader(
+          'Set-Cookie',
+          buildCustomerCookieHeader('', 0, isSecureRequest(req))
+        );
         res.status(403).json({
+          authenticated: false,
+          blocked: true,
           error: BLOCKED_ACCOUNT_ERROR_LAO,
         });
         return;
@@ -4805,14 +4835,49 @@ export function createApiApp(): express.Express {
     }
 
     const customerId = sanitizeShortString(req.params.customerId, 64);
-    const record = persistentDb.customers[customerId];
+    const { blocked, phone, fullName, firebaseUid } = req.body as {
+      blocked?: unknown;
+      phone?: unknown;
+      fullName?: unknown;
+      firebaseUid?: unknown;
+    };
+    const nextBlocked = Boolean(blocked);
+    const incomingPhoneNorm = normalizePhoneDigits(sanitizeShortString(phone, 32));
+    let record: StoredCustomerRecord | undefined =
+      persistentDb.customers[customerId];
+    if (!record && incomingPhoneNorm) {
+      record = findCustomerByNormalizedPhone(incomingPhoneNorm) || undefined;
+    }
     if (!record) {
-      res.status(404).json({ error: 'ບໍ່ພົບບັນຊີລູກຄ້າ' });
-      return;
+      if (!incomingPhoneNorm) {
+        res.status(404).json({ error: 'ບໍ່ພົບບັນຊີລູກຄ້າ' });
+        return;
+      }
+      const nowStr = new Date().toLocaleString('lo-LA');
+      record = {
+        customerId,
+        firebaseUid: sanitizeShortString(firebaseUid, 128) || undefined,
+        fullName: sanitizeShortString(fullName, 120) || 'Mini Shop Member',
+        phone: incomingPhoneNorm,
+        phoneNormalized: incomingPhoneNorm,
+        passwordSalt: '',
+        passwordHashHex: '',
+        otpVerified: true,
+        termsAccepted: false,
+        registeredAt: nowStr,
+        addresses: [],
+        bankAccounts: [],
+        accountState: {
+          cart: [],
+          welcomeCouponClaimed: false,
+          language: 'lo',
+          notifications: [],
+        },
+        updatedAt: Date.now(),
+      };
+      persistentDb.customers[customerId] = record;
     }
 
-    const { blocked } = req.body as { blocked?: unknown };
-    const nextBlocked = Boolean(blocked);
     record.blocked = nextBlocked;
     record.blockedAt = nextBlocked ? new Date().toLocaleString('lo-LA') : undefined;
     record.updatedAt = Date.now();
@@ -4835,7 +4900,11 @@ export function createApiApp(): express.Express {
     }
 
     savePersistentDb();
-    broadcastRealtimeEvent('customers_updated', { customerId });
+    broadcastRealtimeEvent('customer_blocked', {
+      customerId: record.customerId,
+      blocked: nextBlocked,
+    });
+    broadcastRealtimeEvent('customers_updated', { customerId: record.customerId });
     res.json({ ok: true, profile: toPublicCustomerProfile(record) });
   });
 
@@ -4906,6 +4975,21 @@ export function createApiApp(): express.Express {
     const now = Date.now();
     const detectedDevice = detectDeviceFromUserAgent(req.headers['user-agent']);
     const record = persistentDb.customers[customerId];
+    if (
+      (record && (record.blocked || isPhoneBlocked(record.phoneNormalized))) ||
+      (customerSession.phoneNormalized && isPhoneBlocked(customerSession.phoneNormalized))
+    ) {
+      res.setHeader(
+        'Set-Cookie',
+        buildCustomerCookieHeader('', 0, isSecureRequest(req))
+      );
+      res.status(403).json({
+        ok: false,
+        blocked: true,
+        error: BLOCKED_ACCOUNT_ERROR_LAO,
+      });
+      return;
+    }
     if (!record) {
       res.json({ ok: true, lastActiveAt: now, lastDevice: detectedDevice, isOnline: true });
       return;
@@ -5026,6 +5110,10 @@ export function createApiApp(): express.Express {
           }
         }
         affected += 1;
+        broadcastRealtimeEvent('customer_blocked', {
+          customerId: record.customerId,
+          blocked: nextBlocked,
+        });
       }
       savePersistentDb();
       broadcastRealtimeEvent('customers_updated');
