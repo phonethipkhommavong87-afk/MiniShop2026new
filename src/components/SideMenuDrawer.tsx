@@ -560,7 +560,7 @@ export const SideMenuDrawer: React.FC<SideMenuDrawerProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-start bg-[#062244]/55 md:backdrop-blur-sm touch-none"
+      className="fixed inset-0 z-50 flex justify-start bg-[#062244]/55 md:backdrop-blur-sm overscroll-contain"
       role="dialog"
       aria-modal="true"
       aria-label={t.menuDrawerTitle}
@@ -569,7 +569,7 @@ export const SideMenuDrawer: React.FC<SideMenuDrawerProps> = ({
       <aside
         data-side-drawer="true"
         onClick={(e) => e.stopPropagation()}
-        className="animate-drawer-slide relative w-[78vw] min-w-[292px] max-w-[368px] h-full rounded-r-[28px] bg-gradient-to-br from-white/97 via-[#EAF5FF]/96 to-[#D4E8FF]/95 md:from-white/95 md:via-[#EAF5FF]/92 md:to-[#D4E8FF]/90 backdrop-blur-md md:backdrop-blur-2xl border-r-[1.5px] border-white/85 shadow-[16px_0_48px_-8px_rgba(4,28,62,0.48),inset_0_1px_1px_rgba(255,255,255,0.95)] flex flex-col justify-between overflow-hidden touch-auto"
+        className="animate-drawer-slide relative w-[84vw] max-w-[348px] h-[100dvh] max-h-[100dvh] rounded-r-[28px] bg-gradient-to-br from-white/97 via-[#EAF5FF]/96 to-[#D4E8FF]/95 md:from-white/95 md:via-[#EAF5FF]/92 md:to-[#D4E8FF]/90 backdrop-blur-md md:backdrop-blur-2xl border-r-[1.5px] border-white/85 shadow-[16px_0_48px_-8px_rgba(4,28,62,0.48),inset_0_1px_1px_rgba(255,255,255,0.95)] flex flex-col justify-between overflow-hidden touch-pan-y"
       >
         {/* Ambient Glassmorphism Organic Glows & Flowing Curved Lines Background */}
         <div
@@ -641,7 +641,7 @@ export const SideMenuDrawer: React.FC<SideMenuDrawerProps> = ({
         </div>
 
         {/* Scrollable Glass Content */}
-        <div className="relative z-10 flex-1 overflow-y-auto overscroll-contain">
+        <div className="relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y">
           {/* Top Header Bar */}
           <div className="px-4 pt-4 pb-3.5 bg-gradient-to-r from-white/92 via-[#E9F5FF]/90 to-[#CBE4FF]/88 md:from-white/75 md:via-[#E9F5FF]/70 md:to-[#CBE4FF]/70 backdrop-blur-sm md:backdrop-blur-xl border-b border-white/75 flex items-center justify-between gap-2 sticky top-0 z-20">
             <p className="font-display text-base sm:text-[17px] font-extrabold text-[#0A2540] tracking-tight truncate">

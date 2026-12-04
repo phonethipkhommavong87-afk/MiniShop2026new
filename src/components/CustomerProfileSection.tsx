@@ -555,7 +555,7 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
       {/* Large Square Avatar Viewer Modal with 2 Clean Choices: Change Photo & Change Frame */}
       {showLargeAvatar && currentCustomer && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0C4A6E]/65 backdrop-blur-xs p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0C4A6E]/65 backdrop-blur-xs p-3.5 sm:p-5 overflow-y-auto overscroll-contain"
           role="dialog"
           aria-modal="true"
           aria-label={t.largeAvatarTitle}
@@ -563,9 +563,9 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md bg-white border border-sky-200 rounded-3xl shadow-2xl overflow-hidden"
+            className="w-full max-w-md bg-white border border-sky-200 rounded-3xl shadow-2xl overflow-hidden max-h-[calc(100dvh-1.75rem)] sm:max-h-[90dvh] flex flex-col my-auto"
           >
-            <div className="px-5 py-3.5 border-b border-sky-100 flex items-center justify-between gap-3 bg-[#F6FBFE]">
+            <div className="px-5 py-3.5 border-b border-sky-100 flex items-center justify-between gap-3 bg-[#F6FBFE] shrink-0">
               <h3 className="font-display text-base font-bold text-sky-950 truncate">
                 {t.largeAvatarTitle}
               </h3>
@@ -576,7 +576,7 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
               />
             </div>
 
-            <div className="p-5 space-y-4">
+            <div className="p-5 space-y-4 flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y">
               <div
                 style={
                   currentCustomer.avatarFrameColor &&
@@ -654,7 +654,7 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
       {/* Unified "ແກ້ໄຂໂປຣໄຟລ໌" Modal (Name, Phone, Avatar, Frame, Address, Wallet) */}
       {showEditProfileModal && currentCustomer && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0C4A6E]/60 backdrop-blur-xs p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0C4A6E]/60 backdrop-blur-xs p-3.5 sm:p-5 overflow-y-auto overscroll-contain"
           role="dialog"
           aria-modal="true"
           aria-label="ແກ້ໄຂໂປຣໄຟລ໌"
@@ -666,7 +666,7 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
               editProfileTab === 'address' || editProfileTab === 'wallet'
                 ? 'max-w-xl'
                 : 'max-w-md'
-            } bg-white border border-sky-200 rounded-3xl shadow-2xl overflow-hidden max-h-[92vh] flex flex-col transition-all`}
+            } bg-white border border-sky-200 rounded-3xl shadow-2xl overflow-hidden max-h-[calc(100dvh-1.75rem)] sm:max-h-[92dvh] flex flex-col my-auto transition-all`}
           >
             <div className="px-5 py-4 border-b border-sky-100 flex items-center justify-between gap-3 bg-[#F6FBFE] shrink-0">
               <div className="min-w-0">

@@ -93,7 +93,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-3 sm:p-4 overflow-y-auto"
+      className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-3.5 sm:p-5 overflow-y-auto overscroll-contain"
       role="dialog"
       aria-modal="true"
       aria-labelledby="admin-login-title"
@@ -101,11 +101,11 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md bg-white border border-sky-200 rounded-3xl shadow-2xl overflow-hidden my-auto"
+        className="w-full max-w-md bg-white border border-sky-200 rounded-3xl shadow-2xl overflow-hidden max-h-[calc(100dvh-1.75rem)] sm:max-h-[90dvh] flex flex-col my-auto"
       >
         {/* Header */}
         <div
-          className={`px-6 py-5 text-white flex items-center justify-between gap-3 transition-colors ${
+          className={`px-5 sm:px-6 py-4 sm:py-5 text-white flex items-center justify-between gap-3 transition-colors shrink-0 ${
             isShopOwnerMode
               ? 'bg-gradient-to-r from-[#92400E] via-[#B45309] to-[#D97706]'
               : 'bg-gradient-to-r from-[#0C4A6E] via-[#0369A1] to-[#0284C7]'
@@ -142,8 +142,9 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
           </button>
         </div>
 
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y">
         {/* 2 Clear Mode Selector Buttons BEFORE Login Inputs */}
-        <div className="px-6 pt-5 pb-2">
+        <div className="px-5 sm:px-6 pt-5 pb-2">
           <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wide mb-2">
             ເລືອກປະເພດການເຂົ້າສູ່ລະບົບຫຼັງບ້ານ
           </p>
@@ -303,6 +304,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
             ລະບົບກວດສອບສິດຕາມຕຳແໜ່ງທີ່ເລືອກອັດຕະໂນມັດ · ຈື່ສະຖານະການເຂົ້າລະບົບ 7 ວັນ
           </p>
         </form>
+        </div>
       </div>
     </div>
   );

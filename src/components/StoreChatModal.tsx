@@ -268,10 +268,15 @@ export const StoreChatModal: React.FC<StoreChatModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-      <div className="bg-white rounded-3xl border border-sky-200 w-full max-w-lg shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={store.name}
+      className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-3.5 sm:p-5 overflow-y-auto overscroll-contain"
+    >
+      <div className="bg-white rounded-3xl border border-sky-200 w-full max-w-lg shadow-2xl overflow-hidden flex flex-col max-h-[calc(100dvh-1.75rem)] sm:max-h-[90dvh] my-auto">
         {/* Header */}
-        <div className="px-4 py-3.5 bg-gradient-to-r from-[#0284C7] to-[#38BDF8] text-white flex items-center justify-between gap-2">
+        <div className="px-4 py-3.5 bg-gradient-to-r from-[#0284C7] to-[#38BDF8] text-white flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <StoreLogoAvatar store={store} size="sm" />
             <div className="min-w-0">
@@ -484,8 +489,12 @@ export const StoreChatModal: React.FC<StoreChatModalProps> = ({
 
       {/* Close Confirmation */}
       {showCloseConfirm && (
-        <div className="fixed inset-0 z-60 bg-slate-900/50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-sky-200 max-w-xs w-full p-5 space-y-4 shadow-xl">
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-60 bg-slate-900/50 flex items-center justify-center p-3.5 sm:p-5 overflow-y-auto overscroll-contain"
+        >
+          <div className="bg-white rounded-2xl border border-sky-200 max-w-xs w-full p-5 space-y-4 shadow-xl max-h-[calc(100dvh-1.75rem)] overflow-y-auto my-auto">
             <h4 className="font-display font-bold text-slate-900">
               ຢືນຢັນການປິດແຊັດຮ້ານຄ້າ?
             </h4>
@@ -514,8 +523,12 @@ export const StoreChatModal: React.FC<StoreChatModalProps> = ({
 
       {/* Rating Modal */}
       {showRatingModal && (
-        <div className="fixed inset-0 z-60 bg-slate-900/55 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-sky-200 max-w-sm w-full p-5 space-y-4 shadow-xl">
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-60 bg-slate-900/55 flex items-center justify-center p-3.5 sm:p-5 overflow-y-auto overscroll-contain"
+        >
+          <div className="bg-white rounded-2xl border border-sky-200 max-w-sm w-full p-5 space-y-4 shadow-xl max-h-[calc(100dvh-1.75rem)] overflow-y-auto my-auto">
             {ratingDone ? (
               <div className="py-4 text-center space-y-2">
                 <CheckCircle2 className="w-10 h-10 text-emerald-500 mx-auto" />

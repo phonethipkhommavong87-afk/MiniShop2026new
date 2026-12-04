@@ -243,7 +243,7 @@ export const SplashAdModal: React.FC<SplashAdModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0A2540]/65 backdrop-blur-sm p-3 sm:p-5 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0A2540]/65 backdrop-blur-sm p-3.5 sm:p-5 overflow-y-auto overscroll-contain"
       role="dialog"
       aria-modal="true"
       aria-label="ໂຄສະນາໂປຣໂມຊັນພິເສດ Mini Shop"
@@ -251,10 +251,10 @@ export const SplashAdModal: React.FC<SplashAdModalProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-4xl rounded-3xl bg-white border border-sky-200 shadow-2xl overflow-hidden my-auto"
+        className="w-full max-w-4xl rounded-3xl bg-white border border-sky-200 shadow-2xl overflow-hidden max-h-[calc(100dvh-1.75rem)] sm:max-h-[90dvh] flex flex-col my-auto"
       >
         {/* Top Header */}
-        <div className="px-4 sm:px-6 py-3.5 bg-gradient-to-r from-[#0A2540] via-[#0369A1] to-[#0284C7] text-white flex flex-wrap items-center justify-between gap-2.5">
+        <div className="px-4 sm:px-6 py-3.5 bg-gradient-to-r from-[#0A2540] via-[#0369A1] to-[#0284C7] text-white flex flex-wrap items-center justify-between gap-2.5 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <img
               src={STORE_LOGO_URL}
@@ -291,7 +291,7 @@ export const SplashAdModal: React.FC<SplashAdModalProps> = ({
         </div>
 
         {/* 3 Promotional Ad Images Grid */}
-        <div className="p-4 sm:p-6 bg-gradient-to-b from-sky-50/70 to-white space-y-4">
+        <div className="p-4 sm:p-6 bg-gradient-to-b from-sky-50/70 to-white space-y-4 flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             {visibleThreeAds.map((item, idx) => (
               <button

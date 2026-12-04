@@ -1198,8 +1198,12 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
 
       {/* Close Chat Confirmation Dialog */}
       {showCloseConfirm && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl border border-sky-200 max-w-sm w-full p-6 space-y-4 shadow-2xl">
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-3.5 sm:p-5 overflow-y-auto overscroll-contain"
+        >
+          <div className="bg-white rounded-3xl border border-sky-200 max-w-sm w-full p-5 sm:p-6 space-y-4 shadow-2xl max-h-[calc(100dvh-1.75rem)] overflow-y-auto my-auto">
             <h3 className="font-display text-lg font-bold text-slate-900">
               ຢືນຢັນການປິດແຊັດ?
             </h3>
@@ -1228,8 +1232,12 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
 
       {/* 1–5 Star Service Rating Modal */}
       {showRatingModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl border border-sky-200 max-w-md w-full p-6 space-y-5 shadow-2xl">
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-3.5 sm:p-5 overflow-y-auto overscroll-contain"
+        >
+          <div className="bg-white rounded-3xl border border-sky-200 max-w-md w-full p-5 sm:p-6 space-y-5 shadow-2xl max-h-[calc(100dvh-1.75rem)] overflow-y-auto my-auto">
             {ratingSubmitted ? (
               <div className="py-6 text-center space-y-2">
                 <CheckCircle2 className="w-12 h-12 text-emerald-500 mx-auto" />

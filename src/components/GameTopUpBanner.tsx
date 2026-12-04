@@ -1492,7 +1492,7 @@ export const GameTopUpComingSoonView: React.FC<GameTopUpComingSoonViewProps> = (
 
         return (
           <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 backdrop-blur-sm p-3 sm:p-4 overflow-y-auto"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 backdrop-blur-sm p-3.5 sm:p-5 overflow-y-auto overscroll-contain"
             role="dialog"
             aria-modal="true"
             aria-label="ລະບົບຊຳລະເງິນເຕີມເກມ"
@@ -1500,10 +1500,10 @@ export const GameTopUpComingSoonView: React.FC<GameTopUpComingSoonViewProps> = (
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-lg rounded-3xl bg-white border border-sky-200 shadow-2xl overflow-hidden my-auto"
+              className="w-full max-w-lg rounded-3xl bg-white border border-sky-200 shadow-2xl overflow-hidden max-h-[calc(100dvh-1.75rem)] sm:max-h-[90dvh] flex flex-col my-auto"
             >
               {/* Modal Header */}
-              <div className="px-5 py-4 bg-gradient-to-r from-[#0A2540] via-[#1E3A8A] to-[#0284C7] text-white flex items-center justify-between gap-3">
+              <div className="px-5 py-4 bg-gradient-to-r from-[#0A2540] via-[#1E3A8A] to-[#0284C7] text-white flex items-center justify-between gap-3 shrink-0">
                 <div className="min-w-0">
                   <p className="text-[11px] font-bold text-cyan-200">
                     ລະບົບຊຳລະເງິນຮ້ານເຕີມເກມ (ແຍກສະເພາະ)
@@ -1522,7 +1522,7 @@ export const GameTopUpComingSoonView: React.FC<GameTopUpComingSoonViewProps> = (
               </div>
 
               {/* Step Indicator */}
-              <div className="px-5 py-2.5 bg-sky-50 border-b border-sky-100 flex items-center justify-between text-xs font-bold">
+              <div className="px-5 py-2.5 bg-sky-50 border-b border-sky-100 flex items-center justify-between text-xs font-bold shrink-0">
                 <span className={payStep === 1 ? 'text-sky-700' : 'text-emerald-700'}>
                   1. ປ້ອນຂໍ້ມູນໄອດີເກມ
                 </span>
@@ -1544,6 +1544,7 @@ export const GameTopUpComingSoonView: React.FC<GameTopUpComingSoonViewProps> = (
                 </span>
               </div>
 
+              <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y">
               {/* STEP 1: Custom Required Fields */}
               {payStep === 1 && (
                 <form onSubmit={handleValidateStep1} noValidate className="p-5 space-y-4">
@@ -1749,6 +1750,7 @@ export const GameTopUpComingSoonView: React.FC<GameTopUpComingSoonViewProps> = (
                   </button>
                 </div>
               )}
+              </div>
             </div>
           </div>
         );

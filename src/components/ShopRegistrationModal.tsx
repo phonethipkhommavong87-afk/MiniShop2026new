@@ -478,12 +478,12 @@ export const ShopRegistrationModal: React.FC<ShopRegistrationModalProps> = ({
   return (
     <>
       <div
-        className="fixed inset-0 z-50 flex items-center justify-center bg-[#0C4A6E]/65 backdrop-blur-xs p-3 sm:p-5"
+        className="fixed inset-0 z-50 flex items-center justify-center bg-[#0C4A6E]/65 backdrop-blur-xs p-3.5 sm:p-5 overflow-y-auto overscroll-contain"
         role="dialog"
         aria-modal="true"
         aria-label="ສະໝັກຮ້ານຄ້າ"
       >
-        <div className="w-full max-w-3xl bg-white border border-sky-200 rounded-3xl shadow-2xl overflow-hidden max-h-[94vh] flex flex-col">
+        <div className="w-full max-w-3xl bg-white border border-sky-200 rounded-3xl shadow-2xl overflow-hidden max-h-[calc(100dvh-1.75rem)] sm:max-h-[92dvh] flex flex-col my-auto">
           {/* Header */}
           <div className="px-5 py-4 bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#2563EB] text-white flex items-center justify-between gap-3 shrink-0">
             <div className="flex items-center gap-3 min-w-0">

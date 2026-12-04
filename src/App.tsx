@@ -5327,6 +5327,7 @@ export default function App() {
     Boolean(activeStoreChat) ||
     Boolean(receiptOrderId) ||
     isScanModalOpen ||
+    isShopRegistrationOpen ||
     showAuthGate ||
     showAdminLoginModal ||
     Boolean(pendingAdminApproval) ||
@@ -5345,47 +5346,32 @@ export default function App() {
     lockedScrollYRef.current = currentScrollY;
     isBodyLockedRef.current = true;
 
-    const prevBodyStyle = {
-      position: document.body.style.position,
-      top: document.body.style.top,
-      left: document.body.style.left,
-      right: document.body.style.right,
-      width: document.body.style.width,
-      overflow: document.body.style.overflow,
-      overscrollBehavior: document.body.style.overscrollBehavior,
-    };
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevBodyOverscroll = document.body.style.overscrollBehavior;
     const prevHtmlOverflow = document.documentElement.style.overflow;
     const viewWhenLocked = activeViewRef.current;
 
+    // Lock background page scroll WITHOUT setting document.body.style.position = 'fixed'
+    // (position:fixed on body breaks touch scrolling and clips/freezes modals on iOS & Android mobile browsers)
     document.documentElement.style.overflow = 'hidden';
-    document.body.style.position = 'fixed';
-    document.body.style.top = `-${currentScrollY}px`;
-    document.body.style.left = '0';
-    document.body.style.right = '0';
-    document.body.style.width = '100%';
     document.body.style.overflow = 'hidden';
-    document.body.style.overscrollBehavior = 'none';
+    document.body.style.overscrollBehavior = 'contain';
 
     return () => {
       document.documentElement.style.overflow = prevHtmlOverflow;
-      document.body.style.position = prevBodyStyle.position;
-      document.body.style.top = prevBodyStyle.top;
-      document.body.style.left = prevBodyStyle.left;
-      document.body.style.right = prevBodyStyle.right;
-      document.body.style.width = prevBodyStyle.width;
-      document.body.style.overflow = prevBodyStyle.overflow;
-      document.body.style.overscrollBehavior = prevBodyStyle.overscrollBehavior;
+      document.body.style.overflow = prevBodyOverflow;
+      document.body.style.overscrollBehavior = prevBodyOverscroll;
       isBodyLockedRef.current = false;
 
-      window.requestAnimationFrame(() => {
-        if (activeViewRef.current === viewWhenLocked) {
-          window.scrollTo(0, currentScrollY);
-        } else if (activeViewRef.current === 'home') {
-          window.scrollTo(0, homeScrollYRef.current);
-        } else {
-          window.scrollTo(0, 0);
-        }
-      });
+      if (activeViewRef.current !== viewWhenLocked) {
+        window.requestAnimationFrame(() => {
+          if (activeViewRef.current === 'home') {
+            window.scrollTo(0, homeScrollYRef.current);
+          } else {
+            window.scrollTo(0, 0);
+          }
+        });
+      }
     };
   }, [hasOpenOverlay]);
 

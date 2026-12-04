@@ -737,7 +737,8 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-40 w-full h-full overflow-y-auto overscroll-contain bg-transparent"
+      data-fullscreen-dialog="true"
+      className="fixed inset-0 z-40 w-full h-[100dvh] overflow-y-auto overscroll-contain touch-pan-y bg-transparent"
       role="dialog"
       aria-modal="true"
       aria-label={t.myCartTitle}

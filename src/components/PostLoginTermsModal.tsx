@@ -308,12 +308,12 @@ export const PostLoginTermsModal: React.FC<PostLoginTermsModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-3 sm:p-5 touch-none"
+      className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-3.5 sm:p-5 overflow-y-auto overscroll-contain"
       role="dialog"
       aria-modal="true"
       aria-labelledby="post-login-terms-title"
     >
-      <div className="w-full max-w-xl bg-white rounded-3xl shadow-2xl border border-sky-200 max-h-[92vh] flex flex-col overflow-hidden touch-auto">
+      <div className="w-full max-w-xl bg-white rounded-3xl shadow-2xl border border-sky-200 max-h-[calc(100dvh-1.75rem)] sm:max-h-[92dvh] flex flex-col overflow-hidden my-auto">
         {/* Header */}
         <div className="px-5 py-4 bg-gradient-to-r from-[#0284C7] via-[#0369A1] to-[#0C4A6E] text-white shrink-0">
           <div className="flex items-center gap-3">
@@ -335,7 +335,7 @@ export const PostLoginTermsModal: React.FC<PostLoginTermsModalProps> = ({
         </div>
 
         {/* Scrollable Terms Content */}
-        <div className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-5 space-y-3.5 bg-[#F8FCFF]">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y p-4 sm:p-5 space-y-3.5 bg-[#F8FCFF]">
           <div className="p-3.5 rounded-2xl bg-white border border-sky-200/80 shadow-2xs">
             <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">
               {content.intro}

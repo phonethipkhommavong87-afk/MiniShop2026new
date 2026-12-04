@@ -499,7 +499,7 @@ export const TopSearchBar: React.FC<TopSearchBarProps> = ({
         </form>
 
         {showDropdown && (
-          <div className="glass-panel absolute left-4 right-4 sm:left-6 sm:right-6 top-full mt-2 rounded-3xl shadow-[0_22px_50px_-14px_rgba(7,37,79,0.32)] overflow-hidden z-40 max-h-[75vh] overflow-y-auto">
+          <div className="glass-panel absolute inset-x-3 sm:inset-x-6 top-full mt-2 rounded-3xl shadow-[0_22px_50px_-14px_rgba(7,37,79,0.32)] z-40 max-h-[min(68dvh,calc(100dvh-9rem))] overflow-y-auto overscroll-contain touch-pan-y">
             {/* Inline Auto-Complete Quick Accept Bar */}
             {ghostRemainder && (
               <button

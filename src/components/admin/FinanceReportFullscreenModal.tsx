@@ -717,6 +717,7 @@ export const FinanceReportFullscreenModal: React.FC<
 
   return (
     <div
+      data-fullscreen-dialog="true"
       className="fixed inset-0 z-[90] bg-white flex flex-col overflow-hidden"
       role="dialog"
       aria-modal="true"

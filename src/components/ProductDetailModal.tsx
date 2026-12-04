@@ -495,7 +495,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0C4A6E]/40 backdrop-blur-xs p-2.5 sm:p-4 touch-none"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0C4A6E]/40 backdrop-blur-xs p-3 sm:p-5 overflow-y-auto overscroll-contain"
       role="dialog"
       aria-modal="true"
       aria-labelledby="pdp-title"
@@ -503,7 +503,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-5xl xl:max-w-6xl bg-white border border-sky-100 rounded-3xl shadow-2xl overflow-hidden max-h-[94vh] flex flex-col touch-auto"
+        className="w-full max-w-5xl xl:max-w-6xl bg-white border border-sky-100 rounded-3xl shadow-2xl overflow-hidden max-h-[calc(100dvh-1.75rem)] sm:max-h-[92dvh] flex flex-col my-auto"
       >
         {/* Top Navigation Bar with BOTH Back 1 Step & Go Home */}
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-6 py-3 border-b border-sky-100 bg-gradient-to-r from-sky-50/70 via-white to-cyan-50/40 shrink-0">
@@ -533,7 +533,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
               setSimilarCount((prev) => prev + 8);
             }
           }}
-          className="flex-1 overflow-y-auto overscroll-contain"
+          className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y"
         >
           <div className="grid grid-cols-1 lg:grid-cols-12">
             {/* Left Media Preview + Side-by-Side AI Product Review Video */}

@@ -676,3 +676,65 @@ html[data-theme="dark"] video {
   opacity: 1;
 }
 
+/* -------------------------------------------------------------------------- */
+/* Mobile Responsive Modal / Pop-up / Dropdown Centering & Scroll Safety Net  */
+/* -------------------------------------------------------------------------- */
+
+.overflow-y-auto {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+}
+
+@media (max-width: 767px) {
+  /* Centered overlays (both frontend & admin): always fit dynamic mobile viewport (dvh), keep safe edge spacing, and allow vertical scroll */
+  [role="dialog"].fixed.inset-0:not([data-fullscreen-dialog="true"]):not(:has([data-side-drawer="true"])),
+  .fixed.inset-0.flex.items-center.justify-center:not([data-fullscreen-dialog="true"]):not([aria-hidden="true"]):not(:has([data-side-drawer="true"])) {
+    height: 100dvh;
+    max-height: 100dvh;
+    padding: max(0.875rem, env(safe-area-inset-top)) max(0.875rem, env(safe-area-inset-right)) max(0.875rem, env(safe-area-inset-bottom)) max(0.875rem, env(safe-area-inset-left)) !important;
+    overflow-y: auto !important;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y !important;
+  }
+
+  /* Dialog cards inside centered overlays: centered with safe margin and bounded max-height so top/bottom never clip */
+  [role="dialog"].fixed.inset-0:not([data-fullscreen-dialog="true"]):not(:has([data-side-drawer="true"])) > div,
+  .fixed.inset-0.flex.items-center.justify-center:not([data-fullscreen-dialog="true"]):not([aria-hidden="true"]):not(:has([data-side-drawer="true"])) > div {
+    max-width: calc(100vw - 1.75rem);
+    max-height: calc(100dvh - 1.75rem);
+    margin-top: auto;
+    margin-bottom: auto;
+  }
+
+  /* Ensure flex children inside bounded modal cards can shrink and scroll smoothly on iOS/Android */
+  [role="dialog"].fixed.inset-0:not([data-fullscreen-dialog="true"]) .overflow-y-auto,
+  .fixed.inset-0.flex.items-center.justify-center:not([data-fullscreen-dialog="true"]) .overflow-y-auto {
+    min-height: 0;
+    touch-action: pan-y;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* Side drawer overlay: respect dynamic viewport height so bottom menu items are never hidden behind browser bars */
+  [role="dialog"].fixed.inset-0:has([data-side-drawer="true"]) {
+    height: 100dvh;
+    max-height: 100dvh;
+    touch-action: pan-y !important;
+  }
+
+  [data-side-drawer="true"] {
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+    max-width: calc(100vw - 2.25rem) !important;
+  }
+
+  /* Full-screen drawers (Cart/Checkout, Finance Report): use dynamic viewport height with smooth native scroll */
+  [role="dialog"].fixed.inset-0[data-fullscreen-dialog="true"] {
+    height: 100dvh;
+    max-height: 100dvh;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+  }
+}
+
+

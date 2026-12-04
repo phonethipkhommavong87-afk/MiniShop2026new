@@ -487,13 +487,13 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0C4A6E]/45 backdrop-blur-xs p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0C4A6E]/45 backdrop-blur-xs p-3.5 sm:p-5 overflow-y-auto overscroll-contain"
       role="dialog"
       aria-modal="true"
       aria-label="Mini Shop Auth"
     >
-      <div className="w-full max-w-md bg-white border border-sky-200 rounded-3xl shadow-2xl overflow-hidden max-h-[92dvh] flex flex-col">
-        <div className="px-6 py-5 bg-gradient-to-br from-[#EAF6FD] to-white border-b border-sky-100 flex items-center justify-between shrink-0">
+      <div className="w-full max-w-md bg-white border border-sky-200 rounded-3xl shadow-2xl overflow-hidden max-h-[calc(100dvh-1.75rem)] sm:max-h-[90dvh] flex flex-col my-auto">
+        <div className="px-5 sm:px-6 py-4 sm:py-5 bg-gradient-to-br from-[#EAF6FD] to-white border-b border-sky-100 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3">
             <img
               src={STORE_LOGO_URL}
@@ -527,7 +527,7 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
           </button>
         </div>
 
-        <div className="p-6 overflow-y-auto">
+        <div className="p-5 sm:p-6 flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y">
           {blockedNotice && (
             <div
               role="alert"
