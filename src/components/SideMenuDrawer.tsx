@@ -61,10 +61,12 @@ const IconMedallion: React.FC<{
 
   return (
     <span
+      data-icon-medallion="true"
       className={`relative w-10 h-10 ${radiusClass} border md:backdrop-blur-md flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-[1.07] ${monochromeStyle}`}
     >
       {/* Top glossy glass reflection */}
       <span
+        data-medallion-gloss="true"
         aria-hidden="true"
         className="pointer-events-none absolute inset-x-1.5 top-0.5 h-3 rounded-full bg-gradient-to-b from-white/90 to-transparent"
       />

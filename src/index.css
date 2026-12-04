@@ -468,29 +468,56 @@ html[data-theme="dark"] aside[data-side-drawer="true"] .bg-clip-text.text-transp
   color: #7dd3fc !important;
 }
 
-/* Side Navigation Drawer Icons: flip pure-black icons to bright white in Dark Mode only */
-html[data-theme="dark"] aside[data-side-drawer="true"] svg {
+/* Side Navigation Drawer Icons & Medallions (Dark Mode only — Light Mode unchanged) */
+html[data-theme="dark"] aside[data-side-drawer="true"] [data-icon-medallion="true"] {
+  background: linear-gradient(145deg, #1d2f4d 0%, #0f1b30 100%) !important;
+  border-color: rgba(148, 163, 184, 0.36) !important;
+  box-shadow:
+    0 6px 16px -4px rgba(0, 0, 0, 0.52),
+    inset 0 1px 1px rgba(255, 255, 255, 0.14) !important;
+}
+
+html[data-theme="dark"] aside[data-side-drawer="true"] [data-medallion-gloss="true"] {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, transparent 100%) !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+
+html[data-theme="dark"] aside[data-side-drawer="true"] [data-icon-medallion="true"] svg {
   color: #f8fafc !important;
 }
 
-html[data-theme="dark"] aside[data-side-drawer="true"] svg [fill="#0F172A"],
-html[data-theme="dark"] aside[data-side-drawer="true"] svg [fill="#020617"],
-html[data-theme="dark"] aside[data-side-drawer="true"] svg [fill="#1E293B"],
-html[data-theme="dark"] aside[data-side-drawer="true"] .fill-slate-950 {
+html[data-theme="dark"] aside[data-side-drawer="true"] [data-icon-medallion="true"] svg stop[stop-color="#64748B"],
+html[data-theme="dark"] aside[data-side-drawer="true"] [data-icon-medallion="true"] svg stop[stop-color="#475569"],
+html[data-theme="dark"] aside[data-side-drawer="true"] [data-icon-medallion="true"] svg stop[stop-color="#334155"],
+html[data-theme="dark"] aside[data-side-drawer="true"] [data-icon-medallion="true"] svg stop[stop-color="#1E293B"],
+html[data-theme="dark"] aside[data-side-drawer="true"] [data-icon-medallion="true"] svg stop[stop-color="#0F172A"],
+html[data-theme="dark"] aside[data-side-drawer="true"] [data-icon-medallion="true"] svg stop[stop-color="#020617"] {
+  stop-color: #f8fafc !important;
+}
+
+html[data-theme="dark"] aside[data-side-drawer="true"] [data-icon-medallion="true"] svg [fill="#475569"],
+html[data-theme="dark"] aside[data-side-drawer="true"] [data-icon-medallion="true"] svg [fill="#334155"],
+html[data-theme="dark"] aside[data-side-drawer="true"] [data-icon-medallion="true"] svg [fill="#1E293B"],
+html[data-theme="dark"] aside[data-side-drawer="true"] [data-icon-medallion="true"] svg [fill="#0F172A"],
+html[data-theme="dark"] aside[data-side-drawer="true"] [data-icon-medallion="true"] svg [fill="#020617"],
+html[data-theme="dark"] aside[data-side-drawer="true"] [data-icon-medallion="true"] .fill-slate-950 {
   fill: #f8fafc !important;
 }
 
-html[data-theme="dark"] aside[data-side-drawer="true"] svg [stroke="#0F172A"],
-html[data-theme="dark"] aside[data-side-drawer="true"] svg [stroke="#020617"],
-html[data-theme="dark"] aside[data-side-drawer="true"] svg [stroke="#1E293B"] {
+html[data-theme="dark"] aside[data-side-drawer="true"] [data-icon-medallion="true"] svg [stroke="#334155"],
+html[data-theme="dark"] aside[data-side-drawer="true"] [data-icon-medallion="true"] svg [stroke="#1E293B"],
+html[data-theme="dark"] aside[data-side-drawer="true"] [data-icon-medallion="true"] svg [stroke="#0F172A"],
+html[data-theme="dark"] aside[data-side-drawer="true"] [data-icon-medallion="true"] svg [stroke="#020617"] {
   stroke: #f8fafc !important;
 }
 
-html[data-theme="dark"] aside[data-side-drawer="true"] svg [stroke="#FFFFFF"] {
+html[data-theme="dark"] aside[data-side-drawer="true"] [data-icon-medallion="true"] svg [stroke="#FFFFFF"] {
   stroke: #0f172a !important;
 }
 
-html[data-theme="dark"] aside[data-side-drawer="true"] svg [fill="#FFFFFF"] {
+html[data-theme="dark"] aside[data-side-drawer="true"] [data-icon-medallion="true"] svg [fill="#FFFFFF"],
+html[data-theme="dark"] aside[data-side-drawer="true"] [data-icon-medallion="true"] svg [fill="#E2E8F0"] {
   fill: #0f172a !important;
 }
 
@@ -536,8 +563,11 @@ html[data-theme="dark"] .bg-\[\#F6FBFE\],
 html[data-theme="dark"] .bg-\[\#FAFDFF\],
 html[data-theme="dark"] .bg-\[\#F8FBFE\] {
   background-color: #132038 !important;
-  border-color: rgba(148, 163, 184, 0.28) !important;
+  border-color: rgba(148, 163, 184, 0.30) !important;
   color: #f1f5f9;
+  box-shadow:
+    0 8px 20px -10px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
 }
 
 /* Level 2 Subtle Nested Containers (including all opacity variants like /90, /80, /70, /60) */
@@ -644,6 +674,9 @@ html[data-theme="dark"] [class*="from-slate-50/"] {
   background: linear-gradient(155deg, #101d34 0%, #172744 100%) !important;
   border-color: rgba(148, 163, 184, 0.32) !important;
   color: #f1f5f9;
+  box-shadow:
+    0 8px 20px -10px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
 }
 
 /* Prevent Hover States from Flashing Bright White in Dark Mode */
