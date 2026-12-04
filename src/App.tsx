@@ -215,6 +215,7 @@ import { AmbientGlassBackground } from './components/AmbientGlassBackground';
 import { ProductColorFiltersSvg } from './components/ProductColorFiltersSvg';
 import { SplashAdModal } from './components/SplashAdModal';
 import { MiniShopPreloader } from './components/MiniShopPreloader';
+import { FloatingBottomNav, FloatingNavTab } from './components/FloatingBottomNav';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { FlyToCartOverlay, FlyingCartItem } from './components/FlyToCartOverlay';
 import { StoreReceiptModal } from './components/StoreReceiptModal';
@@ -595,7 +596,6 @@ export default function App() {
   }>({ active: false, fading: false, runId: 0 });
   const pageLoaderFadeTimerRef = useRef<number | null>(null);
   const pageLoaderHideTimerRef = useRef<number | null>(null);
-  const prevScreenRouteKeyRef = useRef<string | null>(null);
 
   const clearPageLoaderTimers = useCallback(() => {
     if (pageLoaderFadeTimerRef.current !== null) {
@@ -1946,33 +1946,6 @@ export default function App() {
       window.clearTimeout(maxVisibleTimer);
     };
   }, [isRestoringSession]);
-
-  // Run Mini Shop preloader animation on every page/view transition across the entire site
-  const currentScreenRouteKey = !currentCustomer
-    ? adminSession.authenticated && activeView === 'admin'
-      ? 'direct-admin'
-      : 'unauth-gate'
-    : `app:${activeView}`;
-
-  useEffect(() => {
-    if (showBootSplash || (!currentCustomer && isRestoringSession)) {
-      return;
-    }
-    if (prevScreenRouteKeyRef.current === null) {
-      prevScreenRouteKeyRef.current = currentScreenRouteKey;
-      return;
-    }
-    if (prevScreenRouteKeyRef.current !== currentScreenRouteKey) {
-      prevScreenRouteKeyRef.current = currentScreenRouteKey;
-      triggerPagePreloader(2250);
-    }
-  }, [
-    currentScreenRouteKey,
-    showBootSplash,
-    currentCustomer,
-    isRestoringSession,
-    triggerPagePreloader,
-  ]);
 
   // Shared Store Link (/store/:storeId) enforcement & auto-redirect after login/register (Item 2)
   useEffect(() => {
@@ -8640,7 +8613,11 @@ export default function App() {
         </SafeSection>
       )}
 
-      <main className="relative flex-1 glass-surface-scope">
+      <main
+        className={`relative flex-1 glass-surface-scope ${
+          activeView !== 'admin' ? 'pb-24' : ''
+        }`}
+      >
         <SafeSection name={`MainView:${activeView}`} resetKey={activeView}>
         {activeView === 'home' && (
           <PostLoginHomeView
@@ -9532,10 +9509,70 @@ export default function App() {
         <FlyToCartOverlay items={flyingCartItems} />
       </SafeSection>
 
+      {/* Soft Light-Blue Floating Pill Bottom Navigation Bar (5 Tabs: Home, Search, Notifications, Chat, Profile) */}
+      {activeView !== 'admin' && !hasOpenOverlay && (
+        <FloatingBottomNav
+          activeTab={
+            activeView === 'categories'
+              ? 'search'
+              : activeView === 'notifications'
+              ? 'notifications'
+              : activeView === 'support'
+              ? 'chat'
+              : activeView === 'profile' ||
+                activeView === 'credit' ||
+                activeView === 'vouchers' ||
+                activeView === 'kyc' ||
+                activeView === 'settings' ||
+                activeView === 'wishlist'
+              ? 'profile'
+              : 'home'
+          }
+          language={language}
+          notificationCount={notificationBadgeCount}
+          onSelectTab={(tab: FloatingNavTab) => {
+            if (tab === 'home') {
+              navigateTo('home');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+              return;
+            }
+            if (tab === 'search') {
+              setCatalogStoreFilter(null);
+              if (window.location.pathname.startsWith('/store/')) {
+                window.history.replaceState({}, '', '/');
+              }
+              navigateTo('categories');
+              window.setTimeout(() => {
+                const searchInput = document.querySelector<HTMLInputElement>(
+                  'input[type="search"], input[aria-label*="search" i], input[placeholder*="ຄົ້ນຫາ"], input[placeholder*="ค้นหา"], input[placeholder*="Search"]'
+                );
+                if (searchInput) {
+                  searchInput.focus();
+                }
+              }, 80);
+              return;
+            }
+            if (tab === 'notifications') {
+              navigateTo('notifications');
+              return;
+            }
+            if (tab === 'chat') {
+              navigateTo('support');
+              return;
+            }
+            if (tab === 'profile') {
+              navigateTo('profile');
+            }
+          }}
+        />
+      )}
+
       {toastMessage && (
         <SwipeableToast
           onDismiss={() => setToastMessage(null)}
-          className="fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl bg-sky-950 text-white text-sm font-medium shadow-lg border border-sky-800 max-w-sm"
+          className={`fixed right-5 z-50 px-4 py-3 rounded-xl bg-sky-950 text-white text-sm font-medium shadow-lg border border-sky-800 max-w-sm ${
+            activeView !== 'admin' && !hasOpenOverlay ? 'bottom-28' : 'bottom-5'
+          }`}
         >
           {toastMessage}
         </SwipeableToast>
