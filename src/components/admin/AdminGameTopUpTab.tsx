@@ -1113,18 +1113,50 @@ export const AdminGameTopUpTab: React.FC<AdminGameTopUpTabProps> = ({
             </div>
 
             <div className="flex justify-end">
-              <button
-                type="submit"
-                disabled={isProcessingImg}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full btn-3d-blue text-white text-xs sm:text-sm font-extrabold disabled:opacity-50 cursor-pointer"
-              >
-                <Save className="w-4 h-4" />
-                <span>
-                  {editingShopId || isShopOwnerView
-                    ? 'ບັນທຶກຂໍ້ມູນຮ້ານເຕີມເກມ & ການຊຳລະ'
-                    : 'ສ້າງຮ້ານເຕີມເກມໃໝ່'}
-                </span>
-              </button>
+              {(() => {
+                const existingShop = editingShopId
+                  ? stores.find((s) => s.id === editingShopId)
+                  : undefined;
+                const isShopDirty = !existingShop
+                  ? Boolean(shopName.trim())
+                  : shopName.trim() !== existingShop.name.trim() ||
+                    shopCity.trim() !==
+                      (existingShop.city?.lo || 'ນະຄອນຫຼວງວຽງຈັນ').trim() ||
+                    shopLogoUrl.trim() !== (existingShop.logoUrl || '').trim() ||
+                    shopBannerUrl.trim() !== (existingShop.bannerUrl || '').trim() ||
+                    payBankName.trim() !==
+                      (existingShop.gamePaymentConfig?.bankName || 'BCEL One').trim() ||
+                    payAccountName.trim() !==
+                      (existingShop.gamePaymentConfig?.accountName || '').trim() ||
+                    payAccountNumber.trim() !==
+                      (existingShop.gamePaymentConfig?.accountNumber || '').trim() ||
+                    payQrUrl.trim() !==
+                      (existingShop.gamePaymentConfig?.qrCodeImageUrl || '').trim() ||
+                    String(payCountdownMinutes).trim() !==
+                      String(existingShop.gamePaymentConfig?.countdownMinutes || 15) ||
+                    JSON.stringify(payCustomFields) !==
+                      JSON.stringify(
+                        existingShop.gamePaymentConfig?.customFields &&
+                          existingShop.gamePaymentConfig.customFields.length > 0
+                          ? existingShop.gamePaymentConfig.customFields
+                          : DEFAULT_GAME_PAYMENT_FIELDS
+                      );
+                return (
+                  <button
+                    type="submit"
+                    data-save-guard="true"
+                    disabled={isProcessingImg || !isShopDirty}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full btn-3d-blue text-white text-xs sm:text-sm font-extrabold cursor-pointer transition-colors"
+                  >
+                    <Save className="w-4 h-4" />
+                    <span>
+                      {editingShopId || isShopOwnerView
+                        ? 'ບັນທຶກຂໍ້ມູນຮ້ານເຕີມເກມ & ການຊຳລະ'
+                        : 'ສ້າງຮ້ານເຕີມເກມໃໝ່'}
+                    </span>
+                  </button>
+                );
+              })()}
             </div>
           </form>
 
@@ -1644,14 +1676,60 @@ export const AdminGameTopUpTab: React.FC<AdminGameTopUpTabProps> = ({
             ))}
           </div>
 
-          <button
-            type="submit"
-            disabled={isProcessingImg}
-            className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full btn-3d-blue text-white text-xs sm:text-sm font-extrabold disabled:opacity-50 cursor-pointer"
-          >
-            <Save className="w-4 h-4" />
-            <span>{editingId ? 'ບັນທຶກການແກ້ໄຂ' : 'ເພີ່ມລາຍການເຕີມເກມ'}</span>
-          </button>
+          {(() => {
+            const origGame = editingId
+              ? gameTopUps.find((g) => g.id === editingId)
+              : undefined;
+            const origGradIdx = origGame
+              ? Math.max(
+                  0,
+                  GRADIENT_PRESETS.findIndex((p) => p.value === origGame.gradient)
+                )
+              : 0;
+            const isGameDirty = !origGame
+              ? Boolean(name.trim())
+              : name.trim() !== origGame.name.trim() ||
+                selectedStoreId !==
+                  (isShopOwnerView && scopedStoreId
+                    ? scopedStoreId
+                    : origGame.storeId || '') ||
+                currencyName.trim() !==
+                  (origGame.currencyName || 'ເພັດ / ຄູປອງ').trim() ||
+                logoUrl.trim() !== (origGame.logoUrl || '').trim() ||
+                bannerUrl.trim() !== (origGame.image || '').trim() ||
+                description.trim() !==
+                  (origGame.description || origGame.subtitle || '').trim() ||
+                regularPrice.trim() !==
+                  (typeof origGame.regularPrice === 'number' &&
+                  origGame.regularPrice > 0
+                    ? String(origGame.regularPrice)
+                    : '') ||
+                promoPrice.trim() !==
+                  (typeof origGame.promoPrice === 'number' &&
+                  origGame.promoPrice > 0
+                    ? String(origGame.promoPrice)
+                    : '') ||
+                stock.trim() !==
+                  (typeof origGame.stock === 'number'
+                    ? String(origGame.stock)
+                    : '100') ||
+                gradientIndex !== origGradIdx ||
+                JSON.stringify(packages) !==
+                  JSON.stringify(
+                    Array.isArray(origGame.packages) ? origGame.packages : []
+                  );
+            return (
+              <button
+                type="submit"
+                data-save-guard="true"
+                disabled={isProcessingImg || !isGameDirty}
+                className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full btn-3d-blue text-white text-xs sm:text-sm font-extrabold cursor-pointer transition-colors"
+              >
+                <Save className="w-4 h-4" />
+                <span>{editingId ? 'ບັນທຶກການແກ້ໄຂ' : 'ເພີ່ມລາຍການເຕີມເກມ'}</span>
+              </button>
+            );
+          })()}
         </div>
       </form>
 

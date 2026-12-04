@@ -1020,9 +1020,11 @@ export const CartOrderStatusPanels: React.FC<CartOrderStatusPanelsProps> = ({
         uploading: 'กำลังอัปโหลด...',
         submitBtn: 'ส่งรีวิวสินค้า',
         cancelBtn: 'ยกเลิก',
-        proofSectionTitle: 'หลักฐานการแพ็คสินค้า & การจัดส่งสำเร็จ (กดเพื่อขยาย)',
-        packingProofLabel: 'หลักฐานการแพ็คสินค้า',
+        proofSectionTitle: 'หลักฐานก่อนจัดส่ง & การจัดส่งสินค้า (กดเพื่อดูรูปขยาย)',
+        packingProofLabel: 'หลักฐานก่อนการจัดส่ง / แพ็คสินค้า',
+        shippingBillProofLabel: 'รูปภาพบิล / หลักฐานจากขนส่ง',
         deliveryProofLabel: 'หลักฐานการจัดส่งถึงมือลูกค้า',
+        tapToViewPhoto: 'กดดูรูปภาพ',
         ordersCountLabel: (n: number) => `${n} ออเดอร์`,
         viewStoreDetails: 'ดูรายละเอียด',
         hideStoreDetails: 'ซ่อน',
@@ -1044,9 +1046,11 @@ export const CartOrderStatusPanels: React.FC<CartOrderStatusPanelsProps> = ({
         uploading: 'Uploading...',
         submitBtn: 'Submit Review',
         cancelBtn: 'Cancel',
-        proofSectionTitle: 'Packing & Delivery Evidence Photos (Tap to zoom)',
-        packingProofLabel: 'Packing Evidence',
+        proofSectionTitle: 'Pre-Shipping & Delivery Evidence Photos (Tap to zoom)',
+        packingProofLabel: 'Pre-Shipping / Packing Evidence',
+        shippingBillProofLabel: 'Shipping Bill / Carrier Evidence',
         deliveryProofLabel: 'Delivery Evidence',
+        tapToViewPhoto: 'Tap to view',
         ordersCountLabel: (n: number) => `${n} orders`,
         viewStoreDetails: 'Details',
         hideStoreDetails: 'Hide',
@@ -1068,9 +1072,11 @@ export const CartOrderStatusPanels: React.FC<CartOrderStatusPanelsProps> = ({
         uploading: '上传中...',
         submitBtn: '提交评价',
         cancelBtn: '取消',
-        proofSectionTitle: '打包及送达凭证照片（点击放大）',
-        packingProofLabel: '打包凭证',
+        proofSectionTitle: '发货前及送达凭证照片（点击放大查看）',
+        packingProofLabel: '发货前 / 打包凭证',
+        shippingBillProofLabel: '物流单据 / 发货凭证',
         deliveryProofLabel: '送达凭证',
+        tapToViewPhoto: '点击查看',
         ordersCountLabel: (n: number) => `${n} 笔订单`,
         viewStoreDetails: '查看详情',
         hideStoreDetails: '收起',
@@ -1091,9 +1097,11 @@ export const CartOrderStatusPanels: React.FC<CartOrderStatusPanelsProps> = ({
       uploading: 'ກຳລັງອັບໂຫຼດ...',
       submitBtn: 'ສົ່ງຣີວິວສິນຄ້າ',
       cancelBtn: 'ຍົກເລີກ',
-      proofSectionTitle: 'ຫຼັກຖານການແພັກສິນຄ້າ & ການຈັດສົ່ງສຳເລັດ (ກົດເພື່ອຂະຫຍາຍ)',
-      packingProofLabel: 'ຫຼັກຖານການແພັກສິນຄ້າ',
+      proofSectionTitle: 'ຫຼັກຖານກ່ອນຈັດສົ່ງ & ການຈັດສົ່ງສິນຄ້າ (ກົດເພື່ອເບິ່ງຮູບຂະຫຍາຍ)',
+      packingProofLabel: 'ຫຼັກຖານກ່ອນຈັດສົ່ງ / ແພັກສິນຄ້າ',
+      shippingBillProofLabel: 'ຮູບພາບບິນ / ຫຼັກຖານຈາກຂົນສົ່ງ',
       deliveryProofLabel: 'ຫຼັກຖານການຈັດສົ່ງເຖິງມືລູກຄ້າ',
+      tapToViewPhoto: 'ກົດເບິ່ງຮູບ',
       ordersCountLabel: (n: number) => `${n} ອໍເດີ້`,
       viewStoreDetails: 'ເບິ່ງລາຍລະອຽດ',
       hideStoreDetails: 'ຊ່ອນ',
@@ -1414,8 +1422,10 @@ export const CartOrderStatusPanels: React.FC<CartOrderStatusPanelsProps> = ({
                   </div>
                 </div>
 
-                {/* Packing & Delivery Evidence Photos (Persists permanently on completed deliveries) */}
-                {(order.packingProofImageUrl || order.deliveryProofImageUrl) && (
+                {/* Pre-Shipping, Shipping Bill & Delivery Evidence Photos (Clickable to Zoom in Order History & Tracking) */}
+                {(order.packingProofImageUrl ||
+                  order.shippingBillImageUrl ||
+                  order.deliveryProofImageUrl) && (
                   <div className="px-3 py-2.5 bg-sky-50/70 border-t border-sky-100 space-y-1.5">
                     <p className="text-[11px] font-bold text-sky-900 flex items-center gap-1.5">
                       <Camera className="w-3.5 h-3.5 text-sky-600 shrink-0" />
@@ -1432,7 +1442,7 @@ export const CartOrderStatusPanels: React.FC<CartOrderStatusPanelsProps> = ({
                               subcaption: order.packingProofAt,
                             })
                           }
-                          className="flex items-center gap-2 p-1.5 pr-3 rounded-xl bg-white border border-indigo-200 hover:border-indigo-400 transition-colors cursor-zoom-in text-left"
+                          className="flex items-center gap-2 p-1.5 pr-3 rounded-xl bg-white border border-indigo-200 hover:border-indigo-400 transition-colors cursor-zoom-in text-left shadow-2xs"
                         >
                           <img
                             src={order.packingProofImageUrl}
@@ -1443,14 +1453,62 @@ export const CartOrderStatusPanels: React.FC<CartOrderStatusPanelsProps> = ({
                             <p className="text-[11px] font-bold text-indigo-900">
                               {reviewLabels.packingProofLabel}
                             </p>
-                            {order.packingProofAt && (
-                              <p className="text-[10px] text-slate-500 font-mono-tabular">
-                                {order.packingProofAt}
-                              </p>
-                            )}
+                            <p className="text-[10px] text-indigo-600 font-semibold">
+                              {order.packingProofAt || reviewLabels.tapToViewPhoto}
+                            </p>
                           </div>
                         </button>
                       )}
+                      {order.shippingBillImageUrl &&
+                        (order.shippingBillImageUrl.startsWith(
+                          'data:application/pdf'
+                        ) ? (
+                          <a
+                            href={order.shippingBillImageUrl}
+                            download={`shipping-bill-${order.orderId}.pdf`}
+                            className="flex items-center gap-2 p-1.5 pr-3 rounded-xl bg-white border border-sky-200 hover:border-sky-400 transition-colors text-left shadow-2xs"
+                          >
+                            <div className="w-11 h-11 rounded-lg bg-sky-50 border border-sky-200 flex items-center justify-center text-[11px] font-extrabold text-sky-700 shrink-0">
+                              PDF
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-[11px] font-bold text-sky-900">
+                                {reviewLabels.shippingBillProofLabel}
+                              </p>
+                              <p className="text-[10px] text-sky-600 font-semibold">
+                                {order.shippingBillUploadedAt ||
+                                  reviewLabels.tapToViewPhoto}
+                              </p>
+                            </div>
+                          </a>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setProofLightbox({
+                                url: order.shippingBillImageUrl!,
+                                caption: `${reviewLabels.shippingBillProofLabel} · #${order.orderId}`,
+                                subcaption: order.shippingBillUploadedAt,
+                              })
+                            }
+                            className="flex items-center gap-2 p-1.5 pr-3 rounded-xl bg-white border border-sky-200 hover:border-sky-400 transition-colors cursor-zoom-in text-left shadow-2xs"
+                          >
+                            <img
+                              src={order.shippingBillImageUrl}
+                              alt={reviewLabels.shippingBillProofLabel}
+                              className="w-11 h-11 rounded-lg object-cover border border-sky-100 shrink-0"
+                            />
+                            <div className="min-w-0">
+                              <p className="text-[11px] font-bold text-sky-900">
+                                {reviewLabels.shippingBillProofLabel}
+                              </p>
+                              <p className="text-[10px] text-sky-600 font-semibold">
+                                {order.shippingBillUploadedAt ||
+                                  reviewLabels.tapToViewPhoto}
+                              </p>
+                            </div>
+                          </button>
+                        ))}
                       {order.deliveryProofImageUrl && (
                         <button
                           type="button"
@@ -1461,7 +1519,7 @@ export const CartOrderStatusPanels: React.FC<CartOrderStatusPanelsProps> = ({
                               subcaption: order.deliveryProofAt,
                             })
                           }
-                          className="flex items-center gap-2 p-1.5 pr-3 rounded-xl bg-white border border-emerald-200 hover:border-emerald-400 transition-colors cursor-zoom-in text-left"
+                          className="flex items-center gap-2 p-1.5 pr-3 rounded-xl bg-white border border-emerald-200 hover:border-emerald-400 transition-colors cursor-zoom-in text-left shadow-2xs"
                         >
                           <img
                             src={order.deliveryProofImageUrl}
@@ -1472,11 +1530,9 @@ export const CartOrderStatusPanels: React.FC<CartOrderStatusPanelsProps> = ({
                             <p className="text-[11px] font-bold text-emerald-900">
                               {reviewLabels.deliveryProofLabel}
                             </p>
-                            {order.deliveryProofAt && (
-                              <p className="text-[10px] text-slate-500 font-mono-tabular">
-                                {order.deliveryProofAt}
-                              </p>
-                            )}
+                            <p className="text-[10px] text-emerald-600 font-semibold">
+                              {order.deliveryProofAt || reviewLabels.tapToViewPhoto}
+                            </p>
                           </div>
                         </button>
                       )}
@@ -1918,41 +1974,88 @@ export const CartOrderStatusPanels: React.FC<CartOrderStatusPanelsProps> = ({
                   </span>
                 </button>
 
-                {/* Collapsed Default View: Clean Compact Summary (ONLY Order ID + Compact Progress Bar) */}
+                {/* Collapsed Default View: Clean Compact Summary (Order ID + Progress Bar + Quick Proof Photo Pill) */}
                 {!isStoreExpanded ? (
                   <div className="divide-y divide-sky-100">
                     {group.orders.map((order, idx) => {
                       const stage = resolveOrderStage(order);
+                      const firstProof = order.packingProofImageUrl
+                        ? {
+                            url: order.packingProofImageUrl,
+                            caption: `${reviewLabels.packingProofLabel} · #${order.orderId}`,
+                            subcaption: order.packingProofAt,
+                            label: reviewLabels.packingProofLabel,
+                          }
+                        : order.shippingBillImageUrl &&
+                          !order.shippingBillImageUrl.startsWith(
+                            'data:application/pdf'
+                          )
+                        ? {
+                            url: order.shippingBillImageUrl,
+                            caption: `${reviewLabels.shippingBillProofLabel} · #${order.orderId}`,
+                            subcaption: order.shippingBillUploadedAt,
+                            label: reviewLabels.shippingBillProofLabel,
+                          }
+                        : order.deliveryProofImageUrl
+                        ? {
+                            url: order.deliveryProofImageUrl,
+                            caption: `${reviewLabels.deliveryProofLabel} · #${order.orderId}`,
+                            subcaption: order.deliveryProofAt,
+                            label: reviewLabels.deliveryProofLabel,
+                          }
+                        : null;
                       return (
-                        <button
+                        <div
                           key={`compact-${order.orderId}`}
-                          type="button"
-                          onClick={() => toggleStoreGroup(group.storeKey)}
-                          className="w-full text-left block hover:bg-sky-50/40 transition-colors cursor-pointer"
+                          className="hover:bg-sky-50/40 transition-colors"
                         >
-                          <div className="px-3.5 pt-2.5 pb-1 flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
-                              {isMultiOrder && (
-                                <span className="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[10px] font-bold">
-                                  {reviewLabels.billRoundLabel(idx + 1)}
+                          <button
+                            type="button"
+                            onClick={() => toggleStoreGroup(group.storeKey)}
+                            className="w-full text-left block cursor-pointer"
+                          >
+                            <div className="px-3.5 pt-2.5 pb-1 flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                                {isMultiOrder && (
+                                  <span className="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[10px] font-bold">
+                                    {reviewLabels.billRoundLabel(idx + 1)}
+                                  </span>
+                                )}
+                                <span className="font-mono-tabular text-xs font-extrabold text-sky-950">
+                                  #{order.orderId}
                                 </span>
-                              )}
-                              <span className="font-mono-tabular text-xs font-extrabold text-sky-950">
-                                #{order.orderId}
-                              </span>
+                              </div>
+                              <OrderStatusBadge
+                                stage={stage}
+                                language={language}
+                                paymentApprovalState={order.paymentApprovalState}
+                              />
                             </div>
-                            <OrderStatusBadge
+                            <OrderMotorcycleProgressBar
                               stage={stage}
                               language={language}
-                              paymentApprovalState={order.paymentApprovalState}
+                              compact
                             />
-                          </div>
-                          <OrderMotorcycleProgressBar
-                            stage={stage}
-                            language={language}
-                            compact
-                          />
-                        </button>
+                          </button>
+                          {firstProof && (
+                            <div className="px-3.5 pb-2.5 pt-0.5 flex justify-end">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setProofLightbox({
+                                    url: firstProof.url,
+                                    caption: firstProof.caption,
+                                    subcaption: firstProof.subcaption,
+                                  })
+                                }
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 text-[10.5px] font-extrabold transition-colors cursor-zoom-in"
+                              >
+                                <Camera className="w-3 h-3 text-indigo-600 shrink-0" />
+                                <span>{firstProof.label}</span>
+                              </button>
+                            </div>
+                          )}
+                        </div>
                       );
                     })}
                   </div>

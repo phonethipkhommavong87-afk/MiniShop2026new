@@ -836,6 +836,18 @@ export async function saveOrderToCloud(
       shippingBillUploadedAt: order.shippingBillUploadedAt
         ? trimMax(order.shippingBillUploadedAt, 64)
         : undefined,
+      packingProofImageUrl: order.packingProofImageUrl
+        ? trimMax(order.packingProofImageUrl, 350000)
+        : undefined,
+      packingProofAt: order.packingProofAt
+        ? trimMax(order.packingProofAt, 64)
+        : undefined,
+      deliveryProofImageUrl: order.deliveryProofImageUrl
+        ? trimMax(order.deliveryProofImageUrl, 350000)
+        : undefined,
+      deliveryProofAt: order.deliveryProofAt
+        ? trimMax(order.deliveryProofAt, 64)
+        : undefined,
       outOfStockRefunded:
         typeof order.outOfStockRefunded === 'boolean'
           ? order.outOfStockRefunded
@@ -851,7 +863,35 @@ export async function saveOrderToCloud(
       createdAt: existing?.createdAt || serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
-    await setDoc(orderRef, payload);
+    try {
+      await setDoc(orderRef, payload);
+    } catch (writeErr) {
+      // Fallback for deployments whose live Firestore rules haven't yet added packingProof/deliveryProof keys:
+      // preserve the latest evidence image in shippingBillImageUrl (already whitelisted) so customers still receive it.
+      const hasExtraProof =
+        Boolean(payload.packingProofImageUrl) ||
+        Boolean(payload.deliveryProofImageUrl);
+      if (hasExtraProof) {
+        const legacyPayload = stripUndefinedDeep({
+          ...payload,
+          shippingBillImageUrl:
+            payload.shippingBillImageUrl ||
+            payload.deliveryProofImageUrl ||
+            payload.packingProofImageUrl,
+          shippingBillUploadedAt:
+            payload.shippingBillUploadedAt ||
+            payload.deliveryProofAt ||
+            payload.packingProofAt,
+          packingProofImageUrl: undefined,
+          packingProofAt: undefined,
+          deliveryProofImageUrl: undefined,
+          deliveryProofAt: undefined,
+        });
+        await setDoc(orderRef, legacyPayload);
+      } else {
+        throw writeErr;
+      }
+    }
     return resolvedOwnerUid;
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, orderPath);

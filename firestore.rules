@@ -210,6 +210,8 @@ service cloud.firestore {
           'fulfillmentStage', 'paidAt', 'deliveredAt', 'cancelledAt', 'adminStatusNote',
           'receiptVerifyCode', 'paymentSlipUrl', 'paymentSlipNote',
           'shippingBillImageUrl', 'shippingBillUploadedAt',
+          'packingProofImageUrl', 'packingProofAt',
+          'deliveryProofImageUrl', 'deliveryProofAt',
           'outOfStockRefunded', 'outOfStockRefundAmount', 'review',
           'trackingStatus', 'syncedToSheet', 'gmailAlertSent', 'createdAt', 'updatedAt'
         ]) &&
@@ -275,6 +277,10 @@ service cloud.firestore {
         isValidOptionalString(data, 'paymentSlipNote', 200) &&
         isValidOptionalString(data, 'shippingBillImageUrl', 350000) &&
         isValidOptionalString(data, 'shippingBillUploadedAt', 64) &&
+        isValidOptionalString(data, 'packingProofImageUrl', 350000) &&
+        isValidOptionalString(data, 'packingProofAt', 64) &&
+        isValidOptionalString(data, 'deliveryProofImageUrl', 350000) &&
+        isValidOptionalString(data, 'deliveryProofAt', 64) &&
         isValidOptionalBool(data, 'outOfStockRefunded') &&
         isValidOptionalNumber(data, 'outOfStockRefundAmount') &&
         (!('review' in data) || data.review is map) &&

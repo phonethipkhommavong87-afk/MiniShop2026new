@@ -1009,8 +1009,13 @@ export const AdminOrderLookupTab: React.FC<AdminOrderLookupTabProps> = ({
                       </select>
                       <button
                         type="button"
+                        data-save-guard="true"
+                        disabled={
+                          selectedStage === currentEditableStage &&
+                          noteVal.trim() === (order.adminStatusNote || '').trim()
+                        }
                         onClick={handleConfirmStage}
-                        className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl shadow-xs cursor-pointer ${
+                        className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl shadow-xs cursor-pointer transition-colors ${
                           selectedStage === 'cancelled'
                             ? 'bg-rose-600 hover:bg-rose-700 text-white'
                             : 'bg-sky-600 hover:bg-sky-700 text-white'

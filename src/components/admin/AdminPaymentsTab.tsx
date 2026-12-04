@@ -1106,8 +1106,18 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
                           <div className="flex items-center gap-1.5 shrink-0">
                             <button
                               type="button"
+                              data-save-guard="true"
+                              disabled={
+                                !editExpTitle.trim() ||
+                                !(Number(editExpAmount.replace(/[^0-9.]/g, '')) > 0) ||
+                                (editExpTitle.trim() === row.expense.title.trim() &&
+                                  editExpCategory === row.expense.category &&
+                                  Math.round(Number(editExpAmount.replace(/[^0-9.]/g, ''))) ===
+                                    row.expense.amount &&
+                                  editExpNote.trim() === (row.expense.note || '').trim())
+                              }
                               onClick={() => handleSaveEditExpense(row.expense)}
-                              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg cursor-pointer"
+                              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg cursor-pointer transition-colors"
                             >
                               <Save className="w-3.5 h-3.5" />
                               <span>ບັນທຶກ</span>
@@ -1558,8 +1568,21 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
                 </button>
                 <button
                   type="submit"
-                  disabled={isVerifyingPassword}
-                  className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-bold text-white bg-sky-600 hover:bg-sky-700 disabled:opacity-60 rounded-xl transition-colors"
+                  data-save-guard="true"
+                  disabled={
+                    isVerifyingPassword ||
+                    (bankIsBound &&
+                      selectedBankId === (bankSettings.bankId || 'bcel_one') &&
+                      accountName.trim() === (bankSettings.accountName || '').trim() &&
+                      accountNumber.replace(/[^0-9]/g, '') ===
+                        (bankSettings.accountNumber || '').replace(/[^0-9]/g, '') &&
+                      sanitizeImageUrl(qrCodeImageUrl, DEFAULT_ADMIN_QR_IMAGE) ===
+                        sanitizeImageUrl(
+                          bankSettings.qrCodeImageUrl,
+                          DEFAULT_ADMIN_QR_IMAGE
+                        ))
+                  }
+                  className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-bold text-white bg-sky-600 hover:bg-sky-700 rounded-xl transition-colors"
                 >
                   <ShieldCheck className="w-4 h-4 shrink-0" />
                   <span>{t.confirmSaveAccountBtn}</span>
@@ -1742,6 +1765,8 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
                     </select>
                     <button
                       type="button"
+                      data-save-guard="true"
+                      disabled={draftStage === currentStage}
                       onClick={() => {
                         if (draftStage === 'packing' || draftStage === 'delivered') {
                           setPendingProofCapture({

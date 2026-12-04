@@ -1092,7 +1092,53 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
   // Selected store's products & local editable drafts
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
   const [productDraft, setProductDraft] = useState<Product | null>(null);
+  const [productDraftBaseline, setProductDraftBaseline] = useState<string>('');
   const [productSavedId, setProductSavedId] = useState<string | null>(null);
+
+  const isStoreFormDirty = useMemo(() => {
+    if (!selectedStore) return false;
+    const curName = storeDraftName.trim();
+    if (!curName) return false;
+    const origName = selectedStore.name.trim();
+    const curLogo = storeDraftLogo.trim();
+    const origLogo = (selectedStore.logoUrl || '').trim();
+    const curPromoTitle = promoTitle.trim();
+    const origPromoTitle = (selectedStore.promotion?.title || '').trim();
+    const curPromoDiscount = promoDiscount.trim();
+    const origPromoDiscount =
+      selectedStore.promotion?.discountPercent != null
+        ? String(selectedStore.promotion.discountPercent)
+        : '';
+    const curPromoStart = promoStartDate;
+    const origPromoStart = selectedStore.promotion?.startDate || '';
+    const curPromoEnd = promoEndDate;
+    const origPromoEnd = selectedStore.promotion?.endDate || '';
+    return (
+      curName !== origName ||
+      curLogo !== origLogo ||
+      curPromoTitle !== origPromoTitle ||
+      curPromoDiscount !== origPromoDiscount ||
+      curPromoStart !== origPromoStart ||
+      curPromoEnd !== origPromoEnd
+    );
+  }, [
+    selectedStore,
+    storeDraftName,
+    storeDraftLogo,
+    promoTitle,
+    promoDiscount,
+    promoStartDate,
+    promoEndDate,
+  ]);
+
+  const isProductDraftDirty = useMemo(() => {
+    if (!productDraft || !productDraftBaseline) return false;
+    try {
+      return JSON.stringify(productDraft) !== productDraftBaseline;
+    } catch {
+      return true;
+    }
+  }, [productDraft, productDraftBaseline]);
 
   // Add Size draft for editing product
   const [newSizeLabel, setNewSizeLabel] = useState('');
@@ -1549,7 +1595,7 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
         : 'variable');
     setEditingProductId(product.id);
     setEditProdError(null);
-    setProductDraft({
+    const initialDraft: Product = {
       ...product,
       productType: inferredType,
       categoryLabel: getLocalizedCategoryLabel(
@@ -1573,7 +1619,9 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
           ? product.groupedItems.map((g) => ({ ...g }))
           : [createEmptyGroupedItem()],
       sizes,
-    });
+    };
+    setProductDraft(initialDraft);
+    setProductDraftBaseline(JSON.stringify(initialDraft));
     setNewSizeLabel('');
     setNewSizeDim('');
     setNewSizePriceDelta('0');
@@ -1735,6 +1783,7 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
         collectionTags: Array.from(nextTags),
       };
       onSaveProductEdit(updatedProduct);
+      setProductDraftBaseline(JSON.stringify(productDraft));
       setProductSavedId(updatedProduct.id);
       window.setTimeout(() => setProductSavedId(null), 2500);
       return;
@@ -1819,6 +1868,7 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
       collectionTags: Array.from(nextTags),
     };
     onSaveProductEdit(updatedProduct);
+    setProductDraftBaseline(JSON.stringify(productDraft));
     setProductSavedId(updatedProduct.id);
     window.setTimeout(() => setProductSavedId(null), 2500);
   };
@@ -1831,7 +1881,9 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
       storeId: selectedStore?.id || product.storeId,
     });
     if (productDraft && productDraft.id === product.id) {
-      setProductDraft({ ...productDraft, stock: nextStock });
+      const nextDraft = { ...productDraft, stock: nextStock };
+      setProductDraft(nextDraft);
+      setProductDraftBaseline(JSON.stringify(nextDraft));
     }
   };
 
@@ -2144,7 +2196,9 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
               </button>
               <button
                 type="submit"
-                className="px-3.5 py-1.5 rounded-lg bg-sky-600 text-white text-xs font-bold cursor-pointer"
+                data-save-guard="true"
+                disabled={!newStoreName.trim()}
+                className="px-3.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold cursor-pointer transition-colors"
               >
                 ບັນທຶກຮ້ານຄ້າ
               </button>
@@ -2444,6 +2498,8 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
 
                 <button
                   type="submit"
+                  data-save-guard="true"
+                  disabled={!isStoreFormDirty}
                   className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-sky-600 hover:bg-sky-700 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <Save className="w-4 h-4" />
@@ -2468,8 +2524,13 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                 <div className="flex items-center gap-1.5 shrink-0">
                   <button
                     type="button"
+                    data-save-guard="true"
+                    disabled={
+                      !quickRenameValue.trim() ||
+                      quickRenameValue.trim() === (selectedStore?.name || '').trim()
+                    }
                     onClick={handleQuickRenameSave}
-                    className="inline-flex items-center gap-1 px-3.5 py-1.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl cursor-pointer"
+                    className="inline-flex items-center gap-1 px-3.5 py-1.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl cursor-pointer transition-colors"
                   >
                     <Check className="w-3.5 h-3.5" />
                     <span>ບັນທຶກຊື່ຮ້ານ</span>
@@ -3246,7 +3307,9 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                   </button>
                   <button
                     type="submit"
-                    className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-bold text-white bg-sky-600 hover:bg-sky-700 rounded-xl"
+                    data-save-guard="true"
+                    disabled={!newProdName.trim()}
+                    className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-bold text-white bg-sky-600 hover:bg-sky-700 rounded-xl transition-colors"
                   >
                     <Save className="w-3.5 h-3.5" />
                     <span>{t.saveNewProductBtn}</span>
@@ -4219,6 +4282,8 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
 
                             <button
                               type="button"
+                              data-save-guard="true"
+                              disabled={!isProductDraftDirty}
                               onClick={handleSaveProductDraft}
                               className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-bold text-white bg-sky-600 hover:bg-sky-700 rounded-xl transition-colors"
                             >
@@ -4573,7 +4638,9 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold cursor-pointer"
+                  data-save-guard="true"
+                  disabled={!gsName.trim()}
+                  className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold cursor-pointer transition-colors"
                 >
                   ບັນທຶກຮ້ານເຕີມເກມ
                 </button>

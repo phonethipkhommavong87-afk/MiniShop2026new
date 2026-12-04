@@ -124,7 +124,9 @@ export const StoreReceiptModal: React.FC<StoreReceiptModalProps> = ({
             >
               <Truck className="w-3.5 h-3.5" />
               <span>ບິນຈາກຂົນສົ່ງ</span>
-              {order.shippingBillImageUrl && (
+              {(order.shippingBillImageUrl ||
+                order.packingProofImageUrl ||
+                order.deliveryProofImageUrl) && (
                 <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
               )}
             </button>
@@ -137,40 +139,113 @@ export const StoreReceiptModal: React.FC<StoreReceiptModalProps> = ({
             <div className="border-2 border-sky-200 rounded-2xl p-5 bg-[#FAFDFF] space-y-4 text-center">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-sky-100 text-sky-900 text-xs font-bold">
                 <Truck className="w-4 h-4 text-sky-600" />
-                <span>ບິນຈາກຂົນສົ່ງ · {displayBillNumber}</span>
+                <span>ບິນຈາກຂົນສົ່ງ & ຫຼັກຖານຈັດສົ່ງ · {displayBillNumber}</span>
               </div>
 
-              {order.shippingBillImageUrl ? (
-                <div className="space-y-3">
-                  <div className="rounded-2xl overflow-hidden border border-sky-200 bg-white p-2 shadow-xs">
-                    {order.shippingBillImageUrl.startsWith('data:application/pdf') ? (
-                      <div className="py-8 px-4 space-y-3">
-                        <div className="w-14 h-14 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-700 mx-auto flex items-center justify-center font-bold text-sm">
-                          PDF
-                        </div>
-                        <p className="text-sm font-bold text-slate-800">
-                          ໄຟລ໌ບິນຂົນສົ່ງ (PDF) · {displayBillNumber}
-                        </p>
-                        <a
-                          href={order.shippingBillImageUrl}
-                          download={`shipping-bill-${order.orderId}.pdf`}
-                          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold"
-                        >
-                          ເປີດ / ດາວໂຫຼດບິນຂົນສົ່ງ (PDF)
-                        </a>
+              {order.shippingBillImageUrl ||
+              order.packingProofImageUrl ||
+              order.deliveryProofImageUrl ? (
+                <div className="space-y-4">
+                  {order.packingProofImageUrl && (
+                    <div className="space-y-1.5 text-left">
+                      <p className="text-xs font-bold text-indigo-900 flex items-center justify-between">
+                        <span>
+                          {language === 'th'
+                            ? 'หลักฐานก่อนการจัดส่ง / แพ็คสินค้า'
+                            : language === 'en'
+                            ? 'Pre-Shipping / Packing Evidence'
+                            : language === 'zh'
+                            ? '发货前打包凭证'
+                            : 'ຫຼັກຖານກ່ອນການຈັດສົ່ງ / ແພັກສິນຄ້າ'}
+                        </span>
+                        {order.packingProofAt && (
+                          <span className="text-[11px] font-mono-tabular text-slate-500">
+                            {order.packingProofAt}
+                          </span>
+                        )}
+                      </p>
+                      <div className="rounded-2xl overflow-hidden border border-indigo-200 bg-white p-2 shadow-xs">
+                        <img
+                          src={order.packingProofImageUrl}
+                          alt={`Packing Proof ${displayBillNumber}`}
+                          className="w-full max-h-[360px] object-contain rounded-xl"
+                        />
                       </div>
-                    ) : (
-                      <img
-                        src={order.shippingBillImageUrl}
-                        alt={`Shipping Bill ${displayBillNumber}`}
-                        className="w-full max-h-[420px] object-contain rounded-xl"
-                      />
-                    )}
-                  </div>
-                  {order.shippingBillUploadedAt && (
-                    <p className="text-xs font-mono-tabular text-slate-500">
-                      ອັບໂຫຼດບິນຂົນສົ່ງເມື່ອ: {order.shippingBillUploadedAt}
-                    </p>
+                    </div>
+                  )}
+
+                  {order.shippingBillImageUrl && (
+                    <div className="space-y-1.5 text-left">
+                      <p className="text-xs font-bold text-sky-900 flex items-center justify-between">
+                        <span>
+                          {language === 'th'
+                            ? 'รูปภาพหลักฐาน / บิลจากขนส่ง'
+                            : language === 'en'
+                            ? 'Shipping Bill / Pre-Delivery Evidence'
+                            : language === 'zh'
+                            ? '物流单据 / 发货凭证'
+                            : 'ຮູບພາບຫຼັກຖານ / ບິນຈາກຂົນສົ່ງ'}
+                        </span>
+                        {order.shippingBillUploadedAt && (
+                          <span className="text-[11px] font-mono-tabular text-slate-500">
+                            {order.shippingBillUploadedAt}
+                          </span>
+                        )}
+                      </p>
+                      <div className="rounded-2xl overflow-hidden border border-sky-200 bg-white p-2 shadow-xs text-center">
+                        {order.shippingBillImageUrl.startsWith('data:application/pdf') ? (
+                          <div className="py-8 px-4 space-y-3">
+                            <div className="w-14 h-14 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-700 mx-auto flex items-center justify-center font-bold text-sm">
+                              PDF
+                            </div>
+                            <p className="text-sm font-bold text-slate-800">
+                              ໄຟລ໌ບິນຂົນສົ່ງ (PDF) · {displayBillNumber}
+                            </p>
+                            <a
+                              href={order.shippingBillImageUrl}
+                              download={`shipping-bill-${order.orderId}.pdf`}
+                              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold"
+                            >
+                              ເປີດ / ດາວໂຫຼດບິນຂົນສົ່ງ (PDF)
+                            </a>
+                          </div>
+                        ) : (
+                          <img
+                            src={order.shippingBillImageUrl}
+                            alt={`Shipping Bill ${displayBillNumber}`}
+                            className="w-full max-h-[420px] object-contain rounded-xl"
+                          />
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {order.deliveryProofImageUrl && (
+                    <div className="space-y-1.5 text-left">
+                      <p className="text-xs font-bold text-emerald-900 flex items-center justify-between">
+                        <span>
+                          {language === 'th'
+                            ? 'หลักฐานการจัดส่งถึงมือลูกค้า'
+                            : language === 'en'
+                            ? 'Delivery Confirmation Evidence'
+                            : language === 'zh'
+                            ? '送达签收凭证'
+                            : 'ຫຼັກຖານການຈັດສົ່ງເຖິງມືລູກຄ້າ'}
+                        </span>
+                        {order.deliveryProofAt && (
+                          <span className="text-[11px] font-mono-tabular text-slate-500">
+                            {order.deliveryProofAt}
+                          </span>
+                        )}
+                      </p>
+                      <div className="rounded-2xl overflow-hidden border border-emerald-200 bg-white p-2 shadow-xs">
+                        <img
+                          src={order.deliveryProofImageUrl}
+                          alt={`Delivery Proof ${displayBillNumber}`}
+                          className="w-full max-h-[360px] object-contain rounded-xl"
+                        />
+                      </div>
+                    </div>
                   )}
                 </div>
               ) : (

@@ -1968,8 +1968,32 @@ export const AdminRolesManagerTab: React.FC<AdminRolesManagerTabProps> = ({
               </button>
               <button
                 type="submit"
-                disabled={savingEdit}
-                className="px-5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 disabled:bg-slate-300 text-white text-xs font-bold"
+                data-save-guard="true"
+                disabled={
+                  savingEdit ||
+                  (editingAccount !== null &&
+                    editDisplayName.trim() === editingAccount.displayName.trim() &&
+                    editPhone.trim() === editingAccount.phone.trim() &&
+                    editAdminId.trim() === editingAccount.adminId.trim() &&
+                    editRole ===
+                      (editingAccount.role === 'shop_owner' ? 'shop_owner' : 'admin') &&
+                    editShopType ===
+                      (editingAccount.shopType === 'game_topup' ||
+                      stores.find((s) => s.id === editingAccount.storeId)?.shopType ===
+                        'game_topup'
+                        ? 'game_topup'
+                        : 'general') &&
+                    editStoreId === (editingAccount.storeId || stores[0]?.id || '') &&
+                    editBankId === ((editingAccount.bankId as CustomerBankId) || 'bcel_one') &&
+                    editBankAccountName.trim() ===
+                      (editingAccount.bankAccountName || '').trim() &&
+                    editBankAccountNumber.trim() ===
+                      (editingAccount.bankAccountNumber || '').trim() &&
+                    editStatus ===
+                      (editingAccount.status === 'suspended' ? 'suspended' : 'active') &&
+                    !editNewPassword.trim())
+                }
+                className="px-5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold transition-colors"
               >
                 {savingEdit ? 'ກຳລັງບັນທຶກ...' : 'ບັນທຶກການປ່ຽນແປງ'}
               </button>

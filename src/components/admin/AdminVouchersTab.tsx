@@ -448,7 +448,9 @@ export const AdminVouchersTab: React.FC<AdminVouchersTabProps> = ({
             </button>
             <button
               type="submit"
-              className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold cursor-pointer"
+              data-save-guard="true"
+              disabled={!codeDraft.trim() || !(Number(discountAmount) > 0)}
+              className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold cursor-pointer transition-colors"
             >
               <Check className="w-4 h-4" />
               <span>ຢືນຢັນສ້າງ ແລະ ເປີດໃຊ້ງານ</span>
@@ -648,8 +650,12 @@ export const AdminVouchersTab: React.FC<AdminVouchersTabProps> = ({
                         </button>
                         <button
                           type="button"
+                          data-save-guard="true"
+                          disabled={
+                            !editDraft || JSON.stringify(editDraft) === JSON.stringify(v)
+                          }
                           onClick={saveEdit}
-                          className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg bg-sky-600 text-white text-xs font-bold cursor-pointer"
+                          className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold cursor-pointer transition-colors"
                         >
                           <Save className="w-3.5 h-3.5" />
                           <span>ບັນທຶກ</span>

@@ -503,8 +503,9 @@ export const PaymentWalletSection: React.FC<PaymentWalletSectionProps> = ({
                   </button>
                   <button
                     type="submit"
+                    data-save-guard="true"
                     disabled={!canVerifyPassword || !isPasswordVerified}
-                    className="px-5 py-2.5 text-xs sm:text-sm font-semibold text-white bg-sky-600 hover:bg-sky-700 disabled:bg-slate-300 disabled:text-slate-500 rounded-xl transition-colors inline-flex items-center gap-1.5 shadow-xs"
+                    className="px-5 py-2.5 text-xs sm:text-sm font-semibold text-white bg-sky-600 hover:bg-sky-700 rounded-xl transition-colors inline-flex items-center gap-1.5 shadow-xs"
                   >
                     <Check className="w-4 h-4" />
                     <span>{t.confirmSaveBankBtn}</span>

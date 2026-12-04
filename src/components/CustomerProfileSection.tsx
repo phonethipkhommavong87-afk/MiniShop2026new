@@ -1245,7 +1245,14 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                     </button>
                     <button
                       type="submit"
-                      className="px-4 py-2.5 text-xs sm:text-sm font-bold text-white bg-sky-600 hover:bg-sky-700 rounded-xl inline-flex items-center justify-center gap-1.5"
+                      data-save-guard="true"
+                      disabled={
+                        !firstName.trim() ||
+                        [firstName.trim(), lastName.trim()]
+                          .filter(Boolean)
+                          .join(' ') === currentCustomer.fullName.trim()
+                      }
+                      className="px-4 py-2.5 text-xs sm:text-sm font-bold text-white bg-sky-600 hover:bg-sky-700 rounded-xl inline-flex items-center justify-center gap-1.5 transition-colors"
                     >
                       <Check className="w-4 h-4" />
                       <span>ຢືນຢັນ</span>
@@ -1286,6 +1293,8 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                   )}
                   <button
                     type="submit"
+                    data-save-guard="true"
+                    disabled={!passwordInput.trim()}
                     className="w-full px-4 py-3 text-sm font-bold text-white bg-sky-600 hover:bg-sky-700 rounded-xl transition-colors"
                   >
                     ຢືນຢັນລະຫັດຜ່ານ
@@ -1322,6 +1331,11 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                   )}
                   <button
                     type="submit"
+                    data-save-guard="true"
+                    disabled={
+                      !newPhoneInput.trim() ||
+                      newPhoneInput.trim() === currentCustomer.phone.trim()
+                    }
                     className="w-full px-4 py-3 text-sm font-bold text-white bg-sky-600 hover:bg-sky-700 rounded-xl transition-colors"
                   >
                     ຢືນຢັນ
@@ -1362,9 +1376,13 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                     </button>
                     <button
                       type="button"
-                      disabled={!draftAvatarPreview}
+                      data-save-guard="true"
+                      disabled={
+                        !draftAvatarPreview ||
+                        draftAvatarPreview === (currentCustomer.avatarUrl || '')
+                      }
                       onClick={handleConfirmAvatarChange}
-                      className="px-4 py-2.5 text-xs sm:text-sm font-bold text-white bg-sky-600 hover:bg-sky-700 disabled:bg-slate-300 rounded-xl inline-flex items-center justify-center gap-1.5"
+                      className="px-4 py-2.5 text-xs sm:text-sm font-bold text-white bg-sky-600 hover:bg-sky-700 rounded-xl inline-flex items-center justify-center gap-1.5 transition-colors"
                     >
                       <Check className="w-4 h-4" />
                       <span>ຢືນຢັນ</span>
@@ -1466,8 +1484,13 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                     </button>
                     <button
                       type="button"
+                      data-save-guard="true"
+                      disabled={
+                        draftFrameColor ===
+                        (currentCustomer.avatarFrameColor || 'none')
+                      }
                       onClick={handleConfirmFramePicker}
-                      className="px-4 py-2.5 text-xs sm:text-sm font-bold text-white bg-sky-600 hover:bg-sky-700 rounded-xl inline-flex items-center justify-center gap-1.5"
+                      className="px-4 py-2.5 text-xs sm:text-sm font-bold text-white bg-sky-600 hover:bg-sky-700 rounded-xl inline-flex items-center justify-center gap-1.5 transition-colors"
                     >
                       <Check className="w-4 h-4" />
                       <span>ຢືນຢັນ</span>

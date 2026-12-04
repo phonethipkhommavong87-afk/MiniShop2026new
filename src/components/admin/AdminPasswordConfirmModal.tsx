@@ -169,8 +169,9 @@ export const AdminPasswordConfirmModal: React.FC<AdminPasswordConfirmModalProps>
             </button>
             <button
               type="submit"
-              disabled={submitting}
-              className={`px-5 py-2.5 rounded-xl text-white text-xs font-extrabold shadow-sm cursor-pointer disabled:opacity-60 ${
+              data-save-guard="true"
+              disabled={submitting || !password.trim()}
+              className={`px-5 py-2.5 rounded-xl text-white text-xs font-extrabold shadow-sm cursor-pointer transition-colors ${
                 danger
                   ? 'bg-rose-600 hover:bg-rose-700'
                   : 'bg-sky-600 hover:bg-sky-700'

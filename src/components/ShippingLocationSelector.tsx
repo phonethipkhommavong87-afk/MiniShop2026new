@@ -597,9 +597,10 @@ export const ShippingLocationSelector: React.FC<ShippingLocationSelectorProps> =
             )}
             <button
               type="button"
+              data-save-guard="true"
               onClick={handleConfirmClick}
               disabled={!branchName}
-              className="px-5 py-2.5 text-xs sm:text-sm font-bold text-white bg-red-600 hover:bg-red-700 disabled:bg-red-300 disabled:cursor-not-allowed rounded-xl transition-colors inline-flex items-center gap-1.5 shadow-xs cursor-pointer"
+              className="px-5 py-2.5 text-xs sm:text-sm font-bold text-white bg-red-600 hover:bg-red-700 rounded-xl transition-colors inline-flex items-center gap-1.5 shadow-xs cursor-pointer"
             >
               <Check className="w-4 h-4" />
               <span>{confirmButtonLabel || labels.saveBtn}</span>

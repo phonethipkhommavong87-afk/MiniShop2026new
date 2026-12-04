@@ -1766,6 +1766,11 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
               </button>
               <button
                 type="button"
+                data-save-guard="true"
+                disabled={
+                  !kycDraft ||
+                  JSON.stringify(kycDraft) === JSON.stringify(kycModalCustomer.kyc)
+                }
                 onClick={() => {
                   const lockedBank: SavedBankAccount = {
                     id: `kyc-bank-${kycModalCustomer.customerId}`,
@@ -1784,7 +1789,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                   setKycModalCustomer(null);
                   setKycDraft(null);
                 }}
-                className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold cursor-pointer transition-colors"
               >
                 <Save className="w-3.5 h-3.5" />
                 <span>ບັນທຶກການແກ້ໄຂໂດຍແອັດມິນ</span>
@@ -2463,14 +2468,41 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                 >
                   {kycUi.cancelBtn}
                 </button>
-                <button
-                  type="submit"
-                  disabled={editCustomerBusy}
-                  className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white font-bold cursor-pointer"
-                >
-                  <Save className="w-3.5 h-3.5" />
-                  <span>{editCustomerBusy ? 'ກຳລັງບັນທຶກ...' : 'ບັນທຶກຂໍ້ມູນລູກຄ້າ'}</span>
-                </button>
+                {(() => {
+                  const origBank = editingCustomer.bankAccounts?.[0];
+                  const origHasBank = Boolean(origBank);
+                  const isCustomerDirty =
+                    editFullName.trim() !== (editingCustomer.fullName || '').trim() ||
+                    editPhone.trim() !== (editingCustomer.phone || '').trim() ||
+                    (editAvatarUrl || null) !== (editingCustomer.avatarUrl || null) ||
+                    Boolean(editNewPassword.trim()) ||
+                    JSON.stringify(editAddresses) !==
+                      JSON.stringify(
+                        Array.isArray(editingCustomer.addresses)
+                          ? editingCustomer.addresses
+                          : []
+                      ) ||
+                    editHasBank !== origHasBank ||
+                    (editHasBank &&
+                      (editBankId !== (origBank?.bankId || 'bcel_one') ||
+                        editBankAccName.trim() !==
+                          (origBank?.accountName || '').trim() ||
+                        editBankAccNumber.trim() !==
+                          (origBank?.accountNumber || '').trim()));
+                  return (
+                    <button
+                      type="submit"
+                      data-save-guard="true"
+                      disabled={editCustomerBusy || !isCustomerDirty}
+                      className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold cursor-pointer transition-colors"
+                    >
+                      <Save className="w-3.5 h-3.5" />
+                      <span>
+                        {editCustomerBusy ? 'ກຳລັງບັນທຶກ...' : 'ບັນທຶກຂໍ້ມູນລູກຄ້າ'}
+                      </span>
+                    </button>
+                  );
+                })()}
               </div>
             </form>
           </div>

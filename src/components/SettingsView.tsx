@@ -135,7 +135,7 @@ const InteractiveThemeToggleSwitch: React.FC<
   const isDark = themeMode === 'dark';
   const [progress, setProgress] = useState<number>(isDark ? 1 : 0);
   const [isSnapping, setIsSnapping] = useState<boolean>(true);
-  const [maxTravel, setMaxTravel] = useState<number>(204);
+  const [maxTravel, setMaxTravel] = useState<number>(146);
 
   const dragStateRef = useRef({
     isDragging: false,
@@ -148,8 +148,8 @@ const InteractiveThemeToggleSwitch: React.FC<
   const measureTravel = useCallback(() => {
     const trackEl = trackRef.current;
     const knobEl = knobRef.current;
-    if (!trackEl || !knobEl) return 204;
-    const travel = Math.max(1, trackEl.clientWidth - knobEl.offsetWidth - 12);
+    if (!trackEl || !knobEl) return 146;
+    const travel = Math.max(1, trackEl.clientWidth - knobEl.offsetWidth - 6);
     setMaxTravel(travel);
     return travel;
   }, []);
@@ -302,7 +302,7 @@ const InteractiveThemeToggleSwitch: React.FC<
           className={`ms-theme-toggle-knob ${isSnapping ? 'ms-theme-smooth-snap' : ''}`}
           style={{ transform: `translateX(${translateX}px)` }}
         >
-          <div className="relative w-12 h-12 flex items-center justify-center">
+          <div className="relative w-7 h-7 flex items-center justify-center">
             {/* Golden Sun Logo (Light Mode) */}
             <svg
               viewBox="0 0 64 64"

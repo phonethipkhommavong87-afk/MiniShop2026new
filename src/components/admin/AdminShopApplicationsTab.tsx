@@ -94,6 +94,7 @@ export const AdminShopApplicationsTab: React.FC<AdminShopApplicationsTabProps> =
   const [statusFilter, setStatusFilter] = useState<'all' | ShopApplicationStatus>('all');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draft, setDraft] = useState<ShopApplicationRecord | null>(null);
+  const [draftBaseline, setDraftBaseline] = useState<string>('');
   const [rejectDrafts, setRejectDrafts] = useState<Record<string, string>>({});
   const [adminNoteDraft, setAdminNoteDraft] = useState('');
   const [showApproveBox, setShowApproveBox] = useState(false);
@@ -106,6 +107,17 @@ export const AdminShopApplicationsTab: React.FC<AdminShopApplicationsTabProps> =
     url: string;
     caption: string;
   } | null>(null);
+
+  const isDraftDirty = useMemo(() => {
+    if (!draft || !draftBaseline) return false;
+    try {
+      return (
+        JSON.stringify({ draft, adminNote: adminNoteDraft }) !== draftBaseline
+      );
+    } catch {
+      return true;
+    }
+  }, [draft, adminNoteDraft, draftBaseline]);
 
   const counts = useMemo(() => {
     let pending = 0;
@@ -140,14 +152,17 @@ export const AdminShopApplicationsTab: React.FC<AdminShopApplicationsTabProps> =
 
   const openApplicationModal = (app: ShopApplicationRecord) => {
     const appType: ShopType = app.shopType === 'game_topup' ? 'game_topup' : 'general';
+    const nextDraft: ShopApplicationRecord = { ...app, shopType: appType };
+    const nextNote = app.adminNote || '';
     setSelectedId(app.id);
-    setDraft({ ...app, shopType: appType });
+    setDraft(nextDraft);
+    setDraftBaseline(JSON.stringify({ draft: nextDraft, adminNote: nextNote }));
     const initialRejects: Record<string, string> = {};
     (app.rejectedFields || []).forEach((r) => {
       initialRejects[r.fieldKey] = r.reason;
     });
     setRejectDrafts(initialRejects);
-    setAdminNoteDraft(app.adminNote || '');
+    setAdminNoteDraft(nextNote);
     setShowApproveBox(false);
     if (app.approvedShopCode) {
       setApproveShopCode(app.approvedShopCode);
@@ -1018,9 +1033,10 @@ export const AdminShopApplicationsTab: React.FC<AdminShopApplicationsTabProps> =
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  disabled={busy}
+                  data-save-guard="true"
+                  disabled={busy || !isDraftDirty}
                   onClick={() => void handleSaveEdits()}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold cursor-pointer transition-colors"
                 >
                   <Save className="w-3.5 h-3.5" />
                   <span>ບັນທຶກການແກ້ໄຂ</span>
