@@ -1110,6 +1110,7 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
   const [newProdCategory, setNewProdCategory] = useState<string>('');
   const [newProdPrice, setNewProdPrice] = useState('250000');
   const [newProdCostPrice, setNewProdCostPrice] = useState('0');
+  const [newProdShippingFee, setNewProdShippingFee] = useState('');
   const [newProdStock, setNewProdStock] = useState('20');
   const [newProdDiscount, setNewProdDiscount] = useState('0');
   const [newProdPromo, setNewProdPromo] = useState('');
@@ -1706,6 +1707,12 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
       if (summary.discountPercent && summary.discountPercent > 0) {
         nextTags.add('promotion');
       }
+      const cleanGroupedShipping =
+        typeof productDraft.shippingFee === 'number' &&
+        !Number.isNaN(productDraft.shippingFee) &&
+        productDraft.shippingFee >= 0
+          ? Math.round(productDraft.shippingFee)
+          : undefined;
       const updatedProduct: Product = {
         ...productDraft,
         productType: 'grouped',
@@ -1716,6 +1723,7 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
         extraImages: safeExtras,
         price: summary.minPrice,
         costPrice: summary.minCostPrice,
+        shippingFee: cleanGroupedShipping,
         originalPrice: summary.originalPrice,
         discountPercent: summary.discountPercent,
         stock: summary.totalStock,
@@ -1734,6 +1742,12 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
 
     const cleanPrice = Math.max(0, Number(productDraft.price) || 0);
     const cleanCostPrice = Math.max(0, Number(productDraft.costPrice) || 0);
+    const cleanShippingFee =
+      typeof productDraft.shippingFee === 'number' &&
+      !Number.isNaN(productDraft.shippingFee) &&
+      productDraft.shippingFee >= 0
+        ? Math.round(productDraft.shippingFee)
+        : undefined;
     const cleanDiscount =
       productDraft.discountPercent && productDraft.discountPercent > 0
         ? Math.min(99, Math.max(0, Number(productDraft.discountPercent)))
@@ -1773,6 +1787,7 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
       extraImages: safeExtras,
       price: cleanPrice,
       costPrice: cleanCostPrice,
+      shippingFee: cleanShippingFee,
       originalPrice: nextOriginalPrice,
       discountPercent: cleanDiscount,
       stock: Math.max(0, Number(productDraft.stock) || 0),
@@ -1876,6 +1891,10 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
       newProdType === 'grouped' && groupedSummary
         ? groupedSummary.minCostPrice
         : Math.max(0, Number(newProdCostPrice) || 0);
+    const cleanShippingFee =
+      newProdShippingFee.trim() !== ''
+        ? Math.max(0, Math.round(Number(newProdShippingFee) || 0))
+        : undefined;
     const cleanDiscount =
       newProdType === 'grouped' && groupedSummary
         ? groupedSummary.discountPercent || 0
@@ -1929,6 +1948,7 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
       categoryLabel: resolvedCategory.categoryLabel,
       price: cleanPrice,
       costPrice: cleanCostPrice,
+      ...(cleanShippingFee !== undefined ? { shippingFee: cleanShippingFee } : {}),
       originalPrice,
       discountPercent: cleanDiscount > 0 ? cleanDiscount : undefined,
       stock: cleanStock,
@@ -1989,6 +2009,7 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
     setNewProdNameZh('');
     setNewProdCategory('');
     setNewProdCostPrice('0');
+    setNewProdShippingFee('');
     setNewProdDiscount('0');
     setNewProdPromo('');
     setNewProdDesc('');
@@ -2787,6 +2808,26 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                       )}
                     </div>
                     <div className="space-y-1">
+                      <label className="text-[11px] font-semibold text-sky-800">
+                        ຄ່າຈັດສົ່ງສະເພາະສິນຄ້າ (ກີບ)
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        value={newProdShippingFee}
+                        onChange={(e) => setNewProdShippingFee(e.target.value)}
+                        placeholder="0 = ສົ່ງຟຣີ / ຫວ່າງ = ຄ່າສົ່ງປົກກະຕິ"
+                        className="w-full px-3 py-2 text-xs font-mono-tabular bg-sky-50/40 border border-sky-300 rounded-xl"
+                      />
+                      {newProdShippingFee.trim() !== '' && (
+                        <p className="text-[10px] font-bold text-sky-700 font-mono-tabular">
+                          {Number(newProdShippingFee) <= 0
+                            ? 'ສົ່ງຟຣີ (₭0)'
+                            : `ຄ່າສົ່ງ: ₭${Math.round(Number(newProdShippingFee) || 0).toLocaleString('en-US')}`}
+                        </p>
+                      )}
+                    </div>
+                    <div className="space-y-1">
                       <label className="text-[11px] text-slate-500">
                         {t.stockQtyLabel}
                       </label>
@@ -3387,6 +3428,13 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                                   {Math.max(0, product.price - (product.costPrice || 0)).toLocaleString('en-US')}
                                 </span>
                               )}
+                              {typeof product.shippingFee === 'number' && (
+                                <span className="text-[11px] font-mono-tabular px-2 py-0.5 rounded-md bg-sky-50 border border-sky-200 text-sky-800 font-semibold">
+                                  {product.shippingFee <= 0
+                                    ? 'ຄ່າສົ່ງ: ສົ່ງຟຣີ (₭0)'
+                                    : `ຄ່າສົ່ງ: ₭${product.shippingFee.toLocaleString('en-US')}`}
+                                </span>
+                              )}
                               {product.customOptionGroups && product.customOptionGroups.length > 0 && (
                                 <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-indigo-50 border border-indigo-200 text-indigo-800">
                                   {product.customOptionGroups.length} ກຸ່ມຕົວເລືອກ
@@ -3580,6 +3628,32 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                                 </div>
                               </>
                             )}
+                            <div className="space-y-1">
+                              <label className="text-[11px] font-semibold text-sky-800">
+                                ຄ່າຈັດສົ່ງສະເພາະສິນຄ້າ (ກີບ)
+                              </label>
+                              <input
+                                type="number"
+                                min="0"
+                                value={
+                                  typeof productDraft.shippingFee === 'number'
+                                    ? productDraft.shippingFee
+                                    : ''
+                                }
+                                placeholder="0 = ສົ່ງຟຣີ / ຫວ່າງ = ປົກກະຕິ"
+                                onChange={(e) => {
+                                  const raw = e.target.value;
+                                  setProductDraft({
+                                    ...productDraft,
+                                    shippingFee:
+                                      raw.trim() === ''
+                                        ? undefined
+                                        : Math.max(0, Number(raw) || 0),
+                                  });
+                                }}
+                                className="w-full px-3 py-1.5 text-xs font-mono-tabular bg-sky-50/40 border border-sky-300 rounded-lg"
+                              />
+                            </div>
                           </div>
 
                           {productDraft.productType !== 'grouped' ? (

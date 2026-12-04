@@ -8546,8 +8546,13 @@ export default function App() {
               onClick={() => handleOpenNotification(bannerNotification)}
               className="w-full text-left flex items-center gap-3 hover:opacity-95 transition-opacity cursor-pointer"
             >
-              <div className="relative w-9 h-9 rounded-xl bg-sky-500 text-white flex items-center justify-center shrink-0 font-bold text-sm">
-                <span>🔔</span>
+              <div className="relative w-9 h-9 rounded-xl shrink-0 shadow-sm">
+                <img
+                  src="/assets/notification_envelope_icon.png"
+                  alt="Notification"
+                  className="w-full h-full rounded-xl object-cover select-none"
+                  draggable={false}
+                />
                 {bannerNotification.count > 1 && (
                   <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold font-mono-tabular flex items-center justify-center border border-slate-900">
                     {bannerNotification.count}

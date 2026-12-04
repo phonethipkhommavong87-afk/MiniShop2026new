@@ -298,8 +298,13 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
       {/* Header Bar with Back 1 Step + Product Home */}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="relative w-11 h-11 rounded-2xl btn-3d-blue text-white flex items-center justify-center shrink-0">
-            <Bell className="w-5 h-5" />
+          <div className="relative w-11 h-11 rounded-2xl shrink-0 shadow-[0_8px_18px_-4px_rgba(2,132,199,0.45)]">
+            <img
+              src="/assets/notification_envelope_icon.png"
+              alt={c.title}
+              className="w-full h-full rounded-2xl object-cover select-none"
+              draggable={false}
+            />
             {totalUnread > 0 && (
               <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-[20px] px-1 rounded-full badge-3d-red text-[10px] font-extrabold font-mono-tabular flex items-center justify-center">
                 {totalUnread > 99 ? '99+' : totalUnread}

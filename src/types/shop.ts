@@ -87,6 +87,7 @@ export interface Product {
   categoryLabel: string;
   price: number;
   costPrice?: number;
+  shippingFee?: number;
   originalPrice?: number;
   discountPercent?: number;
   isBuyOneGetOne?: boolean;

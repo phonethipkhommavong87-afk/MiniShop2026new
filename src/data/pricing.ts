@@ -71,6 +71,26 @@ export function getShippingFeeForSize(size?: ProductSize): number {
   return SHIPPING_FEE_SIZE_M;
 }
 
+/**
+ * Returns the unit shipping fee for a product:
+ * - If Admin / Store explicitly configured a per-product `shippingFee` (>= 0, including 0 for Free Shipping), use it directly.
+ * - Otherwise fall back to standard size-based shipping fee.
+ */
+export function getProductUnitShippingFee(
+  product?: { shippingFee?: number } | null,
+  size?: ProductSize
+): number {
+  if (
+    product &&
+    typeof product.shippingFee === 'number' &&
+    !Number.isNaN(product.shippingFee) &&
+    product.shippingFee >= 0
+  ) {
+    return Math.round(product.shippingFee);
+  }
+  return getShippingFeeForSize(size);
+}
+
 export interface CheckoutTotals {
   selectedLineCount: number;
   totalUnits: number;
@@ -110,7 +130,8 @@ export function calculateCheckoutTotals(
       (item.customOptionsPriceDelta || 0);
     totalUnits += item.quantity;
     subtotal += unitPrice * item.quantity;
-    shippingFee += getShippingFeeForSize(item.selectedSize) * item.quantity;
+    shippingFee +=
+      getProductUnitShippingFee(item.product, item.selectedSize) * item.quantity;
   }
 
   const discountAmount = Math.round(subtotal * discountRate);

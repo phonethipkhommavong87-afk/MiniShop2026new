@@ -146,13 +146,15 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
         .filter((s) => s.shopType === 'game_topup')
         .map((s) => s.id)
     );
-    return products.filter((product) => {
+    const matchedWithScore: Array<{ product: Product; score: number }> = [];
+
+    for (const product of products) {
       const storeMeta = getProductStoreMeta(product, language, stores);
       if (
         storeMeta.store.shopType === 'game_topup' ||
         gameTopUpStoreIds.has(storeMeta.store.id)
       ) {
-        return false;
+        continue;
       }
 
       const localizedCat = getLocalizedCategoryLabel(
@@ -175,8 +177,31 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
 
       const matchesStore =
         !selectedStore || storeMeta.store.id === selectedStore.id;
-      const matchesSearch =
-        !q ||
+
+      if (!matchesStore || !matchesCategory || !matchesCollection) {
+        continue;
+      }
+
+      if (!q) {
+        matchedWithScore.push({ product, score: 0 });
+        continue;
+      }
+
+      const localizedName = getLocalizedProductName(product, language);
+      const relevanceScore = Math.max(
+        computeFuzzyMatchScore(q, localizedName),
+        computeFuzzyMatchScore(q, product.name),
+        computeFuzzyMatchScore(q, product.nameEn || ''),
+        computeFuzzyMatchScore(q, product.nameTh || ''),
+        computeFuzzyMatchScore(q, product.nameZh || ''),
+        computeFuzzyMatchScore(q, product.categoryLabel || '') * 0.98,
+        computeFuzzyMatchScore(q, localizedCat) * 0.98,
+        computeFuzzyMatchScore(q, product.category || '') * 0.92,
+        computeFuzzyMatchScore(q, storeMeta.storeName) * 0.96,
+        computeFuzzyMatchScore(q, product.sku || '') * 0.9
+      );
+
+      const directSubstringMatch =
         product.name.toLowerCase().includes(q) ||
         product.nameEn.toLowerCase().includes(q) ||
         (product.nameTh && product.nameTh.toLowerCase().includes(q)) ||
@@ -192,15 +217,21 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
         product.description.toLowerCase().includes(q) ||
         (product.descriptionTh && product.descriptionTh.toLowerCase().includes(q)) ||
         (product.descriptionEn && product.descriptionEn.toLowerCase().includes(q)) ||
-        (product.descriptionZh && product.descriptionZh.toLowerCase().includes(q)) ||
-        computeFuzzyMatchScore(q, product.name) >= 35 ||
-        computeFuzzyMatchScore(q, product.nameEn) >= 35 ||
-        computeFuzzyMatchScore(q, storeMeta.storeName) >= 35 ||
-        computeFuzzyMatchScore(q, product.categoryLabel || '') >= 35 ||
-        computeFuzzyMatchScore(q, localizedCat) >= 35;
+        (product.descriptionZh && product.descriptionZh.toLowerCase().includes(q));
 
-      return matchesStore && matchesCategory && matchesCollection && matchesSearch;
-    });
+      if (relevanceScore >= 35 || directSubstringMatch) {
+        matchedWithScore.push({
+          product,
+          score: directSubstringMatch ? Math.max(relevanceScore, 60) : relevanceScore,
+        });
+      }
+    }
+
+    if (q) {
+      matchedWithScore.sort((a, b) => b.score - a.score);
+    }
+
+    return matchedWithScore.map((entry) => entry.product);
   }, [products, stores, selectedStore, selectedCategory, selectedCollection, searchQuery, language]);
 
   const displayedProducts = filteredProducts.slice(0, visibleCount);

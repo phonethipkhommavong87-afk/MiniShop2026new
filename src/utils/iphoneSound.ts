@@ -65,7 +65,7 @@ export function unlockNotificationAudio(): void {
 }
 
 /**
- * Plays a crisp, glassy 3-note iPhone Tri-tone chime (Bb5 -> D6 -> F6 with bell overtone).
+ * Plays the custom two-note crystal notification chime (2400 Hz -> 3200 Hz with 2x overtone).
  */
 export function playIphoneNotificationSound(force = false): void {
   if (!force && !isNotificationSoundEnabled()) return;
@@ -81,53 +81,48 @@ export function playIphoneNotificationSound(force = false): void {
       ctx.resume().catch(() => {});
     }
 
-    const now = ctx.currentTime + 0.015;
-    // Iconic iOS Tri-tone frequencies: Bb5 (932.33 Hz) -> D6 (1174.66 Hz) -> F6 (1396.91 Hz)
-    const notes = [
-      { freq: 932.33, start: 0, duration: 0.2 },
-      { freq: 1174.66, start: 0.135, duration: 0.2 },
-      { freq: 1396.91, start: 0.27, duration: 0.42 },
-    ];
-
-    const masterGain = ctx.createGain();
-    masterGain.gain.setValueAtTime(0.32, now);
-    masterGain.connect(ctx.destination);
-
-    notes.forEach(({ freq, start, duration }) => {
-      const t0 = now + start;
-
-      // Primary pure sine bell body
+    const playChimeNote = (
+      frequency: number,
+      startTime: number,
+      duration: number,
+      volume: number
+    ) => {
       const oscMain = ctx.createOscillator();
+      const oscOver = ctx.createOscillator();
       const gainMain = ctx.createGain();
-      oscMain.type = 'sine';
-      oscMain.frequency.setValueAtTime(freq, t0);
+      const gainOver = ctx.createGain();
 
-      gainMain.gain.setValueAtTime(0.0001, t0);
-      gainMain.gain.linearRampToValueAtTime(0.75, t0 + 0.012);
-      gainMain.gain.exponentialRampToValueAtTime(0.0008, t0 + duration);
+      oscMain.type = 'sine';
+      oscMain.frequency.setValueAtTime(frequency, startTime);
+
+      oscOver.type = 'sine';
+      oscOver.frequency.setValueAtTime(frequency * 2, startTime);
+
+      gainMain.gain.setValueAtTime(0.001, startTime);
+      gainMain.gain.exponentialRampToValueAtTime(volume, startTime + 0.01);
+      gainMain.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
+
+      gainOver.gain.setValueAtTime(0.001, startTime);
+      gainOver.gain.exponentialRampToValueAtTime(volume * 0.6, startTime + 0.008);
+      gainOver.gain.exponentialRampToValueAtTime(
+        0.001,
+        startTime + duration * 0.4
+      );
 
       oscMain.connect(gainMain);
-      gainMain.connect(masterGain);
+      oscOver.connect(gainOver);
+      gainMain.connect(ctx.destination);
+      gainOver.connect(ctx.destination);
 
-      oscMain.start(t0);
-      oscMain.stop(t0 + duration + 0.02);
+      oscMain.start(startTime);
+      oscOver.start(startTime);
+      oscMain.stop(startTime + duration);
+      oscOver.stop(startTime + duration);
+    };
 
-      // Subtle harmonic shimmer (2x frequency) for crystalline iPhone glass timbre
-      const oscOvertone = ctx.createOscillator();
-      const gainOvertone = ctx.createGain();
-      oscOvertone.type = 'triangle';
-      oscOvertone.frequency.setValueAtTime(freq * 2, t0);
-
-      gainOvertone.gain.setValueAtTime(0.0001, t0);
-      gainOvertone.gain.linearRampToValueAtTime(0.18, t0 + 0.008);
-      gainOvertone.gain.exponentialRampToValueAtTime(0.0005, t0 + duration * 0.55);
-
-      oscOvertone.connect(gainOvertone);
-      gainOvertone.connect(masterGain);
-
-      oscOvertone.start(t0);
-      oscOvertone.stop(t0 + duration * 0.6);
-    });
+    const now = ctx.currentTime;
+    playChimeNote(2400.0, now, 0.16, 0.35);
+    playChimeNote(3200.0, now + 0.25, 0.35, 0.4);
   } catch {
     // Ignore playback errors when autoplay policy blocks before interaction
   }

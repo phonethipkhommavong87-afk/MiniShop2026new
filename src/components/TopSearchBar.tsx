@@ -318,7 +318,7 @@ export const TopSearchBar: React.FC<TopSearchBarProps> = ({
     if (!q) return [];
     return products
       .map((p) => {
-        const meta = getProductStoreMeta(p, language);
+        const meta = getProductStoreMeta(p, language, stores);
         const localized = getLocalizedProductName(p, language);
         const localizedCategory = getLocalizedCategoryLabel(
           p.category,
@@ -330,11 +330,12 @@ export const TopSearchBar: React.FC<TopSearchBarProps> = ({
           computeFuzzyMatchScore(q, p.name),
           computeFuzzyMatchScore(q, p.nameEn || ''),
           computeFuzzyMatchScore(q, p.nameTh || ''),
+          computeFuzzyMatchScore(q, p.nameZh || ''),
           computeFuzzyMatchScore(q, p.sku || '') * 0.95,
-          computeFuzzyMatchScore(q, p.categoryLabel || '') * 0.95,
-          computeFuzzyMatchScore(q, localizedCategory) * 0.95,
-          computeFuzzyMatchScore(q, p.category || '') * 0.9,
-          computeFuzzyMatchScore(q, meta.storeName) * 0.9
+          computeFuzzyMatchScore(q, p.categoryLabel || '') * 0.98,
+          computeFuzzyMatchScore(q, localizedCategory) * 0.98,
+          computeFuzzyMatchScore(q, p.category || '') * 0.92,
+          computeFuzzyMatchScore(q, meta.storeName) * 0.96
         );
         return { product: p, score };
       })
@@ -342,7 +343,7 @@ export const TopSearchBar: React.FC<TopSearchBarProps> = ({
       .sort((a, b) => b.score - a.score)
       .slice(0, 6)
       .map((entry) => entry.product);
-  }, [products, searchQuery, language]);
+  }, [products, stores, searchQuery, language]);
 
   // Smart autocomplete suggestion (prefix ghost text OR best fuzzy completion)
   const { inlineSuggestion, autocompleteChips } = useMemo(() => {

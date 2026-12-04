@@ -18,6 +18,7 @@ import {
   Store,
   Layers,
   Heart,
+  Truck,
 } from 'lucide-react';
 import { CreditCardCheckIcon, GradientSendIcon } from './ChatAndPayIcons';
 import {
@@ -47,7 +48,7 @@ import { ProductMediaBox } from './ProductMediaBox';
 import { ImageLightboxModal, LightboxImageItem } from './ImageLightboxModal';
 import { getProductStoreMeta, ProductReview } from '../data/storeReviews';
 import {
-  getShippingFeeForSize,
+  getProductUnitShippingFee,
   getShippingSizeTier,
   SYSTEM_FEE_PER_ITEM,
 } from '../data/pricing';
@@ -421,7 +422,12 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   const itemSubtotal = unitPrice * quantity;
   const systemFee = SYSTEM_FEE_PER_ITEM * quantity;
   const sizeTier = getShippingSizeTier(effectiveSize);
-  const shippingFee = getShippingFeeForSize(effectiveSize) * quantity;
+  const hasCustomShippingFee =
+    typeof product.shippingFee === 'number' &&
+    !Number.isNaN(product.shippingFee) &&
+    product.shippingFee >= 0;
+  const unitShippingFee = getProductUnitShippingFee(product, effectiveSize);
+  const shippingFee = unitShippingFee * quantity;
   const estimatedGrandTotal = itemSubtotal + systemFee + shippingFee;
 
   const displayName = getLocalizedProductName(product, language);
@@ -902,6 +908,37 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                     />
                   </div>
 
+                  {/* Prominent Per-Product Shipping Fee Indicator */}
+                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                    <span
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-extrabold border ${
+                        unitShippingFee === 0
+                          ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                          : 'bg-sky-50 border-sky-200 text-sky-900'
+                      }`}
+                    >
+                      <Truck
+                        className={`w-3.5 h-3.5 shrink-0 ${
+                          unitShippingFee === 0 ? 'text-emerald-600' : 'text-sky-600'
+                        }`}
+                      />
+                      <span>
+                        {t.shippingFeeLabel}:{' '}
+                        <strong className="font-mono-tabular">
+                          {unitShippingFee === 0
+                            ? language === 'th'
+                              ? 'ส่งฟรี'
+                              : language === 'en'
+                              ? 'Free Shipping'
+                              : language === 'zh'
+                              ? '免运费'
+                              : 'ສົ່ງຟຣີ'
+                            : formatPrice(unitShippingFee)}
+                        </strong>
+                      </span>
+                    </span>
+                  </div>
+
                   {product.isBuyOneGetOne ? (
                     <p className="text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1.5 inline-block">
                       {t.bogoPromoLabel}
@@ -1253,10 +1290,23 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                   </div>
                   <div className="flex justify-between text-slate-600">
                     <span>
-                      {t.shippingFeeLabel} ({sizeTier})
+                      {t.shippingFeeLabel}
+                      {hasCustomShippingFee ? '' : ` (${sizeTier})`}
                     </span>
-                    <span className="font-mono-tabular font-medium text-slate-900">
-                      {formatPrice(shippingFee)}
+                    <span
+                      className={`font-mono-tabular font-medium ${
+                        shippingFee === 0 ? 'text-emerald-700 font-bold' : 'text-slate-900'
+                      }`}
+                    >
+                      {shippingFee === 0
+                        ? language === 'th'
+                          ? 'ส่งฟรี'
+                          : language === 'en'
+                          ? 'Free'
+                          : language === 'zh'
+                          ? '免运费'
+                          : 'ສົ່ງຟຣີ'
+                        : formatPrice(shippingFee)}
                     </span>
                   </div>
                   <div className="flex justify-between text-sm font-bold text-sky-950 pt-1.5 border-t border-sky-100">

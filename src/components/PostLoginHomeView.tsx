@@ -16,13 +16,11 @@ import {
   AppLanguage,
   CollectionFilter,
   Product,
-  ProductCategory,
   ProductSize,
   ProductVariant,
   PromoAdRecord,
   StoreProfile,
 } from '../types/shop';
-import { CATEGORIES } from '../data/products';
 import {
   TRANSLATIONS,
   getLocalizedCategoryLabel,
@@ -213,7 +211,6 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
   const dragStartYRef = useRef<number | null>(null);
   const isHorizontalSwipeRef = useRef<boolean | null>(null);
   const didSwipeRef = useRef<boolean>(false);
-  const [homeCategory, setHomeCategory] = useState<ProductCategory>('all');
   const [visibleFeedCount, setVisibleFeedCount] = useState<number>(HOME_PAGE_SIZE);
   const [showScrollUpMenu, setShowScrollUpMenu] = useState(false);
   const lastScrollYRef = useRef<number>(0);
@@ -243,10 +240,6 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
   useEffect(() => {
     setActiveSlide(0);
   }, [rotationSlotIndex]);
-
-  useEffect(() => {
-    setVisibleFeedCount(HOME_PAGE_SIZE);
-  }, [homeCategory]);
 
   useEffect(() => {
     let rafId: number | null = null;
@@ -715,32 +708,6 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
     },
   ];
 
-  const dynamicCategories = useMemo(() => {
-    const list: Array<{ id: ProductCategory; label: string }> = [...CATEGORIES];
-    const seen = new Set<string>(
-      CATEGORIES.flatMap((c) => [
-        c.id.toLowerCase(),
-        c.label.toLowerCase(),
-        getLocalizedCategoryLabel(c.id, language).toLowerCase(),
-      ])
-    );
-    products.forEach((p) => {
-      const displayLabel = getLocalizedCategoryLabel(
-        p.category,
-        language,
-        p.categoryLabel
-      ).trim();
-      if (!displayLabel) return;
-      const key = displayLabel.toLowerCase();
-      if (!seen.has(key) && !seen.has(p.category.toLowerCase())) {
-        seen.add(key);
-        seen.add(p.category.toLowerCase());
-        list.push({ id: p.category, label: displayLabel });
-      }
-    });
-    return list;
-  }, [products, language]);
-
   // Filter + deduplicate by ID + randomly intersperse Admin-created stores & products across Home
   // Strictly exclude any game_topup shop items from the general home product feed
   const displayedFeed = useMemo(() => {
@@ -758,13 +725,6 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
       if (p.storeId && gameTopUpStoreIds.has(p.storeId)) return false;
       if (seen.has(p.id)) return false;
       seen.add(p.id);
-      if (
-        homeCategory !== 'all' &&
-        p.category !== homeCategory &&
-        p.categoryLabel !== homeCategory
-      ) {
-        return false;
-      }
       return true;
     });
 
@@ -787,11 +747,11 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
       mixed.splice(slot, 0, item);
     });
     return mixed;
-  }, [products, stores, homeCategory, mixSeed]);
+  }, [products, stores, mixSeed]);
 
   return (
     <div className="w-full max-w-none px-4 sm:px-6 lg:px-8 xl:px-10 pt-4 pb-12 space-y-6">
-      {/* Scroll-Up Floating Quick Choices & Categories Bar */}
+      {/* Scroll-Up Floating Quick Choices Bar (Category list removed from Home to avoid clutter) */}
       <div
         aria-hidden={!showScrollUpMenu}
         className={`fixed top-16 left-0 right-0 z-25 bg-white/96 md:backdrop-blur-md border-b border-sky-200 shadow-md transition-all duration-250 ease-out ${
@@ -800,7 +760,7 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
             : '-translate-y-full opacity-0 pointer-events-none'
         }`}
       >
-        <div className="w-full max-w-none px-3 sm:px-6 lg:px-8 xl:px-10 py-2 space-y-1.5">
+        <div className="w-full max-w-none px-3 sm:px-6 lg:px-8 xl:px-10 py-2">
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
             {shortcuts.map(({ id, label, Logo }) => (
               <button
@@ -845,29 +805,6 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
               <ArrowUp className="w-3.5 h-3.5 shrink-0" />
               <span>{t.backToTopLabel}</span>
             </button>
-          </div>
-
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-            {dynamicCategories.map((cat) => {
-              const isActive = homeCategory === cat.id;
-              return (
-                <button
-                  key={`float-cat-${cat.id}`}
-                  type="button"
-                  onClick={() => {
-                    setHomeCategory(cat.id);
-                    window.scrollTo({ top: 520, behavior: 'smooth' });
-                  }}
-                  className={`px-3 py-1 rounded-lg text-[11px] font-semibold border transition-colors whitespace-nowrap shrink-0 ${
-                    isActive
-                      ? 'bg-sky-600 text-white border-sky-600'
-                      : 'bg-white text-slate-700 border-sky-100 hover:border-sky-300'
-                  }`}
-                >
-                  {getLocalizedCategoryLabel(cat.id, language, cat.label)}
-                </button>
-              );
-            })}
           </div>
         </div>
       </div>
@@ -1271,26 +1208,6 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
           >
             {t.seeAllBtn} ({products.length})
           </button>
-        </div>
-
-        <div className="flex items-center gap-2 overflow-x-auto pb-1.5">
-          {dynamicCategories.map((cat) => {
-            const isActive = homeCategory === cat.id;
-            return (
-              <button
-                key={cat.id}
-                type="button"
-                onClick={() => setHomeCategory(cat.id)}
-                className={`px-4 py-2 rounded-full text-xs font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
-                  isActive
-                    ? 'btn-3d-blue text-white'
-                    : 'glass-capsule text-[#0B3B68] hover:text-[#0284C7]'
-                }`}
-              >
-                {getLocalizedCategoryLabel(cat.id, language, cat.label)}
-              </button>
-            );
-          })}
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-3.5 sm:gap-5">

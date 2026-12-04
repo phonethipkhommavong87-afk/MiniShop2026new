@@ -11,6 +11,7 @@ import {
   Package,
   ReceiptText,
   Star,
+  Store,
   Truck,
   X,
   XCircle,
@@ -21,11 +22,13 @@ import {
   CartHubTab,
   OrderFulfillmentStage,
   OrderRecord,
+  StoreProfile,
 } from '../types/shop';
 import { TRANSLATIONS } from '../i18n/translations';
 import { getCarrierInfoByNameOrId } from '../data/laoShipping';
 import { SYSTEM_FEE_PER_ITEM } from '../data/pricing';
 import { BankLogo, CUSTOMER_BANK_OPTIONS } from './BankLogos';
+import { StoreLogoAvatar } from './StoreLogoAvatar';
 import { useCurrency } from '../context/CurrencyContext';
 import { ImageLightboxModal } from './ImageLightboxModal';
 import { compressImageFileToDataUrl } from '../utils/safeImage';
@@ -957,6 +960,7 @@ const OrderStatusBadge: React.FC<OrderStatusBadgeProps> = ({
 interface CartOrderStatusPanelsProps {
   activeTab: Exclude<CartHubTab, 'cart'>;
   orders: OrderRecord[];
+  stores?: StoreProfile[];
   language: AppLanguage;
   onResumePendingOrder: (orderId: string) => void;
   onCancelPendingOrder: (orderId: string) => void;
@@ -974,6 +978,7 @@ interface CartOrderStatusPanelsProps {
 export const CartOrderStatusPanels: React.FC<CartOrderStatusPanelsProps> = ({
   activeTab,
   orders,
+  stores = [],
   language,
   onResumePendingOrder,
   onCancelPendingOrder,
@@ -985,6 +990,7 @@ export const CartOrderStatusPanels: React.FC<CartOrderStatusPanelsProps> = ({
   const t = TRANSLATIONS[language];
   const { formatPrice } = useCurrency();
   const [expandedOrderIds, setExpandedOrderIds] = useState<Record<string, boolean>>({});
+  const [expandedStoreKeys, setExpandedStoreKeys] = useState<Record<string, boolean>>({});
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [proofLightbox, setProofLightbox] = useState<{
     url: string;
@@ -1017,6 +1023,12 @@ export const CartOrderStatusPanels: React.FC<CartOrderStatusPanelsProps> = ({
         proofSectionTitle: 'หลักฐานการแพ็คสินค้า & การจัดส่งสำเร็จ (กดเพื่อขยาย)',
         packingProofLabel: 'หลักฐานการแพ็คสินค้า',
         deliveryProofLabel: 'หลักฐานการจัดส่งถึงมือลูกค้า',
+        ordersCountLabel: (n: number) => `${n} ออเดอร์`,
+        viewStoreDetails: 'ดูรายละเอียด',
+        hideStoreDetails: 'ซ่อน',
+        billRoundLabel: (idx: number) => `รอบการชำระ / บิลที่ ${idx}`,
+        tapToViewDetails: 'แตะเพื่อดูรายละเอียดคำสั่งซื้อและบิล',
+        defaultStoreName: 'ร้านค้า Mini Shop',
       };
     }
     if (language === 'en') {
@@ -1035,6 +1047,12 @@ export const CartOrderStatusPanels: React.FC<CartOrderStatusPanelsProps> = ({
         proofSectionTitle: 'Packing & Delivery Evidence Photos (Tap to zoom)',
         packingProofLabel: 'Packing Evidence',
         deliveryProofLabel: 'Delivery Evidence',
+        ordersCountLabel: (n: number) => `${n} orders`,
+        viewStoreDetails: 'Details',
+        hideStoreDetails: 'Hide',
+        billRoundLabel: (idx: number) => `Bill / Payment #${idx}`,
+        tapToViewDetails: 'Tap to view order & bill details',
+        defaultStoreName: 'Mini Shop Store',
       };
     }
     if (language === 'zh') {
@@ -1053,6 +1071,12 @@ export const CartOrderStatusPanels: React.FC<CartOrderStatusPanelsProps> = ({
         proofSectionTitle: '打包及送达凭证照片（点击放大）',
         packingProofLabel: '打包凭证',
         deliveryProofLabel: '送达凭证',
+        ordersCountLabel: (n: number) => `${n} 笔订单`,
+        viewStoreDetails: '查看详情',
+        hideStoreDetails: '收起',
+        billRoundLabel: (idx: number) => `账单 / 付款批次 #${idx}`,
+        tapToViewDetails: '点击查看各账单详情',
+        defaultStoreName: 'Mini Shop 店铺',
       };
     }
     return {
@@ -1070,6 +1094,12 @@ export const CartOrderStatusPanels: React.FC<CartOrderStatusPanelsProps> = ({
       proofSectionTitle: 'ຫຼັກຖານການແພັກສິນຄ້າ & ການຈັດສົ່ງສຳເລັດ (ກົດເພື່ອຂະຫຍາຍ)',
       packingProofLabel: 'ຫຼັກຖານການແພັກສິນຄ້າ',
       deliveryProofLabel: 'ຫຼັກຖານການຈັດສົ່ງເຖິງມືລູກຄ້າ',
+      ordersCountLabel: (n: number) => `${n} ອໍເດີ້`,
+      viewStoreDetails: 'ເບິ່ງລາຍລະອຽດ',
+      hideStoreDetails: 'ຊ່ອນ',
+      billRoundLabel: (idx: number) => `ຮອບຊຳລະ / ບິນທີ ${idx}`,
+      tapToViewDetails: 'ກົດເພື່ອເບິ່ງລາຍລະອຽດຄຳສັ່ງຊື້ ແລະ ບິນ',
+      defaultStoreName: 'ຮ້ານຄ້າ Mini Shop',
     };
   }, [language]);
 
@@ -1145,10 +1175,71 @@ export const CartOrderStatusPanels: React.FC<CartOrderStatusPanelsProps> = ({
     });
   }, [orders, activeTab]);
 
+  // Group active tracking orders by Store:
+  // - Same store -> grouped together under one Store card (expandable to show each payment round / bill)
+  // - Different stores -> separated clearly by store with compact Order ID + Progress bar summary
+  const groupedStoreOrders = useMemo(() => {
+    if (activeTab === 'history') return [];
+    const groups: Array<{
+      storeKey: string;
+      storeName: string;
+      storeProfile: StoreProfile | null;
+      orders: OrderRecord[];
+    }> = [];
+    const byKey = new Map<string, (typeof groups)[number]>();
+
+    for (const order of displayedOrders) {
+      const rawStoreId =
+        order.gameTopUpMeta?.storeId ||
+        order.items.find((i) => i.storeId)?.storeId ||
+        '';
+      const rawStoreName =
+        order.gameTopUpMeta?.storeName ||
+        order.items.find((i) => i.storeName)?.storeName ||
+        '';
+      const matchedStore =
+        stores.find((s) => rawStoreId && s.id === rawStoreId) ||
+        stores.find(
+          (s) =>
+            rawStoreName &&
+            s.name.trim().toLowerCase() === rawStoreName.trim().toLowerCase()
+        ) ||
+        null;
+
+      const storeName =
+        matchedStore?.name || rawStoreName || reviewLabels.defaultStoreName;
+      const storeKey =
+        matchedStore?.id ||
+        rawStoreId ||
+        `name:${storeName.trim().toLowerCase()}`;
+
+      let group = byKey.get(storeKey);
+      if (!group) {
+        group = {
+          storeKey,
+          storeName,
+          storeProfile: matchedStore,
+          orders: [],
+        };
+        byKey.set(storeKey, group);
+        groups.push(group);
+      }
+      group.orders.push(order);
+    }
+    return groups;
+  }, [activeTab, displayedOrders, stores, reviewLabels.defaultStoreName]);
+
   const toggleExpanded = (orderId: string) => {
     setExpandedOrderIds((prev) => ({
       ...prev,
       [orderId]: !prev[orderId],
+    }));
+  };
+
+  const toggleStoreGroup = (storeKey: string) => {
+    setExpandedStoreKeys((prev) => ({
+      ...prev,
+      [storeKey]: !prev[storeKey],
     }));
   };
 
@@ -1161,28 +1252,8 @@ export const CartOrderStatusPanels: React.FC<CartOrderStatusPanelsProps> = ({
       ? t.emptyShippingTab
       : t.emptyHistoryTab;
 
-  return (
-    <div className="space-y-3">
-      {/* Empty State */}
-      {displayedOrders.length === 0 ? (
-        <div className="py-12 px-4 rounded-2xl bg-[#F8FCFF] border border-sky-100 text-center space-y-3">
-          <div className="mx-auto w-12 h-12 flex items-center justify-center">
-            <OrderTabLogo tab={activeTab} active={false} />
-          </div>
-          <p className="text-sm font-bold text-slate-800">{emptyLabel}</p>
-          <button
-            type="button"
-            onClick={onGoToCart}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-sky-700 bg-white hover:bg-sky-50 border border-sky-200 rounded-xl transition-colors"
-          >
-            <span>{t.tabCart}</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      ) : (
-        <div className="flex flex-col space-y-3">
-          {displayedOrders.map((order) => {
-            const stage = resolveOrderStage(order);
+  const renderOrderDetailCard = (order: OrderRecord, billRoundIndex?: number) => {
+    const stage = resolveOrderStage(order);
             const carrierInfo = getCarrierInfoByNameOrId(
               order.carrierId,
               order.shippingBranch
@@ -1218,6 +1289,11 @@ export const CartOrderStatusPanels: React.FC<CartOrderStatusPanelsProps> = ({
                 <div className="px-3 py-2.5 bg-[#F8FCFF] border-b border-sky-100 flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5 flex-wrap">
+                      {typeof billRoundIndex === 'number' && (
+                        <span className="px-2 py-0.5 rounded-full bg-sky-100 border border-sky-200 text-[10px] font-extrabold text-sky-800">
+                          {reviewLabels.billRoundLabel(billRoundIndex)}
+                        </span>
+                      )}
                       <span className="font-mono-tabular text-xs font-extrabold text-sky-950">
                         #{order.orderId}
                       </span>
@@ -1738,6 +1814,136 @@ export const CartOrderStatusPanels: React.FC<CartOrderStatusPanelsProps> = ({
                     </div>
                   )}
                 </div>
+              </div>
+            );
+  };
+
+  return (
+    <div className="space-y-3">
+      {/* Empty State */}
+      {displayedOrders.length === 0 ? (
+        <div className="py-12 px-4 rounded-2xl bg-[#F8FCFF] border border-sky-100 text-center space-y-3">
+          <div className="mx-auto w-12 h-12 flex items-center justify-center">
+            <OrderTabLogo tab={activeTab} active={false} />
+          </div>
+          <p className="text-sm font-bold text-slate-800">{emptyLabel}</p>
+          <button
+            type="button"
+            onClick={onGoToCart}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-sky-700 bg-white hover:bg-sky-50 border border-sky-200 rounded-xl transition-colors cursor-pointer"
+          >
+            <span>{t.tabCart}</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      ) : activeTab === 'history' ? (
+        /* Order History: Clean Single-Row Vertical List with Right-Side Review Button */
+        <div className="flex flex-col space-y-3">
+          {displayedOrders.map((order) => renderOrderDetailCard(order))}
+        </div>
+      ) : (
+        /* Order Tracking (Payment / Packing / Shipping): Grouped by Store with Compact Order ID + Progress Summary */
+        <div className="flex flex-col space-y-3">
+          {groupedStoreOrders.map((group) => {
+            const isStoreExpanded = Boolean(expandedStoreKeys[group.storeKey]);
+            const isMultiOrder = group.orders.length > 1;
+            return (
+              <div
+                key={group.storeKey}
+                className="rounded-2xl border border-sky-200 bg-white overflow-hidden shadow-xs"
+              >
+                {/* Store Group Header — Tap to Expand / Collapse Full Bill Details */}
+                <button
+                  type="button"
+                  onClick={() => toggleStoreGroup(group.storeKey)}
+                  className="w-full px-3.5 py-3 bg-gradient-to-r from-[#F4FAFF] via-[#EEF7FF] to-[#F8FCFF] hover:from-[#EAF5FF] hover:to-[#F0F9FF] border-b border-sky-100 flex items-center justify-between gap-2.5 text-left transition-colors cursor-pointer"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    {group.storeProfile ? (
+                      <StoreLogoAvatar store={group.storeProfile} size="sm" />
+                    ) : (
+                      <div className="w-9 h-9 rounded-xl bg-sky-100 border border-sky-200 text-sky-700 flex items-center justify-center shrink-0">
+                        <Store className="w-4 h-4" />
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <p className="text-xs sm:text-sm font-extrabold text-[#0A2540] truncate">
+                          {group.storeName}
+                        </p>
+                        <span className="px-2 py-0.5 rounded-full bg-sky-100 border border-sky-200 text-[10px] font-extrabold font-mono-tabular text-sky-800 shrink-0">
+                          {reviewLabels.ordersCountLabel(group.orders.length)}
+                        </span>
+                      </div>
+                      <p className="text-[10.5px] text-[#3C5675] font-medium truncate">
+                        {reviewLabels.tapToViewDetails}
+                      </p>
+                    </div>
+                  </div>
+
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-sky-200 text-[11px] font-bold text-sky-800 shrink-0">
+                    <span>
+                      {isStoreExpanded
+                        ? reviewLabels.hideStoreDetails
+                        : reviewLabels.viewStoreDetails}
+                    </span>
+                    {isStoreExpanded ? (
+                      <ChevronUp className="w-3.5 h-3.5" />
+                    ) : (
+                      <ChevronDown className="w-3.5 h-3.5" />
+                    )}
+                  </span>
+                </button>
+
+                {/* Collapsed Default View: Clean Compact Summary (ONLY Order ID + Compact Progress Bar) */}
+                {!isStoreExpanded ? (
+                  <div className="divide-y divide-sky-100">
+                    {group.orders.map((order, idx) => {
+                      const stage = resolveOrderStage(order);
+                      return (
+                        <button
+                          key={`compact-${order.orderId}`}
+                          type="button"
+                          onClick={() => toggleStoreGroup(group.storeKey)}
+                          className="w-full text-left block hover:bg-sky-50/40 transition-colors cursor-pointer"
+                        >
+                          <div className="px-3.5 pt-2.5 pb-1 flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                              {isMultiOrder && (
+                                <span className="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[10px] font-bold">
+                                  {reviewLabels.billRoundLabel(idx + 1)}
+                                </span>
+                              )}
+                              <span className="font-mono-tabular text-xs font-extrabold text-sky-950">
+                                #{order.orderId}
+                              </span>
+                            </div>
+                            <OrderStatusBadge
+                              stage={stage}
+                              language={language}
+                              paymentApprovalState={order.paymentApprovalState}
+                            />
+                          </div>
+                          <OrderMotorcycleProgressBar
+                            stage={stage}
+                            language={language}
+                            compact
+                          />
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  /* Expanded Deep-Dive View: Full Order Details Separated Clearly by Payment Round / Bill */
+                  <div className="p-3 bg-[#F6FBFE] space-y-3">
+                    {group.orders.map((order, idx) =>
+                      renderOrderDetailCard(
+                        order,
+                        isMultiOrder ? idx + 1 : undefined
+                      )
+                    )}
+                  </div>
+                )}
               </div>
             );
           })}

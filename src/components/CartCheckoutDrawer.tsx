@@ -53,7 +53,7 @@ import { BankLogo, CUSTOMER_BANK_OPTIONS } from './BankLogos';
 import {
   calculateCheckoutTotals,
   getCartItemKey,
-  getShippingFeeForSize,
+  getProductUnitShippingFee,
   getShippingSizeTier,
   SYSTEM_FEE_PER_ITEM,
 } from '../data/pricing';
@@ -812,6 +812,7 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
             <CartOrderStatusPanels
               activeTab={activeTab}
               orders={orders}
+              stores={stores}
               language={language}
               onResumePendingOrder={(orderId) => {
                 onResumePendingOrder(orderId);
@@ -1430,7 +1431,10 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
                     (item.customOptionsPriceDelta || 0);
                   const sizeId = item.selectedSize?.id;
                   const sizeTier = getShippingSizeTier(item.selectedSize);
-                  const sizeShippingUnit = getShippingFeeForSize(item.selectedSize);
+                  const sizeShippingUnit = getProductUnitShippingFee(
+                    item.product,
+                    item.selectedSize
+                  );
 
                   return (
                     <div
