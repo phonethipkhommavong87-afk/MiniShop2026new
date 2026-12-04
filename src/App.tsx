@@ -106,6 +106,7 @@ import {
   clearInMemorySupportSessions,
   hydrateSupportSessionsFromServer,
   startFirestoreChatSync,
+  SUPPORT_CHAT_UPDATED_EVENT,
 } from './services/supportChatService';
 import { subscribeRealtimeEvents } from './services/realtimeSyncService';
 import {
@@ -216,6 +217,11 @@ import { ProductColorFiltersSvg } from './components/ProductColorFiltersSvg';
 import { SplashAdModal } from './components/SplashAdModal';
 import { MiniShopPreloader } from './components/MiniShopPreloader';
 import { FloatingBottomNav, FloatingNavTab } from './components/FloatingBottomNav';
+import {
+  CustomerChatInboxView,
+  countUnreadCustomerStoreChats,
+  CHAT_SEEN_UPDATED_EVENT,
+} from './components/CustomerChatInboxView';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { FlyToCartOverlay, FlyingCartItem } from './components/FlyToCartOverlay';
 import { StoreReceiptModal } from './components/StoreReceiptModal';
@@ -246,6 +252,7 @@ type PostLoginView =
   | 'game-topup'
   | 'admin'
   | 'notifications'
+  | 'chats'
   | 'support'
   | 'language'
   | 'settings'
@@ -1143,6 +1150,27 @@ export default function App() {
 
   const currentCustomer =
     registeredCustomers.find((c) => c.customerId === currentCustomerId) || null;
+  const [unreadChatCount, setUnreadChatCount] = useState<number>(0);
+
+  useEffect(() => {
+    const recomputeUnreadChats = () => {
+      if (!currentCustomer) {
+        setUnreadChatCount(0);
+        return;
+      }
+      setUnreadChatCount(
+        countUnreadCustomerStoreChats(currentCustomer.customerId, currentCustomer.phone)
+      );
+    };
+    recomputeUnreadChats();
+    window.addEventListener(SUPPORT_CHAT_UPDATED_EVENT, recomputeUnreadChats);
+    window.addEventListener(CHAT_SEEN_UPDATED_EVENT, recomputeUnreadChats);
+    return () => {
+      window.removeEventListener(SUPPORT_CHAT_UPDATED_EVENT, recomputeUnreadChats);
+      window.removeEventListener(CHAT_SEEN_UPDATED_EVENT, recomputeUnreadChats);
+    };
+  }, [currentCustomer]);
+
   const pendingPaymentOrder =
     orders.find((o) => o.orderId === pendingPaymentOrderId) || null;
   const activeReceiptOrder =
@@ -8873,6 +8901,19 @@ export default function App() {
           />
         )}
 
+        {activeView === 'chats' && (
+          <CustomerChatInboxView
+            language={language}
+            customerId={currentCustomer.customerId}
+            customerPhone={currentCustomer.phone}
+            stores={storesWithOwnerEmail}
+            onOpenStoreChat={(store) => setActiveStoreChat({ store })}
+            onOpenSupportCenter={() => navigateTo('support')}
+            onBack={handleGoBack}
+            onGoHome={() => navigateTo('home')}
+          />
+        )}
+
         {activeView === 'support' && (
           <SupportCenterView
             language={language}
@@ -9527,7 +9568,7 @@ export default function App() {
               ? 'search'
               : activeView === 'notifications'
               ? 'notifications'
-              : activeView === 'support'
+              : activeView === 'chats'
               ? 'chat'
               : activeView === 'profile' ||
                 activeView === 'credit' ||
@@ -9540,6 +9581,7 @@ export default function App() {
           }
           language={language}
           notificationCount={notificationBadgeCount}
+          unreadChatCount={unreadChatCount}
           onSelectTab={(tab: FloatingNavTab) => {
             if (tab === 'home') {
               navigateTo('home');
@@ -9567,7 +9609,7 @@ export default function App() {
               return;
             }
             if (tab === 'chat') {
-              navigateTo('support');
+              navigateTo('chats');
               return;
             }
             if (tab === 'profile') {

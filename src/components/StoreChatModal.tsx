@@ -34,6 +34,7 @@ import {
 import { useCurrency } from '../context/CurrencyContext';
 import { getLocalizedProductName } from '../i18n/translations';
 import { notifyStoreChatWebhook } from '../services/gmailWebhookService';
+import { markCustomerChatSessionSeen } from './CustomerChatInboxView';
 
 interface StoreChatModalProps {
   store: StoreProfile;
@@ -130,7 +131,8 @@ export const StoreChatModal: React.FC<StoreChatModalProps> = ({
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [session.messages.length]);
+    markCustomerChatSessionSeen(resolvedCustomerId, session.sessionId);
+  }, [resolvedCustomerId, session.sessionId, session.messages.length]);
 
   const isClosed = session.status === 'closed';
 
