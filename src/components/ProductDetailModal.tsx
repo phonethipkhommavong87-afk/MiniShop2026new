@@ -33,6 +33,9 @@ import {
   getLocalizedCategoryLabel,
   getLocalizedColorLabel,
   getLocalizedProductName,
+  getLocalizedProductDescription,
+  getLocalizedProductSpecs,
+  getLocalizedProductPromotion,
 } from '../i18n/translations';
 import { ProductVisualPreview } from './ProductVisualPreview';
 import { ProductReviewVideoPlayer } from './ProductReviewVideoPlayer';
@@ -903,19 +906,19 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                     <p className="text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1.5 inline-block">
                       {t.bogoPromoLabel}
                     </p>
-                  ) : product.promotion ? (
+                  ) : getLocalizedProductPromotion(product, language) ? (
                     <p className="text-xs font-medium text-sky-800">
-                      {t.promoLabel}: {product.promotion}
+                      {t.promoLabel}: {getLocalizedProductPromotion(product, language)}
                     </p>
                   ) : null}
                 </div>
 
                 <p className="text-sm text-slate-600 leading-relaxed">
-                  {product.description}
+                  {getLocalizedProductDescription(product, language)}
                 </p>
 
                 <p className="text-xs text-slate-500 pt-2 border-t border-sky-50">
-                  {product.specs}
+                  {getLocalizedProductSpecs(product, language)}
                   {!isSimpleProduct && effectiveSize
                     ? ` · ${effectiveSize.dimensionText}`
                     : ''}
@@ -928,7 +931,13 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                       <p className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
                         <Layers className="w-4 h-4 text-indigo-600" />
                         <span>
-                          ເລືອກສິນຄ້າຍ່ອຍໃນກຸ່ມ ({groupedItems.length} ລາຍການ)
+                          {language === 'en'
+                            ? `Select sub-item in bundle (${groupedItems.length} items)`
+                            : language === 'th'
+                            ? `เลือกสินค้าย่อยในชุด (${groupedItems.length} รายการ)`
+                            : language === 'zh'
+                            ? `选择套装内单品（共 ${groupedItems.length} 项）`
+                            : `ເລືອກສິນຄ້າຍ່ອຍໃນກຸ່ມ (${groupedItems.length} ລາຍການ)`}
                         </span>
                       </p>
                       {activeGroupedItem && (

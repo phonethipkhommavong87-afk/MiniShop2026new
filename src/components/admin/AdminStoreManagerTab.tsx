@@ -1104,6 +1104,9 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
   const [newProdType, setNewProdType] = useState<ProductTypeMode>('simple');
   const [newProdSku, setNewProdSku] = useState('');
   const [newProdName, setNewProdName] = useState('');
+  const [newProdNameTh, setNewProdNameTh] = useState('');
+  const [newProdNameEn, setNewProdNameEn] = useState('');
+  const [newProdNameZh, setNewProdNameZh] = useState('');
   const [newProdCategory, setNewProdCategory] = useState<string>('');
   const [newProdPrice, setNewProdPrice] = useState('250000');
   const [newProdCostPrice, setNewProdCostPrice] = useState('0');
@@ -1111,6 +1114,10 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
   const [newProdDiscount, setNewProdDiscount] = useState('0');
   const [newProdPromo, setNewProdPromo] = useState('');
   const [newProdDesc, setNewProdDesc] = useState('');
+  const [newProdDescTh, setNewProdDescTh] = useState('');
+  const [newProdDescEn, setNewProdDescEn] = useState('');
+  const [newProdDescZh, setNewProdDescZh] = useState('');
+  const [showNewProdI18n, setShowNewProdI18n] = useState(false);
   const [newProdImage, setNewProdImage] = useState(
     '/src/assets/images/prod_ceramic_tumbler_1795798107046.jpg'
   );
@@ -1893,15 +1900,31 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
       .filter((g) => g.name && g.options.length > 0);
     const cleanedBrands = newProdBrands.map((b) => b.trim()).filter(Boolean);
 
+    const cleanNameLo = newProdName.trim();
+    const cleanNameTh = newProdNameTh.trim();
+    const cleanNameEn = newProdNameEn.trim();
+    const cleanNameZh = newProdNameZh.trim();
+    const cleanDescLo =
+      newProdDesc.trim() || t.qualityProductFromStore(selectedStore.name);
+    const cleanDescTh = newProdDescTh.trim();
+    const cleanDescEn = newProdDescEn.trim();
+    const cleanDescZh = newProdDescZh.trim();
+
     const created: Product = {
       id,
       sku,
       storeId: selectedStore.id,
       productType: newProdType,
-      name: newProdName.trim(),
-      nameTh: newProdName.trim(),
-      nameEn: newProdName.trim(),
-      nameZh: newProdName.trim(),
+      name: cleanNameLo,
+      nameEn: cleanNameEn,
+      ...(cleanNameTh ? { nameTh: cleanNameTh } : {}),
+      ...(cleanNameZh ? { nameZh: cleanNameZh } : {}),
+      nameI18n: {
+        lo: cleanNameLo,
+        ...(cleanNameTh ? { th: cleanNameTh } : {}),
+        ...(cleanNameEn ? { en: cleanNameEn } : {}),
+        ...(cleanNameZh ? { zh: cleanNameZh } : {}),
+      },
       category: resolvedCategory.category,
       categoryLabel: resolvedCategory.categoryLabel,
       price: cleanPrice,
@@ -1917,7 +1940,16 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
       ...(newProdVideoUrl
         ? { videoUrl: newProdVideoUrl, videoDurationSec: newProdVideoDuration }
         : {}),
-      description: newProdDesc.trim() || t.qualityProductFromStore(selectedStore.name),
+      description: cleanDescLo,
+      ...(cleanDescTh ? { descriptionTh: cleanDescTh } : {}),
+      ...(cleanDescEn ? { descriptionEn: cleanDescEn } : {}),
+      ...(cleanDescZh ? { descriptionZh: cleanDescZh } : {}),
+      descriptionI18n: {
+        lo: cleanDescLo,
+        ...(cleanDescTh ? { th: cleanDescTh } : {}),
+        ...(cleanDescEn ? { en: cleanDescEn } : {}),
+        ...(cleanDescZh ? { zh: cleanDescZh } : {}),
+      },
       specs: t.readyToShipDefault,
       variants:
         newProdType === 'variable'
@@ -1952,11 +1984,18 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
     setNewProdType('simple');
     setNewProdSku(generateUniqueProductSku([created, ...products]));
     setNewProdName('');
+    setNewProdNameTh('');
+    setNewProdNameEn('');
+    setNewProdNameZh('');
     setNewProdCategory('');
     setNewProdCostPrice('0');
     setNewProdDiscount('0');
     setNewProdPromo('');
     setNewProdDesc('');
+    setNewProdDescTh('');
+    setNewProdDescEn('');
+    setNewProdDescZh('');
+    setShowNewProdI18n(false);
     setNewProdExtraImages([]);
     setNewProdBannerImageUrl('');
     setNewProdVideoUrl('');
@@ -2827,6 +2866,75 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                   className="w-full px-3 py-2 text-xs bg-white border border-sky-200 rounded-xl"
                 />
 
+                {/* Optional Multi-Language Translations (Fallback to Lao if left blank) */}
+                <div className="rounded-xl border border-sky-200/80 bg-white/80 overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => setShowNewProdI18n((v) => !v)}
+                    className="w-full px-3 py-2 flex items-center justify-between gap-2 text-left text-[11px] font-bold text-sky-900 hover:bg-sky-50/70 transition-colors cursor-pointer"
+                  >
+                    <span>
+                      🌐 ພາສາເພີ່ມເຕີມ / Multi-Language (ไทย · English · 中文)
+                    </span>
+                    <span className="text-[10px] font-semibold text-sky-600">
+                      {showNewProdI18n ? '▲ ເຊື່ອງ' : '▼ ເພີ່ມຄຳແປ (ຖ້າມີ)'}
+                    </span>
+                  </button>
+                  {showNewProdI18n && (
+                    <div className="p-3 pt-2 border-t border-sky-100 space-y-2.5 bg-sky-50/30">
+                      <p className="text-[10px] text-slate-500">
+                        ຖ້າບໍ່ກອກພາສາໃດ ລະບົບຈະດຶງຊື່ ແລະ ລາຍລະອຽດພາສາລາວ (Default) ມາສະແດງແທນອັດຕະໂນມັດ
+                      </p>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <input
+                          type="text"
+                          value={newProdNameTh}
+                          onChange={(e) => setNewProdNameTh(e.target.value)}
+                          placeholder="ຊື່ສິນຄ້າ (ภาษาไทย)"
+                          className="w-full px-2.5 py-1.5 text-xs bg-white border border-sky-200 rounded-lg"
+                        />
+                        <input
+                          type="text"
+                          value={newProdNameEn}
+                          onChange={(e) => setNewProdNameEn(e.target.value)}
+                          placeholder="Product Name (English)"
+                          className="w-full px-2.5 py-1.5 text-xs bg-white border border-sky-200 rounded-lg"
+                        />
+                        <input
+                          type="text"
+                          value={newProdNameZh}
+                          onChange={(e) => setNewProdNameZh(e.target.value)}
+                          placeholder="商品名称 (中文)"
+                          className="w-full px-2.5 py-1.5 text-xs bg-white border border-sky-200 rounded-lg"
+                        />
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <input
+                          type="text"
+                          value={newProdDescTh}
+                          onChange={(e) => setNewProdDescTh(e.target.value)}
+                          placeholder="รายละเอียดสินค้า (ภาษาไทย)"
+                          className="w-full px-2.5 py-1.5 text-xs bg-white border border-sky-200 rounded-lg"
+                        />
+                        <input
+                          type="text"
+                          value={newProdDescEn}
+                          onChange={(e) => setNewProdDescEn(e.target.value)}
+                          placeholder="Product Description (English)"
+                          className="w-full px-2.5 py-1.5 text-xs bg-white border border-sky-200 rounded-lg"
+                        />
+                        <input
+                          type="text"
+                          value={newProdDescZh}
+                          onChange={(e) => setNewProdDescZh(e.target.value)}
+                          placeholder="商品详情 (中文)"
+                          className="w-full px-2.5 py-1.5 text-xs bg-white border border-sky-200 rounded-lg"
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+
                 {/* Upload Product Photos for New Product */}
                 <div className="space-y-2">
                   <p className="text-xs font-bold text-slate-800">
@@ -3403,7 +3511,10 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                                   setProductDraft({
                                     ...productDraft,
                                     name: e.target.value,
-                                    nameTh: e.target.value,
+                                    nameI18n: {
+                                      ...(productDraft.nameI18n || {}),
+                                      lo: e.target.value,
+                                    },
                                   })
                                 }
                                 className="w-full px-3 py-1.5 text-xs bg-white border border-sky-200 rounded-lg"
@@ -3580,6 +3691,141 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                               />
                             </div>
                           )}
+
+                          {/* Product Description & Multi-Language Fields (TH / EN / ZH) */}
+                          <div className="space-y-2 pt-2 border-t border-sky-100">
+                            <div className="space-y-1">
+                              <label className="text-[11px] font-medium text-slate-500">
+                                ລາຍລະອຽດສິນຄ້າ (ພາສາລາວ / Default)
+                              </label>
+                              <input
+                                type="text"
+                                value={productDraft.description || ''}
+                                onChange={(e) =>
+                                  setProductDraft({
+                                    ...productDraft,
+                                    description: e.target.value,
+                                    descriptionI18n: {
+                                      ...(productDraft.descriptionI18n || {}),
+                                      lo: e.target.value,
+                                    },
+                                  })
+                                }
+                                placeholder={t.productDescPlaceholder}
+                                className="w-full px-3 py-1.5 text-xs bg-white border border-sky-200 rounded-lg"
+                              />
+                            </div>
+                            <details className="rounded-xl border border-sky-200/80 bg-white/80 overflow-hidden">
+                              <summary className="px-3 py-2 text-[11px] font-bold text-sky-900 cursor-pointer select-none hover:bg-sky-50/70">
+                                🌐 ແກ້ໄຂຊື່ ແລະ ລາຍລະອຽດຫຼາຍພາສາ (ไทย · English · 中文)
+                              </summary>
+                              <div className="p-3 pt-2 border-t border-sky-100 space-y-2 bg-sky-50/30">
+                                <p className="text-[10px] text-slate-500">
+                                  ຫາກປ່ອຍວ່າງພາສາໃດ ລະບົບຈະໃຊ້ພາສາລາວ (Default) ແທນອັດຕະໂນມັດ
+                                </p>
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                  <input
+                                    type="text"
+                                    value={productDraft.nameTh || ''}
+                                    onChange={(e) =>
+                                      setProductDraft({
+                                        ...productDraft,
+                                        nameTh: e.target.value,
+                                        nameI18n: {
+                                          ...(productDraft.nameI18n || {}),
+                                          th: e.target.value,
+                                        },
+                                      })
+                                    }
+                                    placeholder="ชื่อสินค้า (ภาษาไทย)"
+                                    className="w-full px-2.5 py-1.5 text-xs bg-white border border-sky-200 rounded-lg"
+                                  />
+                                  <input
+                                    type="text"
+                                    value={productDraft.nameEn || ''}
+                                    onChange={(e) =>
+                                      setProductDraft({
+                                        ...productDraft,
+                                        nameEn: e.target.value,
+                                        nameI18n: {
+                                          ...(productDraft.nameI18n || {}),
+                                          en: e.target.value,
+                                        },
+                                      })
+                                    }
+                                    placeholder="Product Name (English)"
+                                    className="w-full px-2.5 py-1.5 text-xs bg-white border border-sky-200 rounded-lg"
+                                  />
+                                  <input
+                                    type="text"
+                                    value={productDraft.nameZh || ''}
+                                    onChange={(e) =>
+                                      setProductDraft({
+                                        ...productDraft,
+                                        nameZh: e.target.value,
+                                        nameI18n: {
+                                          ...(productDraft.nameI18n || {}),
+                                          zh: e.target.value,
+                                        },
+                                      })
+                                    }
+                                    placeholder="商品名称 (中文)"
+                                    className="w-full px-2.5 py-1.5 text-xs bg-white border border-sky-200 rounded-lg"
+                                  />
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                  <input
+                                    type="text"
+                                    value={productDraft.descriptionTh || ''}
+                                    onChange={(e) =>
+                                      setProductDraft({
+                                        ...productDraft,
+                                        descriptionTh: e.target.value,
+                                        descriptionI18n: {
+                                          ...(productDraft.descriptionI18n || {}),
+                                          th: e.target.value,
+                                        },
+                                      })
+                                    }
+                                    placeholder="รายละเอียดสินค้า (ภาษาไทย)"
+                                    className="w-full px-2.5 py-1.5 text-xs bg-white border border-sky-200 rounded-lg"
+                                  />
+                                  <input
+                                    type="text"
+                                    value={productDraft.descriptionEn || ''}
+                                    onChange={(e) =>
+                                      setProductDraft({
+                                        ...productDraft,
+                                        descriptionEn: e.target.value,
+                                        descriptionI18n: {
+                                          ...(productDraft.descriptionI18n || {}),
+                                          en: e.target.value,
+                                        },
+                                      })
+                                    }
+                                    placeholder="Description (English)"
+                                    className="w-full px-2.5 py-1.5 text-xs bg-white border border-sky-200 rounded-lg"
+                                  />
+                                  <input
+                                    type="text"
+                                    value={productDraft.descriptionZh || ''}
+                                    onChange={(e) =>
+                                      setProductDraft({
+                                        ...productDraft,
+                                        descriptionZh: e.target.value,
+                                        descriptionI18n: {
+                                          ...(productDraft.descriptionI18n || {}),
+                                          zh: e.target.value,
+                                        },
+                                      })
+                                    }
+                                    placeholder="商品详情 (中文)"
+                                    className="w-full px-2.5 py-1.5 text-xs bg-white border border-sky-200 rounded-lg"
+                                  />
+                                </div>
+                              </div>
+                            </details>
+                          </div>
 
                           {/* Product Photos Manager */}
                           <div className="space-y-2 pt-2 border-t border-sky-100">

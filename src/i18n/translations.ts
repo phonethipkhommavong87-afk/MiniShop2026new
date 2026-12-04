@@ -1441,11 +1441,169 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationBundle> = {
   },
 };
 
+export function getLocalizedText(
+  values: Partial<Record<AppLanguage, string | undefined | null>>,
+  lang: AppLanguage,
+  fallback = ''
+): string {
+  const direct = values[lang];
+  if (typeof direct === 'string' && direct.trim()) {
+    return direct.trim();
+  }
+  // Fallback chain: Default Language (Lao 'lo') -> Thai -> English -> Chinese -> explicit fallback
+  const order: AppLanguage[] = ['lo', 'th', 'en', 'zh'];
+  for (const code of order) {
+    const candidate = values[code];
+    if (typeof candidate === 'string' && candidate.trim()) {
+      return candidate.trim();
+    }
+  }
+  return fallback;
+}
+
 export function getLocalizedProductName(product: Product, lang: AppLanguage): string {
-  if (lang === 'th' && product.nameTh) return product.nameTh;
-  if (lang === 'en' && product.nameEn) return product.nameEn;
-  if (lang === 'zh' && product.nameZh) return product.nameZh;
-  return product.name;
+  return getLocalizedText(
+    {
+      lo: product.nameI18n?.lo || product.name,
+      th: product.nameI18n?.th || product.nameTh,
+      en: product.nameI18n?.en || product.nameEn,
+      zh: product.nameI18n?.zh || product.nameZh,
+    },
+    lang,
+    product.name || product.nameEn || ''
+  );
+}
+
+export function getLocalizedProductDescription(
+  product: Product,
+  lang: AppLanguage
+): string {
+  const explicit =
+    lang === 'th'
+      ? product.descriptionI18n?.th || product.descriptionTh
+      : lang === 'en'
+      ? product.descriptionI18n?.en || product.descriptionEn
+      : lang === 'zh'
+      ? product.descriptionI18n?.zh || product.descriptionZh
+      : product.descriptionI18n?.lo || product.description;
+
+  if (typeof explicit === 'string' && explicit.trim()) {
+    return explicit.trim();
+  }
+
+  // Auto-localize standard store-generated descriptions if no custom translation was entered
+  const baseDesc = (product.description || '').trim();
+  if (baseDesc) {
+    const storeDescMatch = baseDesc.match(/^ສິນຄ້າຄຸນນະພາບຈາກຮ້ານ\s+(.+)$/);
+    if (storeDescMatch) {
+      const storeName = storeDescMatch[1].trim();
+      if (lang === 'th') return `สินค้าคุณภาพจากร้าน ${storeName}`;
+      if (lang === 'en') return `Quality product from ${storeName}`;
+      if (lang === 'zh') return `来自 ${storeName} 的精选好物`;
+      return baseDesc;
+    }
+  }
+
+  return getLocalizedText(
+    {
+      lo: product.descriptionI18n?.lo || product.description,
+      th: product.descriptionI18n?.th || product.descriptionTh,
+      en: product.descriptionI18n?.en || product.descriptionEn,
+      zh: product.descriptionI18n?.zh || product.descriptionZh,
+    },
+    lang,
+    baseDesc
+  );
+}
+
+export function getLocalizedProductSpecs(
+  product: Product,
+  lang: AppLanguage
+): string {
+  const explicit =
+    lang === 'th'
+      ? product.specsTh
+      : lang === 'en'
+      ? product.specsEn
+      : lang === 'zh'
+      ? product.specsZh
+      : product.specs;
+
+  if (typeof explicit === 'string' && explicit.trim()) {
+    return explicit.trim();
+  }
+
+  const baseSpecs = (product.specs || '').trim();
+  if (
+    baseSpecs === 'ພ້ອມຈັດສົ່ງ' ||
+    baseSpecs === 'สินค้าพร้อมส่ง' ||
+    baseSpecs === 'พร้อมจัดส่ง' ||
+    baseSpecs === 'Ready to ship'
+  ) {
+    if (lang === 'th') return 'พร้อมจัดส่ง';
+    if (lang === 'en') return 'Ready to ship';
+    if (lang === 'zh') return '现货速发';
+    return 'ພ້ອມຈັດສົ່ງ';
+  }
+
+  return getLocalizedText(
+    {
+      lo: product.specs,
+      th: product.specsTh,
+      en: product.specsEn,
+      zh: product.specsZh,
+    },
+    lang,
+    baseSpecs
+  );
+}
+
+export function getLocalizedProductPromotion(
+  product: Product,
+  lang: AppLanguage
+): string {
+  const explicit =
+    lang === 'th'
+      ? product.promotionTh
+      : lang === 'en'
+      ? product.promotionEn
+      : lang === 'zh'
+      ? product.promotionZh
+      : product.promotion;
+
+  if (typeof explicit === 'string' && explicit.trim()) {
+    return explicit.trim();
+  }
+
+  const basePromo = (product.promotion || '').trim();
+  if (basePromo) {
+    const pctMatch = basePromo.match(/(?:ຫຼຸດ|ลด|ສ່ວນຫຼຸດ|ส่วนลด)\s*(\d+)\s*%/i);
+    if (pctMatch) {
+      const pct = pctMatch[1];
+      if (lang === 'th') return `ลดพิเศษ ${pct}%`;
+      if (lang === 'en') return `${pct}% Off Special Deal`;
+      if (lang === 'zh') return `限时特惠 ${pct}% OFF`;
+    }
+    if (basePromo.includes('1 ແຖມ 1') || basePromo.includes('1 แถม 1')) {
+      return TRANSLATIONS[lang].bogoPromoLabel;
+    }
+    if (basePromo === 'ສິນຄ້າໃໝ່' || basePromo === 'สินค้าใหม่') {
+      if (lang === 'th') return 'สินค้ามาใหม่';
+      if (lang === 'en') return 'New Arrival';
+      if (lang === 'zh') return '新品上市';
+    }
+  }
+
+  return getLocalizedText(
+    {
+      lo: product.promotion,
+      th: product.promotionTh,
+      en: product.promotionEn,
+      zh: product.promotionZh,
+    },
+    lang,
+    basePromo
+  );
 }
 
 export function getLocalizedCategoryLabel(

@@ -25,6 +25,7 @@ import {
   TRANSLATIONS,
   getLocalizedCategoryLabel,
   getLocalizedProductName,
+  getLocalizedProductPromotion,
 } from '../i18n/translations';
 import {
   PromoCollectionLogo,
@@ -288,7 +289,7 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
         const promoLabel =
           storeDiscount >= productDiscount && storeMeta.store.promotion?.title
             ? storeMeta.store.promotion.title
-            : product.promotion;
+            : getLocalizedProductPromotion(product, language);
 
         candidates.push({
           product,

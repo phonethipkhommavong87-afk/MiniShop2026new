@@ -82,6 +82,7 @@ export interface Product {
   nameEn: string;
   nameTh?: string;
   nameZh?: string;
+  nameI18n?: Partial<Record<AppLanguage, string>>;
   category: Exclude<ProductCategory, 'all'>;
   categoryLabel: string;
   price: number;
@@ -93,6 +94,9 @@ export interface Product {
   collectionTags?: Array<Exclude<CollectionFilter, 'all'>>;
   stock: number;
   promotion: string;
+  promotionTh?: string;
+  promotionEn?: string;
+  promotionZh?: string;
   image: string;
   extraImages?: string[];
   bannerImageUrl?: string;
@@ -101,7 +105,14 @@ export interface Product {
   paused?: boolean;
   storeId?: string;
   description: string;
+  descriptionTh?: string;
+  descriptionEn?: string;
+  descriptionZh?: string;
+  descriptionI18n?: Partial<Record<AppLanguage, string>>;
   specs: string;
+  specsTh?: string;
+  specsEn?: string;
+  specsZh?: string;
   brandOptions?: string[];
   customOptionGroups?: ProductOptionGroup[];
   reviewVideo?: ProductReviewVideo;

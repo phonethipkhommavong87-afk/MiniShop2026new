@@ -18,6 +18,7 @@ import {
   getLocalizedCategoryLabel,
   getLocalizedCollectionLabel,
   getLocalizedProductName,
+  getLocalizedProductPromotion,
 } from '../i18n/translations';
 import {
   PromoCollectionLogo,
@@ -185,7 +186,13 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
         product.categoryLabel.toLowerCase().includes(q) ||
         localizedCat.toLowerCase().includes(q) ||
         product.promotion.toLowerCase().includes(q) ||
+        (product.promotionTh && product.promotionTh.toLowerCase().includes(q)) ||
+        (product.promotionEn && product.promotionEn.toLowerCase().includes(q)) ||
+        (product.promotionZh && product.promotionZh.toLowerCase().includes(q)) ||
         product.description.toLowerCase().includes(q) ||
+        (product.descriptionTh && product.descriptionTh.toLowerCase().includes(q)) ||
+        (product.descriptionEn && product.descriptionEn.toLowerCase().includes(q)) ||
+        (product.descriptionZh && product.descriptionZh.toLowerCase().includes(q)) ||
         computeFuzzyMatchScore(q, product.name) >= 35 ||
         computeFuzzyMatchScore(q, product.nameEn) >= 35 ||
         computeFuzzyMatchScore(q, storeMeta.storeName) >= 35 ||
@@ -489,7 +496,7 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
                           </p>
                         ) : (
                           <p className="text-xs font-medium text-sky-700 line-clamp-1">
-                            {product.promotion}
+                            {getLocalizedProductPromotion(product, language)}
                           </p>
                         )}
 
@@ -507,7 +514,13 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
                             product.groupedItems &&
                             product.groupedItems.length > 0 && (
                               <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-indigo-50 border border-indigo-200 text-indigo-800 text-[10px] font-extrabold">
-                                ສິນຄ້າກຸ່ມ · {product.groupedItems.length} ລາຍການ
+                                {language === 'en'
+                                  ? `Bundle · ${product.groupedItems.length} items`
+                                  : language === 'th'
+                                  ? `สินค้าชุด · ${product.groupedItems.length} รายการ`
+                                  : language === 'zh'
+                                  ? `套装 · ${product.groupedItems.length} 项`
+                                  : `ສິນຄ້າກຸ່ມ · ${product.groupedItems.length} ລາຍການ`}
                               </span>
                             )}
                         </div>

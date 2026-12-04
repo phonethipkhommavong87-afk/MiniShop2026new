@@ -672,6 +672,13 @@ export default function App() {
     }
     return readStorage<AppLanguage>(STORAGE_KEYS.LANGUAGE, 'lo');
   });
+  useEffect(() => {
+    try {
+      document.documentElement.lang = language;
+    } catch {
+      // ignore DOM errors
+    }
+  }, [language]);
   const [activeView, setActiveView] = useState<PostLoginView>('home');
   const [viewHistory, setViewHistory] = useState<PostLoginView[]>([]);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
@@ -1486,7 +1493,7 @@ export default function App() {
             st.language === 'en' ||
             st.language === 'zh')
         ) {
-          setLanguage(st.language === 'th' ? 'lo' : st.language);
+          setLanguage(st.language);
         }
         if (Array.isArray(st.notifications) && st.notifications.length > 0) {
           setNotifications((prev) => {
@@ -2320,7 +2327,14 @@ export default function App() {
           if (!isPushingLocalSyncRef.current) {
             setCart(workspace.cart);
             setWelcomeCouponClaimed(workspace.welcomeCouponClaimed);
-            setLanguage(workspace.language === 'th' ? 'lo' : workspace.language);
+            setLanguage(
+        workspace.language === 'lo' ||
+          workspace.language === 'th' ||
+          workspace.language === 'en' ||
+          workspace.language === 'zh'
+          ? workspace.language
+          : 'lo'
+      );
             setNotifications(workspace.notifications);
           }
           window.setTimeout(() => {
@@ -6082,7 +6096,14 @@ export default function App() {
       setSessionExpiresAt(Date.now() + AUTH_SESSION_DURATION_MS);
       setCart(workspace.cart);
       setWelcomeCouponClaimed(workspace.welcomeCouponClaimed);
-      setLanguage(workspace.language === 'th' ? 'lo' : workspace.language);
+      setLanguage(
+        workspace.language === 'lo' ||
+          workspace.language === 'th' ||
+          workspace.language === 'en' ||
+          workspace.language === 'zh'
+          ? workspace.language
+          : 'lo'
+      );
       setNotifications(workspace.notifications);
       setViewHistory([]);
       setActiveView('home');
@@ -6328,7 +6349,14 @@ export default function App() {
       setSessionExpiresAt(Date.now() + AUTH_SESSION_DURATION_MS);
       setCart(workspace.cart);
       setWelcomeCouponClaimed(workspace.welcomeCouponClaimed);
-      setLanguage(workspace.language === 'th' ? 'lo' : workspace.language);
+      setLanguage(
+        workspace.language === 'lo' ||
+          workspace.language === 'th' ||
+          workspace.language === 'en' ||
+          workspace.language === 'zh'
+          ? workspace.language
+          : 'lo'
+      );
       setNotifications(workspace.notifications);
       setViewHistory([]);
       setActiveView('home');
@@ -6464,7 +6492,14 @@ export default function App() {
     setSessionExpiresAt(Date.now() + AUTH_SESSION_DURATION_MS);
     setCart(workspace.cart);
     setWelcomeCouponClaimed(workspace.welcomeCouponClaimed);
-    setLanguage(workspace.language === 'th' ? 'lo' : workspace.language);
+    setLanguage(
+        workspace.language === 'lo' ||
+          workspace.language === 'th' ||
+          workspace.language === 'en' ||
+          workspace.language === 'zh'
+          ? workspace.language
+          : 'lo'
+      );
     setNotifications(workspace.notifications);
     setViewHistory([]);
     setActiveView('home');

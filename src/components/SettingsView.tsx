@@ -27,6 +27,106 @@ interface SettingsViewProps {
   onGoHome: () => void;
 }
 
+const SETTINGS_I18N: Record<
+  AppLanguage,
+  {
+    title: string;
+    subtitle: string;
+    screenMode: string;
+    screenModeHint: string;
+    usingLabel: string;
+    lightMode: string;
+    lightModeDesc: string;
+    darkMode: string;
+    darkModeDesc: string;
+    switchedTo: (modeLabel: string) => string;
+    photoColorsNotice: string;
+    saveScreenMode: string;
+    languageAndCurrency: string;
+    switchAccount: string;
+    switchAccountDesc: string;
+    logout: string;
+    logoutDesc: string;
+  }
+> = {
+  lo: {
+    title: 'ການຕັ້ງຄ່າ',
+    subtitle: 'ຈັດການໜ້າຈໍ, ພາສາ ແລະ ບັນຊີຂອງທ່ານ',
+    screenMode: 'ໂໝດໜ້າຈໍ',
+    screenModeHint: 'ເລືອກສີພື້ນຫຼັງທີ່ສະບາຍຕາແລ້ວກົດບັນທຶກ',
+    usingLabel: 'ກຳລັງໃຊ້',
+    lightMode: 'ໂໝດສະຫວ່າງ',
+    lightModeDesc: 'ໂທນຂາວ-ຟ້າ ອ່ານຊັດເຈນຕອນກາງເວັນ',
+    darkMode: 'ໂໝດມືດ',
+    darkModeDesc: 'ໂທນເຂັ້ມ ຫຼຸດແສງແຍງຕາຕອນກາງຄືນ',
+    switchedTo: (m) => `ປ່ຽນເປັນ${m}ແລ້ວ`,
+    photoColorsNotice: 'ຮູບພາບສິນຄ້າຈະຍັງຄົງສີສົດໃສຕາມເດີມໃນທັງ 2 ໂໝດ',
+    saveScreenMode: 'ບັນທຶກໂໝດໜ້າຈໍ',
+    languageAndCurrency: 'ພາສາ ແລະ ສະກຸນເງິນ',
+    switchAccount: 'ສະຫຼັບບັນຊີ',
+    switchAccountDesc: 'ເຂົ້າໃຊ້ບັນຊີອື່ນ ຫຼື ສະໝັກໃໝ່',
+    logout: 'ອອກຈາກລະບົບ',
+    logoutDesc: 'ອອກຈາກບັນຊີໃນເຄື່ອງນີ້',
+  },
+  th: {
+    title: 'การตั้งค่า',
+    subtitle: 'จัดการหน้าจอ ภาษา และบัญชีของคุณ',
+    screenMode: 'โหมดหน้าจอ',
+    screenModeHint: 'เลือกสีพื้นหลังที่สบายตาแล้วกดบันทึก',
+    usingLabel: 'กำลังใช้',
+    lightMode: 'โหมดสว่าง',
+    lightModeDesc: 'โทนขาว-ฟ้า อ่านชัดเจนในเวลากลางวัน',
+    darkMode: 'โหมดมืด',
+    darkModeDesc: 'โทนเข้ม ลดแสงจ้าในเวลากลางคืน',
+    switchedTo: (m) => `เปลี่ยนเป็น${m}แล้ว`,
+    photoColorsNotice: 'รูปสินค้าจะยังคงสีสันสดใสเหมือนเดิมในทั้ง 2 โหมด',
+    saveScreenMode: 'บันทึกโหมดหน้าจอ',
+    languageAndCurrency: 'ภาษาและสกุลเงิน',
+    switchAccount: 'สลับบัญชี',
+    switchAccountDesc: 'เข้าใช้งานบัญชีอื่นหรือสมัครใหม่',
+    logout: 'ออกจากระบบ',
+    logoutDesc: 'ออกจากบัญชีบนอุปกรณ์นี้',
+  },
+  en: {
+    title: 'Settings',
+    subtitle: 'Manage display, language, and account preferences',
+    screenMode: 'Display Mode',
+    screenModeHint: 'Choose a comfortable theme and tap Save',
+    usingLabel: 'Active',
+    lightMode: 'Light Mode',
+    lightModeDesc: 'Clean white & sky palette for daytime reading',
+    darkMode: 'Dark Mode',
+    darkModeDesc: 'Deep dark theme to reduce eye strain at night',
+    switchedTo: (m) => `Switched to ${m}`,
+    photoColorsNotice: 'Product photos remain vivid and true-to-color in both modes',
+    saveScreenMode: 'Save Display Mode',
+    languageAndCurrency: 'Language & Currency',
+    switchAccount: 'Switch Account',
+    switchAccountDesc: 'Sign in with another account or register',
+    logout: 'Sign Out',
+    logoutDesc: 'Sign out of your account on this device',
+  },
+  zh: {
+    title: '设置',
+    subtitle: '管理显示模式、语言与账户偏好',
+    screenMode: '显示模式',
+    screenModeHint: '选择舒适的界面主题并点击保存',
+    usingLabel: '当前使用',
+    lightMode: '浅色模式',
+    lightModeDesc: '清爽白蓝风格，适合白天浏览',
+    darkMode: '深色模式',
+    darkModeDesc: '深色护眼风格，适合夜间使用',
+    switchedTo: (m) => `已切换至${m}`,
+    photoColorsNotice: '商品图片在两种模式下均保持原有色彩',
+    saveScreenMode: '保存显示模式',
+    languageAndCurrency: '语言与货币',
+    switchAccount: '切换账户',
+    switchAccountDesc: '登录其他账户或注册新账户',
+    logout: '退出登录',
+    logoutDesc: '退出当前设备上的登录状态',
+  },
+};
+
 export const SettingsView: React.FC<SettingsViewProps> = ({
   language,
   themeMode,
@@ -45,6 +145,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setDraftTheme(themeMode);
   }, [themeMode]);
 
+  const s = SETTINGS_I18N[language] || SETTINGS_I18N.lo;
   const currentLang = LANGUAGE_OPTIONS.find((l) => l.code === language);
 
   const handleConfirmTheme = () => {
@@ -62,11 +163,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
           <div>
             <h1 className="font-display text-xl sm:text-2xl font-extrabold text-[#0A2540]">
-              ການຕັ້ງຄ່າ
+              {s.title}
             </h1>
-            <p className="text-xs text-slate-600">
-              ຈັດການໜ້າຈໍ, ພາສາ ແລະ ບັນຊີຂອງທ່ານ
-            </p>
+            <p className="text-xs text-slate-600">{s.subtitle}</p>
           </div>
         </div>
         <PageNavBar language={language} onBack={onBack} onGoHome={onGoHome} />
@@ -82,14 +181,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               ) : (
                 <Sun className="w-4 h-4 text-amber-500" />
               )}
-              <span>ໂໝດໜ້າຈໍ</span>
+              <span>{s.screenMode}</span>
             </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              ເລືອກສີພື້ນຫຼັງທີ່ສະບາຍຕາແລ້ວກົດບັນທຶກ
-            </p>
+            <p className="text-xs text-slate-500 mt-0.5">{s.screenModeHint}</p>
           </div>
           <span className="px-3 py-1 rounded-full bg-sky-50 border border-sky-200 text-[11px] font-extrabold text-sky-800">
-            ກຳລັງໃຊ້: {themeMode === 'dark' ? 'ໂໝດມືດ' : 'ໂໝດສະຫວ່າງ'}
+            {s.usingLabel}: {themeMode === 'dark' ? s.darkMode : s.lightMode}
           </span>
         </div>
 
@@ -109,10 +206,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
             <div className="min-w-0 flex-1">
               <p className="text-sm font-extrabold text-slate-900">
-                ໂໝດສະຫວ່າງ
+                {s.lightMode}
               </p>
               <p className="text-[11px] text-slate-500 mt-0.5">
-                ໂທນຂາວ-ຟ້າ ອ່ານຊັດເຈນຕອນກາງເວັນ
+                {s.lightModeDesc}
               </p>
             </div>
             {draftTheme === 'light' && (
@@ -136,9 +233,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <Moon className="w-6 h-6" />
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-extrabold text-white">ໂໝດມືດ</p>
+              <p className="text-sm font-extrabold text-white">{s.darkMode}</p>
               <p className="text-[11px] text-slate-300 mt-0.5">
-                ໂທນເຂັ້ມ ຫຼຸດແສງແຍງຕາຕອນກາງຄືນ
+                {s.darkModeDesc}
               </p>
             </div>
             {draftTheme === 'dark' && (
@@ -154,12 +251,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <span className="text-xs font-bold text-emerald-700 inline-flex items-center gap-1.5">
               <Check className="w-4 h-4" />
               <span>
-                ປ່ຽນເປັນ{themeMode === 'dark' ? 'ໂໝດມືດ' : 'ໂໝດສະຫວ່າງ'}ແລ້ວ
+                {s.switchedTo(themeMode === 'dark' ? s.darkMode : s.lightMode)}
               </span>
             </span>
           ) : (
             <span className="text-[11px] text-slate-500">
-              ຮູບພາບສິນຄ້າຈະຍັງຄົງສີສົດໃສຕາມເດີມໃນທັງ 2 ໂໝດ
+              {s.photoColorsNotice}
             </span>
           )}
           <button
@@ -169,12 +266,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl btn-3d-blue text-xs font-extrabold cursor-pointer active:scale-[0.98]"
           >
             <Check className="w-4 h-4" />
-            <span>ບັນທຶກໂໝດໜ້າຈໍ</span>
+            <span>{s.saveScreenMode}</span>
           </button>
         </div>
       </div>
 
-      {/* 2. Language & Currency, Switch Account, Logout (Moved inside Settings) */}
+      {/* 2. Language & Currency, Switch Account, Logout */}
       <div className="glass-panel rounded-3xl p-4 sm:p-5 space-y-2.5">
         <button
           type="button"
@@ -187,7 +284,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
             <div className="min-w-0">
               <p className="text-sm font-extrabold text-[#0A2540]">
-                ພາສາ ແລະ ສະກຸນເງິນ
+                {s.languageAndCurrency}
               </p>
               <p className="text-xs text-slate-500 truncate">
                 {currentLang?.nativeLabel || 'ພາສາລາວ'} · {currencyOption.symbol}{' '}
@@ -209,10 +306,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
             <div className="min-w-0">
               <p className="text-sm font-extrabold text-[#0A2540]">
-                ສະຫຼັບບັນຊີ
+                {s.switchAccount}
               </p>
               <p className="text-xs text-slate-500 truncate">
-                ເຂົ້າໃຊ້ບັນຊີອື່ນ ຫຼື ສະໝັກໃໝ່
+                {s.switchAccountDesc}
               </p>
             </div>
           </div>
@@ -230,10 +327,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
             <div className="min-w-0">
               <p className="text-sm font-extrabold text-rose-700">
-                ອອກຈາກລະບົບ
+                {s.logout}
               </p>
               <p className="text-xs text-rose-600/80 truncate">
-                ອອກຈາກບັນຊີໃນເຄື່ອງນີ້
+                {s.logoutDesc}
               </p>
             </div>
           </div>
