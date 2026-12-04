@@ -90,15 +90,15 @@ export const Navbar: React.FC<NavbarProps> = ({
   ];
 
   return (
-    <header className="sticky top-0 z-30 w-full bg-gradient-to-r from-white/95 via-[#EDF6FF]/94 to-[#DCF0FF]/94 md:from-white/82 md:via-[#EDF6FF]/82 md:to-[#DCF0FF]/82 backdrop-blur-md md:backdrop-blur-2xl border-b border-white/90 shadow-[0_8px_28px_-10px_rgba(10,52,99,0.2),inset_0_-1px_0_rgba(125,211,252,0.4)]">
-      <div className="w-full max-w-none px-4 sm:px-6 lg:px-8 xl:px-10 h-16 flex items-center justify-between gap-4 lg:gap-8">
+    <header className="sticky top-0 z-30 w-full max-w-full overflow-x-clip bg-gradient-to-r from-white/95 via-[#EDF6FF]/94 to-[#DCF0FF]/94 md:from-white/82 md:via-[#EDF6FF]/82 md:to-[#DCF0FF]/82 backdrop-blur-md md:backdrop-blur-2xl border-b border-white/90 shadow-[0_8px_28px_-10px_rgba(10,52,99,0.2),inset_0_-1px_0_rgba(125,211,252,0.4)]">
+      <div className="w-full max-w-none px-3 sm:px-6 lg:px-8 xl:px-10 h-16 flex items-center justify-between gap-2 sm:gap-4 lg:gap-8">
         {/* Left: 3D Glass Menu Button (≡) + Crisp Mini Shop Branding */}
-        <div className="flex items-center gap-3 min-w-0 shrink-0">
+        <div className="flex items-center gap-2 sm:gap-3 flex-1 lg:flex-none min-w-0">
           <button
             type="button"
             onClick={onOpenDrawer}
             aria-label={t.openMenuAria}
-            className="relative w-10 h-10 rounded-2xl bg-gradient-to-br from-white via-[#E5F3FF] to-[#C6E3FF] hover:from-white hover:to-[#B4DAFF] border border-white ring-1 ring-sky-200/80 shadow-[0_6px_16px_-4px_rgba(2,132,199,0.34),inset_0_1.5px_2px_rgba(255,255,255,1)] flex items-center justify-center text-[#0A3A6A] transition-all active:scale-[0.96] shrink-0 focus-visible:outline-2 focus-visible:outline-sky-600 cursor-pointer"
+            className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-gradient-to-br from-white via-[#E5F3FF] to-[#C6E3FF] hover:from-white hover:to-[#B4DAFF] border border-white ring-1 ring-sky-200/80 shadow-[0_6px_16px_-4px_rgba(2,132,199,0.34),inset_0_1.5px_2px_rgba(255,255,255,1)] flex items-center justify-center text-[#0A3A6A] transition-all active:scale-[0.96] shrink-0 focus-visible:outline-2 focus-visible:outline-sky-600 cursor-pointer"
           >
             <Menu className="w-5 h-5 stroke-[2.4]" />
             {unreadNotificationCount > 0 && (
@@ -111,12 +111,12 @@ export const Navbar: React.FC<NavbarProps> = ({
           <button
             type="button"
             onClick={onGoHome}
-            className="text-left min-w-0 focus-visible:outline-2 focus-visible:outline-sky-600 rounded-xl px-1 cursor-pointer group"
+            className="text-left flex-1 lg:flex-none min-w-0 focus-visible:outline-2 focus-visible:outline-sky-600 rounded-xl px-0.5 sm:px-1 cursor-pointer group"
           >
-            <p className="text-[11px] font-medium text-[#3B6086] leading-tight truncate max-w-[140px] sm:max-w-[230px]">
+            <p className="text-[11px] font-medium text-[#3B6086] leading-tight truncate sm:max-w-[230px]">
               {customerName ? `${t.welcomeUser} · ${customerName}` : t.welcomeUser}
             </p>
-            <p className="font-display text-base sm:text-lg font-extrabold tracking-tight text-[#0A2540] group-hover:text-[#0369A1] transition-colors leading-tight whitespace-nowrap">
+            <p className="font-display text-[15px] sm:text-lg font-extrabold tracking-tight text-[#0A2540] group-hover:text-[#0369A1] transition-colors leading-tight whitespace-nowrap truncate">
               Mini Shop
             </p>
           </button>
@@ -154,7 +154,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         )}
 
         {/* Right: Frosted Glass Return Capsule + 3D Glossy Shopping Bag + Top-Right Refresh Button */}
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <BackReturnButton
             compact
             onClick={onGoBack}
@@ -167,7 +167,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             type="button"
             onClick={onOpenCart}
             aria-label={`${t.myCartTitle} (${cartCount})`}
-            className={`relative w-10 h-10 rounded-full bg-gradient-to-br from-white via-[#EEF7FF] to-[#D4EAFF] hover:from-white hover:to-[#C0E2FF] border border-white ring-1 ring-sky-200/80 shadow-[0_6px_16px_-4px_rgba(2,132,199,0.34),inset_0_1.5px_2px_rgba(255,255,255,1)] flex items-center justify-center text-[#0A3A6A] transition-all active:scale-[0.96] shrink-0 focus-visible:outline-2 focus-visible:outline-sky-600 cursor-pointer ${
+            className={`relative w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-gradient-to-br from-white via-[#EEF7FF] to-[#D4EAFF] hover:from-white hover:to-[#C0E2FF] border border-white ring-1 ring-sky-200/80 shadow-[0_6px_16px_-4px_rgba(2,132,199,0.34),inset_0_1.5px_2px_rgba(255,255,255,1)] flex items-center justify-center text-[#0A3A6A] transition-all active:scale-[0.96] shrink-0 focus-visible:outline-2 focus-visible:outline-sky-600 cursor-pointer ${
               cartPulseKey > 0 ? 'animate-cart-pop ring-2 ring-sky-400' : ''
             }`}
           >
@@ -175,7 +175,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               src="/assets/aistudio/images__1__a9da8bee.jpg"
               alt={t.myCartTitle}
               referrerPolicy="no-referrer"
-              className="w-6 h-6 object-contain mix-blend-multiply"
+              className="w-5 h-5 sm:w-6 sm:h-6 object-contain mix-blend-multiply"
             />
             {cartCount > 0 ? (
               <span className="badge-3d-red absolute -top-1.5 -right-1.5 min-w-[20px] h-[20px] px-1 rounded-full text-[10px] font-extrabold font-mono-tabular flex items-center justify-center">
@@ -201,7 +201,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               disabled={isRefreshing}
               title="ໂຫຼດຂໍ້ມູນໃໝ່"
               aria-label="ໂຫຼດຂໍ້ມູນໃໝ່"
-              className="w-10 h-10 rounded-full bg-gradient-to-br from-white via-[#EEF7FF] to-[#D4EAFF] hover:from-white hover:to-[#C0E2FF] border border-white ring-1 ring-sky-200/80 shadow-[0_6px_16px_-4px_rgba(2,132,199,0.34),inset_0_1.5px_2px_rgba(255,255,255,1)] flex items-center justify-center text-[#0369A1] transition-all active:scale-[0.95] disabled:opacity-70 shrink-0 focus-visible:outline-2 focus-visible:outline-sky-600 cursor-pointer"
+              className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-gradient-to-br from-white via-[#EEF7FF] to-[#D4EAFF] hover:from-white hover:to-[#C0E2FF] border border-white ring-1 ring-sky-200/80 shadow-[0_6px_16px_-4px_rgba(2,132,199,0.34),inset_0_1.5px_2px_rgba(255,255,255,1)] flex items-center justify-center text-[#0369A1] transition-all active:scale-[0.95] disabled:opacity-70 shrink-0 focus-visible:outline-2 focus-visible:outline-sky-600 cursor-pointer"
             >
               <RefreshCw
                 className={`w-4 h-4 stroke-[2.5] ${isRefreshing ? 'animate-spin' : ''}`}

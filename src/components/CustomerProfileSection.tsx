@@ -404,37 +404,37 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                 </div>
 
                 {/* Member Name + Role Badge + 3D Volumetric "ແກ້ໄຂໂປຣໄຟລ໌" Button */}
-                <div className="space-y-2.5 min-w-0">
+                <div className="space-y-2.5 flex-1 min-w-0">
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
                       <h3 className="font-display text-lg sm:text-xl font-extrabold text-[#0A2540] break-words">
                         {currentCustomer.fullName}
                       </h3>
                       {isAdmin ? (
-                        <span className="btn-3d-blue inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold">
+                        <span className="btn-3d-blue inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold whitespace-nowrap">
                           <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
                           <span>ແອັດມິນ</span>
                         </span>
                       ) : (
-                        <span className="glass-capsule inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[#0B3B68] text-[11px] font-extrabold">
+                        <span className="glass-capsule inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[#0B3B68] text-[11px] font-extrabold whitespace-nowrap">
                           <User className="w-3 h-3 text-[#0284C7] shrink-0" />
                           <span>ສະມາຊິກທົ່ວໄປ</span>
                         </span>
                       )}
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2 mt-1.5">
-                      <span className="text-xs text-[#2B4B6F] font-mono-tabular font-semibold">
-                        {currentCustomer.phone} ·{' '}
-                        <span
-                          className={
-                            isAdmin
-                              ? 'font-extrabold text-[#0369A1] bg-white/85 border border-sky-200/90 px-2 py-0.5 rounded-full shadow-2xs'
-                              : 'font-extrabold text-[#0A2540] bg-white/75 border border-white px-2 py-0.5 rounded-full'
-                          }
-                        >
-                          {isAdmin ? `[${displayMemberId}]` : `ID: ${displayMemberId}`}
-                        </span>
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 mt-1.5">
+                      <span className="text-xs text-[#2B4B6F] font-mono-tabular font-semibold whitespace-nowrap">
+                        {currentCustomer.phone}
+                      </span>
+                      <span
+                        className={
+                          isAdmin
+                            ? 'inline-flex items-center whitespace-nowrap text-xs font-mono-tabular font-extrabold text-[#0369A1] bg-white/85 border border-sky-200/90 px-2.5 py-0.5 rounded-full shadow-2xs'
+                            : 'inline-flex items-center whitespace-nowrap text-xs font-mono-tabular font-extrabold text-[#0A2540] bg-white/75 border border-white px-2.5 py-0.5 rounded-full'
+                        }
+                      >
+                        {isAdmin ? `[${displayMemberId}]` : `ID: ${displayMemberId}`}
                       </span>
                     </div>
 
@@ -442,7 +442,7 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                       <button
                         type="button"
                         onClick={() => handleOpenUnifiedEditModal('menu')}
-                        className="btn-3d-blue inline-flex items-center gap-1.5 min-h-[40px] px-4.5 py-2 text-xs font-extrabold rounded-full transition-all active:scale-[0.97] cursor-pointer"
+                        className="btn-3d-blue inline-flex items-center gap-1.5 min-h-[40px] px-4 py-2 text-xs font-extrabold rounded-full transition-all active:scale-[0.97] cursor-pointer whitespace-nowrap"
                       >
                         <Edit3 className="w-3.5 h-3.5 shrink-0" />
                         <span>ແກ້ໄຂໂປຣໄຟລ໌ & ຕັ້ງຄ່າ</span>

@@ -8403,7 +8403,7 @@ export default function App() {
       customerKey={currentCustomer.customerId || currentCustomer.phone}
       onNotify={showToast}
     >
-    <div className="w-full min-h-screen flex flex-col bg-transparent text-[#0B2239] relative">
+    <div className="w-full max-w-full overflow-x-clip min-h-screen flex flex-col bg-transparent text-[#0B2239] relative">
       {/* Site-wide 3D Glassmorphism Fluid Gradient & Flowing Curves Backdrop */}
       <AmbientGlassBackground />
 
