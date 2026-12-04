@@ -465,11 +465,264 @@ export const OrderTabLogo: React.FC<{
   );
 };
 
+/**
+ * Small crisp black delivery motorcycle logo facing right along the order progress line
+ */
+const BlackMotorcycleIcon: React.FC<{ className?: string; moving?: boolean }> = ({
+  className = 'w-5 h-5',
+  moving = false,
+}) => (
+  <svg
+    viewBox="0 0 36 24"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    className={className}
+    aria-hidden="true"
+  >
+    {moving && (
+      <g stroke="#111827" strokeWidth="1.4" strokeLinecap="round" opacity="0.6">
+        <path d="M1.2 9.2H5.2" />
+        <path d="M2.2 12.6H5.8" />
+      </g>
+    )}
+    {/* Rear parcel box */}
+    <rect x="6.8" y="6.4" width="7.2" height="5.8" rx="1.2" fill="#111827" />
+    <path
+      d="M8.4 8.5H12.4"
+      stroke="#FFFFFF"
+      strokeWidth="1"
+      strokeLinecap="round"
+      opacity="0.88"
+    />
+    {/* Rider helmet */}
+    <circle cx="20.6" cy="4.8" r="2.6" fill="#111827" />
+    <path
+      d="M21.4 4.2H23.1"
+      stroke="#FFFFFF"
+      strokeWidth="0.95"
+      strokeLinecap="round"
+    />
+    {/* Rider body & arm */}
+    <path
+      d="M16.8 12.6C16.9 9.8 18.2 8 20.4 8.2L24.5 9.8C25.2 10.1 25.4 10.9 25 11.4C24.6 11.9 23.9 12 23.3 11.7L20.5 10.7L19.8 12.8H22.2C22.9 12.8 23.4 13.4 23.3 14.1L22.5 17.2H20.3L20.8 14.8H17.8C17.1 14.8 16.7 14 16.8 12.6Z"
+      fill="#111827"
+    />
+    {/* Motorcycle body, handlebars & fenders */}
+    <path
+      d="M24.8 8.4H27.2L26.5 11.4L28.8 15.2C29.8 15.4 30.8 16 31.4 16.9L26.9 18.4L25.4 16.9H8.8C9.6 14.6 11.6 13.4 14 13.4H17.6L16.8 15.6H24.1L25.6 12.4L24.8 8.4Z"
+      fill="#111827"
+    />
+    {/* Rear wheel */}
+    <circle cx="12.2" cy="18.2" r="3.4" fill="#111827" />
+    <circle cx="12.2" cy="18.2" r="1.4" fill="#FFFFFF" />
+    {/* Front wheel */}
+    <circle cx="28.2" cy="18.2" r="3.4" fill="#111827" />
+    <circle cx="28.2" cy="18.2" r="1.4" fill="#FFFFFF" />
+  </svg>
+);
+
+interface OrderMotorcycleProgressBarProps {
+  stage: OrderFulfillmentStage;
+  language: AppLanguage;
+  orderId?: string;
+  extraActiveCount?: number;
+  compact?: boolean;
+  onClick?: () => void;
+}
+
+/**
+ * Live Order Progress Line with Small Black Motorcycle Logo
+ * Tracks: Payment -> Packing -> In Delivery -> Order History
+ * Automatically HIDES once order is completed (delivered / cancelled in Order History).
+ */
+export const OrderMotorcycleProgressBar: React.FC<
+  OrderMotorcycleProgressBarProps
+> = ({
+  stage,
+  language,
+  orderId,
+  extraActiveCount = 0,
+  compact = false,
+  onClick,
+}) => {
+  // Disappear automatically when moved to Order History (delivered or cancelled)
+  if (stage === 'delivered' || stage === 'cancelled') {
+    return null;
+  }
+
+  const t = TRANSLATIONS[language];
+
+  const stageMeta: Record<
+    Exclude<OrderFulfillmentStage, 'delivered' | 'cancelled'>,
+    {
+      percent: number;
+      stepIdx: number;
+      barGradient: string;
+      statusLabel: string;
+      moving: boolean;
+    }
+  > = {
+    pending_payment: {
+      percent: 7,
+      stepIdx: 0,
+      barGradient: 'linear-gradient(90deg, #F59E0B 0%, #38BDF8 100%)',
+      statusLabel: t.statusPendingPayment,
+      moving: false,
+    },
+    paid: {
+      percent: 21,
+      stepIdx: 0,
+      barGradient: 'linear-gradient(90deg, #10B981 0%, #0EA5E9 100%)',
+      statusLabel: t.statusPaidSuccess,
+      moving: true,
+    },
+    packing: {
+      percent: 48,
+      stepIdx: 1,
+      barGradient: 'linear-gradient(90deg, #0EA5E9 0%, #6366F1 100%)',
+      statusLabel: t.statusPackingSub,
+      moving: true,
+    },
+    shipping: {
+      percent: 78,
+      stepIdx: 2,
+      barGradient: 'linear-gradient(90deg, #0EA5E9 0%, #6366F1 48%, #F97316 100%)',
+      statusLabel: t.statusInDelivery,
+      moving: true,
+    },
+  };
+
+  const meta = stageMeta[stage];
+  const steps = [
+    { id: 'payment', label: t.tabPayment, pos: 0 },
+    { id: 'packing', label: t.tabPacking, pos: 33.33 },
+    { id: 'shipping', label: t.tabShipping, pos: 66.66 },
+    { id: 'history', label: t.tabHistory, pos: 100 },
+  ];
+
+  const innerContent = (
+    <div
+      className={
+        compact
+          ? 'px-3 py-2.5 bg-gradient-to-r from-[#F4FAFF] via-[#EEF7FF] to-[#F8FCFF] border-b border-sky-100'
+          : 'rounded-2xl px-3.5 py-2.5 bg-white/85 border border-sky-200/80 shadow-[0_6px_18px_-10px_rgba(2,132,199,0.28)]'
+      }
+    >
+      {/* Top micro header */}
+      <div className="flex items-center justify-between gap-2 mb-2.5">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <span className="w-2 h-2 rounded-full bg-sky-500 animate-pulse shrink-0" />
+          <span className="text-[10.5px] sm:text-[11px] font-extrabold text-[#0A2540] truncate">
+            {orderId ? `#${orderId} · ` : ''}
+            {meta.statusLabel}
+          </span>
+          {extraActiveCount > 0 && (
+            <span className="px-1.5 py-0.5 rounded-full bg-sky-100 text-sky-800 text-[9.5px] font-extrabold font-mono-tabular shrink-0">
+              +{extraActiveCount}
+            </span>
+          )}
+        </div>
+        <span className="text-[10px] font-extrabold font-mono-tabular text-sky-700 shrink-0">
+          {meta.percent}%
+        </span>
+      </div>
+
+      {/* Progress Track + Small Black Motorcycle Logo */}
+      <div className="relative pt-4 pb-1 mx-2">
+        {/* Track background */}
+        <div className="relative h-1.5 rounded-full bg-slate-200/90">
+          {/* Animated filled line */}
+          <div
+            className="absolute inset-y-0 left-0 rounded-full transition-all duration-700 ease-out"
+            style={{
+              width: `${meta.percent}%`,
+              background: meta.barGradient,
+            }}
+          />
+
+          {/* 4 milestone dots along the track */}
+          {steps.map((s, idx) => {
+            const reached = idx <= meta.stepIdx;
+            return (
+              <span
+                key={s.id}
+                className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2.5 h-2.5 rounded-full border-2 transition-colors duration-300 ${
+                  reached
+                    ? 'bg-sky-600 border-white shadow-[0_0_0_2px_rgba(14,165,233,0.25)]'
+                    : 'bg-white border-slate-300'
+                }`}
+                style={{ left: `${s.pos}%` }}
+              />
+            );
+          })}
+
+          {/* Small Black Motorcycle Icon riding along the line */}
+          <div
+            className="absolute -top-[18px] -translate-x-1/2 transition-all duration-700 ease-out z-10 pointer-events-none"
+            style={{ left: `${meta.percent}%` }}
+          >
+            <div
+              className={`moto-rider-pill inline-flex items-center justify-center px-1.5 py-0.5 rounded-full bg-white border border-slate-900/20 shadow-[0_3px_8px_rgba(15,23,42,0.22)] ${
+                meta.moving ? 'animate-moto-ride' : ''
+              }`}
+            >
+              <BlackMotorcycleIcon className="w-[22px] h-[15px]" moving={meta.moving} />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Step labels underneath */}
+      <div className="grid grid-cols-4 gap-1 mt-1.5">
+        {steps.map((s, idx) => {
+          const isCurrent = idx === meta.stepIdx;
+          const isPassed = idx < meta.stepIdx;
+          return (
+            <span
+              key={`lbl-${s.id}`}
+              className={`text-[9.5px] sm:text-[10px] leading-tight truncate ${
+                idx === 0
+                  ? 'text-left'
+                  : idx === 3
+                  ? 'text-right'
+                  : 'text-center'
+              } ${
+                isCurrent
+                  ? 'font-extrabold text-[#0A2540]'
+                  : isPassed
+                  ? 'font-bold text-sky-700'
+                  : 'font-medium text-slate-400'
+              }`}
+            >
+              {s.label}
+            </span>
+          );
+        })}
+      </div>
+    </div>
+  );
+
+  if (onClick) {
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        className="w-full text-left block hover:brightness-[0.99] active:scale-[0.995] transition-all cursor-pointer"
+      >
+        {innerContent}
+      </button>
+    );
+  }
+
+  return innerContent;
+};
+
 interface CartHubTabsBarProps {
   activeTab: CartHubTab;
   onChangeTab: (tab: CartHubTab) => void;
   language: AppLanguage;
   counts: Record<CartHubTab, number>;
+  orders?: OrderRecord[];
 }
 
 export const CartHubTabsBar: React.FC<CartHubTabsBarProps> = ({
@@ -477,6 +730,7 @@ export const CartHubTabsBar: React.FC<CartHubTabsBarProps> = ({
   onChangeTab,
   language,
   counts,
+  orders = [],
 }) => {
   const t = TRANSLATIONS[language];
   const tabs: Array<{ id: CartHubTab; label: string }> = [
@@ -487,9 +741,49 @@ export const CartHubTabsBar: React.FC<CartHubTabsBarProps> = ({
     { id: 'history', label: t.tabHistory },
   ];
 
+  // Live active orders (Payment -> Packing -> Shipping). Disappears automatically once all orders reach Order History!
+  const featuredActiveOrder = useMemo(() => {
+    const inProgress = orders
+      .map((order) => ({ order, stage: resolveOrderStage(order) }))
+      .filter(
+        ({ stage }) =>
+          stage === 'pending_payment' ||
+          stage === 'paid' ||
+          stage === 'packing' ||
+          stage === 'shipping'
+      );
+
+    if (inProgress.length === 0) return null;
+
+    // If user is currently viewing a specific active tab, prioritize an order in that tab
+    const tabMatch = inProgress.find(({ stage }) => {
+      if (activeTab === 'payment') {
+        return stage === 'pending_payment' || stage === 'paid';
+      }
+      if (activeTab === 'packing') return stage === 'packing';
+      if (activeTab === 'shipping') return stage === 'shipping';
+      return false;
+    });
+
+    const chosen = tabMatch || inProgress[0];
+    const targetTab: CartHubTab =
+      chosen.stage === 'shipping'
+        ? 'shipping'
+        : chosen.stage === 'packing'
+        ? 'packing'
+        : 'payment';
+
+    return {
+      order: chosen.order,
+      stage: chosen.stage,
+      targetTab,
+      extraCount: Math.max(0, inProgress.length - 1),
+    };
+  }, [orders, activeTab]);
+
   return (
     <div
-      className="px-2 sm:px-4 py-3 bg-transparent shrink-0"
+      className="px-2 sm:px-4 py-3 bg-transparent shrink-0 space-y-2.5"
       role="tablist"
       aria-label="Cart and order tracking navigation"
     >
@@ -541,6 +835,17 @@ export const CartHubTabsBar: React.FC<CartHubTabsBarProps> = ({
           );
         })}
       </div>
+
+      {/* Live Order Progress Line with Small Black Motorcycle (Hidden automatically when in Order History or no active orders) */}
+      {featuredActiveOrder && activeTab !== 'history' && (
+        <OrderMotorcycleProgressBar
+          stage={featuredActiveOrder.stage}
+          language={language}
+          orderId={featuredActiveOrder.order.orderId}
+          extraActiveCount={featuredActiveOrder.extraCount}
+          onClick={() => onChangeTab(featuredActiveOrder.targetTab)}
+        />
+      )}
     </div>
   );
 };
@@ -960,6 +1265,15 @@ export const CartOrderStatusPanels: React.FC<CartOrderStatusPanelsProps> = ({
                     paymentApprovalState={order.paymentApprovalState}
                   />
                 </div>
+
+                {/* Per-Order Live Motorcycle Progress Line (auto-hides once delivered/cancelled in Order History) */}
+                {activeTab !== 'history' && (
+                  <OrderMotorcycleProgressBar
+                    stage={stage}
+                    language={language}
+                    compact
+                  />
+                )}
 
                 {/* Compact Vertical Product Rows (Uncropped Thumbnails + Full Visibility) */}
                 <div className="divide-y divide-slate-100 px-3">

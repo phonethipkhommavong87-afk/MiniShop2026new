@@ -785,6 +785,7 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
               onChangeTab={handleTabChange}
               language={language}
               counts={tabCounts}
+              orders={orders}
             />
           </div>
         </div>
