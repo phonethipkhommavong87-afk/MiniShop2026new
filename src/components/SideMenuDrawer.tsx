@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   User,
   ChevronRight,
@@ -395,23 +396,301 @@ export const SideMenuDrawer: React.FC<SideMenuDrawerProps> = ({
   const { wishlistCount: ctxWishlistCount } = useWishlist();
   const resolvedWishlistCount = wishlistCount || ctxWishlistCount;
 
+  const overlayRef = useRef<HTMLDivElement | null>(null);
+  const drawerRef = useRef<HTMLElement | null>(null);
+  const closeTimerRef = useRef<number | null>(null);
+  const suppressClickTimerRef = useRef<number | null>(null);
+  const suppressNextClickRef = useRef(false);
+  const dragOffsetXRef = useRef(0);
+  const drawerWidthRef = useRef(320);
+
+  const [isVisible, setIsVisible] = useState(false);
+  const [isClosing, setIsClosing] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
+  const [dragOffsetX, setDragOffsetX] = useState(0);
+
+  const clearTimers = useCallback(() => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+    if (suppressClickTimerRef.current !== null) {
+      window.clearTimeout(suppressClickTimerRef.current);
+      suppressClickTimerRef.current = null;
+    }
+  }, []);
+
+  const requestAnimatedClose = useCallback(() => {
+    if (isClosing) return;
+    clearTimers();
+    setIsClosing(true);
+    setIsDragging(false);
+    setIsVisible(false);
+    closeTimerRef.current = window.setTimeout(() => {
+      closeTimerRef.current = null;
+      dragOffsetXRef.current = 0;
+      setDragOffsetX(0);
+      setIsClosing(false);
+      onClose();
+    }, 190);
+  }, [clearTimers, isClosing, onClose]);
+
+  useEffect(() => {
+    if (!open) {
+      clearTimers();
+      dragOffsetXRef.current = 0;
+      setDragOffsetX(0);
+      setIsDragging(false);
+      setIsClosing(false);
+      setIsVisible(false);
+      return;
+    }
+
+    clearTimers();
+    dragOffsetXRef.current = 0;
+    setDragOffsetX(0);
+    setIsDragging(false);
+    setIsClosing(false);
+    setIsVisible(false);
+
+    let raf1 = 0;
+    let raf2 = 0;
+    raf1 = window.requestAnimationFrame(() => {
+      raf2 = window.requestAnimationFrame(() => {
+        if (drawerRef.current) {
+          drawerWidthRef.current = drawerRef.current.offsetWidth || 320;
+        }
+        setIsVisible(true);
+      });
+    });
+
+    return () => {
+      window.cancelAnimationFrame(raf1);
+      window.cancelAnimationFrame(raf2);
+    };
+  }, [open, clearTimers]);
+
+  useEffect(() => {
+    return () => {
+      clearTimers();
+    };
+  }, [clearTimers]);
+
+  // Close with Escape key
+  useEffect(() => {
+    if (!open) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        requestAnimatedClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [open, requestAnimatedClose]);
+
+  // Native non-passive touch listeners for smooth 1:1 finger swipe-left to close
+  // and instant tap-outside-to-close on mobile browsers (while keeping vertical scroll native)
+  useEffect(() => {
+    if (!open) return;
+    const overlayEl = overlayRef.current;
+    if (!overlayEl) return;
+
+    let active = false;
+    let startX = 0;
+    let startY = 0;
+    let lastX = 0;
+    let lastTime = 0;
+    let velocityX = 0;
+    let axis: 'undecided' | 'horizontal' | 'vertical' = 'undecided';
+    let startedOnBackdrop = false;
+
+    const markSuppressClick = () => {
+      suppressNextClickRef.current = true;
+      if (suppressClickTimerRef.current !== null) {
+        window.clearTimeout(suppressClickTimerRef.current);
+      }
+      suppressClickTimerRef.current = window.setTimeout(() => {
+        suppressNextClickRef.current = false;
+        suppressClickTimerRef.current = null;
+      }, 220);
+    };
+
+    const handleTouchStart = (e: TouchEvent) => {
+      if (e.touches.length !== 1 || isClosing) return;
+      const touch = e.touches[0];
+      active = true;
+      startX = touch.clientX;
+      startY = touch.clientY;
+      lastX = touch.clientX;
+      lastTime = performance.now();
+      velocityX = 0;
+      axis = 'undecided';
+      const drawerEl = drawerRef.current;
+      drawerWidthRef.current = drawerEl?.offsetWidth || 320;
+      startedOnBackdrop = !(drawerEl && drawerEl.contains(e.target as Node));
+    };
+
+    const handleTouchMove = (e: TouchEvent) => {
+      if (!active || e.touches.length !== 1 || isClosing) return;
+      const touch = e.touches[0];
+      const dx = touch.clientX - startX;
+      const dy = touch.clientY - startY;
+
+      if (axis === 'undecided') {
+        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+        if (dx < 0 && Math.abs(dx) > Math.abs(dy) * 1.15) {
+          axis = 'horizontal';
+          setIsDragging(true);
+        } else {
+          axis = 'vertical';
+          return;
+        }
+      }
+
+      if (axis === 'horizontal') {
+        if (e.cancelable) {
+          e.preventDefault();
+        }
+        const now = performance.now();
+        const dt = Math.max(1, now - lastTime);
+        velocityX = (touch.clientX - lastX) / dt;
+        lastX = touch.clientX;
+        lastTime = now;
+
+        const width = drawerWidthRef.current || 320;
+        const clampedDx = Math.max(-width, Math.min(0, dx));
+        dragOffsetXRef.current = clampedDx;
+        setDragOffsetX(clampedDx);
+
+        // Auto-close immediately once swiped almost all the way off-screen
+        if (Math.abs(clampedDx) >= width * 0.92) {
+          active = false;
+          axis = 'undecided';
+          markSuppressClick();
+          requestAnimatedClose();
+        }
+      }
+    };
+
+    const handleTouchEnd = (e: TouchEvent) => {
+      if (!active) return;
+      active = false;
+
+      if (axis === 'horizontal') {
+        markSuppressClick();
+        const width = drawerWidthRef.current || 320;
+        const dragged = Math.abs(dragOffsetXRef.current);
+        const shouldClose =
+          dragged >= width * 0.25 || (velocityX <= -0.32 && dragged >= 20);
+
+        if (shouldClose) {
+          requestAnimatedClose();
+        } else {
+          setIsDragging(false);
+          dragOffsetXRef.current = 0;
+          setDragOffsetX(0);
+        }
+      } else if (startedOnBackdrop && axis === 'undecided') {
+        const changed = e.changedTouches[0];
+        const endDx = changed ? Math.abs(changed.clientX - startX) : 0;
+        const endDy = changed ? Math.abs(changed.clientY - startY) : 0;
+        if (endDx < 12 && endDy < 12) {
+          if (e.cancelable) {
+            e.preventDefault();
+          }
+          markSuppressClick();
+          requestAnimatedClose();
+        }
+      }
+
+      axis = 'undecided';
+      startedOnBackdrop = false;
+    };
+
+    const handleTouchCancel = () => {
+      if (!active) return;
+      active = false;
+      axis = 'undecided';
+      startedOnBackdrop = false;
+      setIsDragging(false);
+      dragOffsetXRef.current = 0;
+      setDragOffsetX(0);
+    };
+
+    overlayEl.addEventListener('touchstart', handleTouchStart, { passive: true });
+    overlayEl.addEventListener('touchmove', handleTouchMove, { passive: false });
+    overlayEl.addEventListener('touchend', handleTouchEnd, { passive: false });
+    overlayEl.addEventListener('touchcancel', handleTouchCancel, { passive: true });
+
+    return () => {
+      overlayEl.removeEventListener('touchstart', handleTouchStart);
+      overlayEl.removeEventListener('touchmove', handleTouchMove);
+      overlayEl.removeEventListener('touchend', handleTouchEnd);
+      overlayEl.removeEventListener('touchcancel', handleTouchCancel);
+    };
+  }, [open, isClosing, requestAnimatedClose]);
+
   if (!open) return null;
 
   const t = TRANSLATIONS[language];
   const d = DRAWER_I18N[language] || DRAWER_I18N.lo;
 
-  return (
+  const drawerWidth = drawerWidthRef.current || 320;
+  const backdropOpacity =
+    isClosing || !isVisible
+      ? 0
+      : Math.max(0, Math.min(1, 1 - Math.abs(dragOffsetX) / drawerWidth));
+
+  const drawerTransform = isDragging
+    ? `translate3d(${dragOffsetX}px, 0, 0)`
+    : isVisible && !isClosing
+    ? 'translate3d(0, 0, 0)'
+    : 'translate3d(-100%, 0, 0)';
+
+  const drawerTransition = isDragging
+    ? 'none'
+    : isClosing
+    ? 'transform 190ms cubic-bezier(0.32, 0, 0.67, 0)'
+    : 'transform 240ms cubic-bezier(0.22, 1, 0.36, 1)';
+
+  const handleBackdropClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    e.stopPropagation();
+    if (suppressNextClickRef.current) return;
+    requestAnimatedClose();
+  };
+
+  const drawerContent = (
     <div
-      className="fixed inset-0 z-50 flex justify-start bg-[#062244]/55 md:backdrop-blur-sm overscroll-contain"
+      ref={overlayRef}
+      className={`fixed inset-0 z-[90] flex justify-start overscroll-contain ${
+        isClosing ? 'pointer-events-none' : ''
+      }`}
       role="dialog"
       aria-modal="true"
       aria-label={t.menuDrawerTitle}
-      onClick={onClose}
     >
+      {/* Clickable / Tappable Dimmed Backdrop outside the drawer */}
+      <div
+        data-drawer-backdrop="true"
+        aria-hidden="true"
+        onClick={handleBackdropClick}
+        style={{
+          opacity: backdropOpacity,
+          transition: isDragging ? 'none' : 'opacity 200ms ease',
+        }}
+        className="absolute inset-0 bg-[#062244]/55 md:backdrop-blur-sm cursor-pointer touch-none"
+      />
+
       <aside
+        ref={drawerRef}
         data-side-drawer="true"
         onClick={(e) => e.stopPropagation()}
-        className="animate-drawer-slide relative w-[84vw] max-w-[348px] h-[100dvh] max-h-[100dvh] rounded-r-[28px] bg-gradient-to-br from-white/97 via-[#EAF5FF]/96 to-[#D4E8FF]/95 md:from-white/95 md:via-[#EAF5FF]/92 md:to-[#D4E8FF]/90 backdrop-blur-md md:backdrop-blur-2xl border-r-[1.5px] border-white/85 shadow-[16px_0_48px_-8px_rgba(4,28,62,0.48),inset_0_1px_1px_rgba(255,255,255,0.95)] flex flex-col justify-between overflow-hidden touch-pan-y"
+        style={{
+          transform: drawerTransform,
+          transition: drawerTransition,
+          willChange: 'transform',
+        }}
+        className="relative z-10 w-[84vw] max-w-[348px] h-[100dvh] max-h-[100dvh] rounded-r-[28px] bg-gradient-to-br from-white/97 via-[#EAF5FF]/96 to-[#D4E8FF]/95 md:from-white/95 md:via-[#EAF5FF]/92 md:to-[#D4E8FF]/90 backdrop-blur-md md:backdrop-blur-2xl border-r-[1.5px] border-white/85 shadow-[16px_0_48px_-8px_rgba(4,28,62,0.48),inset_0_1px_1px_rgba(255,255,255,0.95)] flex flex-col justify-between overflow-hidden touch-pan-y select-none"
       >
         {/* Ambient Glassmorphism Organic Glows & Flowing Curved Lines Background */}
         <div
@@ -492,7 +771,7 @@ export const SideMenuDrawer: React.FC<SideMenuDrawerProps> = ({
 
             <button
               type="button"
-              onClick={onClose}
+              onClick={requestAnimatedClose}
               className="group inline-flex items-center gap-1.5 min-h-[38px] px-4 py-1.5 rounded-full bg-gradient-to-b from-white/95 via-[#EAF5FF]/95 to-[#D2E8FF]/95 hover:from-white hover:to-[#C2E1FF] active:scale-[0.97] border border-white ring-1 ring-sky-300/65 shadow-[0_6px_16px_-4px_rgba(14,116,214,0.34),inset_0_1px_1px_rgba(255,255,255,1)] text-[#0B3B68] text-xs font-extrabold transition-all whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-sky-600 focus-visible:outline-offset-2"
             >
               <CornerUpLeft className="w-3.5 h-3.5 text-[#0284C7] drop-shadow-[0_0_5px_rgba(56,189,248,0.65)] transition-transform duration-200 group-hover:-translate-x-0.5 shrink-0" />
@@ -818,4 +1097,8 @@ export const SideMenuDrawer: React.FC<SideMenuDrawerProps> = ({
       </aside>
     </div>
   );
+
+  return typeof document !== 'undefined'
+    ? createPortal(drawerContent, document.body)
+    : drawerContent;
 };
