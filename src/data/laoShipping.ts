@@ -14,7 +14,7 @@ export const SHIPPING_CARRIERS: ShippingCarrierInfo[] = [
   {
     id: 'hal',
     value: 'ຂົນສົ່ງ HAL Logistics (ຮຸ່ງອາລຸນ)',
-    logoUrl: '/assets/aistudio/unnamed_d202ac73.png',
+    logoUrl: '/assets/clean/logo_carrier_hal.png',
     labels: {
       lo: 'ຮຸ່ງອາລຸນ ໂລຈິສຕິກ (HAL Logistics)',
       th: 'รุ่งอรุณ โลจิสติกส์ (HAL Logistics)',
@@ -31,7 +31,7 @@ export const SHIPPING_CARRIERS: ShippingCarrierInfo[] = [
   {
     id: 'anousith',
     value: 'ຂົນສົ່ງ Anousith Express (ອານຸສິດ)',
-    logoUrl: '/assets/aistudio/unnamed__1__31f7e676.png',
+    logoUrl: '/assets/clean/logo_carrier_anousith.png',
     labels: {
       lo: 'ອານຸສິດ ເອັກສ໌ເພຣດ (Anousith Express)',
       th: 'อนุชิต เอ็กซ์เพรส (Anousith Express)',

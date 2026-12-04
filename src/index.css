@@ -1360,6 +1360,83 @@ html[data-theme="dark"] button[data-save-guard="true"]:disabled {
   transform: none !important;
 }
 
+/* ==========================================================================
+   Transparent Logo Adaptive Containers (Light Mode & Dark Mode)
+   ========================================================================== */
+.ms-logo-box {
+  background: rgba(248, 250, 252, 0.72) !important;
+  border: 1px solid rgba(203, 213, 225, 0.75) !important;
+  box-shadow: 0 2px 8px -2px rgba(15, 23, 42, 0.08);
+  transition: background-color 0.25s ease, border-color 0.25s ease;
+}
+
+.ms-logo-box-emerald {
+  background: rgba(16, 185, 129, 0.1) !important;
+  border-color: rgba(16, 185, 129, 0.28) !important;
+}
+
+.ms-logo-box-rose {
+  background: rgba(244, 63, 94, 0.1) !important;
+  border-color: rgba(244, 63, 94, 0.28) !important;
+}
+
+.ms-logo-box-sky {
+  background: rgba(14, 165, 233, 0.1) !important;
+  border-color: rgba(14, 165, 233, 0.28) !important;
+}
+
+.ms-logo-box-carrier {
+  background: rgba(239, 68, 68, 0.06) !important;
+  border-color: rgba(239, 68, 68, 0.22) !important;
+}
+
+.ms-logo-box-bank {
+  background: rgba(14, 165, 233, 0.06) !important;
+  border-color: rgba(148, 163, 184, 0.3) !important;
+}
+
+.ms-logo-box-admin-btn {
+  background: rgba(255, 255, 255, 0.18) !important;
+  border: 1px solid rgba(255, 255, 255, 0.35) !important;
+  backdrop-filter: blur(8px);
+}
+
+html[data-theme="dark"] .ms-logo-box {
+  background: rgba(30, 41, 59, 0.78) !important;
+  border-color: rgba(148, 163, 184, 0.24) !important;
+  box-shadow: 0 2px 10px -2px rgba(0, 0, 0, 0.35);
+}
+
+html[data-theme="dark"] .ms-logo-box-emerald {
+  background: rgba(16, 185, 129, 0.16) !important;
+  border-color: rgba(52, 211, 153, 0.32) !important;
+}
+
+html[data-theme="dark"] .ms-logo-box-rose {
+  background: rgba(244, 63, 94, 0.16) !important;
+  border-color: rgba(251, 113, 133, 0.32) !important;
+}
+
+html[data-theme="dark"] .ms-logo-box-sky {
+  background: rgba(56, 189, 248, 0.16) !important;
+  border-color: rgba(56, 189, 248, 0.34) !important;
+}
+
+html[data-theme="dark"] .ms-logo-box-carrier {
+  background: rgba(248, 113, 113, 0.12) !important;
+  border-color: rgba(248, 113, 113, 0.3) !important;
+}
+
+html[data-theme="dark"] .ms-logo-box-bank {
+  background: rgba(30, 41, 59, 0.86) !important;
+  border-color: rgba(56, 189, 248, 0.28) !important;
+}
+
+html[data-theme="dark"] .ms-logo-box-admin-btn {
+  background: rgba(255, 255, 255, 0.14) !important;
+  border-color: rgba(255, 255, 255, 0.28) !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-page-enter,
   .animate-route-progress,

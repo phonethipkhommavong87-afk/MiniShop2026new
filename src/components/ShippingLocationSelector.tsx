@@ -11,7 +11,6 @@ import {
 } from 'lucide-react';
 import { AppLanguage } from '../types/shop';
 import {
-  getCarrierBranchesForDistrict,
   getCarrierDistrictsForProvince,
   searchCarrierDistricts,
   searchCarrierProvinces,
@@ -78,8 +77,10 @@ export const ShippingLocationSelector: React.FC<ShippingLocationSelectorProps> =
         districtSearchPlaceholder: 'พิมพ์ค้นหาเมืองที่มีสาขาของขนส่งนี้...',
         selectFromListOnly: 'กรุณาเลือกจากรายการที่ระบบแนะนำเท่านั้น (ป้องกันพิมพ์ผิด)',
         noMatches: 'ไม่พบข้อมูลที่ตรงกัน กรุณาลองพิมพ์คำอื่น',
-        branchStepTitle: '3. เลือกสาขาขนส่งที่สะดวกรับสินค้า',
-        availableBranches: (count: number) => `${count} สาขาในพื้นที่นี้`,
+        branchStepTitle: '3. ระบุชื่อสาขาขนส่งที่สะดวกรับสินค้า',
+        branchInputPlaceholder: 'พิมพ์ชื่อสาขา เช่น สาขาตลาดเช้า, สาขาโพนต้อง...',
+        branchInputHint: 'พิมพ์ชื่อสาขาที่สะดวกเข้ารับสินค้าได้อย่างอิสระ แล้วกดบันทึกที่อยู่',
+        branchRequiredError: 'กรุณาพิมพ์ชื่อสาขาขนส่งก่อนบันทึกที่อยู่',
         districtsCount: (count: number) => `${count} เมืองที่มีสาขา`,
         saveBtn: 'บันทึกที่อยู่',
       };
@@ -92,8 +93,10 @@ export const ShippingLocationSelector: React.FC<ShippingLocationSelectorProps> =
         districtSearchPlaceholder: 'Type to search district with carrier branches...',
         selectFromListOnly: 'Please select from suggested system items only',
         noMatches: 'No matching results found',
-        branchStepTitle: '3. Select Pickup Branch',
-        availableBranches: (count: number) => `${count} branches available`,
+        branchStepTitle: '3. Enter Pickup Branch Name',
+        branchInputPlaceholder: 'Type branch name e.g. Talat Sao Branch, Phontong...',
+        branchInputHint: 'Freely enter your preferred pickup branch name, then click Save Address',
+        branchRequiredError: 'Please enter the pickup branch name before saving',
         districtsCount: (count: number) => `${count} districts with branches`,
         saveBtn: 'Save Address',
       };
@@ -106,8 +109,10 @@ export const ShippingLocationSelector: React.FC<ShippingLocationSelectorProps> =
         districtSearchPlaceholder: '输入搜索该物流网点所在区域...',
         selectFromListOnly: '请务必从系统推荐列表中选择（防止输入错误）',
         noMatches: '未找到匹配项',
-        branchStepTitle: '3. 选择自提网点并保存',
-        availableBranches: (count: number) => `该区域共 ${count} 个网点`,
+        branchStepTitle: '3. 输入自提网点名称并保存',
+        branchInputPlaceholder: '请输入自提网点名称，例如 早市网点...',
+        branchInputHint: '自由填写方便取货的物流网点名称，填写后即可保存地址',
+        branchRequiredError: '请先输入物流网点名称再保存地址',
         districtsCount: (count: number) => `${count} 个有网点的区域`,
         saveBtn: '保存地址',
       };
@@ -119,8 +124,10 @@ export const ShippingLocationSelector: React.FC<ShippingLocationSelectorProps> =
       districtSearchPlaceholder: 'ພິມຄົ້ນຫາເມືອງທີ່ມີສາຂາຂອງຂົນສົ່ງນີ້...',
       selectFromListOnly: 'ກະລຸນາກົດເລືອກຈາກລາຍການທີ່ລະບົບແນະນຳເທົ່ານັ້ນ (ປ້ອງກັນພິມຜິດ)',
       noMatches: 'ບໍ່ພົບລາຍການທີ່ຕົງກັນ ກະລຸນາລອງພິມໃໝ່',
-      branchStepTitle: '3. ເລືອກສາຂາຂົນສົ່ງ ແລະ ກົດບັນທຶກ',
-      availableBranches: (count: number) => `ມີ ${count} ສາຂາໃນເມືອງນີ້`,
+      branchStepTitle: '3. ພິມຊື່ສາຂາຂົນສົ່ງ ແລະ ກົດບັນທຶກ',
+      branchInputPlaceholder: 'ພິມຊື່ສາຂາທີ່ສະດວກຮັບເຄື່ອງ ເຊັ່ນ: ສາຂາຕະຫຼາດເຊົ້າ, ສາຂາໂພນຕ້ອງ...',
+      branchInputHint: 'ສາມາດພິມຊື່ສາຂາດ້ວຍຕົນເອງໄດ້ຢ່າງອິດສະຫຼະ ແລ້ວກົດບັນທຶກທີ່ຢູ່',
+      branchRequiredError: 'ກະລຸນາພິມຊື່ສາຂາຂົນສົ່ງກ່ອນກົດບັນທຶກ',
       districtsCount: (count: number) => `${count} ເມືອງທີ່ມີສາຂາ`,
       saveBtn: 'ບັນທຶກທີ່ຢູ່',
     };
@@ -140,11 +147,6 @@ export const ShippingLocationSelector: React.FC<ShippingLocationSelectorProps> =
     if (!carrierId || !province) return [];
     return searchCarrierDistricts(carrierId, province, districtQuery);
   }, [carrierId, province, districtQuery]);
-
-  const availableBranches = useMemo(() => {
-    if (!carrierId || !province || !district) return [];
-    return getCarrierBranchesForDistrict(carrierId, province, district);
-  }, [carrierId, province, district]);
 
   const handleSelectCarrier = (id: ShippingCarrierId) => {
     setCarrierId(id);
@@ -209,8 +211,13 @@ export const ShippingLocationSelector: React.FC<ShippingLocationSelectorProps> =
   };
 
   const handleConfirmClick = () => {
-    if (!selectedCarrier || !province || !district || !branchName) {
+    const cleanBranch = branchName.trim();
+    if (!selectedCarrier || !province || !district) {
       setErrorMsg(labels.selectFromListOnly);
+      return;
+    }
+    if (!cleanBranch) {
+      setErrorMsg(labels.branchRequiredError);
       return;
     }
     setErrorMsg(null);
@@ -219,7 +226,7 @@ export const ShippingLocationSelector: React.FC<ShippingLocationSelectorProps> =
       shippingBranch: selectedCarrier.value,
       province,
       district,
-      branchName,
+      branchName: cleanBranch,
     });
   };
 
@@ -275,7 +282,7 @@ export const ShippingLocationSelector: React.FC<ShippingLocationSelectorProps> =
                 onClick={() => handleSelectCarrier(carrier.id)}
                 className="p-3.5 rounded-2xl border-2 border-red-200 bg-white text-slate-900 hover:border-red-500 hover:bg-red-50/50 text-left transition-all flex items-center gap-3 cursor-pointer"
               >
-                <div className="w-12 h-12 rounded-xl bg-white p-1 border border-red-100 flex items-center justify-center shrink-0 overflow-hidden">
+                <div className="ms-logo-box ms-logo-box-carrier w-12 h-12 rounded-xl p-1 flex items-center justify-center shrink-0 overflow-hidden">
                   <img
                     src={carrier.logoUrl}
                     alt={carrier.labels[language]}
@@ -298,11 +305,11 @@ export const ShippingLocationSelector: React.FC<ShippingLocationSelectorProps> =
         /* Compact Selected Carrier Summary (Other carriers hidden) */
         <div className="p-3 rounded-2xl bg-red-600 text-white flex items-center justify-between gap-3 shadow-xs">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-white p-1 flex items-center justify-center shrink-0 overflow-hidden">
+            <div className="w-10 h-10 rounded-xl bg-white/15 border border-white/25 p-1 flex items-center justify-center shrink-0 overflow-hidden">
               <img
                 src={selectedCarrier.logoUrl}
                 alt={selectedCarrier.labels[language]}
-                className="w-full h-full object-contain"
+                className="w-full h-full object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.3)]"
               />
             </div>
             <div className="min-w-0">
@@ -489,28 +496,19 @@ export const ShippingLocationSelector: React.FC<ShippingLocationSelectorProps> =
               {(districtFocused || districtQuery.trim().length > 0) && (
                 <div className="mt-1.5 rounded-xl bg-white border border-red-200 shadow-lg max-h-48 overflow-y-auto divide-y divide-slate-100">
                   {districtSuggestions.length > 0 ? (
-                    districtSuggestions.map((dist) => {
-                      const branchCount = getCarrierBranchesForDistrict(
-                        selectedCarrier.id,
-                        province,
-                        dist
-                      ).length;
-                      return (
-                        <button
-                          key={dist}
-                          type="button"
-                          onClick={() => handlePickDistrict(dist)}
-                          className="w-full px-3.5 py-2.5 text-left hover:bg-red-50 flex items-center justify-between gap-2 transition-colors cursor-pointer"
-                        >
-                          <span className="text-xs sm:text-sm font-bold text-slate-900 truncate">
-                            {dist}
-                          </span>
-                          <span className="text-[10.5px] font-semibold text-red-700 bg-red-50 px-2 py-0.5 rounded-full shrink-0">
-                            {labels.availableBranches(branchCount)}
-                          </span>
-                        </button>
-                      );
-                    })
+                    districtSuggestions.map((dist) => (
+                      <button
+                        key={dist}
+                        type="button"
+                        onClick={() => handlePickDistrict(dist)}
+                        className="w-full px-3.5 py-2.5 text-left hover:bg-red-50 flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                      >
+                        <span className="text-xs sm:text-sm font-bold text-slate-900 truncate">
+                          {dist}
+                        </span>
+                        <ChevronRight className="w-3.5 h-3.5 text-red-400 shrink-0" />
+                      </button>
+                    ))
                   ) : (
                     <p className="px-3.5 py-3 text-xs text-slate-500 text-center">
                       {labels.noMatches}
@@ -529,54 +527,47 @@ export const ShippingLocationSelector: React.FC<ShippingLocationSelectorProps> =
         </div>
       )}
 
-      {/* STEP 3: Select Available Branch & Save */}
+      {/* STEP 3: Free-Text Branch Name Input & Save (Replaces fixed dropdown list) */}
       {selectedCarrier && province && district && (
         <div className="space-y-3 pt-2 border-t border-red-100">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-bold text-red-900 flex items-center gap-1.5">
+          <div className="space-y-1.5">
+            <label className="text-xs font-bold text-red-900 flex items-center gap-1.5">
               <Building2 className="w-3.5 h-3.5 text-red-600 shrink-0" />
               <span>{labels.branchStepTitle}</span>
-            </p>
-            <span className="text-[10.5px] font-semibold text-slate-500">
-              {labels.availableBranches(availableBranches.length)}
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            {availableBranches.map((branch) => {
-              const isSelected = branchName === branch;
-              return (
+            </label>
+            <div className="relative">
+              <MapPin className="w-4 h-4 text-red-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={branchName}
+                onChange={(e) => {
+                  setBranchName(e.target.value);
+                  if (errorMsg) setErrorMsg(null);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleConfirmClick();
+                  }
+                }}
+                placeholder={labels.branchInputPlaceholder}
+                autoComplete="off"
+                className="w-full pl-10 pr-9 py-2.5 text-sm bg-white border-2 border-red-200 focus:border-red-500 rounded-xl focus:outline-none"
+              />
+              {branchName && (
                 <button
-                  key={branch}
                   type="button"
-                  onClick={() => {
-                    setBranchName(branch);
-                    setErrorMsg(null);
-                  }}
-                  className={`p-3 rounded-xl border-2 text-left transition-all flex items-center justify-between gap-2 cursor-pointer ${
-                    isSelected
-                      ? 'border-red-600 bg-red-600 text-white shadow-xs'
-                      : 'border-red-100 bg-white text-slate-800 hover:border-red-400 hover:bg-red-50/60'
-                  }`}
+                  onClick={() => setBranchName('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 cursor-pointer"
+                  aria-label="Clear branch"
                 >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <MapPin
-                      className={`w-3.5 h-3.5 shrink-0 ${
-                        isSelected ? 'text-white' : 'text-red-500'
-                      }`}
-                    />
-                    <span className="text-xs font-bold leading-snug break-words">
-                      {branch}
-                    </span>
-                  </div>
-                  {isSelected && (
-                    <span className="w-5 h-5 rounded-full bg-white text-red-600 flex items-center justify-center shrink-0">
-                      <Check className="w-3 h-3 stroke-[3]" />
-                    </span>
-                  )}
+                  <X className="w-4 h-4" />
                 </button>
-              );
-            })}
+              )}
+            </div>
+            <p className="text-[11px] text-slate-500">
+              {labels.branchInputHint}
+            </p>
           </div>
 
           {errorMsg && (
@@ -599,7 +590,7 @@ export const ShippingLocationSelector: React.FC<ShippingLocationSelectorProps> =
               type="button"
               data-save-guard="true"
               onClick={handleConfirmClick}
-              disabled={!branchName}
+              disabled={!branchName.trim()}
               className="px-5 py-2.5 text-xs sm:text-sm font-bold text-white bg-red-600 hover:bg-red-700 rounded-xl transition-colors inline-flex items-center gap-1.5 shadow-xs cursor-pointer"
             >
               <Check className="w-4 h-4" />

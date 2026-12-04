@@ -61,7 +61,7 @@ type SupportFlowStep =
   | 'not_received_order_id'
   | 'damaged_item_evidence';
 
-const ADMIN_AVATAR_URL = '/assets/aistudio/images__2__27efdbd2.jpg';
+const ADMIN_AVATAR_URL = '/assets/clean/logo_admin_panel.png';
 
 const QUICK_TOPICS = [
   { id: 'product', label: 'ສິນຄ້າມີບັນຫາ' },

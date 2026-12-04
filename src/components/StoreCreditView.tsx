@@ -35,7 +35,7 @@ export const StoreCreditView: React.FC<StoreCreditViewProps> = ({
       {/* Header + PageNavBar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-2xl bg-white border border-emerald-200 p-1.5 flex items-center justify-center shadow-sm shrink-0 overflow-hidden">
+          <div className="ms-logo-box ms-logo-box-emerald w-12 h-12 rounded-2xl p-1.5 flex items-center justify-center shrink-0 overflow-hidden">
             <img
               src={LOGO_STORE_CREDIT_URL}
               alt="ຍອດສະສົມ"
@@ -86,11 +86,11 @@ export const StoreCreditView: React.FC<StoreCreditViewProps> = ({
                 ເລືອກຫັກຍອດນີ້ໄດ້ເລີຍໃນໜ້າກະຕ່າສິນຄ້າ
               </p>
             </div>
-            <div className="w-16 h-16 rounded-2xl bg-white/95 p-2 shadow-md hidden sm:flex items-center justify-center shrink-0">
+            <div className="w-16 h-16 rounded-2xl bg-white/15 border border-white/25 backdrop-blur-xs p-2 hidden sm:flex items-center justify-center shrink-0">
               <img
                 src={LOGO_STORE_CREDIT_URL}
                 alt="ຍອດສະສົມ"
-                className="w-full h-full object-contain"
+                className="w-full h-full object-contain drop-shadow-[0_2px_4px_rgba(0,0,0,0.2)]"
               />
             </div>
           </div>

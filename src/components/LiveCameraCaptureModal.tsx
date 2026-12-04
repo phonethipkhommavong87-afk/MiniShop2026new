@@ -265,7 +265,7 @@ export const LiveCameraCaptureModal: React.FC<LiveCameraCaptureModalProps> = ({
                   <RefreshCw className="w-3.5 h-3.5" />
                   <span>ລອງເປີດກ້ອງໃໝ່</span>
                 </button>
-                {allowFileUpload && (
+                {allowFileUpload ? (
                   <label className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer">
                     <Upload className="w-3.5 h-3.5" />
                     <span>
@@ -274,6 +274,21 @@ export const LiveCameraCaptureModal: React.FC<LiveCameraCaptureModalProps> = ({
                     <input
                       type="file"
                       accept="image/*"
+                      disabled={isUploadingFile}
+                      onChange={(e) => void handleFileUpload(e)}
+                      className="hidden"
+                    />
+                  </label>
+                ) : (
+                  <label className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold cursor-pointer">
+                    <Camera className="w-3.5 h-3.5" />
+                    <span>
+                      {isUploadingFile ? 'ກຳລັງປະມວນຜົນ...' : 'ເປີດກ້ອງມືຖືໂດຍກົງ'}
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      capture={facingMode === 'user' ? 'user' : 'environment'}
                       disabled={isUploadingFile}
                       onChange={(e) => void handleFileUpload(e)}
                       className="hidden"

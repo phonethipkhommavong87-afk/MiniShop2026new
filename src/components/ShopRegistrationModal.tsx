@@ -456,21 +456,6 @@ export const ShopRegistrationModal: React.FC<ShopRegistrationModalProps> = ({
     }
   };
 
-  const handleDocFileUpload = async (
-    setter: (val: string) => void,
-    e: React.ChangeEvent<HTMLInputElement>
-  ) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    try {
-      const compressed = await compressImageFileToDataUrl(file, 960, 0.85);
-      setter(compressed);
-    } catch {
-      setFormError('ບໍ່ສາມາດອັບໂຫຼດຮູບເອກະສານໄດ້ ກະລຸນາລອງໃໝ່');
-    }
-  };
-
   const handleCameraCaptured = (dataUrl: string) => {
     if (cameraStep === 'doc_front') {
       setDocFrontImageUrl(dataUrl);
@@ -1502,7 +1487,7 @@ export const ShopRegistrationModal: React.FC<ShopRegistrationModalProps> = ({
                     </div>
                   </div>
 
-                  {/* Capture 1: Document Photo (Camera OR File Upload) */}
+                  {/* Capture 1: Document Photo (Live Camera ONLY — Gallery Upload Disabled) */}
                   <div className="p-3.5 rounded-xl bg-white border border-sky-200 space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
@@ -1510,40 +1495,32 @@ export const ShopRegistrationModal: React.FC<ShopRegistrationModalProps> = ({
                           ຮູບເອກະສານ ({DOC_TYPE_OPTIONS.find((d) => d.id === docType)?.label})
                         </p>
                         <p className="text-[11px] text-slate-500">
-                          ສາມາດອັບໂຫຼດຮູບຈາກເຄື່ອງ ຫຼື ເປີດກ້ອງຖ່າຍໄດ້ຕາມສະດວກ
+                          ບັງຄັບເປີດກ້ອງຖ່າຍຮູບສົດເທົ່ານັ້ນ (ປິດການອັບໂຫຼດຈາກອັນລະບັ້ມ)
                         </p>
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
-                        <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-900 text-xs font-bold cursor-pointer">
-                          <Upload className="w-3.5 h-3.5" />
-                          <span>ອັບໂຫຼດດ້ານໜ້າ</span>
-                          <input
-                            type="file"
-                            accept="image/*"
-                            onChange={(e) => void handleDocFileUpload(setDocFrontImageUrl, e)}
-                            className="hidden"
-                          />
-                        </label>
-                        {docType === 'id_card' && (
-                          <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-900 text-xs font-bold cursor-pointer">
-                            <Upload className="w-3.5 h-3.5" />
-                            <span>ອັບໂຫຼດດ້ານຫຼັງ</span>
-                            <input
-                              type="file"
-                              accept="image/*"
-                              onChange={(e) => void handleDocFileUpload(setDocBackImageUrl, e)}
-                              className="hidden"
-                            />
-                          </label>
-                        )}
                         <button
                           type="button"
                           onClick={() => setCameraStep('doc_front')}
-                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold cursor-pointer shadow-2xs transition-colors"
                         >
                           <Camera className="w-3.5 h-3.5" />
-                          <span>ຖ່າຍກ້ອງ</span>
+                          <span>
+                            {docFrontImageUrl ? 'ຖ່າຍດ້ານໜ້າໃໝ່' : 'ເປີດກ້ອງຖ່າຍດ້ານໜ້າ'}
+                          </span>
                         </button>
+                        {docType === 'id_card' && (
+                          <button
+                            type="button"
+                            onClick={() => setCameraStep('doc_back')}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer shadow-2xs transition-colors"
+                          >
+                            <Camera className="w-3.5 h-3.5" />
+                            <span>
+                              {docBackImageUrl ? 'ຖ່າຍດ້ານຫຼັງໃໝ່' : 'ເປີດກ້ອງຖ່າຍດ້ານຫຼັງ'}
+                            </span>
+                          </button>
+                        )}
                       </div>
                     </div>
 
@@ -1579,37 +1556,27 @@ export const ShopRegistrationModal: React.FC<ShopRegistrationModalProps> = ({
                     {renderFieldRejection('docBackImageUrl')}
                   </div>
 
-                  {/* Capture 2: Selfie with Document (Camera OR File Upload) */}
+                  {/* Capture 2: Selfie with Document (Live Camera ONLY — Gallery Upload Disabled) */}
                   <div className="p-3.5 rounded-xl bg-white border border-sky-200 space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <p className="text-xs font-extrabold text-slate-900">
-                          ຮູບຄູ່ກັບເອກະສານ (ບໍ່ບັງຄັບ)
+                          ຮູບຄູ່ກັບເອກະສານ (ກ້ອງສົດ)
                         </p>
                         <p className="text-[11px] text-slate-500">
-                          ອັບໂຫຼດຮູບຈາກເຄື່ອງ ຫຼື ຖ່າຍດ້ວຍກ້ອງໜ້າໄດ້
+                          ບັງຄັບຖ່າຍພາບຈາກກ້ອງສົດເທົ່ານັ້ນ (ບໍ່ຮອງຮັບການເລືອກຮູບຈາກເຄື່ອງ)
                         </p>
                       </div>
-                      <div className="flex items-center gap-2">
-                        <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-900 text-xs font-bold cursor-pointer">
-                          <Upload className="w-3.5 h-3.5" />
-                          <span>ອັບໂຫຼດຮູບ</span>
-                          <input
-                            type="file"
-                            accept="image/*"
-                            onChange={(e) => void handleDocFileUpload(setDocSelfieImageUrl, e)}
-                            className="hidden"
-                          />
-                        </label>
-                        <button
-                          type="button"
-                          onClick={() => setCameraStep('doc_selfie')}
-                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer"
-                        >
-                          <Camera className="w-3.5 h-3.5" />
-                          <span>ຖ່າຍກ້ອງ</span>
-                        </button>
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setCameraStep('doc_selfie')}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer shadow-2xs transition-colors"
+                      >
+                        <Camera className="w-3.5 h-3.5" />
+                        <span>
+                          {docSelfieImageUrl ? 'ຖ່າຍຮູບຄູ່ເອກະສານໃໝ່' : 'ເປີດກ້ອງຖ່າຍຮູບ'}
+                        </span>
+                      </button>
                     </div>
                     {docSelfieImageUrl && (
                       <img
@@ -1621,38 +1588,28 @@ export const ShopRegistrationModal: React.FC<ShopRegistrationModalProps> = ({
                     {renderFieldRejection('docSelfieImageUrl')}
                   </div>
 
-                  {/* Capture 3: Owner Face Photo (Camera OR File Upload) */}
+                  {/* Capture 3: Owner Face Photo (Live Camera ONLY — Gallery Upload Disabled) */}
                   <div className="p-3.5 rounded-xl bg-white border border-sky-200 space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <p className="text-xs font-extrabold text-slate-900 flex items-center gap-1.5">
                           <User className="w-3.5 h-3.5 text-sky-600" />
-                          <span>ຮູບເຈົ້າຂອງຮ້ານ (ບໍ່ບັງຄັບ)</span>
+                          <span>ຮູບໃບໜ້າເຈົ້າຂອງຮ້ານ (ກ້ອງສົດ)</span>
                         </p>
                         <p className="text-[11px] text-slate-500">
-                          ອັບໂຫຼດຮູບ ຫຼື ຖ່າຍກ້ອງໜ້າໄດ້ຕາມສະດວກ
+                          ບັງຄັບຖ່າຍພາບຈາກກ້ອງໜ້າແບບສົດເທົ່ານັ້ນ (ບໍ່ຮອງຮັບການເລືອກຮູບຈາກເຄື່ອງ)
                         </p>
                       </div>
-                      <div className="flex items-center gap-2">
-                        <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-900 text-xs font-bold cursor-pointer">
-                          <Upload className="w-3.5 h-3.5" />
-                          <span>ອັບໂຫຼດຮູບ</span>
-                          <input
-                            type="file"
-                            accept="image/*"
-                            onChange={(e) => void handleDocFileUpload(setOwnerFaceImageUrl, e)}
-                            className="hidden"
-                          />
-                        </label>
-                        <button
-                          type="button"
-                          onClick={() => setCameraStep('owner_face')}
-                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
-                        >
-                          <Camera className="w-3.5 h-3.5" />
-                          <span>ຖ່າຍກ້ອງ</span>
-                        </button>
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setCameraStep('owner_face')}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer shadow-2xs transition-colors"
+                      >
+                        <Camera className="w-3.5 h-3.5" />
+                        <span>
+                          {ownerFaceImageUrl ? 'ຖ່າຍໃບໜ້າໃໝ່' : 'ເປີດກ້ອງໜ້າຖ່າຍສົດ'}
+                        </span>
+                      </button>
                     </div>
                     {ownerFaceImageUrl && (
                       <img

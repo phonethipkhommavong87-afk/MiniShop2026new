@@ -89,7 +89,7 @@ export const VouchersView: React.FC<VouchersViewProps> = ({
       {/* Header + PageNavBar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-2xl bg-white border border-rose-200 p-1.5 flex items-center justify-center shadow-sm shrink-0 overflow-hidden">
+          <div className="ms-logo-box ms-logo-box-rose w-12 h-12 rounded-2xl p-1.5 flex items-center justify-center shrink-0 overflow-hidden">
             <img
               src={LOGO_VOUCHER_URL}
               alt="ບັດສ່ວນຫຼຸດ"

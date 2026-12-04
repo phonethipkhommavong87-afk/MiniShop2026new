@@ -9058,12 +9058,12 @@ export default function App() {
             <div className="w-full bg-gradient-to-r from-[#0C4A6E] via-[#0369A1] to-[#0284C7] text-white border-b border-sky-700/60 shadow-sm">
               <div className="w-full max-w-none px-4 sm:px-6 lg:px-8 xl:px-10 py-3.5 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-xl bg-white border border-sky-200 overflow-hidden flex items-center justify-center p-0.5 shrink-0 shadow-xs">
+                  <div className="ms-logo-box-admin-btn w-9 h-9 rounded-xl overflow-hidden flex items-center justify-center p-1 shrink-0">
                     <img
-                      src="/assets/aistudio/images__2__27efdbd2.jpg"
+                      src="/assets/clean/logo_admin_panel.png"
                       alt="Admin Mode Logo"
                       referrerPolicy="no-referrer"
-                      className="w-full h-full object-contain"
+                      className="w-full h-full object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.3)]"
                     />
                   </div>
                   <div>

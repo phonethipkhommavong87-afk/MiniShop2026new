@@ -11,7 +11,6 @@ import {
   Lock,
   RefreshCw,
   ScanFace,
-  Upload,
 } from 'lucide-react';
 import {
   AppLanguage,
@@ -24,6 +23,7 @@ import { searchWorldCountries, WorldCountry } from '../data/countries';
 import { LOGO_KYC_URL } from '../data/brandLogos';
 import { BankLogo, CUSTOMER_BANK_OPTIONS } from './BankLogos';
 import { PageNavBar } from './PageNavBar';
+import { LiveCameraCaptureModal } from './LiveCameraCaptureModal';
 import { compressImageFileToDataUrl } from '../utils/safeImage';
 
 interface KycVerificationViewProps {
@@ -66,11 +66,11 @@ export const KycVerificationView: React.FC<KycVerificationViewProps> = ({
   const [docDropdownOpen, setDocDropdownOpen] = useState(false);
   const [docNumber, setDocNumber] = useState(existingKyc?.docNumber || '');
 
-  // Document selfie (Upload OR Camera)
+  // Document selfie (Live Camera ONLY — Gallery Upload Disabled)
   const [docSelfiePhotoUrl, setDocSelfiePhotoUrl] = useState(
     existingKyc?.docSelfiePhotoUrl || ''
   );
-  const docUploadRef = useRef<HTMLInputElement | null>(null);
+  const [showDocCameraModal, setShowDocCameraModal] = useState(false);
   const docCameraInputRef = useRef<HTMLInputElement | null>(null);
 
   // Live Face Scan ONLY (strictly camera stream, NO gallery upload!)
@@ -310,7 +310,7 @@ export const KycVerificationView: React.FC<KycVerificationViewProps> = ({
       {/* Header + PageNavBar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-2xl bg-white border border-sky-200 p-1 flex items-center justify-center shadow-sm shrink-0 overflow-hidden">
+          <div className="ms-logo-box ms-logo-box-sky w-12 h-12 rounded-2xl p-1.5 flex items-center justify-center shrink-0 overflow-hidden">
             <img
               src={LOGO_KYC_URL}
               alt="ຢືນຢັນຕົວຕົນ KYC"
@@ -334,7 +334,7 @@ export const KycVerificationView: React.FC<KycVerificationViewProps> = ({
       {isVerifiedLocked && existingKyc ? (
         <div className="bg-white border-2 border-emerald-200 rounded-3xl p-6 sm:p-8 space-y-5 shadow-sm">
           <div className="flex items-center gap-3.5 pb-4 border-b border-emerald-100">
-            <div className="w-14 h-14 rounded-2xl bg-white border border-emerald-200 p-1.5 flex items-center justify-center shrink-0 shadow-xs overflow-hidden">
+            <div className="ms-logo-box ms-logo-box-emerald w-14 h-14 rounded-2xl p-1.5 flex items-center justify-center shrink-0 overflow-hidden">
               <img
                 src={LOGO_KYC_URL}
                 alt="ຢືນຢັນສຳເລັດ KYC"
@@ -587,24 +587,20 @@ export const KycVerificationView: React.FC<KycVerificationViewProps> = ({
               )}
             </div>
 
-            {/* Selfie with Document (Upload OR Camera) */}
+            {/* Selfie with Document (Live Camera ONLY — Gallery Upload Disabled) */}
             <div className="space-y-2 pt-2 border-t border-sky-100">
-              <label className="block text-xs font-bold text-slate-800">
-                ຮູບຖ່າຍຢືນຢັນຕົວຕົນຄູ່ກັບເອກະສານ (ອັບໂຫຼດຮູບ ຫຼື ຖ່າຍພາບຈາກກ້ອງ) *
+              <label className="block text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                <Camera className="w-4 h-4 text-cyan-600" />
+                <span>
+                  ຮູບຖ່າຍຢືນຢັນຕົວຕົນຄູ່ກັບເອກະສານ (ເປີດກ້ອງຖ່າຍສົດເທົ່ານັ້ນ — ຫ້າມອັບໂຫຼດຈາກອັນລະບັ້ມ) *
+                </span>
               </label>
 
-              <input
-                ref={docUploadRef}
-                type="file"
-                accept="image/*"
-                onChange={handleDocSelfieUpload}
-                className="hidden"
-              />
               <input
                 ref={docCameraInputRef}
                 type="file"
                 accept="image/*"
-                capture="user"
+                capture="environment"
                 onChange={handleDocSelfieUpload}
                 className="hidden"
               />
@@ -618,31 +614,25 @@ export const KycVerificationView: React.FC<KycVerificationViewProps> = ({
                   />
                   <button
                     type="button"
-                    onClick={() => setDocSelfiePhotoUrl('')}
-                    className="mt-2 w-full py-1.5 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-lg"
+                    onClick={() => {
+                      setDocSelfiePhotoUrl('');
+                      setShowDocCameraModal(true);
+                    }}
+                    className="mt-2 w-full py-2 text-xs font-bold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-lg inline-flex items-center justify-center gap-1.5 cursor-pointer"
                   >
-                    ປ່ຽນຮູບຖ່າຍເອກະສານ
+                    <Camera className="w-3.5 h-3.5" />
+                    <span>ເປີດກ້ອງຖ່າຍຮູບເອກະສານໃໝ່</span>
                   </button>
                 </div>
               ) : (
-                <div className="grid grid-cols-2 gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => docUploadRef.current?.click()}
-                    className="py-3.5 px-3 rounded-xl border-2 border-dashed border-sky-300 bg-sky-50/50 hover:bg-sky-50 text-xs font-bold text-sky-900 flex items-center justify-center gap-2"
-                  >
-                    <Upload className="w-4 h-4 text-sky-600" />
-                    <span>ອັບໂຫຼດຮູບພາບ</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => docCameraInputRef.current?.click()}
-                    className="py-3.5 px-3 rounded-xl border-2 border-dashed border-cyan-300 bg-cyan-50/50 hover:bg-cyan-50 text-xs font-bold text-cyan-900 flex items-center justify-center gap-2"
-                  >
-                    <Camera className="w-4 h-4 text-cyan-600" />
-                    <span>ຖ່າຍພາບຈາກກ້ອງ</span>
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowDocCameraModal(true)}
+                  className="w-full py-4 px-4 rounded-xl border-2 border-dashed border-cyan-400 bg-cyan-50/50 hover:bg-cyan-50 text-xs sm:text-sm font-bold text-cyan-900 flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                >
+                  <Camera className="w-4 h-4 text-cyan-600" />
+                  <span>ເປີດກ້ອງຖ່າຍພາບຄູ່ກັບເອກະສານ (ກ້ອງສົດເທົ່ານັ້ນ)</span>
+                </button>
               )}
             </div>
 
@@ -1082,6 +1072,22 @@ export const KycVerificationView: React.FC<KycVerificationViewProps> = ({
           </button>
         </form>
       )}
+
+      <LiveCameraCaptureModal
+        isOpen={showDocCameraModal}
+        title="ຖ່າຍຮູບຢືນຢັນຕົວຕົນຄູ່ກັບເອກະສານ"
+        instructionText="ກະລຸນາຖືເອກະສານຢືນຢັນຕົວຕົນໃຫ້ເຫັນຊັດເຈນພ້ອມໃບໜ້າ ແລ້ວກົດຖ່າຍຮູບສົດ (ປິດການອັບໂຫຼດຈາກອັນລະບັ້ມ)"
+        guideType="card"
+        initialFacingMode="user"
+        allowCameraSwitch
+        allowFileUpload={false}
+        onCapture={(dataUrl) => {
+          setDocSelfiePhotoUrl(dataUrl);
+          setErrorMsg(null);
+          setShowDocCameraModal(false);
+        }}
+        onClose={() => setShowDocCameraModal(false)}
+      />
     </section>
   );
 };

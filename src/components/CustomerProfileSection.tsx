@@ -33,13 +33,16 @@ import { PageNavBar } from './PageNavBar';
 import { ShippingLocationSelector } from './ShippingLocationSelector';
 import { PaymentWalletSection } from './PaymentWalletSection';
 import { useCurrency } from '../context/CurrencyContext';
-import { LOGO_STORE_CREDIT_URL } from '../data/brandLogos';
+import {
+  LOGO_ADMIN_PANEL_URL,
+  LOGO_STORE_CREDIT_URL,
+  LOGO_VOUCHER_URL,
+} from '../data/brandLogos';
 import {
   isAdminPhoneNumber,
   PRIMARY_ADMIN_MEMBER_ID,
 } from '../services/firebaseAuth';
 
-const ADMIN_SWITCH_LOGO_URL = '/assets/aistudio/images__2__27efdbd2.jpg';
 const MAX_SAVED_ADDRESSES = 3;
 
 interface CustomerProfileSectionProps {
@@ -493,7 +496,7 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                   className="group glass-card p-4 sm:p-5 rounded-2xl flex items-center justify-between gap-3 text-left transition-all hover:-translate-y-0.5 hover:border-emerald-300 active:scale-[0.99] cursor-pointer"
                 >
                   <div className="flex items-center gap-3.5 min-w-0">
-                    <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-white via-[#E6FAEE] to-[#BDF2D3] border border-white p-1.5 flex items-center justify-center shrink-0 shadow-[0_8px_18px_-4px_rgba(16,185,129,0.38),inset_0_1.5px_2px_rgba(255,255,255,0.98)] overflow-hidden">
+                    <div className="ms-logo-box ms-logo-box-emerald w-12 h-12 rounded-2xl p-1.5 flex items-center justify-center shrink-0 overflow-hidden">
                       <img
                         src={LOGO_STORE_CREDIT_URL}
                         alt="ຍອດສະສົມ"
@@ -520,9 +523,9 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                   className="group glass-card p-4 sm:p-5 rounded-2xl flex items-center justify-between gap-3 text-left transition-all hover:-translate-y-0.5 hover:border-rose-300 active:scale-[0.99] cursor-pointer"
                 >
                   <div className="flex items-center gap-3.5 min-w-0">
-                    <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-white via-[#FFECEB] to-[#FFD0CB] border border-white p-1.5 flex items-center justify-center shrink-0 shadow-[0_8px_18px_-4px_rgba(244,63,94,0.38),inset_0_1.5px_2px_rgba(255,255,255,0.98)] overflow-hidden">
+                    <div className="ms-logo-box ms-logo-box-rose w-12 h-12 rounded-2xl p-1.5 flex items-center justify-center shrink-0 overflow-hidden">
                       <img
-                        src="/assets/aistudio/images__7__afa2f825.jpg"
+                        src={LOGO_VOUCHER_URL}
                         alt="ບັດສ່ວນຫຼຸດ"
                         className="w-full h-full object-contain"
                       />
@@ -550,12 +553,12 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
             className="btn-3d-blue w-full rounded-3xl p-4 sm:p-5 transition-all hover:-translate-y-0.5 active:scale-[0.99] flex items-center justify-between gap-4 text-left group cursor-pointer"
           >
             <div className="flex items-center gap-3.5 min-w-0">
-              <div className="w-12 h-12 rounded-2xl bg-white/95 border border-white overflow-hidden flex items-center justify-center shrink-0 p-1 shadow-[0_8px_18px_-4px_rgba(12,74,110,0.4)]">
+              <div className="ms-logo-box-admin-btn w-12 h-12 rounded-2xl overflow-hidden flex items-center justify-center shrink-0 p-1.5">
                 <img
-                  src={ADMIN_SWITCH_LOGO_URL}
+                  src={LOGO_ADMIN_PANEL_URL}
                   alt="Admin Panel Logo"
                   referrerPolicy="no-referrer"
-                  className="w-full h-full object-contain"
+                  className="w-full h-full object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.3)]"
                 />
               </div>
               <div className="min-w-0">
@@ -1150,11 +1153,13 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                             <div className="flex items-start justify-between gap-2.5">
                               <div className="flex items-center gap-2.5 min-w-0">
                                 {carrierInfo ? (
-                                  <img
-                                    src={carrierInfo.logoUrl}
-                                    alt={carrierInfo.labels.lo}
-                                    className="w-10 h-10 rounded-xl bg-white p-1 border border-slate-200 object-contain shrink-0"
-                                  />
+                                  <div className="ms-logo-box ms-logo-box-carrier w-10 h-10 rounded-xl p-1 flex items-center justify-center shrink-0 overflow-hidden">
+                                    <img
+                                      src={carrierInfo.logoUrl}
+                                      alt={carrierInfo.labels.lo}
+                                      className="w-full h-full object-contain"
+                                    />
+                                  </div>
                                 ) : (
                                   <div className="w-10 h-10 rounded-xl bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center shrink-0">
                                     <Truck className="w-4 h-4" />
