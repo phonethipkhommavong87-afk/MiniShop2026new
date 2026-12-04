@@ -142,7 +142,8 @@ interface AdminBackendSectionProps {
     orderId: string,
     stage: 'paid' | 'packing' | 'shipping' | 'delivered' | 'cancelled',
     note?: string,
-    proofImageUrl?: string
+    proofImageUrl?: string,
+    options?: import('../utils/orderStageRules').AdminOrderStageOptions
   ) => void;
   // Shop Applications & Full Shop Owner Creation
   shopApplications?: ShopApplicationRecord[];
@@ -990,6 +991,7 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
             onConfirmBankPaymentReceived={onConfirmBankPaymentReceived}
             onMarkOrderOutOfStockRefund={onMarkOrderOutOfStockRefund}
             onUploadShippingBill={onUploadShippingBill}
+            isShopOwnerView={isEffectiveShopOwner}
             onClearAllOrders={
               !isEffectiveShopOwner && adminRole === 'super_admin'
                 ? onClearAllOrders

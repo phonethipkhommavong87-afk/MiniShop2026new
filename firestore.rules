@@ -212,7 +212,9 @@ service cloud.firestore {
           'shippingBillImageUrl', 'shippingBillUploadedAt',
           'packingProofImageUrl', 'packingProofAt',
           'deliveryProofImageUrl', 'deliveryProofAt',
-          'outOfStockRefunded', 'outOfStockRefundAmount', 'review',
+          'outOfStockRefunded', 'outOfStockRefundAmount',
+          'cancelRefundedToCredit', 'cancelRefundAmount', 'cancelReason', 'cancelledFromStage',
+          'review',
           'trackingStatus', 'syncedToSheet', 'gmailAlertSent', 'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.orderId) &&
@@ -283,6 +285,10 @@ service cloud.firestore {
         isValidOptionalString(data, 'deliveryProofAt', 64) &&
         isValidOptionalBool(data, 'outOfStockRefunded') &&
         isValidOptionalNumber(data, 'outOfStockRefundAmount') &&
+        isValidOptionalBool(data, 'cancelRefundedToCredit') &&
+        isValidOptionalNumber(data, 'cancelRefundAmount') &&
+        isValidOptionalString(data, 'cancelReason', 400) &&
+        isValidOptionalString(data, 'cancelledFromStage', 32) &&
         (!('review' in data) || data.review is map) &&
         data.trackingStatus is string &&
         data.trackingStatus in ['ຮ້ານຄ້າຮັບອໍເດີ້ແລ້ວ', 'ກຳລັງກຽມອໍເດີ້', 'ຝາກອໍເດີ້ແລ້ວ', 'ກຳລັງຢູ່ໃນການຈັດສົ່ງ', 'ອໍເດີ້ເຖິງປາຍທາງແລ້ວ'] &&

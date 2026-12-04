@@ -334,23 +334,35 @@ export const LiveCameraCaptureModal: React.FC<LiveCameraCaptureModalProps> = ({
         {/* Bottom Controls */}
         <div className="p-4 bg-slate-900 border-t border-slate-800 space-y-2.5">
           {capturedUrl ? (
-            <div className="grid grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                onClick={handleRetake}
-                className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs sm:text-sm font-bold border border-slate-700 cursor-pointer"
-              >
-                <RotateCcw className="w-4 h-4" />
-                <span>{allowFileUpload ? 'ເລືອກ / ຖ່າຍໃໝ່' : 'ຖ່າຍໃໝ່'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirm}
-                className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-bold shadow-sm cursor-pointer"
-              >
-                <Check className="w-4 h-4" />
-                <span>ຢືນຢັນຮູບນີ້</span>
-              </button>
+            <div className="space-y-2.5">
+              <div className="px-3 py-2 rounded-xl bg-amber-500/15 border border-amber-400/40 text-center">
+                <p className="text-xs sm:text-sm font-extrabold text-amber-200">
+                  ຕ້ອງການໃຊ້ຮູບນີ້ ຫຼື ຖ່າຍໃໝ່? · ต้องการใช้รูปนี้ หรือ ถ่ายใหม่?
+                </p>
+                {!allowFileUpload && (
+                  <p className="text-[11px] text-amber-100/80 mt-0.5">
+                    ເມື່ອກົດຢືນຢັນແລ້ວ ຈະບໍ່ສາມາດປ່ຽນແປງ ຫຼື ເພີ່ມຮູບຫຼັກຖານພາຍຫຼັງໄດ້ອີກ
+                  </p>
+                )}
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleRetake}
+                  className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs sm:text-sm font-bold border border-slate-700 cursor-pointer"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                  <span>{allowFileUpload ? 'ເລືອກ / ຖ່າຍໃໝ່' : 'ຖ່າຍໃໝ່ / ถ่ายใหม่'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirm}
+                  className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-bold shadow-sm cursor-pointer"
+                >
+                  <Check className="w-4 h-4" />
+                  <span>ໃຊ້ຮູບນີ້ / ใช้รูปนี้</span>
+                </button>
+              </div>
             </div>
           ) : (
             <div className="flex flex-wrap items-center justify-center gap-2.5">

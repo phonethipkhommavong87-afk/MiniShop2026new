@@ -5,6 +5,7 @@ import {
   Clock,
   Eye,
   FileImage,
+  Lock,
   MapPin,
   MessageSquare,
   Package,
@@ -41,6 +42,14 @@ import {
 import { compressImageFileToDataUrl } from '../../utils/safeImage';
 import { ImageLightboxModal, LightboxImageItem } from '../ImageLightboxModal';
 import { LiveCameraCaptureModal } from '../LiveCameraCaptureModal';
+import {
+  AdminCancelModalMode,
+  AdminCancelOrderModal,
+} from './AdminCancelOrderModal';
+import {
+  AdminOrderStageOptions,
+  isOrderStageOptionSelectable,
+} from '../../utils/orderStageRules';
 
 interface AdminOrderLookupTabProps {
   language: AppLanguage;
@@ -59,7 +68,8 @@ interface AdminOrderLookupTabProps {
     orderId: string,
     stage: 'paid' | 'packing' | 'shipping' | 'delivered' | 'cancelled',
     note?: string,
-    proofImageUrl?: string
+    proofImageUrl?: string,
+    options?: AdminOrderStageOptions
   ) => void;
   onAdminSetOrderOutcome: (
     orderId: string,
@@ -69,6 +79,7 @@ interface AdminOrderLookupTabProps {
   onConfirmBankPaymentReceived: (orderId: string) => void;
   onMarkOrderOutOfStockRefund?: (orderId: string) => void;
   onUploadShippingBill?: (orderId: string, billImageUrl: string) => void;
+  isShopOwnerView?: boolean;
   onClearAllOrders?: () => Promise<void> | void;
 }
 
@@ -89,6 +100,7 @@ export const AdminOrderLookupTab: React.FC<AdminOrderLookupTabProps> = ({
   onConfirmBankPaymentReceived,
   onMarkOrderOutOfStockRefund,
   onUploadShippingBill,
+  isShopOwnerView = false,
   onClearAllOrders,
 }) => {
   const [isClearingOrders, setIsClearingOrders] = useState(false);
@@ -115,6 +127,11 @@ export const AdminOrderLookupTab: React.FC<AdminOrderLookupTabProps> = ({
   const [pendingProofCapture, setPendingProofCapture] = useState<{
     orderId: string;
     stage: 'packing' | 'delivered';
+    note?: string;
+  } | null>(null);
+  const [cancelModalState, setCancelModalState] = useState<{
+    order: OrderRecord;
+    mode: AdminCancelModalMode;
     note?: string;
   } | null>(null);
 
@@ -601,10 +618,17 @@ export const AdminOrderLookupTab: React.FC<AdminOrderLookupTabProps> = ({
           const applyOrderStageUpdate = (
             targetStage: 'paid' | 'packing' | 'shipping' | 'delivered' | 'cancelled',
             trimmedNote?: string,
-            proofImageUrl?: string
+            proofImageUrl?: string,
+            options?: AdminOrderStageOptions
           ) => {
             if (onAdminUpdateOrderStage) {
-              onAdminUpdateOrderStage(order.orderId, targetStage, trimmedNote, proofImageUrl);
+              onAdminUpdateOrderStage(
+                order.orderId,
+                targetStage,
+                trimmedNote,
+                proofImageUrl,
+                options
+              );
             } else if (targetStage === 'delivered') {
               onAdminSetOrderOutcome(order.orderId, 'completed', trimmedNote);
             } else if (targetStage === 'cancelled') {
@@ -618,6 +642,11 @@ export const AdminOrderLookupTab: React.FC<AdminOrderLookupTabProps> = ({
                   : 'ກຳລັງຢູ່ໃນການຈັດສົ່ງ';
               onUpdateOrderTrackingStatus(order.orderId, trackingFallback);
             }
+            setStageDrafts((prev) => {
+              const next = { ...prev };
+              delete next[order.orderId];
+              return next;
+            });
             setConfirmedStageId(order.orderId);
             window.setTimeout(() => {
               setConfirmedStageId((prev) => (prev === order.orderId ? null : prev));
@@ -626,7 +655,30 @@ export const AdminOrderLookupTab: React.FC<AdminOrderLookupTabProps> = ({
 
           const handleConfirmStage = () => {
             const trimmedNote = noteVal.trim() || undefined;
-            if (selectedStage === 'packing' || selectedStage === 'delivered') {
+            if (selectedStage === 'cancelled' && !isShopOwnerView) {
+              setCancelModalState({
+                order,
+                mode: 'cancel',
+                note: trimmedNote,
+              });
+              return;
+            }
+            if (
+              currentEditableStage === 'cancelled' &&
+              selectedStage === 'delivered' &&
+              !isShopOwnerView
+            ) {
+              setCancelModalState({
+                order,
+                mode: 'restore_delivered',
+                note: trimmedNote,
+              });
+              return;
+            }
+            if (
+              selectedStage !== currentEditableStage &&
+              (selectedStage === 'packing' || selectedStage === 'delivered')
+            ) {
               setPendingProofCapture({
                 orderId: order.orderId,
                 stage: selectedStage,
@@ -634,7 +686,9 @@ export const AdminOrderLookupTab: React.FC<AdminOrderLookupTabProps> = ({
               });
               return;
             }
-            applyOrderStageUpdate(selectedStage, trimmedNote);
+            applyOrderStageUpdate(selectedStage, trimmedNote, undefined, {
+              isAdminActor: !isShopOwnerView,
+            });
           };
 
           return (
@@ -1001,18 +1055,41 @@ export const AdminOrderLookupTab: React.FC<AdminOrderLookupTabProps> = ({
                         }
                         className="px-3 py-2 text-xs font-bold bg-white border border-sky-300 text-sky-950 rounded-xl"
                       >
-                        {stageOptions.map((opt) => (
-                          <option key={opt.value} value={opt.value}>
-                            {opt.label}
-                          </option>
-                        ))}
+                        {stageOptions
+                          .filter(
+                            (opt) =>
+                              opt.value !== 'cancelled' ||
+                              !isShopOwnerView ||
+                              currentEditableStage === 'cancelled'
+                          )
+                          .map((opt) => (
+                            <option
+                              key={opt.value}
+                              value={opt.value}
+                              disabled={
+                                !isOrderStageOptionSelectable(
+                                  currentEditableStage,
+                                  opt.value,
+                                  isShopOwnerView
+                                )
+                              }
+                            >
+                              {opt.label}
+                            </option>
+                          ))}
                       </select>
                       <button
                         type="button"
                         data-save-guard="true"
                         disabled={
-                          selectedStage === currentEditableStage &&
-                          noteVal.trim() === (order.adminStatusNote || '').trim()
+                          (selectedStage === currentEditableStage &&
+                            noteVal.trim() === (order.adminStatusNote || '').trim()) ||
+                          (selectedStage !== currentEditableStage &&
+                            !isOrderStageOptionSelectable(
+                              currentEditableStage,
+                              selectedStage,
+                              isShopOwnerView
+                            ))
                         }
                         onClick={handleConfirmStage}
                         className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl shadow-xs cursor-pointer transition-colors ${
@@ -1041,45 +1118,56 @@ export const AdminOrderLookupTab: React.FC<AdminOrderLookupTabProps> = ({
                           <Camera className="w-3.5 h-3.5 text-sky-600" />
                           <span>ຫຼັກຖານຮູບພາບການແພັກສິນຄ້າ & ການຈັດສົ່ງ (ຮ້ານຄ້າ / Rider Smart)</span>
                         </p>
-                        {order.fulfillmentStage !== 'cancelled' && (
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setPendingProofCapture({
-                                  orderId: order.orderId,
-                                  stage: 'packing',
-                                  note: noteVal || undefined,
-                                })
-                              }
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-indigo-50 border border-indigo-200 text-[11px] font-bold text-indigo-800 transition-colors cursor-pointer"
-                            >
-                              <Upload className="w-3.5 h-3.5" />
-                              <span>
-                                {order.packingProofImageUrl
-                                  ? 'ປ່ຽນຮູບແພັກສິນຄ້າ'
-                                  : 'ອັບໂຫຼດຮູບແພັກສິນຄ້າ'}
-                              </span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setPendingProofCapture({
-                                  orderId: order.orderId,
-                                  stage: 'delivered',
-                                  note: noteVal || undefined,
-                                })
-                              }
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-800 transition-colors cursor-pointer"
-                            >
-                              <Upload className="w-3.5 h-3.5" />
-                              <span>
-                                {order.deliveryProofImageUrl
-                                  ? 'ປ່ຽນຮູບຈັດສົ່ງ (Rider Smart)'
-                                  : 'ອັບໂຫຼດຮູບຈັດສົ່ງ (Rider Smart)'}
-                              </span>
-                            </button>
-                          </div>
+                        {currentEditableStage === 'delivered' ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 text-[11px] font-bold text-slate-600">
+                            <Lock className="w-3.5 h-3.5 shrink-0" />
+                            <span>
+                              {language === 'th'
+                                ? 'ล็อกรูปหลักฐานการจัดส่งแล้ว (แก้ไขไม่ได้)'
+                                : 'ລັອກຮູບຫຼັກຖານການຈັດສົ່ງແລ້ວ (ແກ້ໄຂບໍ່ໄດ້)'}
+                            </span>
+                          </span>
+                        ) : (
+                          currentEditableStage !== 'cancelled' && (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setPendingProofCapture({
+                                    orderId: order.orderId,
+                                    stage: 'packing',
+                                    note: noteVal || undefined,
+                                  })
+                                }
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-indigo-50 border border-indigo-200 text-[11px] font-bold text-indigo-800 transition-colors cursor-pointer"
+                              >
+                                <Upload className="w-3.5 h-3.5" />
+                                <span>
+                                  {order.packingProofImageUrl
+                                    ? 'ປ່ຽນຮູບແພັກສິນຄ້າ'
+                                    : 'ອັບໂຫຼດຮູບແພັກສິນຄ້າ'}
+                                </span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setPendingProofCapture({
+                                    orderId: order.orderId,
+                                    stage: 'delivered',
+                                    note: noteVal || undefined,
+                                  })
+                                }
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-800 transition-colors cursor-pointer"
+                              >
+                                <Camera className="w-3.5 h-3.5" />
+                                <span>
+                                  {language === 'th'
+                                    ? 'ถ่ายรูปจัดส่งสำเร็จ (กล้องสด)'
+                                    : 'ຖ່າຍຮູບຈັດສົ່ງສຳເລັດ (ກ້ອງສົດ)'}
+                                </span>
+                              </button>
+                            </div>
+                          )
                         )}
                       </div>
                       {(order.packingProofImageUrl || order.deliveryProofImageUrl) && (
@@ -1308,16 +1396,16 @@ export const AdminOrderLookupTab: React.FC<AdminOrderLookupTabProps> = ({
         title={
           pendingProofCapture?.stage === 'packing'
             ? 'ອັບໂຫຼດ / ຖ່າຍຮູບຫຼັກຖານການແພັກສິນຄ້າ (ຮ້ານຄ້າ)'
-            : 'ອັບໂຫຼດ / ຖ່າຍຮູບຫຼັກຖານການຈັດສົ່ງ (ຮ້ານຄ້າ / Rider Smart)'
+            : 'ຖ່າຍຮູບຫຼັກຖານຈັດສົ່ງສຳເລັດ (ກ້ອງສົດເທົ່ານັ້ນ · 1 ຮູບ)'
         }
         instructionText={
           pendingProofCapture?.stage === 'packing'
             ? 'ສາມາດຖ່າຍຮູບສົດ ຫຼື ອັບໂຫຼດຮູບພາບຕອນແພັກສິນຄ້າເພື່ອເກັບເປັນຫຼັກຖານໃນລະບົບ'
-            : 'ສາມາດຖ່າຍຮູບສົດ ຫຼື ອັບໂຫຼດຮູບພາບຕອນສົ່ງສິນຄ້າເຖິງມືລູກຄ້າ (ຮູບຈະສະແດງຄ້າງໄວ້ໃນໜ້າລາຍລະອຽດຈັດສົ່ງສຳເລັດ)'
+            : 'ບັງຄັບເປີດກ້ອງຖ່າຍຮູບສົດ 1 ຮູບເທົ່ານັ້ນ (ຫ້າມເລືອກໄຟລ໌ຈາກເຄື່ອງ · ເມື່ອຢືນຢັນຈັດສົ່ງສຳເລັດແລ້ວຈະລັອກຖາວອນ)'
         }
         initialFacingMode="environment"
         allowCameraSwitch={true}
-        allowFileUpload={true}
+        allowFileUpload={pendingProofCapture?.stage === 'packing'}
         guideType="proof"
         onClose={() => setPendingProofCapture(null)}
         onCapture={(capturedDataUrl) => {
@@ -1325,16 +1413,85 @@ export const AdminOrderLookupTab: React.FC<AdminOrderLookupTabProps> = ({
           const { orderId, stage, note } = pendingProofCapture;
           setPendingProofCapture(null);
           if (onAdminUpdateOrderStage) {
-            onAdminUpdateOrderStage(orderId, stage, note, capturedDataUrl);
+            onAdminUpdateOrderStage(
+              orderId,
+              stage,
+              note,
+              capturedDataUrl,
+              { isAdminActor: !isShopOwnerView }
+            );
           } else if (stage === 'delivered') {
             onAdminSetOrderOutcome(orderId, 'completed', note);
           } else {
             onUpdateOrderTrackingStatus(orderId, 'ກຳລັງກຽມອໍເດີ້');
           }
+          setStageDrafts((prev) => {
+            const next = { ...prev };
+            delete next[orderId];
+            return next;
+          });
           setConfirmedStageId(orderId);
           window.setTimeout(() => {
             setConfirmedStageId((prev) => (prev === orderId ? null : prev));
           }, 2500);
+        }}
+      />
+
+      <AdminCancelOrderModal
+        isOpen={Boolean(cancelModalState)}
+        mode={cancelModalState?.mode || 'cancel'}
+        order={cancelModalState?.order || null}
+        language={language}
+        onClose={() => setCancelModalState(null)}
+        onConfirmCancel={({ orderId, refundToStoreCredit, reason }) => {
+          if (onAdminUpdateOrderStage) {
+            onAdminUpdateOrderStage(orderId, 'cancelled', reason, undefined, {
+              refundToStoreCredit,
+              cancelReason: reason,
+              isAdminActor: true,
+            });
+          } else {
+            onAdminSetOrderOutcome(orderId, 'cancelled', reason);
+          }
+          setStageDrafts((prev) => {
+            const next = { ...prev };
+            delete next[orderId];
+            return next;
+          });
+          setConfirmedStageId(orderId);
+          window.setTimeout(() => {
+            setConfirmedStageId((prev) => (prev === orderId ? null : prev));
+          }, 2500);
+        }}
+        onConfirmRestoreDelivered={(targetOrder) => {
+          if (targetOrder.deliveryProofImageUrl) {
+            if (onAdminUpdateOrderStage) {
+              onAdminUpdateOrderStage(
+                targetOrder.orderId,
+                'delivered',
+                cancelModalState?.note,
+                undefined,
+                { isAdminActor: true }
+              );
+            }
+            setStageDrafts((prev) => {
+              const next = { ...prev };
+              delete next[targetOrder.orderId];
+              return next;
+            });
+            setConfirmedStageId(targetOrder.orderId);
+            window.setTimeout(() => {
+              setConfirmedStageId((prev) =>
+                prev === targetOrder.orderId ? null : prev
+              );
+            }, 2500);
+          } else {
+            setPendingProofCapture({
+              orderId: targetOrder.orderId,
+              stage: 'delivered',
+              note: cancelModalState?.note,
+            });
+          }
         }}
       />
     </div>

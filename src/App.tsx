@@ -229,6 +229,11 @@ import { SafeSection } from './components/ErrorBoundary';
 import { safeArray, safeStorageGet } from './utils/safeData';
 import { resolveOrderStage } from './components/CartOrderStatusPanels';
 import {
+  AdminOrderStageOptions,
+  isOrderStageTransitionValid,
+  normalizeEditableStage,
+} from './utils/orderStageRules';
+import {
   PaymentAcceptModal,
   PaymentAcceptSummary,
 } from './components/PaymentAcceptModal';
@@ -3718,10 +3723,39 @@ export default function App() {
       orderId: string,
       stage: 'paid' | 'packing' | 'shipping' | 'delivered' | 'cancelled',
       note?: string,
-      proofImageUrl?: string
+      proofImageUrl?: string,
+      options?: AdminOrderStageOptions
     ) => {
       const targetOrder = ordersRef.current.find((o) => o.orderId === orderId);
       if (!targetOrder) return;
+
+      const isShopOwnerActor =
+        options?.isAdminActor !== undefined
+          ? !options.isAdminActor
+          : getEffectiveSessionRole(adminSession) === 'shop_owner';
+
+      const prevStage = normalizeEditableStage(resolveOrderStage(targetOrder));
+      const isSameStageNoteOnly =
+        stage === prevStage &&
+        typeof note === 'string' &&
+        note.trim() !== (targetOrder.adminStatusNote || '').trim();
+      const isSameStagePackingProof =
+        stage === prevStage &&
+        stage === 'packing' &&
+        Boolean(proofImageUrl);
+
+      if (
+        !isSameStageNoteOnly &&
+        !isSameStagePackingProof &&
+        !isOrderStageTransitionValid(prevStage, stage, isShopOwnerActor)
+      ) {
+        showToast(
+          language === 'th'
+            ? 'ไม่สามารถเปลี่ยนสถานะออเดอร์ย้อนกลับได้ (เดินหน้าได้ทางเดียวเท่านั้น)'
+            : 'ບໍ່ສາມາດປ່ຽນສະຖານະອໍເດີ້ຍ້ອນຫຼັງໄດ້ (ເດີນໜ້າໄດ້ທາງດຽວເທົ່ານັ້ນ)'
+        );
+        return;
+      }
 
       const locale =
         language === 'th'
@@ -3744,6 +3778,64 @@ export default function App() {
         cancelled: targetOrder.trackingStatus,
       };
 
+      const cancelReasonClean = (options?.cancelReason || note || '').trim();
+      const alreadyRefunded =
+        Boolean(targetOrder.cancelRefundedToCredit) ||
+        Boolean(targetOrder.outOfStockRefunded);
+      const shouldRefundCancelToCredit =
+        stage === 'cancelled' &&
+        Boolean(options?.refundToStoreCredit) &&
+        !alreadyRefunded;
+      // Refund ONLY product subtotal (excluding system fee and shipping fee)
+      const cancelRefundSubtotal = shouldRefundCancelToCredit
+        ? Math.max(0, Math.round(targetOrder.subtotal || 0))
+        : 0;
+
+      // Part 4: Restoring Cancelled -> Delivered automatically claws back previously refunded Store Credit
+      const isRestoringCancelledToDelivered =
+        prevStage === 'cancelled' && stage === 'delivered' && !isShopOwnerActor;
+      const clawbackCreditAmount = isRestoringCancelledToDelivered
+        ? targetOrder.cancelRefundedToCredit
+          ? Math.max(
+              0,
+              Math.round(targetOrder.cancelRefundAmount || targetOrder.subtotal || 0)
+            )
+          : targetOrder.outOfStockRefunded
+          ? Math.max(
+              0,
+              Math.round(
+                targetOrder.outOfStockRefundAmount || targetOrder.subtotal || 0
+              )
+            )
+          : 0
+        : 0;
+
+      // Delivery proof photo is permanently locked once captured & delivered (cannot be replaced/added later)
+      const lockedDeliveryProofUrl = targetOrder.deliveryProofImageUrl
+        ? targetOrder.deliveryProofImageUrl
+        : stage === 'delivered' && proofImageUrl
+        ? proofImageUrl
+        : undefined;
+      const lockedDeliveryProofAt = targetOrder.deliveryProofImageUrl
+        ? targetOrder.deliveryProofAt
+        : stage === 'delivered' && proofImageUrl
+        ? nowLabel
+        : undefined;
+
+      // Packing proof photo is also locked once order reaches delivered
+      const nextPackingProofUrl =
+        prevStage === 'delivered'
+          ? targetOrder.packingProofImageUrl
+          : stage === 'packing' && proofImageUrl
+          ? proofImageUrl
+          : targetOrder.packingProofImageUrl;
+      const nextPackingProofAt =
+        prevStage === 'delivered'
+          ? targetOrder.packingProofAt
+          : stage === 'packing' && proofImageUrl
+          ? nowLabel
+          : targetOrder.packingProofAt;
+
       const updatedOrder: OrderRecord =
         stage === 'cancelled'
           ? {
@@ -3752,7 +3844,16 @@ export default function App() {
               fulfillmentStage: 'cancelled',
               cancelledAt: nowLabel,
               deliveredAt: undefined,
-              adminStatusNote: note || targetOrder.adminStatusNote,
+              adminStatusNote:
+                cancelReasonClean || targetOrder.adminStatusNote,
+              cancelReason: cancelReasonClean || targetOrder.cancelReason,
+              cancelledFromStage: prevStage,
+              cancelRefundedToCredit: shouldRefundCancelToCredit
+                ? true
+                : targetOrder.cancelRefundedToCredit,
+              cancelRefundAmount: shouldRefundCancelToCredit
+                ? cancelRefundSubtotal
+                : targetOrder.cancelRefundAmount,
             }
           : {
               ...targetOrder,
@@ -3761,25 +3862,24 @@ export default function App() {
               fulfillmentStage: stage,
               trackingStatus: trackingByStage[stage],
               paidAt: targetOrder.paidAt || nowLabel,
-              deliveredAt: stage === 'delivered' ? nowLabel : undefined,
+              deliveredAt:
+                stage === 'delivered'
+                  ? targetOrder.deliveredAt || nowLabel
+                  : undefined,
               cancelledAt: undefined,
               adminStatusNote: note || targetOrder.adminStatusNote,
-              packingProofImageUrl:
-                stage === 'packing' && proofImageUrl
-                  ? proofImageUrl
-                  : targetOrder.packingProofImageUrl,
-              packingProofAt:
-                stage === 'packing' && proofImageUrl
-                  ? nowLabel
-                  : targetOrder.packingProofAt,
-              deliveryProofImageUrl:
-                stage === 'delivered' && proofImageUrl
-                  ? proofImageUrl
-                  : targetOrder.deliveryProofImageUrl,
-              deliveryProofAt:
-                stage === 'delivered' && proofImageUrl
-                  ? nowLabel
-                  : targetOrder.deliveryProofAt,
+              packingProofImageUrl: nextPackingProofUrl,
+              packingProofAt: nextPackingProofAt,
+              deliveryProofImageUrl: lockedDeliveryProofUrl,
+              deliveryProofAt: lockedDeliveryProofAt,
+              ...(isRestoringCancelledToDelivered
+                ? {
+                    cancelRefundedToCredit: false,
+                    cancelRefundAmount: 0,
+                    outOfStockRefunded: false,
+                    outOfStockRefundAmount: 0,
+                  }
+                : {}),
             };
 
       setOrders((prev) => {
@@ -3787,6 +3887,70 @@ export default function App() {
         broadcastLiveUpdate({ type: 'orders_updated', orders: next });
         return next;
       });
+
+      // Apply Store Credit refund (Part 3: Admin cancel with product-subtotal refund)
+      if (
+        shouldRefundCancelToCredit &&
+        cancelRefundSubtotal > 0 &&
+        targetOrder.customerId
+      ) {
+        const creditTx: StoreCreditTransaction = {
+          id: `CRED-CANCEL-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`,
+          type: 'refund_credit',
+          amount: cancelRefundSubtotal,
+          orderId,
+          note: cancelReasonClean
+            ? `ຄືນເງິນຄ່າສິນຄ້າຈາກການຍົກເລີກອໍເດີ້ #${orderId} (${cancelReasonClean})`
+            : `ຄືນເງິນຄ່າສິນຄ້າຈາກການຍົກເລີກອໍເດີ້ #${orderId}`,
+          createdAt: nowLabel,
+          timestamp: Date.now(),
+        };
+        setRegisteredCustomers((prev) =>
+          prev.map((c) => {
+            if (c.customerId !== targetOrder.customerId) return c;
+            const updatedCustomer: CustomerProfile = {
+              ...c,
+              storeCreditBalance:
+                (c.storeCreditBalance || 0) + cancelRefundSubtotal,
+              storeCreditHistory: [creditTx, ...(c.storeCreditHistory || [])],
+            };
+            syncProfileMutation(updatedCustomer);
+            return updatedCustomer;
+          })
+        );
+      }
+
+      // Apply Store Credit clawback (Part 4: Admin restore Cancelled -> Delivered)
+      if (
+        isRestoringCancelledToDelivered &&
+        clawbackCreditAmount > 0 &&
+        targetOrder.customerId
+      ) {
+        const debitTx: StoreCreditTransaction = {
+          id: `DEBIT-RESTORE-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`,
+          type: 'order_deduct',
+          amount: clawbackCreditAmount,
+          orderId,
+          note: `ຫັກຄືນຍອດຄ່າສິນຄ້າ #${orderId} ກັບເຂົ້າຍອດຮ້ານຄ້າ/ແອັດມິນ (ປ່ຽນສະຖານະຈາກຍົກເລີກກັບເປັນຈັດສົ່ງສຳເລັດ)`,
+          createdAt: nowLabel,
+          timestamp: Date.now(),
+        };
+        setRegisteredCustomers((prev) =>
+          prev.map((c) => {
+            if (c.customerId !== targetOrder.customerId) return c;
+            const updatedCustomer: CustomerProfile = {
+              ...c,
+              storeCreditBalance: Math.max(
+                0,
+                (c.storeCreditBalance || 0) - clawbackCreditAmount
+              ),
+              storeCreditHistory: [debitTx, ...(c.storeCreditHistory || [])],
+            };
+            syncProfileMutation(updatedCustomer);
+            return updatedCustomer;
+          })
+        );
+      }
 
       void syncAdminOrderToServer(updatedOrder);
       if (firebaseUserRef.current) {
@@ -3813,7 +3977,7 @@ export default function App() {
         statusLabelLao: stageStatusLabelLao[stage],
         shippingBranch: updatedOrder.shippingBranch,
         paymentMethodLabel: updatedOrder.paymentMethodLabel,
-        note,
+        note: cancelReasonClean || note,
       });
 
       // Trigger automatic text-only Lao shipping notification from 02097315462 to customer's registered phone
@@ -3844,6 +4008,9 @@ export default function App() {
           }
         });
       }
+
+      const fmtCancelRefund = cancelRefundSubtotal.toLocaleString('en-US');
+      const fmtClawback = clawbackCreditAmount.toLocaleString('en-US');
 
       const stageMeta: Record<
         'paid' | 'packing' | 'shipping' | 'delivered' | 'cancelled',
@@ -3906,33 +4073,66 @@ export default function App() {
             en: `Order Delivered #${orderId}`,
             zh: `订单已送达 #${orderId}`,
           },
-          body: {
-            th: 'คำสั่งซื้อจัดส่งถึงปลายทางสำเร็จแล้ว ขอบคุณที่ใช้บริการ Mini Shop',
-            lo: 'ຄຳສັ່ງຊື້ຈັດສົ່ງເຖິງປາຍທາງສຳເລັດແລ້ວ ຂອບໃຈທີ່ໃຊ້ບໍລິການ Mini Shop',
-            en: 'Your order has been delivered. Thank you for shopping with Mini Shop!',
-            zh: '您的订单已成功送达，感谢光临 Mini Shop！',
-          },
+          body:
+            isRestoringCancelledToDelivered && clawbackCreditAmount > 0
+              ? {
+                  th: `แอดมินเปลี่ยนสถานะออเดอร์ #${orderId} กลับเป็นจัดส่งสำเร็จ และหักยอดค่าสินค้า ₭${fmtClawback} จากยอดสะสมกลับเข้ายอดร้านค้าตามเดิมเรียบร้อยแล้ว`,
+                  lo: `ແອັດມິນປ່ຽນສະຖານະອໍເດີ້ #${orderId} ກັບເປັນຈັດສົ່ງສຳເລັດ ແລະ ຫັກຄືນຍອດຄ່າສິນຄ້າ ₭${fmtClawback} ຈາກຍອດສະສົມກັບເຂົ້າຍອດຮ້ານຄ້າຕາມເດີມແລ້ວ`,
+                  en: `Admin restored order #${orderId} to Delivered and adjusted ₭${fmtClawback} Store Credit back to store balance automatically.`,
+                  zh: `管理员已将订单 #${orderId} 恢复为已送达，并自动从余额扣回 ₭${fmtClawback} 商品款至商家账户。`,
+                }
+              : {
+                  th: 'คำสั่งซื้อจัดส่งถึงปลายทางสำเร็จแล้ว ขอบคุณที่ใช้บริการ Mini Shop',
+                  lo: 'ຄຳສັ່ງຊື້ຈັດສົ່ງເຖິງປາຍທາງສຳເລັດແລ້ວ ຂອບໃຈທີ່ໃຊ້ບໍລິການ Mini Shop',
+                  en: 'Your order has been delivered. Thank you for shopping with Mini Shop!',
+                  zh: '您的订单已成功送达，感谢光临 Mini Shop！',
+                },
         },
         cancelled: {
           tab: 'history',
           title: {
-            th: `ยกเลิกคำสั่งซื้อ #${orderId}`,
-            lo: `ຍົກເລີກຄຳສັ່ງຊື້ #${orderId}`,
-            en: `Order Cancelled #${orderId}`,
-            zh: `订单已取消 #${orderId}`,
+            th: shouldRefundCancelToCredit
+              ? `ยกเลิกคำสั่งซื้อ & คืนค่าสินค้าเข้ายอดสะสม #${orderId}`
+              : `ยกเลิกคำสั่งซื้อ #${orderId}`,
+            lo: shouldRefundCancelToCredit
+              ? `ຍົກເລີກຄຳສັ່ງຊື້ & ຄືນຄ່າສິນຄ້າເຂົ້າຍອດສະສົມ #${orderId}`
+              : `ຍົກເລີກຄຳສັ່ງຊື້ #${orderId}`,
+            en: shouldRefundCancelToCredit
+              ? `Order Cancelled & Refunded to Store Credit #${orderId}`
+              : `Order Cancelled #${orderId}`,
+            zh: shouldRefundCancelToCredit
+              ? `订单已取消并退回商品款至余额 #${orderId}`
+              : `订单已取消 #${orderId}`,
           },
-          body: {
-            th: note
-              ? `คำสั่งซื้อถูกยกเลิก (${note})`
-              : 'สถานะคำสั่งซื้อถูกอัปเดตเป็นยกเลิกแล้ว',
-            lo: note
-              ? `ຄຳສັ່ງຊື້ຖືກຍົກເລີກ (${note})`
-              : 'ສະຖານະຄຳສັ່ງຊື້ຖືກອັບເດດເປັນຍົກເລີກແລ້ວ',
-            en: note
-              ? `Order was cancelled (${note}).`
-              : 'Order status has been updated to cancelled.',
-            zh: note ? `订单已取消（${note}）。` : '订单状态已更新为已取消。',
-          },
+          body: shouldRefundCancelToCredit
+            ? {
+                th: `คืนเฉพาะค่าสินค้า ₭${fmtCancelRefund} เข้า "ยอดสะสม" ของคุณแล้ว${
+                  cancelReasonClean ? ` · เหตุผล: ${cancelReasonClean}` : ''
+                }`,
+                lo: `ຄືນສະເພາະຄ່າສິນຄ້າ ₭${fmtCancelRefund} ເຂົ້າ "ຍອດສະສົມ" ຂອງທ່ານແລ້ວ${
+                  cancelReasonClean ? ` · ເຫດຜົນ: ${cancelReasonClean}` : ''
+                }`,
+                en: `Product subtotal ₭${fmtCancelRefund} has been credited to your Store Credit.${
+                  cancelReasonClean ? ` Reason: ${cancelReasonClean}` : ''
+                }`,
+                zh: `已将商品金额 ₭${fmtCancelRefund} 退回至您的账户余额。${
+                  cancelReasonClean ? `原因：${cancelReasonClean}` : ''
+                }`,
+              }
+            : {
+                th: cancelReasonClean
+                  ? `คำสั่งซื้อถูกยกเลิก (ไม่คืนเงิน) · เหตุผล: ${cancelReasonClean}`
+                  : 'สถานะคำสั่งซื้อถูกอัปเดตเป็นยกเลิกแล้ว',
+                lo: cancelReasonClean
+                  ? `ຄຳສັ່ງຊື້ຖືກຍົກເລີກ (ບໍ່ຄືນເງິນ) · ເຫດຜົນ: ${cancelReasonClean}`
+                  : 'ສະຖານະຄຳສັ່ງຊື້ຖືກອັບເດດເປັນຍົກເລີກແລ້ວ',
+                en: cancelReasonClean
+                  ? `Order was cancelled (no refund). Reason: ${cancelReasonClean}`
+                  : 'Order status has been updated to cancelled.',
+                zh: cancelReasonClean
+                  ? `订单已取消（不退款）· 原因：${cancelReasonClean}`
+                  : '订单状态已更新为已取消。',
+              },
         },
       };
 
@@ -3992,12 +4192,27 @@ export default function App() {
               cancelled: 'ຍົກເລີກແລ້ວ',
             };
       showToast(
-        language === 'th'
+        shouldRefundCancelToCredit
+          ? language === 'th'
+            ? `ยกเลิกออเดอร์ #${orderId} และคืนค่าสินค้า ₭${fmtCancelRefund} เข้ายอดสะสมลูกค้าแล้ว`
+            : `ຍົກເລີກອໍເດີ້ #${orderId} ແລະ ຄືນຄ່າສິນຄ້າ ₭${fmtCancelRefund} ເຂົ້າຍອດສະສົມລູກຄ້າແລ້ວ`
+          : isRestoringCancelledToDelivered && clawbackCreditAmount > 0
+          ? language === 'th'
+            ? `เปลี่ยน #${orderId} กลับเป็นจัดส่งสำเร็จ และหักคืน ₭${fmtClawback} จากยอดสะสมลูกค้าแล้ว`
+            : `ປ່ຽນ #${orderId} ກັບເປັນຈັດສົ່ງສຳເລັດ ແລະ ຫັກຄືນ ₭${fmtClawback} ຈາກຍອດສະສົມລູກຄ້າແລ້ວ`
+          : language === 'th'
           ? `ยืนยันอัปเดตออเดอร์ #${orderId} เป็น "${stageToastMap[stage]}" เรียบร้อยแล้ว`
           : `ຢືນຢັນອັບເດດອໍເດີ້ #${orderId} ເປັນ "${stageToastMap[stage]}" ຮຽບຮ້ອຍແລ້ວ`
       );
     },
-    [broadcastLiveUpdate, language, showToast, workspaceConfig.spreadsheetId]
+    [
+      adminSession,
+      broadcastLiveUpdate,
+      language,
+      showToast,
+      syncProfileMutation,
+      workspaceConfig.spreadsheetId,
+    ]
   );
 
   const handleUpdateOrderTrackingStatus = useCallback(

@@ -856,6 +856,18 @@ export async function saveOrderToCloud(
         typeof order.outOfStockRefundAmount === 'number'
           ? Math.max(0, order.outOfStockRefundAmount)
           : undefined,
+      cancelRefundedToCredit:
+        typeof order.cancelRefundedToCredit === 'boolean'
+          ? order.cancelRefundedToCredit
+          : undefined,
+      cancelRefundAmount:
+        typeof order.cancelRefundAmount === 'number'
+          ? Math.max(0, order.cancelRefundAmount)
+          : undefined,
+      cancelReason: order.cancelReason
+        ? trimMax(order.cancelReason, 400)
+        : undefined,
+      cancelledFromStage: order.cancelledFromStage,
       review: order.review,
       trackingStatus: order.trackingStatus,
       syncedToSheet: order.syncedToSheet,
@@ -866,12 +878,15 @@ export async function saveOrderToCloud(
     try {
       await setDoc(orderRef, payload);
     } catch (writeErr) {
-      // Fallback for deployments whose live Firestore rules haven't yet added packingProof/deliveryProof keys:
-      // preserve the latest evidence image in shippingBillImageUrl (already whitelisted) so customers still receive it.
-      const hasExtraProof =
+      // Fallback for deployments whose live Firestore rules haven't yet added extended keys
+      const hasExtendedKeys =
         Boolean(payload.packingProofImageUrl) ||
-        Boolean(payload.deliveryProofImageUrl);
-      if (hasExtraProof) {
+        Boolean(payload.deliveryProofImageUrl) ||
+        payload.cancelRefundedToCredit !== undefined ||
+        payload.cancelRefundAmount !== undefined ||
+        Boolean(payload.cancelReason) ||
+        Boolean(payload.cancelledFromStage);
+      if (hasExtendedKeys) {
         const legacyPayload = stripUndefinedDeep({
           ...payload,
           shippingBillImageUrl:
@@ -886,6 +901,10 @@ export async function saveOrderToCloud(
           packingProofAt: undefined,
           deliveryProofImageUrl: undefined,
           deliveryProofAt: undefined,
+          cancelRefundedToCredit: undefined,
+          cancelRefundAmount: undefined,
+          cancelReason: undefined,
+          cancelledFromStage: undefined,
         });
         await setDoc(orderRef, legacyPayload);
       } else {

@@ -457,6 +457,10 @@ export interface OrderRecord {
   deliveryProofAt?: string;
   outOfStockRefunded?: boolean;
   outOfStockRefundAmount?: number;
+  cancelRefundedToCredit?: boolean;
+  cancelRefundAmount?: number;
+  cancelReason?: string;
+  cancelledFromStage?: OrderFulfillmentStage;
   review?: OrderReview;
   trackingStatus: OrderTrackingStatus;
   syncedToSheet?: boolean;

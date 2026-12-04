@@ -475,7 +475,15 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                         className="btn-3d-blue inline-flex items-center gap-1.5 min-h-[40px] px-4 py-2 text-xs font-extrabold rounded-full transition-all active:scale-[0.97] cursor-pointer whitespace-nowrap"
                       >
                         <Edit3 className="w-3.5 h-3.5 shrink-0" />
-                        <span>ແກ້ໄຂໂປຣໄຟລ໌ & ຕັ້ງຄ່າ</span>
+                        <span>
+                          {language === 'th'
+                            ? 'แก้ไข'
+                            : language === 'en'
+                            ? 'Edit'
+                            : language === 'zh'
+                            ? '编辑'
+                            : 'ແກ້ໄຂ'}
+                        </span>
                       </button>
                       <span className="text-[11px] font-medium text-[#476A8F]">
                         ແຕະຮູບເພື່ອຂະຫຍາຍໃຫຍ່
@@ -709,7 +717,13 @@ export const CustomerProfileSection: React.FC<CustomerProfileSectionProps> = ({
                 <div className="min-w-0">
                   <h3 className="font-display text-base font-bold text-sky-950 truncate">
                     {editProfileTab === 'menu'
-                      ? 'ແກ້ໄຂໂປຣໄຟລ໌ & ຕັ້ງຄ່າ'
+                      ? language === 'th'
+                        ? 'แก้ไข'
+                        : language === 'en'
+                        ? 'Edit'
+                        : language === 'zh'
+                        ? '编辑'
+                        : 'ແກ້ໄຂ'
                       : editProfileTab === 'name'
                       ? 'ແກ້ໄຂຊື່-ນາມສະກຸນ'
                       : editProfileTab === 'phone'
