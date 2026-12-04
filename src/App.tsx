@@ -609,10 +609,10 @@ export default function App() {
   }, []);
 
   const triggerPagePreloader = useCallback(
-    (holdMs = 1500) => {
+    (holdMs = 2250) => {
       if (typeof document !== 'undefined') {
         const initialBootLoader = document.getElementById('minishop-preloader');
-        if (initialBootLoader && initialBootLoader.style.opacity !== '0') {
+        if (initialBootLoader) {
           return;
         }
       }
@@ -622,13 +622,9 @@ export default function App() {
         fading: false,
         runId: prev.runId + 1,
       }));
-      pageLoaderFadeTimerRef.current = window.setTimeout(() => {
-        setPageLoader((prev) => (prev.active ? { ...prev, fading: true } : prev));
-        pageLoaderHideTimerRef.current = window.setTimeout(() => {
-          setPageLoader((prev) => ({ ...prev, active: false, fading: false }));
-          pageLoaderHideTimerRef.current = null;
-        }, 600);
-        pageLoaderFadeTimerRef.current = null;
+      pageLoaderHideTimerRef.current = window.setTimeout(() => {
+        setPageLoader((prev) => ({ ...prev, active: false, fading: false }));
+        pageLoaderHideTimerRef.current = null;
       }, holdMs);
     },
     [clearPageLoaderTimers]
@@ -1968,7 +1964,7 @@ export default function App() {
     }
     if (prevScreenRouteKeyRef.current !== currentScreenRouteKey) {
       prevScreenRouteKeyRef.current = currentScreenRouteKey;
-      triggerPagePreloader(1500);
+      triggerPagePreloader(2250);
     }
   }, [
     currentScreenRouteKey,
@@ -2717,7 +2713,7 @@ export default function App() {
   const handleSoftRefreshCurrentPage = useCallback(async () => {
     if (isRefreshingPage) return;
     setIsRefreshingPage(true);
-    triggerPagePreloader(1500);
+    triggerPagePreloader(2250);
     const startedAt = Date.now();
     try {
       const tasks: Array<Promise<unknown>> = [
@@ -8254,12 +8250,29 @@ export default function App() {
   })();
 
   const pageLoaderOverlay = pageLoader.active ? (
-    <MiniShopPreloader key={pageLoader.runId} fading={pageLoader.fading} />
+    <MiniShopPreloader
+      key={pageLoader.runId}
+      fading={pageLoader.fading}
+      onComplete={() => {
+        clearPageLoaderTimers();
+        setPageLoader((prev) => ({ ...prev, active: false, fading: false }));
+      }}
+    />
   ) : null;
 
-  // Item 4: Branded Splash Screen with Store Logo shown on app load / page reload
-  if (showBootSplash || (!currentCustomer && isRestoringSession)) {
-    return <MiniShopPreloader />;
+  // Wait cleanly on ambient background only while restoring an uncached session
+  // (The transparent Blue Water Droplet Swirl Preloader plays smoothly on top of the live site)
+  if (!currentCustomer && isRestoringSession) {
+    return (
+      <div
+        role="status"
+        aria-live="polite"
+        aria-label="Loading Mini Shop"
+        className="w-full min-h-screen relative bg-transparent"
+      >
+        <AmbientGlassBackground />
+      </div>
+    );
   }
 
   // Direct Admin Auto-Login entry (e.g. clicking Magic Link / Approve / Reject from Gmail without prior customer login)

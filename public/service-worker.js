@@ -1,4 +1,4 @@
-const CACHE_NAME = 'minishop-pwa-v2';
+const CACHE_NAME = 'minishop-pwa-v3';
 const APP_SHELL_URLS = [
   '/',
   '/manifest.json',
