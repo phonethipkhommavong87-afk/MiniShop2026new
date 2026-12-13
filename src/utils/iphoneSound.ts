@@ -135,12 +135,20 @@ export function unlockNotificationAudio(): void {
   }
 }
 
+let lastSoundPlayedAt = 0;
+const SOUND_COOLDOWN_MS = 1500;
+
 /**
  * Plays the custom notification sound (/assets/sounds/notification_tritone.mp3)
  * for all order updates, status changes, chat alerts, and in-app notifications.
  */
 export function playIphoneNotificationSound(force = false): void {
   if (!force && !isNotificationSoundEnabled()) return;
+  const now = Date.now();
+  if (!force && now - lastSoundPlayedAt < SOUND_COOLDOWN_MS) {
+    return;
+  }
+  lastSoundPlayedAt = now;
 
   try {
     if (force) {

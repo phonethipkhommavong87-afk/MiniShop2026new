@@ -240,6 +240,10 @@ import {
   syncExistingPushSubscription,
 } from './services/webPushService';
 import {
+  canonicalizeNotificationKey,
+  claimNotificationEventOnce,
+} from './utils/notificationDedup';
+import {
   AdminOrderStageOptions,
   isOrderStageTransitionValid,
   normalizeEditableStage,
@@ -1601,7 +1605,10 @@ export default function App() {
               const newlyArrived = st.notifications!.find(
                 (n) => !n.read && !prevIds.has(n.id)
               );
-              if (newlyArrived) {
+              if (
+                newlyArrived &&
+                claimNotificationEventOnce(newlyArrived.groupKey || newlyArrived.id)
+              ) {
                 playIphoneNotificationSound();
                 setBannerNotification(newlyArrived);
                 const lang = languageRef.current;
@@ -1615,7 +1622,7 @@ export default function App() {
                     newlyArrived.body.lo ||
                     newlyArrived.body.th,
                   url: '/',
-                  tag: newlyArrived.groupKey || newlyArrived.id,
+                  tag: canonicalizeNotificationKey(newlyArrived.groupKey || newlyArrived.id),
                 });
               }
             }
@@ -1714,14 +1721,16 @@ export default function App() {
           });
           if (changedOrderAlert) {
             const alert = changedOrderAlert as { title: string; body: string; tag: string };
-            playIphoneNotificationSound();
-            setToastMessage(`${alert.title}: ${alert.body}`);
-            void showLocalDeviceNotification({
-              title: alert.title,
-              body: alert.body,
-              url: '/',
-              tag: alert.tag,
-            });
+            if (claimNotificationEventOnce(alert.tag)) {
+              playIphoneNotificationSound();
+              setToastMessage(`${alert.title}: ${alert.body}`);
+              void showLocalDeviceNotification({
+                title: alert.title,
+                body: alert.body,
+                url: '/',
+                tag: canonicalizeNotificationKey(alert.tag),
+              });
+            }
           }
           const merged = Array.from(byId.values()).sort(
             (a, b) => (b.orderTimestamp || 0) - (a.orderTimestamp || 0)
@@ -2608,7 +2617,8 @@ export default function App() {
                     if (
                       prevNotifs.length > 0 &&
                       newestIncoming &&
-                      activeViewRef.current !== 'admin'
+                      activeViewRef.current !== 'admin' &&
+                      claimNotificationEventOnce(newestIncoming.groupKey || newestIncoming.id)
                     ) {
                       playIphoneNotificationSound();
                       setBannerNotification(newestIncoming);
@@ -2623,7 +2633,7 @@ export default function App() {
                           newestIncoming.body.lo ||
                           newestIncoming.body.th,
                         url: '/',
-                        tag: newestIncoming.groupKey || newestIncoming.id,
+                        tag: canonicalizeNotificationKey(newestIncoming.groupKey || newestIncoming.id),
                       });
                     }
                     const byId = new Map<string, AppNotification>();
@@ -2650,7 +2660,9 @@ export default function App() {
                   prevNotifs.length > 0 &&
                   newestIncoming &&
                   !newestIncoming.read &&
-                  !prevIds.has(newestIncoming.id)
+                  !prevIds.has(newestIncoming.id) &&
+                  activeViewRef.current !== 'admin' &&
+                  claimNotificationEventOnce(newestIncoming.groupKey || newestIncoming.id)
                 ) {
                   playIphoneNotificationSound();
                   setBannerNotification(newestIncoming);
@@ -2665,7 +2677,7 @@ export default function App() {
                       newestIncoming.body.lo ||
                       newestIncoming.body.th,
                     url: '/',
-                    tag: newestIncoming.groupKey || newestIncoming.id,
+                    tag: canonicalizeNotificationKey(newestIncoming.groupKey || newestIncoming.id),
                   });
                 }
                 return ws.notifications;
@@ -2692,22 +2704,25 @@ export default function App() {
                       oldOrder.paymentStatus === 'ລໍຖ້າຊຳລະ' &&
                       nextOrder.paymentStatus === 'ຈ່າຍແລ້ວ'
                     ) {
-                      const title =
-                        languageRef.current === 'th'
-                          ? `อนุมัติชำระเงินสำเร็จ #${nextOrder.orderId}`
-                          : `ອະນຸມັດການຊຳລະເງິນແລ້ວ #${nextOrder.orderId}`;
-                      const body =
-                        languageRef.current === 'th'
-                          ? `ออเดอร์ #${nextOrder.orderId} ได้รับการอนุมัติการชำระเงินแล้ว!`
-                          : `ອໍເດີ້ #${nextOrder.orderId} ໄດ້ຮັບການອະນຸມັດການຊຳລະເງິນແລ້ວ!`;
-                      playIphoneNotificationSound();
-                      setToastMessage(body);
-                      void showLocalDeviceNotification({
-                        title,
-                        body,
-                        url: '/',
-                        tag: `order-paid-${nextOrder.orderId}`,
-                      });
+                      const dedupTag = `order-${nextOrder.orderId}-approved`;
+                      if (claimNotificationEventOnce(dedupTag)) {
+                        const title =
+                          languageRef.current === 'th'
+                            ? `อนุมัติชำระเงินสำเร็จ #${nextOrder.orderId}`
+                            : `ອະນຸມັດການຊຳລະເງິນແລ້ວ #${nextOrder.orderId}`;
+                        const body =
+                          languageRef.current === 'th'
+                            ? `ออเดอร์ #${nextOrder.orderId} ได้รับการอนุมัติการชำระเงินแล้ว!`
+                            : `ອໍເດີ້ #${nextOrder.orderId} ໄດ້ຮັບການອະນຸມັດການຊຳລະເງິນແລ້ວ!`;
+                        playIphoneNotificationSound();
+                        setToastMessage(body);
+                        void showLocalDeviceNotification({
+                          title,
+                          body,
+                          url: '/',
+                          tag: canonicalizeNotificationKey(dedupTag),
+                        });
+                      }
                       break;
                     }
                     if (
@@ -2716,22 +2731,25 @@ export default function App() {
                       oldOrder.paymentApprovalState !== 'rejected' &&
                       nextOrder.paymentApprovalState === 'rejected'
                     ) {
-                      const title =
-                        languageRef.current === 'th'
-                          ? `ตรวจสอบการชำระเงินใหม่ #${nextOrder.orderId}`
-                          : `ກວດສອບການຊຳລະເງິນໃໝ່ #${nextOrder.orderId}`;
-                      const body =
-                        languageRef.current === 'th'
-                          ? `ออเดอร์ #${nextOrder.orderId} ต้องตรวจสอบการชำระเงินใหม่`
-                          : `ອໍເດີ້ #${nextOrder.orderId} ຕ້ອງກວດສອບການຊຳລະເງິນໃໝ່`;
-                      playIphoneNotificationSound();
-                      setToastMessage(body);
-                      void showLocalDeviceNotification({
-                        title,
-                        body,
-                        url: '/',
-                        tag: `order-rejected-${nextOrder.orderId}`,
-                      });
+                      const dedupTag = `order-${nextOrder.orderId}-rejected`;
+                      if (claimNotificationEventOnce(dedupTag)) {
+                        const title =
+                          languageRef.current === 'th'
+                            ? `ตรวจสอบการชำระเงินใหม่ #${nextOrder.orderId}`
+                            : `ກວດສອບການຊຳລະເງິນໃໝ່ #${nextOrder.orderId}`;
+                        const body =
+                          languageRef.current === 'th'
+                            ? `ออเดอร์ #${nextOrder.orderId} ต้องตรวจสอบการชำระเงินใหม่`
+                            : `ອໍເດີ້ #${nextOrder.orderId} ຕ້ອງກວດສອບການຊຳລະເງິນໃໝ່`;
+                        playIphoneNotificationSound();
+                        setToastMessage(body);
+                        void showLocalDeviceNotification({
+                          title,
+                          body,
+                          url: '/',
+                          tag: canonicalizeNotificationKey(dedupTag),
+                        });
+                      }
                       break;
                     }
                     if (
@@ -2741,45 +2759,48 @@ export default function App() {
                         oldOrder.trackingStatus !== nextOrder.trackingStatus ||
                         oldOrder.paymentStatus !== nextOrder.paymentStatus)
                     ) {
-                      playIphoneNotificationSound();
-                      const stageNameTh: Record<string, string> = {
-                        paid: 'ชำระเงินสำเร็จ',
-                        packing: 'กำลังแพ็กสินค้า',
-                        shipping: 'อยู่ระหว่างการจัดส่ง',
-                        delivered: 'จัดส่งสำเร็จแล้ว',
-                        cancelled: 'ยกเลิกคำสั่งซื้อแล้ว',
-                      };
-                      const stageNameLo: Record<string, string> = {
-                        paid: 'ຊຳລະເງິນສຳເລັດ',
-                        packing: 'ກຳລັງແພັກສິນຄ້າ',
-                        shipping: 'ຢູ່ລະຫວ່າງການຈັດສົ່ງ',
-                        delivered: 'ຈັດສົ່ງສຳເລັດແລ້ວ',
-                        cancelled: 'ຍົກເລີກຄຳສັ່ງຊື້ແລ້ວ',
-                      };
                       const stageKey = nextOrder.fulfillmentStage || 'paid';
-                      const refundNote =
-                        stageKey === 'cancelled' &&
-                        nextOrder.cancelRefundedToCredit &&
-                        (nextOrder.cancelRefundAmount || 0) > 0
-                          ? languageRef.current === 'th'
-                            ? ` · คืนเงิน ₭${(nextOrder.cancelRefundAmount || 0).toLocaleString('en-US')} เข้ายอดสะสมแล้ว`
-                            : ` · ຄືນເງິນ ₭${(nextOrder.cancelRefundAmount || 0).toLocaleString('en-US')} ເຂົ້າຍອດສະສົມແລ້ວ`
-                          : '';
-                      const title =
-                        languageRef.current === 'th'
-                          ? `อัปเดตสถานะออเดอร์ #${nextOrder.orderId}`
-                          : `ອັບເດດສະຖານະອໍເດີ້ #${nextOrder.orderId}`;
-                      const body =
-                        languageRef.current === 'th'
-                          ? `${stageNameTh[stageKey] || nextOrder.trackingStatus}${refundNote}`
-                          : `${stageNameLo[stageKey] || nextOrder.trackingStatus}${refundNote}`;
-                      setToastMessage(`${title}: ${body}`);
-                      void showLocalDeviceNotification({
-                        title,
-                        body,
-                        url: '/',
-                        tag: `order-stage-${nextOrder.orderId}-${stageKey}`,
-                      });
+                      const dedupTag = `order-stage-${nextOrder.orderId}-${stageKey}`;
+                      if (claimNotificationEventOnce(dedupTag)) {
+                        playIphoneNotificationSound();
+                        const stageNameTh: Record<string, string> = {
+                          paid: 'ชำระเงินสำเร็จ',
+                          packing: 'กำลังแพ็กสินค้า',
+                          shipping: 'อยู่ระหว่างการจัดส่ง',
+                          delivered: 'จัดส่งสำเร็จแล้ว',
+                          cancelled: 'ยกเลิกคำสั่งซื้อแล้ว',
+                        };
+                        const stageNameLo: Record<string, string> = {
+                          paid: 'ຊຳລະເງິນສຳເລັດ',
+                          packing: 'ກຳລັງແພັກສິນຄ້າ',
+                          shipping: 'ຢູ່ລະຫວ່າງການຈັດສົ່ງ',
+                          delivered: 'ຈັດສົ່ງສຳເລັດແລ້ວ',
+                          cancelled: 'ຍົກເລີກຄຳສັ່ງຊື້ແລ້ວ',
+                        };
+                        const refundNote =
+                          stageKey === 'cancelled' &&
+                          nextOrder.cancelRefundedToCredit &&
+                          (nextOrder.cancelRefundAmount || 0) > 0
+                            ? languageRef.current === 'th'
+                              ? ` · คืนเงิน ₭${(nextOrder.cancelRefundAmount || 0).toLocaleString('en-US')} เข้ายอดสะสมแล้ว`
+                              : ` · ຄືນເງິນ ₭${(nextOrder.cancelRefundAmount || 0).toLocaleString('en-US')} ເຂົ້າຍອດສະສົມແລ້ວ`
+                            : '';
+                        const title =
+                          languageRef.current === 'th'
+                            ? `อัปเดตสถานะออเดอร์ #${nextOrder.orderId}`
+                            : `ອັບເດດສະຖານະອໍເດີ້ #${nextOrder.orderId}`;
+                        const body =
+                          languageRef.current === 'th'
+                            ? `${stageNameTh[stageKey] || nextOrder.trackingStatus}${refundNote}`
+                            : `${stageNameLo[stageKey] || nextOrder.trackingStatus}${refundNote}`;
+                        setToastMessage(`${title}: ${body}`);
+                        void showLocalDeviceNotification({
+                          title,
+                          body,
+                          url: '/',
+                          tag: canonicalizeNotificationKey(dedupTag),
+                        });
+                      }
                       break;
                     }
                     if (isUserAdmin && !oldOrder) {
@@ -3111,7 +3132,7 @@ export default function App() {
         return updated;
       });
 
-      if (!params.silent) {
+      if (!params.silent && claimNotificationEventOnce(params.groupKey)) {
         playIphoneNotificationSound();
         void showLocalDeviceNotification({
           title:
@@ -3125,7 +3146,7 @@ export default function App() {
             params.body.th ||
             params.body.en,
           url: '/',
-          tag: `${params.groupKey}-${now}`,
+          tag: canonicalizeNotificationKey(params.groupKey),
         });
         if (activeViewRef.current !== 'notifications') {
           setBannerNotification(nextEntry);
@@ -3721,7 +3742,7 @@ export default function App() {
           title: approveNotif.title.lo,
           body: approveNotif.body.lo,
           url: '/',
-          tag: `order-paid-${orderId}`,
+          tag: `order-${orderId}-approved`,
         });
         if (firebaseUserRef.current) {
           void pushNotificationToCustomerCloud(
@@ -3894,7 +3915,7 @@ export default function App() {
           title: rejectNotif.title.lo,
           body: rejectNotif.body.lo,
           url: '/',
-          tag: `order-rejected-${orderId}`,
+          tag: `order-${orderId}-rejected`,
         });
         if (firebaseUserRef.current) {
           void pushNotificationToCustomerCloud(
@@ -4409,7 +4430,7 @@ export default function App() {
         title: meta.title.lo,
         body: meta.body.lo,
         url: '/',
-        tag: `order-stage-${orderId}-${stage}`,
+        tag: `order-${orderId}-${stage === 'paid' || stage === 'packing' ? 'approved' : stage}`,
       });
 
       if (isAppAdminUser(firebaseUserRef.current)) {
@@ -8029,7 +8050,13 @@ export default function App() {
     if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
     const onSwMessage = (event: MessageEvent) => {
       if (event.data && event.data.type === 'MINISHOP_PUSH_RECEIVED') {
-        playIphoneNotificationSound();
+        const pushPayload = event.data.payload || {};
+        const rawTag = String(
+          pushPayload.canonicalTag || pushPayload.tag || pushPayload.title || ''
+        );
+        if (!rawTag || claimNotificationEventOnce(rawTag)) {
+          playIphoneNotificationSound();
+        }
         return;
       }
       if (event.data && event.data.type === 'MINISHOP_PUSH_CLICK') {
@@ -8116,7 +8143,7 @@ export default function App() {
             (msg.attachmentName ? `ສົ່ງໄຟລ໌: ${msg.attachmentName}` : 'ມີຂໍ້ຄວາມໃໝ່');
 
           pushNotification({
-            groupKey: `incoming-chat-${session.sessionId}`,
+            groupKey: `incoming-chat-${session.sessionId}-${msg.id}`,
             type: 'store_chat',
             title: {
               th: `💬 ข้อความใหม่จาก ${senderTitle}`,

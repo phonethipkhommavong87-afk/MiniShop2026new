@@ -7669,7 +7669,7 @@ export function createApiApp(): express.Express {
           title: `✅ ອະນຸມັດການຊຳລະເງິນ #${safeTargetId}`,
           body: 'ຮ້ານຄ້າອະນຸມັດຍອດໂອນແລ້ວ ແລະ ກຳລັງກຽມຈັດສົ່ງສິນຄ້າໃຫ້ທ່ານ',
           url: '/',
-          tag: `order-paid-${safeTargetId}-${now}`,
+          tag: `order-${safeTargetId}-approved`,
         });
       } else if (parsed.action === 'reject' && existingOrder) {
         persistentDb.orders[safeTargetId] = {
@@ -7714,7 +7714,7 @@ export function createApiApp(): express.Express {
           title: `❌ ກະລຸນາກວດສອບການຊຳລະເງິນ #${safeTargetId}`,
           body: 'ແອັດມິນປະຕິເສດສະລິບການໂອນ ກະລຸນາກວດສອບ ແລະ ຊຳລະໃໝ່',
           url: '/',
-          tag: `order-rejected-${safeTargetId}-${now}`,
+          tag: `order-${safeTargetId}-rejected`,
         });
       }
     } else if (entityType === 'kyc') {
@@ -7763,7 +7763,7 @@ export function createApiApp(): express.Express {
             title: '✅ ຢືນຢັນຕົວຕົນ (KYC) ສຳເລັດແລ້ວ',
             body: 'ບັນຊີຂອງທ່ານໄດ້ຮັບການອະນຸມັດຢືນຢັນຕົວຕົນຮຽບຮ້ອຍແລ້ວ',
             url: '/',
-            tag: `kyc-approved-${safeTargetId}-${now}`,
+            tag: `kyc-${safeTargetId}-approved`,
           });
         } else if (parsed.action === 'reject') {
           targetCustomer.kyc = {
@@ -7804,7 +7804,7 @@ export function createApiApp(): express.Express {
             title: '❌ ຄຳຂໍຢືນຢັນຕົວຕົນ (KYC) ຖືກປະຕິເສດ',
             body: 'ກະລຸນາກວດສອບເອກະສານ ແລະ ສົ່ງຢືນຢັນຕົວຕົນໃໝ່',
             url: '/',
-            tag: `kyc-rejected-${safeTargetId}-${now}`,
+            tag: `kyc-${safeTargetId}-rejected`,
           });
         }
       }

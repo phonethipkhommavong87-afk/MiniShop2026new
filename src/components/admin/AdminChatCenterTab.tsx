@@ -181,10 +181,11 @@ export const AdminChatCenterTab: React.FC<AdminChatCenterTabProps> = ({
 
     const now = Date.now();
     const isStore = activeSession.channel === 'store';
+    const msgId = `adm-msg-${now}-${Math.random().toString(36).slice(2, 6)}`;
     appendMessageToSession(
       activeSession.sessionId,
       {
-        id: `adm-msg-${now}-${Math.random().toString(36).slice(2, 6)}`,
+        id: msgId,
         sender: 'store',
         senderRole: isStore ? 'store' : 'admin',
         channel: activeSession.channel,
@@ -208,7 +209,7 @@ export const AdminChatCenterTab: React.FC<AdminChatCenterTabProps> = ({
       title: `💬 ${isStore ? activeSession.storeName || 'ຮ້ານຄ້າ' : 'ແອັດມິນ Mini Shop'}`,
       body: trimmed.slice(0, 180),
       url: '/',
-      tag: `chat-${activeSession.sessionId}-${now}`,
+      tag: `chat-${activeSession.sessionId}-${msgId}`,
     });
   };
 
@@ -223,10 +224,11 @@ export const AdminChatCenterTab: React.FC<AdminChatCenterTabProps> = ({
       const prepared = await prepareChatAttachment(file);
       const now = Date.now();
       const isStore = activeSession.channel === 'store';
+      const fileMsgId = `adm-file-${now}`;
       appendMessageToSession(
         activeSession.sessionId,
         {
-          id: `adm-file-${now}`,
+          id: fileMsgId,
           sender: 'store',
           senderRole: isStore ? 'store' : 'admin',
           channel: activeSession.channel,
@@ -257,7 +259,7 @@ export const AdminChatCenterTab: React.FC<AdminChatCenterTabProps> = ({
             ? `ສົ່ງຮູບພາບໃຫ້ທ່ານ: ${prepared.attachmentName}`
             : `ສົ່ງໄຟລ໌ແນບໃຫ້ທ່ານ: ${prepared.attachmentName}`,
         url: '/',
-        tag: `chat-${activeSession.sessionId}-${now}`,
+        tag: `chat-${activeSession.sessionId}-${fileMsgId}`,
       });
     } catch (err) {
       setUploadError(

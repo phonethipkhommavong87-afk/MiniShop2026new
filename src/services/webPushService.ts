@@ -402,7 +402,7 @@ export async function pushToCustomerPhone(params: {
 }
 
 /**
- * Shows an immediate native OS notification via Service Worker when the app tab is in the background.
+ * Shows an immediate native OS notification via Service Worker (using canonical tag to prevent OS duplicates).
  */
 export async function showLocalDeviceNotification(params: {
   title: string;
@@ -415,11 +415,14 @@ export async function showLocalDeviceNotification(params: {
   const reg = await getReadyServiceWorkerRegistration();
   if (!reg) return;
   try {
+    const cleanTag = params.tag
+      ? params.tag.replace(/-\d{12,15}$/, '')
+      : `minishop-local-${Date.now()}`;
     await reg.showNotification(params.title, {
       body: params.body,
       icon: '/icons/icon-192x192.png?v=2027',
       badge: '/icons/icon-192x192.png?v=2027',
-      tag: params.tag || `minishop-local-${Date.now()}`,
+      tag: cleanTag,
       data: { url: params.url || '/' },
     });
   } catch {
