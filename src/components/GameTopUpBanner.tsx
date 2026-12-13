@@ -257,8 +257,8 @@ export const GameTopUpBanner: React.FC<GameTopUpBannerProps> = ({
         description: `ເຕີມເພັດ ແລະ ຄູປອງເຂົ້າໄອດີໂດຍກົງກັບຮ້ານ ${s.name}`,
         image: s.bannerUrl!,
         logoUrl: s.logoUrl || LOGO_GAMING_CATEGORY_URL,
-        logoBgClass: 'bg-slate-900',
-        logoImgClass: 'object-cover',
+        logoBgClass: 'bg-transparent',
+        logoImgClass: 'object-contain',
         gradient: 'from-[#0F172A] via-[#1E3A8A] to-[#0284C7]',
         accentColor: 'text-cyan-200',
         storeId: s.id,
@@ -358,11 +358,11 @@ export const GameTopUpBanner: React.FC<GameTopUpBannerProps> = ({
     <section aria-label={sectionTitle} className="space-y-3">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="w-8 h-8 rounded-xl bg-white/95 border border-sky-200 flex items-center justify-center shadow-xs overflow-hidden p-0.5 shrink-0">
+          <span className="w-8 h-8 rounded-xl bg-transparent flex items-center justify-center overflow-hidden shrink-0">
             <img
               src={LOGO_GAMING_CATEGORY_URL}
               alt="ເຕີມເກມ"
-              className="w-full h-full object-contain"
+              className="w-full h-full object-contain drop-shadow-[0_2px_6px_rgba(14,165,233,0.3)]"
             />
           </span>
           <h2 className="font-display text-sm sm:text-base font-extrabold text-[#0A2540] truncate">
@@ -467,7 +467,7 @@ export const GameTopUpBanner: React.FC<GameTopUpBannerProps> = ({
                         <img
                           src={safeGameLogo}
                           alt={game.name}
-                          className={`w-4 h-4 rounded-sm shrink-0 ${game.logoBgClass || 'bg-slate-900'} ${game.logoImgClass || 'object-cover'}`}
+                          className="w-4 h-4 shrink-0 bg-transparent object-contain"
                         />
                       ) : (
                         <Gamepad2 className="w-3 h-3 text-cyan-300" />
@@ -480,7 +480,7 @@ export const GameTopUpBanner: React.FC<GameTopUpBannerProps> = ({
                           <img
                             src={safeStoreLogo}
                             alt={game.storeName}
-                            className="w-4 h-4 rounded-full object-cover shrink-0 border border-white/60"
+                            className="w-4 h-4 object-contain bg-transparent shrink-0"
                           />
                         ) : (
                           <Store className="w-3 h-3 text-cyan-200" />
@@ -521,9 +521,7 @@ export const GameTopUpBanner: React.FC<GameTopUpBannerProps> = ({
                 <button
                   type="button"
                   onClick={() => onSelectGame(game)}
-                  className={`relative w-20 h-20 sm:w-28 sm:h-28 rounded-2xl overflow-hidden border-2 border-white/60 shadow-2xl shrink-0 hover:scale-[1.03] transition-transform cursor-pointer ${
-                    safeGameLogo ? game.logoBgClass || 'bg-slate-900' : 'bg-slate-900'
-                  }`}
+                  className="relative w-20 h-20 sm:w-28 sm:h-28 rounded-2xl overflow-visible bg-transparent shrink-0 hover:scale-[1.05] transition-transform cursor-pointer flex items-center justify-center"
                   aria-label={game.name}
                 >
                   {safeThumbSrc ? (
@@ -532,16 +530,14 @@ export const GameTopUpBanner: React.FC<GameTopUpBannerProps> = ({
                       alt={game.name}
                       loading="lazy"
                       decoding="async"
-                      className={`w-full h-full ${
-                        safeGameLogo ? game.logoImgClass || 'object-cover' : 'object-cover'
-                      }`}
+                      className="w-full h-full object-contain drop-shadow-[0_8px_18px_rgba(0,0,0,0.55)]"
                     />
                   ) : (
                     <div className="w-full h-full flex items-center justify-center text-cyan-300">
                       <Gamepad2 className="w-8 h-8" />
                     </div>
                   )}
-                  <span className="absolute bottom-1 right-1 bg-slate-950/85 text-cyan-300 text-[9px] sm:text-[10px] font-bold px-1.5 py-0.5 rounded-md">
+                  <span className="absolute -bottom-1 right-0 bg-slate-950/85 text-cyan-300 text-[9px] sm:text-[10px] font-bold px-1.5 py-0.5 rounded-md shadow-sm">
                     {ctaLabel}
                   </span>
                 </button>

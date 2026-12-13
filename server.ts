@@ -7888,6 +7888,8 @@ export function createApiApp(): express.Express {
     });
   });
 
+  const notifiedChatOpenSessions = new Set<string>();
+
   app.post('/api/notifications/gmail-webhook', chatWriteLimiter, async (req, res) => {
     if (!verifyMutationOrigin(req)) {
       res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
@@ -7962,6 +7964,20 @@ export function createApiApp(): express.Express {
     const isKycStatusEvent =
       eventType === 'kyc_approved' || eventType === 'kyc_rejected';
     const isSupportEvent = eventType === 'support_contact';
+
+    // Chat notifications must fire ONLY ONCE per chat session to Admin
+    if (isStoreChatEvent || isSupportEvent) {
+      const chatDedupKey = `${eventType}:${sessionId || `${customerId || customerPhone || 'guest'}:${storeId || 'support'}`}`;
+      if (notifiedChatOpenSessions.has(chatDedupKey)) {
+        res.json({ ok: true, forwarded: false, deduplicated: true });
+        return;
+      }
+      notifiedChatOpenSessions.add(chatDedupKey);
+      if (notifiedChatOpenSessions.size > 5000) {
+        const firstKey = notifiedChatOpenSessions.values().next().value;
+        if (firstKey) notifiedChatOpenSessions.delete(firstKey);
+      }
+    }
 
     const entityType: EmailEntityType = isStoreChatEvent
       ? 'store_chat'
@@ -8177,8 +8193,8 @@ export function createApiApp(): express.Express {
 
     const tasks: Array<Promise<boolean>> = [];
 
-    // A) Dedicated Store Owner Email Notifications (1: Order/QR Payment, 2: Store Live Chat)
-    for (const ownerTarget of resolvedStoreOwners) {
+    // A) Dedicated Store Owner Email Notifications (Order/QR Payment ONLY — NEVER send chat notifications to registered store owner accounts)
+    for (const ownerTarget of isStoreChatEvent ? [] : resolvedStoreOwners) {
       let ownerApproveUrl: string | undefined;
       let ownerRejectUrl: string | undefined;
       if (isPaymentEvent && Boolean(orderId)) {
@@ -8305,9 +8321,8 @@ export function createApiApp(): express.Express {
       tasks.push(postToGmailWebhook(ownerPayload));
     }
 
-    // B) Primary Super Admin Email Notification (always for Admin events; skip duplicate if store_chat_opened already routed to a Store Owner email)
-    const shouldNotifySuperAdmin =
-      !isStoreChatEvent || resolvedStoreOwners.length === 0;
+    // B) Primary Super Admin Email Notification (always for Admin events & single chat-open alert)
+    const shouldNotifySuperAdmin = true;
 
     let plainWithLinks = cleanMessage;
     if (shouldNotifySuperAdmin) {

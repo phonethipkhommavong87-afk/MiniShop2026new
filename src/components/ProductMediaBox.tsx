@@ -109,7 +109,7 @@ export const ProductMediaBox: React.FC<ProductMediaBoxProps> = ({
           </div>
         ) : product.isBuyOneGetOne ? (
           /* Buy 1 Get 1 Visual: Two clearly visible product units side-by-side */
-          <div className="w-full h-full relative bg-[#F8FBFE] flex items-center justify-center p-2">
+          <div className="w-full h-full relative bg-[#F8FBFE] flex items-center justify-center p-1.5">
             <div className="relative w-full h-full flex items-center justify-center">
               <img
                 src={safeImage}
@@ -118,7 +118,7 @@ export const ProductMediaBox: React.FC<ProductMediaBoxProps> = ({
                 decoding="async"
                 referrerPolicy="no-referrer"
                 onError={() => setImgError(true)}
-                className="w-[54%] h-[76%] object-contain -translate-x-[16%] -rotate-3 drop-shadow-sm transition-transform duration-300 group-hover:scale-[1.03]"
+                className="w-[66%] h-[88%] object-cover rounded-xl -translate-x-[13%] -rotate-3 shadow-sm transition-transform duration-300 group-hover:scale-[1.03]"
               />
               <img
                 src={safeImage}
@@ -127,7 +127,7 @@ export const ProductMediaBox: React.FC<ProductMediaBoxProps> = ({
                 decoding="async"
                 referrerPolicy="no-referrer"
                 onError={() => setImgError(true)}
-                className="w-[54%] h-[76%] object-contain translate-x-[16%] translate-y-[4%] rotate-3 drop-shadow-md transition-transform duration-300 group-hover:scale-[1.05]"
+                className="w-[66%] h-[88%] object-cover rounded-xl translate-x-[13%] translate-y-[3%] rotate-3 shadow-md transition-transform duration-300 group-hover:scale-[1.05]"
               />
             </div>
             <span className="absolute bottom-2 right-2 z-10 px-1.5 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold font-mono-tabular">
@@ -142,7 +142,7 @@ export const ProductMediaBox: React.FC<ProductMediaBoxProps> = ({
             decoding="async"
             referrerPolicy="no-referrer"
             onError={() => setImgError(true)}
-            className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+            className="w-full h-full object-cover object-center transition-transform duration-300 group-hover:scale-[1.03]"
           />
         )}
       </div>

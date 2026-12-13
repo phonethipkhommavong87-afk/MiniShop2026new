@@ -19,10 +19,12 @@ import {
   Layers,
   Heart,
   Truck,
+  Trash2,
 } from 'lucide-react';
 import { CreditCardCheckIcon, GradientSendIcon } from './ChatAndPayIcons';
 import {
   AppLanguage,
+  OrderRecord,
   Product,
   ProductSize,
   ProductVariant,
@@ -46,7 +48,11 @@ import { RedDiscountBadge } from './RedDiscountBadge';
 import { PageNavBar } from './PageNavBar';
 import { ProductMediaBox } from './ProductMediaBox';
 import { ImageLightboxModal, LightboxImageItem } from './ImageLightboxModal';
-import { getProductStoreMeta, ProductReview } from '../data/storeReviews';
+import { getProductStoreMeta } from '../data/storeReviews';
+import {
+  addRealProductReview,
+  REAL_REVIEWS_UPDATED_EVENT,
+} from '../utils/realShopMetrics';
 import {
   getProductUnitShippingFee,
   getShippingSizeTier,
@@ -59,6 +65,13 @@ interface ProductDetailModalProps {
   product: Product | null;
   allProducts: Product[];
   stores?: StoreProfile[];
+  orders?: OrderRecord[];
+  isAdmin?: boolean;
+  onAdminDeleteReview?: (params: {
+    reviewId: string;
+    productId?: string;
+    orderId?: string;
+  }) => void;
   language: AppLanguage;
   currentCustomerName?: string;
   cartQuantityByProductId?: Record<string, number>;
@@ -93,21 +106,13 @@ interface ProductDetailModalProps {
   ) => void;
 }
 
-const CUSTOM_REVIEWS_KEY = 'minishop_user_reviews_v1';
-
-function readCustomReviews(): Record<string, ProductReview[]> {
-  try {
-    const raw = localStorage.getItem(CUSTOM_REVIEWS_KEY);
-    return raw ? (JSON.parse(raw) as Record<string, ProductReview[]>) : {};
-  } catch {
-    return {};
-  }
-}
-
 export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   product,
   allProducts,
   stores,
+  orders,
+  isAdmin = false,
+  onAdminDeleteReview,
   language,
   currentCustomerName,
   cartQuantityByProductId = {},
@@ -134,11 +139,15 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   const [justAddedNotice, setJustAddedNotice] = useState<boolean>(false);
   const [historyStack, setHistoryStack] = useState<Product[]>([]);
   const [similarCount, setSimilarCount] = useState<number>(8);
-  const [userReviewsMap, setUserReviewsMap] = useState<
-    Record<string, ProductReview[]>
-  >(() => readCustomReviews());
+  const [reviewsVersion, setReviewsVersion] = useState<number>(0);
   const [newReviewStars, setNewReviewStars] = useState<number>(0);
   const [newReviewComment, setNewReviewComment] = useState<string>('');
+
+  useEffect(() => {
+    const onUpdated = () => setReviewsVersion((v) => v + 1);
+    window.addEventListener(REAL_REVIEWS_UPDATED_EVENT, onUpdated);
+    return () => window.removeEventListener(REAL_REVIEWS_UPDATED_EVENT, onUpdated);
+  }, []);
 
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
@@ -198,10 +207,10 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
     return () => observer.disconnect();
   }, [product, similarCount]);
 
-  const storeMeta = useMemo(
-    () => (product ? getProductStoreMeta(product, language, stores) : null),
-    [product, language, stores]
-  );
+  const storeMeta = useMemo(() => {
+    void reviewsVersion;
+    return product ? getProductStoreMeta(product, language, stores, orders) : null;
+  }, [product, language, stores, orders, reviewsVersion]);
 
   // Build immediate swipeable store photo gallery: current product photos FIRST,
   // followed by all other product photos in the same store (no option selection needed)
@@ -438,9 +447,8 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   );
   const displayColor = getLocalizedColorLabel(effectiveVariant, language);
 
-  const customProductReviews = userReviewsMap[product.id] || [];
-  const allReviews = [...customProductReviews, ...storeMeta.reviews];
-  const totalReviewCount = storeMeta.reviewCount + customProductReviews.length;
+  const allReviews = storeMeta.reviews;
+  const totalReviewCount = storeMeta.reviewCount;
 
   const handleBackOneStep = () => {
     if (historyStack.length > 0) {
@@ -468,8 +476,11 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
     const trimmed = newReviewComment.trim();
     if (newReviewStars === 0 && !trimmed) return;
 
-    const entry: ProductReview = {
+    addRealProductReview(product.id, {
       id: `user-rev-${Date.now()}`,
+      productId: product.id,
+      storeId: storeMeta.store.id,
+      productName: displayName,
       reviewerName: currentCustomerName || 'ລູກຄ້າ Mini Shop',
       rating: newReviewStars,
       dateLabel:
@@ -485,18 +496,10 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
       }`,
       comment: trimmed,
       verified: true,
-    };
-
-    const nextMap = {
-      ...userReviewsMap,
-      [product.id]: [entry, ...(userReviewsMap[product.id] || [])],
-    };
-    setUserReviewsMap(nextMap);
-    try {
-      localStorage.setItem(CUSTOM_REVIEWS_KEY, JSON.stringify(nextMap));
-    } catch {
-      // ignore storage quota errors
-    }
+      createdAt: Date.now(),
+      source: 'product',
+    });
+    setReviewsVersion((v) => v + 1);
     onProductReviewPosted?.(product, newReviewStars, trimmed);
     setNewReviewComment('');
     setNewReviewStars(0);
@@ -776,7 +779,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                         type="button"
                         onClick={() => setActiveSlideIndex(idx)}
                         title={slide.caption}
-                        className={`relative w-13 h-13 rounded-xl border-2 bg-white p-1 overflow-hidden shrink-0 transition-all ${
+                        className={`relative w-13 h-13 rounded-xl border-2 bg-slate-50 overflow-hidden shrink-0 transition-all ${
                           isSelected
                             ? 'border-sky-600 ring-2 ring-sky-200 scale-105'
                             : 'border-sky-100 hover:border-sky-300 opacity-80 hover:opacity-100'
@@ -787,7 +790,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                             src={slide.url.trim()}
                             alt={slide.caption}
                             referrerPolicy="no-referrer"
-                            className="w-full h-full object-contain"
+                            className="w-full h-full object-cover object-center"
                           />
                         ) : null}
                       </button>
@@ -1452,59 +1455,118 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
             </div>
 
             <div className="space-y-3">
-              {allReviews.map((rev) => (
-                <div
-                  key={rev.id}
-                  className="bg-white border border-sky-100 rounded-2xl p-4 space-y-2"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-xs sm:text-sm font-bold text-slate-900">
-                        {rev.reviewerName}
-                      </span>
-                      {rev.verified && (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
-                          <CheckCircle2 className="w-3 h-3" />
-                          <span>{t.verifiedBuyerBadge}</span>
-                        </span>
-                      )}
-                    </div>
-                    <span className="text-[11px] text-slate-400">
-                      {rev.dateLabel}
-                    </span>
-                  </div>
-
-                  {(rev.rating > 0 || rev.variantBought) && (
-                    <div className="flex items-center gap-2 flex-wrap">
-                      {rev.rating > 0 && (
-                        <div className="flex items-center gap-0.5">
-                          {[1, 2, 3, 4, 5].map((s) => (
-                            <Star
-                              key={s}
-                              className={`w-3.5 h-3.5 ${
-                                s <= rev.rating
-                                  ? 'fill-amber-400 text-amber-400'
-                                  : 'text-slate-200'
-                              }`}
-                            />
-                          ))}
-                        </div>
-                      )}
-                      {rev.variantBought && (
-                        <span className="text-[11px] text-slate-500">
-                          {rev.variantBought}
-                        </span>
-                      )}
-                    </div>
-                  )}
-
-                  {rev.comment && (
-                    <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">
-                      {rev.comment}
-                    </p>
-                  )}
+              {allReviews.length === 0 ? (
+                <div className="bg-white border border-dashed border-sky-200 rounded-2xl p-6 text-center space-y-1">
+                  <p className="text-xs sm:text-sm font-bold text-slate-700">
+                    {language === 'th'
+                      ? 'ยังไม่มีรีวิวจากผู้ใช้งานจริงสำหรับสินค้านี้'
+                      : language === 'en'
+                      ? 'No customer reviews yet for this product'
+                      : language === 'zh'
+                      ? '暂无真实用户评价'
+                      : 'ຍັງບໍ່ມີຣີວິວຈາກຜູ້ໃຊ້ງານຕົວຈິງສຳລັບສິນຄ້ານີ້'}
+                  </p>
+                  <p className="text-[11px] text-slate-400">
+                    {language === 'th'
+                      ? 'รีวิวจากลูกค้าที่ซื้อจริงจะแสดงที่นี่'
+                      : language === 'en'
+                      ? 'Real customer reviews will appear here.'
+                      : 'ຣີວິວຈາກລູກຄ້າຕົວຈິງຈະສະແດງຢູ່ບ່ອນນີ້'}
+                  </p>
                 </div>
-              ))}
+              ) : (
+                allReviews.map((rev) => (
+                  <div
+                    key={rev.id}
+                    className="bg-white border border-sky-100 rounded-2xl p-4 space-y-2"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-xs sm:text-sm font-bold text-slate-900">
+                          {rev.reviewerName}
+                        </span>
+                        {rev.verified && (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
+                            <CheckCircle2 className="w-3 h-3" />
+                            <span>{t.verifiedBuyerBadge}</span>
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-[11px] text-slate-400">
+                          {rev.dateLabel}
+                        </span>
+                        {isAdmin && onAdminDeleteReview && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const ok = window.confirm(
+                                language === 'th'
+                                  ? `ยืนยันลบรีวิวของ "${rev.reviewerName}"?`
+                                  : `ຢືນຢັນລຶບຣີວິວຂອງ "${rev.reviewerName}" ບໍ່?`
+                              );
+                              if (!ok) return;
+                              onAdminDeleteReview({
+                                reviewId: rev.id,
+                                productId: product.id,
+                                orderId: rev.orderId,
+                              });
+                              setReviewsVersion((v) => v + 1);
+                            }}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200 text-[10px] font-bold transition-colors cursor-pointer"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                            <span>{language === 'th' ? 'ลบรีวิว' : 'ລຶບຣີວິວ'}</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {(rev.rating > 0 || rev.variantBought) && (
+                      <div className="flex items-center gap-2 flex-wrap">
+                        {rev.rating > 0 && (
+                          <div className="flex items-center gap-0.5">
+                            {[1, 2, 3, 4, 5].map((s) => (
+                              <Star
+                                key={s}
+                                className={`w-3.5 h-3.5 ${
+                                  s <= rev.rating
+                                    ? 'fill-amber-400 text-amber-400'
+                                    : 'text-slate-200'
+                                }`}
+                              />
+                            ))}
+                          </div>
+                        )}
+                        {rev.variantBought && (
+                          <span className="text-[11px] text-slate-500">
+                            {rev.variantBought}
+                          </span>
+                        )}
+                      </div>
+                    )}
+
+                    {rev.comment && (
+                      <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">
+                        {rev.comment}
+                      </p>
+                    )}
+
+                    {rev.photos && rev.photos.length > 0 && (
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        {rev.photos.map((photoUrl, pIdx) => (
+                          <img
+                            key={`${rev.id}-img-${pIdx}`}
+                            src={photoUrl}
+                            alt={rev.reviewerName}
+                            className="w-16 h-16 rounded-xl object-cover border border-sky-100"
+                          />
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ))
+              )}
             </div>
 
             {/* Write Customer Feedback Form */}

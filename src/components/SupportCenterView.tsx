@@ -135,19 +135,27 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
 
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const prevStatusRef = useRef<SupportChatSession['status']>(session.status);
-  const supportWebhookNotifiedRef = useRef(false);
 
-  // Automatic Gmail Webhook when customer opens Customer Support
+  // Automatic Admin notification ONCE per support chat session when customer opens chat
   useEffect(() => {
-    if (supportWebhookNotifiedRef.current) return;
-    supportWebhookNotifiedRef.current = true;
+    if (!session.sessionId) return;
+    const key = 'minishop_chat_admin_notified_v1';
+    try {
+      const raw = localStorage.getItem(key);
+      const parsed: Record<string, number> = raw ? JSON.parse(raw) : {};
+      if (parsed[session.sessionId]) return;
+      parsed[session.sessionId] = Date.now();
+      localStorage.setItem(key, JSON.stringify(parsed));
+    } catch {
+      // fallback if storage unavailable
+    }
     void notifySupportContactWebhook({
       customerName: resolvedCustomerName,
       customerId: resolvedCustomerId,
       phone: resolvedCustomerPhone,
       topic: 'ເປີດໜ້າແຊັດຕິດຕໍ່ສູນບໍລິການ',
     });
-  }, [resolvedCustomerName, resolvedCustomerId, resolvedCustomerPhone]);
+  }, [session.sessionId, resolvedCustomerName, resolvedCustomerId, resolvedCustomerPhone]);
 
   // Real-time Firestore onSnapshot sync (when Admin accepts, replies, or closes chat on another device)
   useEffect(() => {
@@ -245,13 +253,6 @@ export const SupportCenterView: React.FC<SupportCenterViewProps> = ({
       sender: 'customer',
       senderRole: 'customer',
       text: topic.label,
-    });
-
-    void notifySupportContactWebhook({
-      customerName: resolvedCustomerName,
-      customerId: resolvedCustomerId,
-      phone: resolvedCustomerPhone,
-      topic: topic.label,
     });
 
     if (topicId === 'agent') {

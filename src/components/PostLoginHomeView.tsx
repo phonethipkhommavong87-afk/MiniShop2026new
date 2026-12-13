@@ -1044,7 +1044,7 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
                         onOpenGameTopUpHub?.();
                       }
                     }}
-                    className="relative w-24 h-24 sm:w-40 sm:h-40 rounded-2xl bg-slate-900/85 border-2 border-white/60 p-1.5 shadow-xl shrink-0 overflow-hidden hover:scale-[1.02] transition-transform cursor-pointer focus-visible:outline-2 focus-visible:outline-white"
+                    className="relative w-24 h-24 sm:w-40 sm:h-40 rounded-2xl bg-transparent shrink-0 overflow-visible hover:scale-[1.04] transition-transform cursor-pointer focus-visible:outline-2 focus-visible:outline-white flex items-center justify-center"
                     aria-label={slide.title}
                   >
                     <img
@@ -1052,7 +1052,7 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
                       alt={slide.title}
                       loading="lazy"
                       decoding="async"
-                      className="w-full h-full object-contain rounded-xl"
+                      className="w-full h-full object-contain drop-shadow-[0_10px_22px_rgba(0,0,0,0.52)]"
                     />
                   </button>
                 ) : (
@@ -1067,7 +1067,7 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
                           onSelectProduct(slide.product!);
                         }
                       }}
-                      className="relative w-24 h-24 sm:w-40 sm:h-40 rounded-2xl bg-white/95 p-1.5 shadow-lg shrink-0 overflow-hidden hover:scale-[1.02] transition-transform cursor-pointer focus-visible:outline-2 focus-visible:outline-white"
+                      className="relative w-24 h-24 sm:w-40 sm:h-40 rounded-2xl bg-transparent shadow-lg shrink-0 overflow-hidden hover:scale-[1.02] transition-transform cursor-pointer focus-visible:outline-2 focus-visible:outline-white"
                       aria-label={getLocalizedProductName(slide.product, language)}
                     >
                       {'customBannerImageUrl' in slide &&
@@ -1076,13 +1076,13 @@ export const PostLoginHomeView: React.FC<PostLoginHomeViewProps> = ({
                         <img
                           src={slide.customBannerImageUrl.trim()}
                           alt={slide.title}
-                          className="w-full h-full object-cover rounded-xl"
+                          className="w-full h-full object-cover"
                         />
                       ) : (
                         <ProductMediaBox
                           product={slide.product}
                           language={language}
-                          className="h-full rounded-xl"
+                          className="h-full w-full rounded-2xl"
                         />
                       )}
                     </div>

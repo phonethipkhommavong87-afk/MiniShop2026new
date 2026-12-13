@@ -284,7 +284,7 @@ export const AdminChatCenterTab: React.FC<AdminChatCenterTabProps> = ({
                 ? `ແຊັດຮ້ານຄ້າຂອງຂ້ອຍ${scopedStoreName ? ` (${scopedStoreName})` : ''}`
                 : 'ແຊັດຮ້ານຄ້າທັງໝົດ'}
             </span>
-            {unreadStoreCount > 0 && (
+            {!isShopOwnerView && unreadStoreCount > 0 && (
               <span className="px-2 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-extrabold">
                 {unreadStoreCount}
               </span>

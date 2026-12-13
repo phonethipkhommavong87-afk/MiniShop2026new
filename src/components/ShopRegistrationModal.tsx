@@ -29,6 +29,7 @@ import { LAO_PROVINCE_DISTRICTS } from '../data/laoShipping';
 import { BankLogo, CUSTOMER_BANK_OPTIONS } from './BankLogos';
 import { LiveCameraCaptureModal } from './LiveCameraCaptureModal';
 import { compressImageFileToDataUrl } from '../utils/safeImage';
+import { convertLogoFileToTransparentPngDataUrl } from '../utils/logoTransparency';
 import { SubmitShopApplicationPayload } from '../services/accountSyncService';
 
 const DOC_TYPE_OPTIONS: Array<{ id: KycDocumentType; label: string }> = [
@@ -437,10 +438,15 @@ export const ShopRegistrationModal: React.FC<ShopRegistrationModalProps> = ({
     e.target.value = '';
     if (!file) return;
     try {
-      const compressed = await compressImageFileToDataUrl(file, 480, 0.85);
-      setLogoUrl(compressed);
+      const transparentPng = await convertLogoFileToTransparentPngDataUrl(file, 480);
+      setLogoUrl(transparentPng);
     } catch {
-      setFormError('ບໍ່ສາມາດອັບໂຫຼດໂລໂກ້ຮ້ານໄດ້ ກະລຸນາເລືອກໄຟລ໌ຮູບພາບອື່ນ');
+      try {
+        const compressed = await compressImageFileToDataUrl(file, 480, 0.85);
+        setLogoUrl(compressed);
+      } catch {
+        setFormError('ບໍ່ສາມາດອັບໂຫຼດໂລໂກ້ຮ້ານໄດ້ ກະລຸນາເລືອກໄຟລ໌ຮູບພາບອື່ນ');
+      }
     }
   };
 

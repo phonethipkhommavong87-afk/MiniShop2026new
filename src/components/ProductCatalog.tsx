@@ -1,12 +1,24 @@
 import React, { useMemo, useState, useEffect } from 'react';
-import { Search, ShoppingCart, Package, Store, Star, Share2, X } from 'lucide-react';
+import {
+  Search,
+  ShoppingCart,
+  Package,
+  Store,
+  Star,
+  Share2,
+  X,
+  MessageSquare,
+  CheckCircle2,
+  Trash2,
+} from 'lucide-react';
 import { CreditCardCheckIcon } from './ChatAndPayIcons';
 import { CATEGORIES, FEATURED_COLLECTIONS } from '../data/products';
-import { getProductStoreMeta } from '../data/storeReviews';
+import { getProductStoreMeta, getStoreIdForProduct } from '../data/storeReviews';
 import { computeFuzzyMatchScore } from './TopSearchBar';
 import {
   AppLanguage,
   CollectionFilter,
+  OrderRecord,
   Product,
   ProductCategory,
   ProductSize,
@@ -31,10 +43,21 @@ import { ProductMediaBox } from './ProductMediaBox';
 import { PageNavBar } from './PageNavBar';
 import { StoreLogoAvatar } from './StoreLogoAvatar';
 import { useCurrency } from '../context/CurrencyContext';
+import {
+  getRealStoreReviewSummary,
+  REAL_REVIEWS_UPDATED_EVENT,
+} from '../utils/realShopMetrics';
 
 interface ProductCatalogProps {
   products: Product[];
   stores?: StoreProfile[];
+  orders?: OrderRecord[];
+  isAdmin?: boolean;
+  onAdminDeleteReview?: (params: {
+    reviewId: string;
+    productId?: string;
+    orderId?: string;
+  }) => void;
   selectedStore?: StoreProfile | null;
   onClearStore?: () => void;
   onShareStore?: (store: StoreProfile) => void;
@@ -67,6 +90,9 @@ const PAGE_SIZE = 20;
 export const ProductCatalog: React.FC<ProductCatalogProps> = ({
   products,
   stores,
+  orders = [],
+  isAdmin = false,
+  onAdminDeleteReview,
   selectedStore,
   onClearStore,
   onShareStore,
@@ -107,11 +133,31 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
   };
 
   const [visibleCount, setVisibleCount] = useState<number>(PAGE_SIZE);
+  const [showShopReviewsModal, setShowShopReviewsModal] = useState<boolean>(false);
+  const [reviewsTick, setReviewsTick] = useState<number>(0);
   const t = TRANSLATIONS[language];
 
   useEffect(() => {
+    const onUpdated = () => setReviewsTick((v) => v + 1);
+    window.addEventListener(REAL_REVIEWS_UPDATED_EVENT, onUpdated);
+    return () => window.removeEventListener(REAL_REVIEWS_UPDATED_EVENT, onUpdated);
+  }, []);
+
+  useEffect(() => {
     setVisibleCount(PAGE_SIZE);
+    setShowShopReviewsModal(false);
   }, [selectedCategory, selectedCollection, searchQuery, selectedStore]);
+
+  const storeReviewSummary = useMemo(() => {
+    void reviewsTick;
+    if (!selectedStore) return null;
+    return getRealStoreReviewSummary(selectedStore.id, {
+      products,
+      stores,
+      orders,
+      resolveStoreIdForProduct: getStoreIdForProduct,
+    });
+  }, [selectedStore, products, stores, orders, reviewsTick]);
 
   const dynamicCategories = useMemo(() => {
     const list: Array<{ id: ProductCategory; label: string }> = [...CATEGORIES];
@@ -287,11 +333,11 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
         </div>
 
         {/* Dedicated Storefront Header Banner when viewing all products of a specific store */}
-        {selectedStore && (
+        {selectedStore && storeReviewSummary && (
           <div className="glass-panel rounded-3xl p-4 sm:p-5 mb-6 flex flex-wrap items-center justify-between gap-4 border-sky-200">
             <div className="flex items-center gap-3.5 min-w-0">
               <StoreLogoAvatar store={selectedStore} size="lg" />
-              <div className="min-w-0 space-y-0.5">
+              <div className="min-w-0 space-y-1">
                 <p className="text-[11px] font-bold text-[#0369A1]">
                   ໂປຣໄຟລ໌ຮ້ານຄ້າ · ສິນຄ້າທັງໝົດໃນຮ້ານ
                 </p>
@@ -303,6 +349,19 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
                   <span>·</span>
                   <span className="font-mono-tabular font-bold text-[#0369A1]">
                     {filteredProducts.length} {t.itemsUnit}
+                  </span>
+                  <span>·</span>
+                  <span className="inline-flex items-center gap-1 font-mono-tabular font-bold text-amber-600">
+                    <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                    <span>{storeReviewSummary.rating.toFixed(1)}</span>
+                    <span className="text-slate-500 font-medium">
+                      ({storeReviewSummary.reviewCount} {t.reviewsUnit})
+                    </span>
+                  </span>
+                  <span>·</span>
+                  <span className="font-mono-tabular font-semibold text-slate-600">
+                    {t.soldCountPrefix}{' '}
+                    {storeReviewSummary.totalSoldCount.toLocaleString('en-US')}
                   </span>
                   {selectedStore.promotion?.title && (
                     <>
@@ -317,6 +376,20 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowShopReviewsModal(true)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-extrabold whitespace-nowrap cursor-pointer transition-colors"
+              >
+                <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
+                <span>
+                  {language === 'th'
+                    ? `ดูรีวิวร้าน (${storeReviewSummary.reviewCount})`
+                    : language === 'en'
+                    ? `Shop Reviews (${storeReviewSummary.reviewCount})`
+                    : `ເບິ່ງຣີວິວຮ້ານ (${storeReviewSummary.reviewCount})`}
+                </span>
+              </button>
               {onShareStore && (
                 <button
                   type="button"
@@ -431,7 +504,7 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
                 const isOutOfStock = product.stock <= 0;
                 const defaultSize = product.sizes?.[1] || product.sizes?.[0];
                 const localizedName = getLocalizedProductName(product, language);
-                const storeMeta = getProductStoreMeta(product, language, stores);
+                const storeMeta = getProductStoreMeta(product, language, stores, orders);
 
                 return (
                   <article
@@ -453,7 +526,7 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
                       <ProductMediaBox
                         product={product}
                         language={language}
-                        className="aspect-[4/3] border-b border-white/75"
+                        className="aspect-square border-b border-white/75"
                       />
                     </div>
 
@@ -636,6 +709,210 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
           </div>
         )}
       </div>
+
+      {/* Shop Page Real Reviews Modal */}
+      {showShopReviewsModal && selectedStore && storeReviewSummary && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 backdrop-blur-xs p-3.5 sm:p-5 overflow-y-auto"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setShowShopReviewsModal(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-2xl bg-white border border-sky-200 rounded-3xl shadow-2xl overflow-hidden max-h-[88dvh] flex flex-col"
+          >
+            <div className="px-5 py-4 bg-gradient-to-r from-[#0284C7] to-[#38BDF8] text-white flex items-center justify-between gap-3 shrink-0">
+              <div className="flex items-center gap-3 min-w-0">
+                <StoreLogoAvatar store={selectedStore} size="md" />
+                <div className="min-w-0">
+                  <p className="text-[11px] font-bold text-sky-100">
+                    {language === 'th'
+                      ? 'รีวิวจากผู้ใช้งานจริงของร้าน'
+                      : language === 'en'
+                      ? 'Verified Store Reviews'
+                      : 'ຣີວິວຈາກຜູ້ໃຊ້ງານຕົວຈິງຂອງຮ້ານ'}
+                  </p>
+                  <h3 className="font-display text-base sm:text-lg font-extrabold truncate">
+                    {selectedStore.name}
+                  </h3>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowShopReviewsModal(false)}
+                className="p-2 rounded-xl bg-white/15 hover:bg-white/25 text-white cursor-pointer"
+                aria-label="Close"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 overflow-y-auto space-y-5">
+              {/* Real Rating Overview + Star Breakdown */}
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 bg-[#F6FBFF] border border-sky-100 rounded-2xl p-4 items-center">
+                <div className="sm:col-span-5 text-center sm:border-r sm:border-sky-100 sm:pr-4 space-y-1">
+                  <p className="font-mono-tabular text-4xl font-extrabold text-amber-600">
+                    {storeReviewSummary.rating.toFixed(1)}
+                  </p>
+                  <div className="flex items-center justify-center gap-0.5">
+                    {[1, 2, 3, 4, 5].map((starIdx) => (
+                      <Star
+                        key={starIdx}
+                        className={`w-4 h-4 ${
+                          starIdx <= Math.round(storeReviewSummary.rating)
+                            ? 'fill-amber-400 text-amber-400'
+                            : 'text-slate-200'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                  <p className="text-xs text-slate-600 font-semibold font-mono-tabular">
+                    {storeReviewSummary.reviewCount} {t.reviewsUnit} ·{' '}
+                    {t.soldCountPrefix}{' '}
+                    {storeReviewSummary.totalSoldCount.toLocaleString('en-US')}
+                  </p>
+                </div>
+
+                <div className="sm:col-span-7 space-y-1.5">
+                  {([5, 4, 3, 2, 1] as const).map((starLevel) => {
+                    const count = storeReviewSummary.starCounts[starLevel] || 0;
+                    const pct =
+                      storeReviewSummary.reviewCount > 0
+                        ? Math.round((count / storeReviewSummary.reviewCount) * 100)
+                        : 0;
+                    return (
+                      <div key={starLevel} className="flex items-center gap-2 text-xs">
+                        <span className="w-8 font-bold text-slate-700 font-mono-tabular shrink-0">
+                          {starLevel} ★
+                        </span>
+                        <div className="flex-1 h-2 rounded-full bg-slate-200 overflow-hidden">
+                          <div
+                            className="h-full bg-amber-400 rounded-full transition-all"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                        <span className="w-8 text-right text-slate-500 font-mono-tabular shrink-0">
+                          {count}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Real Reviews List */}
+              {storeReviewSummary.reviews.length === 0 ? (
+                <div className="border border-dashed border-sky-200 rounded-2xl p-8 text-center space-y-1.5">
+                  <MessageSquare className="w-8 h-8 text-slate-300 mx-auto" />
+                  <p className="text-sm font-bold text-slate-700">
+                    {language === 'th'
+                      ? 'ร้านนี้ยังไม่มีรีวิวจากผู้ใช้งานจริง'
+                      : language === 'en'
+                      ? 'This shop has no real customer reviews yet'
+                      : 'ຮ້ານນີ້ຍັງບໍ່ມີຣີວິວຈາກຜູ້ໃຊ້ງານຕົວຈິງ'}
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {storeReviewSummary.reviews.map((rev) => (
+                    <div
+                      key={rev.id}
+                      className="bg-white border border-sky-100 rounded-2xl p-4 space-y-2 shadow-2xs"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-xs sm:text-sm font-bold text-slate-900">
+                            {rev.reviewerName}
+                          </span>
+                          {rev.verified && (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
+                              <CheckCircle2 className="w-3 h-3" />
+                              <span>{t.verifiedBuyerBadge}</span>
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-[11px] text-slate-400">
+                            {rev.dateLabel}
+                          </span>
+                          {isAdmin && onAdminDeleteReview && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const ok = window.confirm(
+                                  language === 'th'
+                                    ? `ยืนยันลบรีวิวของ "${rev.reviewerName}"?`
+                                    : `ຢືນຢັນລຶບຣີວິວຂອງ "${rev.reviewerName}" ບໍ່?`
+                                );
+                                if (!ok) return;
+                                onAdminDeleteReview({
+                                  reviewId: rev.id,
+                                  productId: rev.productId,
+                                  orderId: rev.orderId,
+                                });
+                                setReviewsTick((v) => v + 1);
+                              }}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200 text-[10px] font-bold transition-colors cursor-pointer"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                              <span>{language === 'th' ? 'ลบรีวิว' : 'ລຶບຣີວິວ'}</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <p className="text-[11px] font-semibold text-sky-800">
+                        {rev.productName}
+                        {rev.variantBought ? (
+                          <span className="text-slate-400 font-normal">
+                            {' '}
+                            · {rev.variantBought}
+                          </span>
+                        ) : null}
+                      </p>
+
+                      {rev.rating > 0 && (
+                        <div className="flex items-center gap-0.5">
+                          {[1, 2, 3, 4, 5].map((s) => (
+                            <Star
+                              key={s}
+                              className={`w-3.5 h-3.5 ${
+                                s <= rev.rating
+                                  ? 'fill-amber-400 text-amber-400'
+                                  : 'text-slate-200'
+                              }`}
+                            />
+                          ))}
+                        </div>
+                      )}
+
+                      {rev.comment && (
+                        <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">
+                          {rev.comment}
+                        </p>
+                      )}
+
+                      {rev.photos && rev.photos.length > 0 && (
+                        <div className="flex flex-wrap gap-2 pt-1">
+                          {rev.photos.map((photoUrl, pIdx) => (
+                            <img
+                              key={`${rev.id}-shop-img-${pIdx}`}
+                              src={photoUrl}
+                              alt={rev.productName}
+                              className="w-16 h-16 rounded-xl object-cover border border-sky-100"
+                            />
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 };

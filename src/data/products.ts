@@ -955,7 +955,7 @@ function buildMixedCatalogProducts(): {
         originalPrice,
         discountPercent,
         isBuyOneGetOne,
-        soldCount: Math.max(95, item.soldCount),
+        soldCount: 0,
         collectionTags: Array.from(tagsSet),
         stock: Math.max(8, item.stock),
         promotion: promotionText,

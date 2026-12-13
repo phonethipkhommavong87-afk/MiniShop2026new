@@ -910,7 +910,7 @@ export function buildEveryday50Products(
       price: seed.price,
       originalPrice,
       discountPercent: seed.discountPercent,
-      soldCount: seed.soldCount ?? 180 + ((idx * 137) % 1450),
+      soldCount: 0,
       collectionTags: seed.tags,
       stock: seed.stock ?? 18 + (idx % 25),
       promotion:

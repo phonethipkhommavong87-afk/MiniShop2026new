@@ -56,6 +56,7 @@ import {
   compressImageFileToDataUrl,
   sanitizeImageUrl,
 } from '../../utils/safeImage';
+import { convertLogoFileToTransparentPngDataUrl } from '../../utils/logoTransparency';
 import { useCurrency } from '../../context/CurrencyContext';
 import { StoreLogoAvatar } from '../StoreLogoAvatar';
 import { SquareAutoplayVideo } from '../SquareAutoplayVideo';
@@ -1309,7 +1310,7 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
     if (!file) return;
     setUploadError(null);
     try {
-      const dataUrl = await compressImageFileToDataUrl(file, 360, 0.85);
+      const dataUrl = await convertLogoFileToTransparentPngDataUrl(file, 400);
       const finalUrl = await uploadImageToCloudIfEnabled(dataUrl, 'store-logos');
       setStoreDraftLogo(finalUrl);
     } catch (err) {
@@ -2171,7 +2172,7 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                     e.target.value = '';
                     if (!f) return;
                     try {
-                      const url = await compressImageFileToDataUrl(f, 320, 0.85);
+                      const url = await convertLogoFileToTransparentPngDataUrl(f, 360);
                       setNewStoreLogo(url);
                     } catch {
                       // ignore
@@ -3045,13 +3046,13 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                       : t.productPhotosTitle}
                   </p>
                   <div className="flex flex-wrap items-center gap-3">
-                    <div className="relative w-16 h-16 rounded-xl border-2 border-sky-300 bg-white overflow-hidden p-1 shrink-0 flex items-center justify-center">
+                    <div className="relative w-16 h-16 rounded-xl border-2 border-sky-300 bg-slate-50 overflow-hidden shrink-0 flex items-center justify-center">
                       {newProdImage?.trim() ? (
                         <img
                           src={newProdImage.trim()}
                           alt={t.mainPhotoAlt}
                           referrerPolicy="no-referrer"
-                          className="w-full h-full object-contain"
+                          className="w-full h-full object-cover object-center"
                         />
                       ) : (
                         <Package className="w-6 h-6 text-slate-300" />
@@ -3067,13 +3068,13 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                       .map((img, idx) => (
                       <div
                         key={`new-extra-${idx}`}
-                        className="relative w-16 h-16 rounded-xl border border-sky-200 bg-white overflow-hidden p-1 shrink-0"
+                        className="relative w-16 h-16 rounded-xl border border-sky-200 bg-slate-50 overflow-hidden shrink-0"
                       >
                         <img
                           src={img.trim()}
                           alt={`${t.extraPhotoAlt} ${idx + 1}`}
                           referrerPolicy="no-referrer"
-                          className="w-full h-full object-contain"
+                          className="w-full h-full object-cover object-center"
                         />
                         <button
                           type="button"
@@ -3972,13 +3973,13 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                                 : t.managePhotosTitle}
                             </p>
                             <div className="flex flex-wrap items-center gap-2.5">
-                              <div className="relative w-16 h-16 rounded-xl border-2 border-sky-400 bg-white p-1 overflow-hidden flex items-center justify-center">
+                              <div className="relative w-16 h-16 rounded-xl border-2 border-sky-400 bg-slate-50 overflow-hidden flex items-center justify-center">
                                 {productDraft.image?.trim() ? (
                                   <img
                                     src={productDraft.image.trim()}
                                     alt={t.mainPhotoAlt}
                                     referrerPolicy="no-referrer"
-                                    className="w-full h-full object-contain"
+                                    className="w-full h-full object-cover object-center"
                                   />
                                 ) : (
                                   <Package className="w-6 h-6 text-slate-300" />
@@ -3995,13 +3996,13 @@ export const AdminStoreManagerTab: React.FC<AdminStoreManagerTabProps> = ({
                                 .map((imgUrl, idx) => (
                                 <div
                                   key={`extra-${idx}`}
-                                  className="relative w-16 h-16 rounded-xl border border-slate-200 bg-white p-1 overflow-hidden"
+                                  className="relative w-16 h-16 rounded-xl border border-slate-200 bg-slate-50 overflow-hidden"
                                 >
                                   <img
                                     src={imgUrl.trim()}
                                     alt={`${t.extraPhotoAlt} ${idx + 1}`}
                                     referrerPolicy="no-referrer"
-                                    className="w-full h-full object-contain"
+                                    className="w-full h-full object-cover object-center"
                                   />
                                   <button
                                     type="button"

@@ -1191,7 +1191,7 @@ export function buildEverydayExtraProducts(
       price: seed.price,
       originalPrice,
       discountPercent: seed.discountPercent,
-      soldCount: seed.soldCount,
+      soldCount: 0,
       collectionTags: seed.tags,
       stock: seed.stock,
       promotion: `ຫຼຸດພິເສດ ${seed.discountPercent}% · ຈັດສົ່ງດ່ວນທົ່ວປະເທດ`,

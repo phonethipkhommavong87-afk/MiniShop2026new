@@ -83,30 +83,47 @@ export const StoreChatModal: React.FC<StoreChatModalProps> = ({
   const [ratingComment, setRatingComment] = useState('');
   const [ratingDone, setRatingDone] = useState(false);
   const endRef = useRef<HTMLDivElement | null>(null);
-  const openEmailSentRef = useRef<boolean>(false);
-  const lastMsgEmailSentAtRef = useRef<number>(0);
 
-  const sendStoreChatEmailAlert = (messageText?: string) => {
+  const CHAT_ADMIN_NOTIFIED_KEY = 'minishop_chat_admin_notified_v1';
+
+  const hasNotifiedChatSession = (sid: string): boolean => {
+    try {
+      const raw = localStorage.getItem(CHAT_ADMIN_NOTIFIED_KEY);
+      if (!raw) return false;
+      const parsed = JSON.parse(raw) as Record<string, number>;
+      return Boolean(parsed && parsed[sid]);
+    } catch {
+      return false;
+    }
+  };
+
+  const markChatSessionNotified = (sid: string) => {
+    try {
+      const raw = localStorage.getItem(CHAT_ADMIN_NOTIFIED_KEY);
+      const parsed: Record<string, number> = raw ? JSON.parse(raw) : {};
+      parsed[sid] = Date.now();
+      localStorage.setItem(CHAT_ADMIN_NOTIFIED_KEY, JSON.stringify(parsed));
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  // Notify Admin system ONCE when customer opens a chat session (never notify registered store owner accounts)
+  useEffect(() => {
+    if (!session.sessionId) return;
+    if (hasNotifiedChatSession(session.sessionId)) return;
+    markChatSessionNotified(session.sessionId);
     void notifyStoreChatWebhook({
       storeId: store.id,
       storeName: store.name,
-      storeOwnerEmail: store.ownerEmail,
       shopCode: store.shopCode,
       shopType: store.shopType === 'game_topup' ? 'game_topup' : 'general',
       sessionId: session.sessionId,
       customerId: resolvedCustomerId,
       customerName: resolvedCustomerName,
       customerPhone: resolvedCustomerPhone,
-      messageText,
       productName: product ? getLocalizedProductName(product, language) : undefined,
     });
-  };
-
-  // Trigger #2A: Notify Store Owner email immediately when customer opens live chat for this store
-  useEffect(() => {
-    if (openEmailSentRef.current) return;
-    openEmailSentRef.current = true;
-    sendStoreChatEmailAlert();
   }, [store.id, session.sessionId]);
 
   useEffect(() => {
@@ -159,10 +176,6 @@ export const StoreChatModal: React.FC<StoreChatModalProps> = ({
       customerPhone: resolvedCustomerPhone,
     });
     if (updated) setSession(updated);
-    if (now - lastMsgEmailSentAtRef.current >= 15_000) {
-      lastMsgEmailSentAtRef.current = now;
-      sendStoreChatEmailAlert(trimmed);
-    }
   };
 
   const handleAttachFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -193,14 +206,6 @@ export const StoreChatModal: React.FC<StoreChatModalProps> = ({
         ...prepared,
       });
       if (updated) setSession(updated);
-      if (now - lastMsgEmailSentAtRef.current >= 15_000) {
-        lastMsgEmailSentAtRef.current = now;
-        sendStoreChatEmailAlert(
-          prepared.attachmentType === 'image'
-            ? `ສົ່ງຮູບພາບ: ${prepared.attachmentName}`
-            : `ສົ່ງໄຟລ໌ແນບ: ${prepared.attachmentName}`
-        );
-      }
     } catch (err) {
       setUploadError(
         err instanceof Error ? err.message : 'ບໍ່ສາມາດແນບໄຟລ໌ນີ້ໄດ້'

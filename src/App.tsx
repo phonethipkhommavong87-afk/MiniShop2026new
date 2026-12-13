@@ -229,6 +229,10 @@ import { SafeSection } from './components/ErrorBoundary';
 import { safeArray, safeStorageGet } from './utils/safeData';
 import { resolveOrderStage } from './components/CartOrderStatusPanels';
 import {
+  deleteRealReviewByAdmin,
+  syncRealShopMetricsSnapshot,
+} from './utils/realShopMetrics';
+import {
   AdminOrderStageOptions,
   isOrderStageTransitionValid,
   normalizeEditableStage,
@@ -7750,6 +7754,56 @@ export default function App() {
     [currentCustomer?.fullName, language, pushNotification, showToast]
   );
 
+  const isPlatformAdmin = Boolean(
+    isValidWhitelistedAdminSession(adminSession) &&
+      getEffectiveSessionRole(adminSession) !== 'shop_owner'
+  );
+
+  // Keep realShopMetrics snapshot synchronized with live orders & products so zero mockup data ever renders
+  syncRealShopMetricsSnapshot(orders, products);
+
+  const handleAdminDeleteReview = useCallback(
+    (params: { reviewId: string; productId?: string; orderId?: string }) => {
+      // Strictly restricted to Platform Admin ONLY (customers and shop owners cannot delete reviews)
+      if (!isPlatformAdmin) return;
+      deleteRealReviewByAdmin({
+        reviewId: params.reviewId,
+        productId: params.productId,
+      });
+      if (params.orderId) {
+        const existingOrder = orders.find((ord) => ord.orderId === params.orderId);
+        let clearedOrder: OrderRecord | null = null;
+        if (existingOrder) {
+          const nextOrd: OrderRecord = { ...existingOrder };
+          delete nextOrd.review;
+          clearedOrder = nextOrd;
+        }
+        setOrders((prev) =>
+          prev.map((ord) => {
+            if (ord.orderId !== params.orderId) return ord;
+            const nextOrd: OrderRecord = { ...ord };
+            delete nextOrd.review;
+            return nextOrd;
+          })
+        );
+        if (clearedOrder) {
+          if (firebaseUserRef.current) {
+            saveOrderToCloud(firebaseUserRef.current.uid, clearedOrder).catch(() => {});
+          }
+          void syncAdminOrderToServer(clearedOrder);
+        }
+      }
+      showToast(
+        language === 'th'
+          ? 'ลบรีวิวเรียบร้อยแล้ว'
+          : language === 'en'
+          ? 'Review deleted'
+          : 'ລຶບຣີວິວສຳເລັດແລ້ວ'
+      );
+    },
+    [isPlatformAdmin, language, orders, showToast]
+  );
+
   const handleProductReviewPosted = useCallback(
     (product: Product, rating: number, comment: string) => {
       pushNotification({
@@ -8947,6 +9001,9 @@ export default function App() {
             <ProductCatalog
               products={products}
               stores={stores}
+              orders={orders}
+              isAdmin={isPlatformAdmin}
+              onAdminDeleteReview={handleAdminDeleteReview}
               selectedStore={catalogStoreFilter}
               onClearStore={() => {
                 setCatalogStoreFilter(null);
@@ -9366,6 +9423,7 @@ export default function App() {
               onSaveProductEdit={handleSaveProductEdit}
               onAddProductToStore={handleAddProductToStore}
               onDeleteProduct={handleDeleteProduct}
+              onAdminDeleteReview={handleAdminDeleteReview}
               vouchers={vouchers}
               onSaveVoucher={handleSaveVoucher}
               onDeleteVoucher={handleDeleteVoucher}
@@ -9489,6 +9547,9 @@ export default function App() {
           product={selectedProduct}
           allProducts={products}
           stores={storesWithOwnerEmail}
+          orders={orders}
+          isAdmin={isPlatformAdmin}
+          onAdminDeleteReview={handleAdminDeleteReview}
           language={language}
           cartQuantityByProductId={cartQuantityByProductId}
           currentCustomerName={currentCustomer.fullName}

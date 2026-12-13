@@ -14,6 +14,7 @@ import {
   MessageSquare,
   RefreshCw,
   ShieldCheck,
+  Star,
   Store,
   UserCog,
   Users,
@@ -52,6 +53,7 @@ import { AdminPaymentsTab } from './admin/AdminPaymentsTab';
 import { GoogleSheetsExportPayload } from './admin/FinanceReportFullscreenModal';
 import { AdminVouchersTab } from './admin/AdminVouchersTab';
 import { AdminChatCenterTab } from './admin/AdminChatCenterTab';
+import { AdminReviewsTab } from './admin/AdminReviewsTab';
 import { AdminRolesManagerTab } from './admin/AdminRolesManagerTab';
 import { AdminShopApplicationsTab } from './admin/AdminShopApplicationsTab';
 import { AdminGameTopUpTab } from './admin/AdminGameTopUpTab';
@@ -81,6 +83,7 @@ type AdminTabId =
   | 'vouchers'
   | 'game_topup'
   | 'ads'
+  | 'reviews'
   | 'chats'
   | 'admins'
   | 'workspace';
@@ -211,6 +214,11 @@ interface AdminBackendSectionProps {
     string,
     import('../services/accountSyncService').CustomerShippingNotifyResult
   >;
+  onAdminDeleteReview?: (params: {
+    reviewId: string;
+    productId?: string;
+    orderId?: string;
+  }) => void;
 }
 
 export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
@@ -227,6 +235,7 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
   onSaveProductEdit,
   onAddProductToStore,
   onDeleteProduct,
+  onAdminDeleteReview,
   vouchers,
   onSaveVoucher,
   onDeleteVoucher,
@@ -430,11 +439,9 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
   };
 
   const countUrgentChats = (list = readSupportSessions()) => {
-    const scoped =
-      isEffectiveShopOwner && effectiveStoreId
-        ? list.filter((s) => s.channel === 'store' && s.storeId === effectiveStoreId)
-        : list;
-    return scoped.filter(
+    // Registered shop owners must NOT receive chat notification alerts (they can still open the tab & view all chat history)
+    if (isEffectiveShopOwner) return 0;
+    return list.filter(
       (s) => s.status === 'waiting_agent' || (s.unreadByAdmin || 0) > 0
     ).length;
   };
@@ -445,12 +452,12 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
 
   useEffect(() => {
     const syncChatBadges = (list = readSupportSessions()) => {
-      const scoped =
-        isEffectiveShopOwner && effectiveStoreId
-          ? list.filter((s) => s.channel === 'store' && s.storeId === effectiveStoreId)
-          : list;
+      if (isEffectiveShopOwner) {
+        setUrgentChatAlerts(0);
+        return;
+      }
       setUrgentChatAlerts(
-        scoped.filter(
+        list.filter(
           (s) => s.status === 'waiting_agent' || (s.unreadByAdmin || 0) > 0
         ).length
       );
@@ -535,7 +542,7 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
         <img
           src={LOGO_VOUCHER_URL}
           alt="ບັດສ່ວນຫຼຸດ"
-          className="w-4 h-4 rounded-sm bg-white p-0.5 object-contain shrink-0"
+          className="w-4 h-4 rounded-sm bg-transparent object-contain shrink-0"
         />
       ),
       shopOwnerAllowed: false,
@@ -548,7 +555,7 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
         <img
           src={LOGO_GAMING_CATEGORY_URL}
           alt="ຈັດການເຕີມເກມ"
-          className="w-4 h-4 rounded-sm bg-white p-0.5 object-contain shrink-0"
+          className="w-4 h-4 rounded-sm bg-transparent object-contain shrink-0"
         />
       ),
       shopOwnerAllowed: isGameTopUpShopOwner,
@@ -561,10 +568,16 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
       shopOwnerAllowed: true,
     },
     {
+      id: 'reviews',
+      label: language === 'th' ? 'จัดการรีวิวสินค้า & ร้านค้า' : 'ຈັດການຣີວິວສິນຄ້າ & ຮ້ານຄ້າ',
+      icon: <Star className="w-3.5 h-3.5 shrink-0" />,
+      shopOwnerAllowed: false,
+    },
+    {
       id: 'chats',
       label: isEffectiveShopOwner ? 'ແຊັດລູກຄ້າຂອງຮ້ານ' : 'ແຊັດລູກຄ້າ & ຮ້ານຄ້າ',
-      count: urgentChatAlerts,
-      urgent: urgentChatAlerts > 0,
+      count: isEffectiveShopOwner ? undefined : urgentChatAlerts,
+      urgent: !isEffectiveShopOwner && urgentChatAlerts > 0,
       icon: <MessageSquare className="w-3.5 h-3.5 shrink-0" />,
       shopOwnerAllowed: true,
     },
@@ -1126,6 +1139,18 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
                 : undefined
             }
             formatPrice={formatPrice}
+          />
+        )}
+
+        {/* TAB 5B: All Store & Product Reviews Management (Admin ONLY) */}
+        {activeTab === 'reviews' && !isEffectiveShopOwner && (
+          <AdminReviewsTab
+            language={language}
+            stores={stores}
+            products={products}
+            orders={orders}
+            canDeleteReviews={!isEffectiveShopOwner}
+            onAdminDeleteReview={(params) => onAdminDeleteReview?.(params)}
           />
         )}
 

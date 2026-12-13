@@ -67,13 +67,13 @@ export const StoreLogoAvatar: React.FC<StoreLogoAvatarProps> = ({
   if (safeCustomLogo) {
     return (
       <div
-        className={`${sizeCls} overflow-hidden bg-white border border-sky-200 shrink-0 shadow-2xs ${className}`}
+        className={`${sizeCls} overflow-hidden bg-transparent flex items-center justify-center shrink-0 ${className}`}
       >
         <img
           src={safeCustomLogo}
           alt={store.name}
           referrerPolicy="no-referrer"
-          className="w-full h-full object-cover"
+          className="w-full h-full object-contain drop-shadow-[0_2px_6px_rgba(15,23,42,0.22)]"
         />
       </div>
     );
