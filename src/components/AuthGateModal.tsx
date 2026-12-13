@@ -24,6 +24,8 @@ import {
   verifySmsOtpOnServer,
   confirmForgotPasswordOnServer,
 } from '../services/accountSyncService';
+import { showLocalDeviceNotification } from '../services/webPushService';
+import { playIphoneNotificationSound } from '../utils/iphoneSound';
 
 interface AuthGateModalProps {
   open: boolean;
@@ -253,6 +255,17 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
       setRegOtpNotice(result.message);
       setRegOtpPreviewCode(result.previewOtpCode || null);
       setRegOtpPreviewSms(result.previewSmsText || null);
+      if (result.previewOtpCode) {
+        playIphoneNotificationSound(true);
+        void showLocalDeviceNotification({
+          title: '🔐 ລະຫັດ OTP ລົງທະບຽນ Mini Shop',
+          body:
+            result.previewSmsText ||
+            `ລະຫັດຢືນຢັນ OTP ຂອງທ່ານແມ່ນ: ${result.previewOtpCode}`,
+          url: '/',
+          tag: `otp-register-${cleanPhone}`,
+        });
+      }
     } catch (err) {
       setRegError(
         err instanceof Error ? err.message : 'ບໍ່ສາມາດສົ່ງລະຫັດ OTP ໄດ້ ກະລຸນາລອງໃໝ່'
@@ -263,7 +276,7 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
   };
 
   // --- Item 4: Verify SMS OTP for Registration ---
-  const handleVerifyRegisterOtp = async () => {
+  const handleVerifyRegisterOtp = async (overrideCode?: string) => {
     if (regOtpVerifying) return;
     setRegError(null);
     const cleanPhone = normalizePhoneForAuth(regPhone);
@@ -271,7 +284,7 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
       setRegError('ກະລຸນາກົດ "ສົ່ງລະຫັດ OTP" ກ່ອນ');
       return;
     }
-    const cleanCode = regOtpCode.replace(/\D/g, '');
+    const cleanCode = (overrideCode ?? regOtpCode).replace(/\D/g, '');
     if (cleanCode.length !== 6) {
       setRegError('ລະຫັດ OTP ບໍ່ຖືກຕ້ອງ');
       return;
@@ -307,7 +320,25 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
       return;
     }
 
-    if (!regOtpVerified || regOtpVerifiedPhone !== cleanPhone) {
+    let otpOk = regOtpVerified && regOtpVerifiedPhone === cleanPhone;
+    if (!otpOk && regOtpChallengeToken && regOtpCode.replace(/\D/g, '').length === 6) {
+      try {
+        await verifySmsOtpOnServer({
+          phone: cleanPhone,
+          code: regOtpCode.replace(/\D/g, ''),
+          challengeToken: regOtpChallengeToken,
+          purpose: 'register',
+        });
+        setRegOtpVerified(true);
+        setRegOtpVerifiedPhone(cleanPhone);
+        otpOk = true;
+      } catch (err) {
+        setRegError(err instanceof Error ? err.message : 'ລະຫັດ OTP ບໍ່ຖືກຕ້ອງ');
+        return;
+      }
+    }
+
+    if (!otpOk) {
       setRegError(c.errOtpRequired);
       return;
     }
@@ -369,9 +400,20 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
       setForgotOtpNotice(result.message);
       setForgotOtpPreviewCode(result.previewOtpCode || null);
       setForgotOtpPreviewSms(result.previewSmsText || null);
+      if (result.previewOtpCode) {
+        playIphoneNotificationSound(true);
+        void showLocalDeviceNotification({
+          title: '🔐 ລະຫັດ OTP ປ່ຽນລະຫັດຜ່ານ Mini Shop',
+          body:
+            result.previewSmsText ||
+            `ລະຫັດຢືນຢັນ OTP ຂອງທ່ານແມ່ນ: ${result.previewOtpCode}`,
+          url: '/',
+          tag: `otp-forgot-${cleanPhone}`,
+        });
+      }
     } catch (err) {
       setForgotError(
-        err instanceof Error ? err.message : 'ເບີໂທລະສັບນີ້ຍັງບໍ່ໄດ້ລົງທະບຽນ'
+        err instanceof Error ? err.message : 'ບໍ່ສາມາດສົ່ງລະຫັດ OTP ໄດ້ ກະລຸນາລອງໃໝ່'
       );
     } finally {
       setForgotOtpSending(false);
@@ -794,14 +836,23 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
                     <span>{forgotOtpNotice}</span>
                   </p>
                   {forgotOtpPreviewCode && (
-                    <div className="p-2 rounded-lg bg-white border border-emerald-200 text-[11px] text-slate-700 space-y-1">
+                    <div className="p-2.5 rounded-lg bg-white border border-emerald-200 text-[11px] text-slate-700 space-y-1.5">
                       {forgotOtpPreviewSms && <p>{forgotOtpPreviewSms}</p>}
-                      <p className="font-bold text-emerald-700">
-                        ລະຫັດ OTP ຂອງທ່ານ:{' '}
-                        <span className="font-mono-tabular text-sm tracking-widest bg-emerald-100 px-2 py-0.5 rounded-md">
-                          {forgotOtpPreviewCode}
-                        </span>
-                      </p>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="font-bold text-emerald-700">
+                          ລະຫັດ OTP ຂອງທ່ານ:{' '}
+                          <span className="font-mono-tabular text-sm tracking-widest bg-emerald-100 px-2 py-0.5 rounded-md">
+                            {forgotOtpPreviewCode}
+                          </span>
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => setForgotOtpCode(forgotOtpPreviewCode)}
+                          className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer"
+                        >
+                          ປ້ອນອັດຕະໂນມັດ
+                        </button>
+                      </div>
                     </div>
                   )}
                 </div>
@@ -1032,14 +1083,26 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
                       <span>{regOtpNotice}</span>
                     </p>
                     {regOtpPreviewCode && (
-                      <div className="p-2 rounded-lg bg-white border border-sky-200 text-[11px] text-slate-700 space-y-1">
+                      <div className="p-2.5 rounded-lg bg-white border border-sky-200 text-[11px] text-slate-700 space-y-1.5">
                         {regOtpPreviewSms && <p>{regOtpPreviewSms}</p>}
-                        <p className="font-bold text-sky-700">
-                          ລະຫັດ OTP ຂອງທ່ານ:{' '}
-                          <span className="font-mono-tabular text-sm tracking-widest bg-sky-100 px-2 py-0.5 rounded-md">
-                            {regOtpPreviewCode}
-                          </span>
-                        </p>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <p className="font-bold text-sky-700">
+                            ລະຫັດ OTP ຂອງທ່ານ:{' '}
+                            <span className="font-mono-tabular text-sm tracking-widest bg-sky-100 px-2 py-0.5 rounded-md">
+                              {regOtpPreviewCode}
+                            </span>
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setRegOtpCode(regOtpPreviewCode);
+                              void handleVerifyRegisterOtp(regOtpPreviewCode);
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-bold cursor-pointer"
+                          >
+                            ປ້ອນ & ຢືນຢັນທັນທີ
+                          </button>
+                        </div>
                       </div>
                     )}
                   </div>

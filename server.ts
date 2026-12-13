@@ -8006,7 +8006,14 @@ export function createApiApp(): express.Express {
     return { delivered: false, via: 'in_app_preview', messageText };
   }
 
-  app.post('/api/auth/otp/send', authRateLimiter, async (req, res) => {
+  const otpRateLimiter = createRateLimiter({
+    keyPrefix: 'api-otp',
+    windowMs: 10 * 60 * 1000,
+    max: 30,
+    errorMessage: 'ມີການຂໍລະຫັດ OTP ຖີ່ເກີນໄປ ກະລຸນາລໍຖ້າສັກຄູ່ແລ້ວລອງໃໝ່',
+  });
+
+  app.post('/api/auth/otp/send', otpRateLimiter, async (req, res) => {
     if (!verifyMutationOrigin(req)) {
       res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
       return;
@@ -8032,15 +8039,7 @@ export function createApiApp(): express.Express {
       return;
     }
 
-    if (purpose === 'forgot_password') {
-      const existingOnServer = findCustomerByNormalizedPhone(phoneNormalized);
-      const knownByClient = body.clientKnownRegistered === true;
-      if (!existingOnServer && !knownByClient) {
-        res.status(404).json({ error: 'ເບີໂທລະສັບນີ້ຍັງບໍ່ໄດ້ລົງທະບຽນ' });
-        return;
-      }
-    }
-
+    const existingOnServer = findCustomerByNormalizedPhone(phoneNormalized);
     const otpCode = String(crypto.randomInt(100000, 1000000));
     const now = Date.now();
     const challengeToken = signOtpChallengeToken({
@@ -8053,16 +8052,42 @@ export function createApiApp(): express.Express {
 
     const smsResult = await deliverLaoSmsOtp(phoneNormalized, otpCode, purpose);
 
+    // Also deliver OTP directly via Web Push to any subscribed device for this phone number
+    let pushDelivered = false;
+    try {
+      const pushCount = await sendPushToCustomerDevices({
+        customerId: existingOnServer?.customerId,
+        phone: phoneNormalized,
+        title:
+          purpose === 'forgot_password'
+            ? '🔐 ລະຫັດ OTP ປ່ຽນລະຫັດຜ່ານ Mini Shop'
+            : '🔐 ລະຫັດ OTP ລົງທະບຽນ Mini Shop',
+        body: smsResult.messageText,
+        url: '/',
+        tag: `otp-${purpose}-${phoneNormalized}-${now}`,
+      });
+      pushDelivered = pushCount > 0;
+    } catch {
+      pushDelivered = false;
+    }
+
     res.json({
       ok: true,
       phone: phoneNormalized,
       challengeToken,
       expiresInSec: Math.round(OTP_TTL_MS / 1000),
       smsDelivered: smsResult.delivered,
-      sentVia: smsResult.via,
+      pushDelivered,
+      sentVia: smsResult.delivered
+        ? smsResult.via
+        : pushDelivered
+        ? 'web_push_and_preview'
+        : smsResult.via,
       message: smsResult.delivered
         ? 'ສົ່ງລະຫັດ OTP ຜ່ານ SMS ໄປຍັງເບີໂທລະສັບຂອງທ່ານແລ້ວ (ໃຊ້ໄດ້ພາຍໃນ 5 ນາທີ)'
-        : 'ສ້າງລະຫັດ OTP ສຳເລັດແລ້ວ ກະລຸນານຳລະຫັດ OTP 6 ຕົວເລກມາປ້ອນຢືນຢັນ',
+        : pushDelivered
+        ? 'ສົ່ງລະຫັດ OTP ຂຶ້ນໜ້າຈໍມືຖືຂອງທ່ານແລ້ວ (ໃຊ້ໄດ້ພາຍໃນ 5 ນາທີ)'
+        : 'ສົ່ງລະຫັດ OTP ສຳເລັດແລ້ວ ກະລຸນານຳລະຫັດ OTP 6 ຕົວເລກມາປ້ອນຢືນຢັນ',
       ...(smsResult.delivered
         ? {}
         : {
@@ -8072,7 +8097,7 @@ export function createApiApp(): express.Express {
     });
   });
 
-  app.post('/api/auth/otp/verify', authRateLimiter, (req, res) => {
+  app.post('/api/auth/otp/verify', otpRateLimiter, (req, res) => {
     if (!verifyMutationOrigin(req)) {
       res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
       return;
@@ -8105,7 +8130,7 @@ export function createApiApp(): express.Express {
     });
   });
 
-  app.post('/api/auth/forgot-password/confirm', authRateLimiter, (req, res) => {
+  app.post('/api/auth/forgot-password/confirm', otpRateLimiter, (req, res) => {
     if (!verifyMutationOrigin(req)) {
       res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
       return;
@@ -8156,8 +8181,12 @@ export function createApiApp(): express.Express {
       record.passwordHashHex = hash;
       record.updatedAt = now;
       savePersistentDb();
-    } else if (body.localFallbackProfile && typeof body.localFallbackProfile === 'object') {
-      const requestedId = sanitizeShortString(body.localFallbackProfile.customerId, 64);
+    } else {
+      const fallback =
+        body.localFallbackProfile && typeof body.localFallbackProfile === 'object'
+          ? body.localFallbackProfile
+          : null;
+      const requestedId = fallback ? sanitizeShortString(fallback.customerId, 64) : '';
       const customerId =
         requestedId && !persistentDb.customers[requestedId]
           ? requestedId
@@ -8165,7 +8194,8 @@ export function createApiApp(): express.Express {
       record = {
         customerId,
         fullName:
-          sanitizeShortString(body.localFallbackProfile.fullName, 120) || 'Mini Shop Member',
+          (fallback ? sanitizeShortString(fallback.fullName, 120) : '') ||
+          `Mini Shop ${phoneNormalized.slice(-4)}`,
         phone: phoneNormalized,
         phoneNormalized,
         passwordSalt: salt,
@@ -8173,7 +8203,7 @@ export function createApiApp(): express.Express {
         otpVerified: true,
         termsAccepted: true,
         registeredAt:
-          sanitizeShortString(body.localFallbackProfile.registeredAt, 64) ||
+          (fallback ? sanitizeShortString(fallback.registeredAt, 64) : '') ||
           new Date(now).toLocaleString('lo-LA'),
         addresses: [],
         bankAccounts: [],
@@ -8187,9 +8217,6 @@ export function createApiApp(): express.Express {
       };
       persistentDb.customers[customerId] = record;
       savePersistentDb();
-    } else {
-      res.status(404).json({ error: 'ເບີໂທລະສັບນີ້ຍັງບໍ່ໄດ້ລົງທະບຽນ' });
-      return;
     }
 
     broadcastRealtimeEvent('customers_updated', { customerId: record.customerId });
