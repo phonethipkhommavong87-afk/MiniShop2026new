@@ -5,6 +5,14 @@ import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI, Type } from '@google/genai';
+import {
+  deriveDeterministicVapidKeys,
+  sendWebPushNotification,
+  StoredPushDevice,
+  VapidKeyPair,
+  WebPushPayload,
+  WebPushSubscriptionRecord,
+} from './src/server/webPushEngine';
 
 const __filename =
   typeof import.meta !== 'undefined' &&
@@ -454,6 +462,7 @@ interface PersistentMiniShopDb {
   adminExpenses: StoredAdminExpense[];
   supportChatSessions: Record<string, Record<string, unknown>>;
   shopApplications: Record<string, StoredShopApplicationRecord>;
+  pushSubscriptions?: Record<string, StoredPushDevice>;
   errorLogs?: StoredErrorLogEntry[];
 }
 
@@ -491,6 +500,7 @@ function createEmptyDb(): PersistentMiniShopDb {
     adminExpenses: [],
     supportChatSessions: {},
     shopApplications: {},
+    pushSubscriptions: {},
     errorLogs: [],
   };
 }
@@ -554,6 +564,11 @@ function loadPersistentDb(): PersistentMiniShopDb {
         parsed.shopApplications &&
         typeof parsed.shopApplications === 'object'
           ? parsed.shopApplications
+          : {},
+      pushSubscriptions:
+        parsed.pushSubscriptions &&
+        typeof parsed.pushSubscriptions === 'object'
+          ? parsed.pushSubscriptions
           : {},
       errorLogs: Array.isArray(parsed.errorLogs)
         ? parsed.errorLogs.slice(0, MAX_STORED_ERROR_LOGS)
@@ -728,6 +743,110 @@ const ADMIN_SESSION_SECRET =
   (IS_VERCEL_SERVERLESS
     ? SERVERLESS_STABLE_FALLBACK_SECRET
     : persistentDb.adminSessionSecret);
+
+const WEB_PUSH_VAPID_KEYS: VapidKeyPair = (() => {
+  const envPub = getCleanEnv('VAPID_PUBLIC_KEY');
+  const envPriv = getCleanEnv('VAPID_PRIVATE_KEY');
+  const subject = getCleanEnv('VAPID_SUBJECT') || 'mailto:support@minishop.la';
+  if (envPub && envPriv) {
+    return { publicKey: envPub, privateKey: envPriv, subject };
+  }
+  return deriveDeterministicVapidKeys(ADMIN_SESSION_SECRET, subject);
+})();
+
+function getPushSubscriptionsMap(): Record<string, StoredPushDevice> {
+  if (!persistentDb.pushSubscriptions || typeof persistentDb.pushSubscriptions !== 'object') {
+    persistentDb.pushSubscriptions = {};
+  }
+  return persistentDb.pushSubscriptions;
+}
+
+async function dispatchWebPushToDevices(
+  devices: StoredPushDevice[],
+  payload: WebPushPayload
+): Promise<number> {
+  if (devices.length === 0) return 0;
+  const subMap = getPushSubscriptionsMap();
+  let delivered = 0;
+  let dirty = false;
+
+  await Promise.all(
+    devices.map(async (device) => {
+      const res = await sendWebPushNotification(
+        {
+          endpoint: device.endpoint,
+          keys: device.keys,
+        },
+        payload,
+        WEB_PUSH_VAPID_KEYS
+      );
+      if (res.ok) {
+        delivered += 1;
+      } else if (res.gone) {
+        delete subMap[device.endpoint];
+        dirty = true;
+      }
+    })
+  );
+
+  if (dirty) {
+    savePersistentDb();
+  }
+  return delivered;
+}
+
+async function sendPushToCustomerDevices(params: {
+  customerId?: string;
+  phone?: string;
+  title: string;
+  body: string;
+  url?: string;
+  tag?: string;
+  data?: Record<string, unknown>;
+}): Promise<number> {
+  const cleanCid = (params.customerId || '').trim();
+  const cleanPhoneDigits = (params.phone || '').replace(/\D+/g, '');
+  if (!cleanCid && !cleanPhoneDigits) return 0;
+
+  const allDevices = Object.values(getPushSubscriptionsMap());
+  const matched = allDevices.filter((dev) => {
+    if (dev.role !== 'customer') return false;
+    if (cleanCid && dev.customerId && dev.customerId === cleanCid) return true;
+    if (cleanPhoneDigits && dev.phone) {
+      const devDigits = dev.phone.replace(/\D+/g, '');
+      if (devDigits && (devDigits === cleanPhoneDigits || devDigits.endsWith(cleanPhoneDigits) || cleanPhoneDigits.endsWith(devDigits))) {
+        return true;
+      }
+    }
+    return false;
+  });
+
+  return dispatchWebPushToDevices(matched, {
+    title: params.title,
+    body: params.body,
+    url: params.url || '/',
+    tag: params.tag,
+    data: params.data,
+  });
+}
+
+async function sendPushToAdminDevices(params: {
+  title: string;
+  body: string;
+  url?: string;
+  tag?: string;
+  data?: Record<string, unknown>;
+}): Promise<number> {
+  const allDevices = Object.values(getPushSubscriptionsMap());
+  const adminDevices = allDevices.filter((dev) => dev.role === 'admin');
+  return dispatchWebPushToDevices(adminDevices, {
+    title: params.title,
+    body: params.body,
+    url: params.url || '/',
+    tag: params.tag,
+    data: params.data,
+  });
+}
 
 let claimedAdminRecord: ClaimedAdminRecord | null = null;
 const adminFailedAttempts = new Map<string, { count: number; resetAt: number }>();
@@ -8488,14 +8607,200 @@ export function createApiApp(): express.Express {
       );
     }
 
+    // 4. Direct Phone Web Push to subscribed Admin devices (zero email needed)
+    if (shouldNotifySuperAdmin) {
+      tasks.push(
+        sendPushToAdminDevices({
+          title: cleanSubject.slice(0, 120),
+          body: cleanMessage.slice(0, 220),
+          url: '/',
+          tag: `admin-${eventType || 'event'}-${targetEntityId}`,
+          data: {
+            eventType,
+            orderId: targetEntityId,
+            tab: targetTab,
+          },
+        }).then((count) => count > 0)
+      );
+    }
+
     const results = await Promise.all(tasks);
     const forwarded = results.some(Boolean);
     // Always return HTTP 200 so non-critical webhook issues never surface as red browser console errors
     res.json({
       ok: true,
       forwarded,
-      storeOwnersNotified: resolvedStoreOwners.map((s) => s.email),
+      storeOwnersNotified: isStoreChatEvent
+        ? []
+        : resolvedStoreOwners.map((s) => s.email),
     });
+  });
+
+  // ==================== DIRECT PHONE WEB PUSH NOTIFICATIONS ====================
+  app.get('/api/push/vapid-public-key', (_req, res) => {
+    res.json({
+      ok: true,
+      publicKey: WEB_PUSH_VAPID_KEYS.publicKey,
+    });
+  });
+
+  app.post('/api/push/subscribe', mutationFormLimiter, (req, res) => {
+    if (!verifyMutationOrigin(req)) {
+      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
+      return;
+    }
+    const body = (req.body || {}) as {
+      subscription?: {
+        endpoint?: unknown;
+        keys?: { p256dh?: unknown; auth?: unknown };
+      };
+      customerId?: unknown;
+      phone?: unknown;
+      role?: unknown;
+    };
+
+    const endpoint = sanitizeShortString(body.subscription?.endpoint, 1000);
+    const p256dh = sanitizeShortString(body.subscription?.keys?.p256dh, 200);
+    const authKey = sanitizeShortString(body.subscription?.keys?.auth, 100);
+
+    if (!endpoint.startsWith('https://') || !p256dh || !authKey) {
+      res.status(400).json({ error: 'ຂໍ້ມູນ Push Subscription ບໍ່ຖືກຕ້ອງ' });
+      return;
+    }
+
+    let role: 'customer' | 'admin' = 'customer';
+    if (body.role === 'admin') {
+      const adminSession = verifyAdminToken(extractAdminTokenFromReq(req));
+      if (adminSession && adminSession.role !== 'shop_owner') {
+        role = 'admin';
+      }
+    }
+
+    const customerId = sanitizeShortString(body.customerId, 80) || undefined;
+    const phone = sanitizeShortString(body.phone, 40) || undefined;
+    const userAgent = sanitizeShortString(req.headers['user-agent'], 180) || undefined;
+
+    const subMap = getPushSubscriptionsMap();
+    subMap[endpoint] = {
+      endpoint,
+      keys: { p256dh, auth: authKey },
+      customerId,
+      phone,
+      role,
+      userAgent,
+      updatedAt: Date.now(),
+    };
+
+    // Cap stored push devices to prevent unbounded growth
+    const entries = Object.entries(subMap);
+    if (entries.length > 5000) {
+      entries
+        .sort((a, b) => (a[1].updatedAt || 0) - (b[1].updatedAt || 0))
+        .slice(0, entries.length - 5000)
+        .forEach(([ep]) => {
+          delete subMap[ep];
+        });
+    }
+
+    savePersistentDb();
+    res.json({ ok: true, role });
+  });
+
+  app.post('/api/push/unsubscribe', mutationFormLimiter, (req, res) => {
+    if (!verifyMutationOrigin(req)) {
+      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
+      return;
+    }
+    const body = (req.body || {}) as { endpoint?: unknown };
+    const endpoint = sanitizeShortString(body.endpoint, 1000);
+    if (endpoint) {
+      const subMap = getPushSubscriptionsMap();
+      if (subMap[endpoint]) {
+        delete subMap[endpoint];
+        savePersistentDb();
+      }
+    }
+    res.json({ ok: true });
+  });
+
+  app.post('/api/push/test', mutationFormLimiter, async (req, res) => {
+    if (!verifyMutationOrigin(req)) {
+      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
+      return;
+    }
+    const body = (req.body || {}) as {
+      subscription?: {
+        endpoint?: unknown;
+        keys?: { p256dh?: unknown; auth?: unknown };
+      };
+      title?: unknown;
+      body?: unknown;
+    };
+    const endpoint = sanitizeShortString(body.subscription?.endpoint, 1000);
+    const p256dh = sanitizeShortString(body.subscription?.keys?.p256dh, 200);
+    const authKey = sanitizeShortString(body.subscription?.keys?.auth, 100);
+    if (!endpoint.startsWith('https://') || !p256dh || !authKey) {
+      res.status(400).json({ ok: false, delivered: false });
+      return;
+    }
+    const subscription: WebPushSubscriptionRecord = {
+      endpoint,
+      keys: { p256dh, auth: authKey },
+    };
+    const result = await sendWebPushNotification(
+      subscription,
+      {
+        title: sanitizeShortString(body.title, 120) || 'Mini Shop',
+        body:
+          sanitizeShortString(body.body, 240) ||
+          'ທົດສອບການແຈ້ງເຕືອນເທິງມືຖືສຳເລັດແລ້ວ!',
+        url: '/',
+        tag: 'minishop-test-push',
+      },
+      WEB_PUSH_VAPID_KEYS
+    );
+    res.json({ ok: true, delivered: result.ok, status: result.status });
+  });
+
+  app.post('/api/push/send-customer', mutationFormLimiter, async (req, res) => {
+    if (!verifyMutationOrigin(req)) {
+      res.status(403).json({ error: 'ຄຳຂໍບໍ່ຖືກຕ້ອງ' });
+      return;
+    }
+    const adminSession = verifyAdminToken(extractAdminTokenFromReq(req));
+    if (!adminSession) {
+      res.status(401).json({ error: 'ກະລຸນາເຂົ້າສູ່ລະບົບແອັດມິນກ່ອນ' });
+      return;
+    }
+    const body = (req.body || {}) as {
+      customerId?: unknown;
+      phone?: unknown;
+      title?: unknown;
+      body?: unknown;
+      url?: unknown;
+      tag?: unknown;
+    };
+    const customerId = sanitizeShortString(body.customerId, 80) || undefined;
+    const phone = sanitizeShortString(body.phone, 40) || undefined;
+    const title = sanitizeShortString(body.title, 140);
+    const messageBody = sanitizeShortString(body.body, 320);
+    const url = sanitizeShortString(body.url, 300) || '/';
+    const tag = sanitizeShortString(body.tag, 80) || undefined;
+
+    if (!title || !messageBody || (!customerId && !phone)) {
+      res.json({ ok: true, delivered: 0 });
+      return;
+    }
+
+    const delivered = await sendPushToCustomerDevices({
+      customerId,
+      phone,
+      title,
+      body: messageBody,
+      url,
+      tag,
+    });
+    res.json({ ok: true, delivered });
   });
 
   // Auto Error Logger: receive frontend runtime / boundary / API-retry error reports safely

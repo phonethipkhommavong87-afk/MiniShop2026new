@@ -1,4 +1,4 @@
-const CACHE_NAME = 'minishop-pwa-v3';
+const CACHE_NAME = 'minishop-pwa-v4';
 const APP_SHELL_URLS = [
   '/',
   '/manifest.json',
@@ -78,4 +78,84 @@ self.addEventListener('fetch', (event) => {
       })
     );
   }
+});
+
+// ==================== WEB PUSH NOTIFICATIONS ====================
+self.addEventListener('push', (event) => {
+  let payload = {
+    title: 'Mini Shop',
+    body: 'ທ່ານມີການແຈ້ງເຕືອນໃໝ່',
+    url: '/',
+    tag: 'minishop-notification',
+    icon: '/icons/icon-192x192.png',
+    badge: '/icons/icon-192x192.png',
+    data: {},
+  };
+
+  try {
+    if (event.data) {
+      const parsed = event.data.json();
+      if (parsed && typeof parsed === 'object') {
+        payload = {
+          ...payload,
+          ...parsed,
+        };
+      }
+    }
+  } catch {
+    try {
+      const text = event.data ? event.data.text() : '';
+      if (text) payload.body = text;
+    } catch {
+      // use default payload
+    }
+  }
+
+  const options = {
+    body: payload.body,
+    icon: payload.icon || '/icons/icon-192x192.png',
+    badge: payload.badge || '/icons/icon-192x192.png',
+    tag: payload.tag || `minishop-${Date.now()}`,
+    renotify: true,
+    requireInteraction: false,
+    vibrate: [180, 80, 180],
+    data: {
+      url: payload.url || '/',
+      ...(payload.data || {}),
+    },
+  };
+
+  event.waitUntil(
+    self.registration.showNotification(payload.title || 'Mini Shop', options)
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const targetUrl =
+    (event.notification &&
+      event.notification.data &&
+      event.notification.data.url) ||
+    '/';
+
+  event.waitUntil(
+    self.clients
+      .matchAll({ type: 'window', includeUncontrolled: true })
+      .then((clientList) => {
+        for (const client of clientList) {
+          if ('focus' in client) {
+            client.postMessage({
+              type: 'MINISHOP_PUSH_CLICK',
+              url: targetUrl,
+              data: event.notification.data || {},
+            });
+            return client.focus();
+          }
+        }
+        if (self.clients.openWindow) {
+          return self.clients.openWindow(targetUrl);
+        }
+        return undefined;
+      })
+  );
 });

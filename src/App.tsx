@@ -232,6 +232,12 @@ import {
   deleteRealReviewByAdmin,
   syncRealShopMetricsSnapshot,
 } from './utils/realShopMetrics';
+import { PushNotificationPrompt } from './components/PushNotificationPrompt';
+import {
+  pushToCustomerPhone,
+  showLocalDeviceNotification,
+  syncExistingPushSubscription,
+} from './services/webPushService';
 import {
   AdminOrderStageOptions,
   isOrderStageTransitionValid,
@@ -2903,6 +2909,14 @@ export default function App() {
 
       if (!params.silent) {
         playIphoneNotificationSound();
+        if (typeof document !== 'undefined' && document.hidden) {
+          void showLocalDeviceNotification({
+            title: params.title.lo || params.title.th || params.title.en,
+            body: params.body.lo || params.body.th || params.body.en,
+            url: '/',
+            tag: params.groupKey,
+          });
+        }
         if (activeViewRef.current !== 'notifications') {
           setBannerNotification(nextEntry);
         }
@@ -3491,6 +3505,14 @@ export default function App() {
         void adminUpdateCustomerOnServer(updatedOrder.customerId, {
           notification: approveNotif,
         }).catch(() => {});
+        void pushToCustomerPhone({
+          customerId: updatedOrder.customerId,
+          phone: matchedCustomerForNotif?.phone || updatedOrder.customerPhone,
+          title: approveNotif.title.lo,
+          body: approveNotif.body.lo,
+          url: '/',
+          tag: `order-paid-${orderId}`,
+        });
         if (firebaseUserRef.current) {
           void pushNotificationToCustomerCloud(
             matchedCustomerForNotif?.firebaseUid,
@@ -3656,6 +3678,14 @@ export default function App() {
         void adminUpdateCustomerOnServer(updatedOrder.customerId, {
           notification: rejectNotif,
         }).catch(() => {});
+        void pushToCustomerPhone({
+          customerId: updatedOrder.customerId,
+          phone: matchedCustomerForNotif?.phone || updatedOrder.customerPhone,
+          title: rejectNotif.title.lo,
+          body: rejectNotif.body.lo,
+          url: '/',
+          tag: `order-rejected-${orderId}`,
+        });
         if (firebaseUserRef.current) {
           void pushNotificationToCustomerCloud(
             matchedCustomerForNotif?.firebaseUid,
@@ -4156,6 +4186,18 @@ export default function App() {
         unreadCount: 1,
         target: { kind: 'cart_tab', tab: meta.tab, orderId },
       };
+
+      const matchedCustomerForPush = registeredCustomersRef.current.find(
+        (c) => c.customerId === updatedOrder.customerId
+      );
+      void pushToCustomerPhone({
+        customerId: updatedOrder.customerId,
+        phone: matchedCustomerForPush?.phone || updatedOrder.customerPhone,
+        title: meta.title.lo,
+        body: meta.body.lo,
+        url: '/',
+        tag: `order-stage-${orderId}-${stage}`,
+      });
 
       if (isAppAdminUser(firebaseUserRef.current)) {
         saveOrderToCloud(firebaseUserRef.current!.uid, updatedOrder)
@@ -7759,6 +7801,35 @@ export default function App() {
       getEffectiveSessionRole(adminSession) !== 'shop_owner'
   );
 
+  // Silently keep already-granted phone push subscriptions synced with server across logins & cold starts
+  useEffect(() => {
+    if (!currentCustomer?.customerId && !isPlatformAdmin) return;
+    void syncExistingPushSubscription({
+      customerId: currentCustomer?.customerId,
+      phone: currentCustomer?.phone,
+      role: isPlatformAdmin ? 'admin' : 'customer',
+    });
+  }, [currentCustomer?.customerId, currentCustomer?.phone, isPlatformAdmin]);
+
+  // Handle tapping a phone push notification to jump cleanly into notifications/admin view
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+    const onSwMessage = (event: MessageEvent) => {
+      if (event.data && event.data.type === 'MINISHOP_PUSH_CLICK') {
+        const pushData = event.data.data || {};
+        if (pushData.tab && isPlatformAdmin) {
+          setActiveView('admin');
+        } else {
+          setActiveView('notifications');
+        }
+      }
+    };
+    navigator.serviceWorker.addEventListener('message', onSwMessage);
+    return () => {
+      navigator.serviceWorker.removeEventListener('message', onSwMessage);
+    };
+  }, [isPlatformAdmin]);
+
   // Keep realShopMetrics snapshot synchronized with live orders & products so zero mockup data ever renders
   syncRealShopMetricsSnapshot(orders, products);
 
@@ -9248,6 +9319,9 @@ export default function App() {
           <SettingsView
             language={language}
             themeMode={themeMode}
+            customerId={currentCustomer?.customerId}
+            customerPhone={currentCustomer?.phone}
+            pushRole={isPlatformAdmin ? 'admin' : 'customer'}
             onConfirmThemeMode={handleConfirmThemeMode}
             onOpenLanguageCurrency={() => navigateTo('language')}
             onSwitchAccount={handleSwitchAccount}
@@ -9929,6 +10003,16 @@ export default function App() {
               navigateTo('profile');
             }
           }}
+        />
+      )}
+
+      {currentCustomer && !hasOpenOverlay && (
+        <PushNotificationPrompt
+          language={language}
+          customerId={currentCustomer.customerId}
+          phone={currentCustomer.phone}
+          role={isPlatformAdmin ? 'admin' : 'customer'}
+          onEnabled={(msg) => showToast(msg)}
         />
       )}
 

@@ -1,24 +1,41 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Bell,
+  BellOff,
+  BellRing,
   Check,
   ChevronRight,
   Globe,
   LogOut,
   Moon,
   RefreshCw,
+  Send,
   Settings,
+  Share,
   Sun,
 } from 'lucide-react';
 import { AppLanguage } from '../types/shop';
 import { LANGUAGE_OPTIONS } from '../i18n/translations';
 import { useCurrency } from '../context/CurrencyContext';
 import { PageNavBar } from './PageNavBar';
+import {
+  getWebPushPermissionStatus,
+  hasActiveDevicePushSubscription,
+  isIosBrowserNeedsHomeScreen,
+  isWebPushSupported,
+  sendTestPushToCurrentDevice,
+  subscribeCurrentDeviceToWebPush,
+  unsubscribeCurrentDeviceFromWebPush,
+} from '../services/webPushService';
 
 export type AppThemeMode = 'light' | 'dark';
 
 interface SettingsViewProps {
   language: AppLanguage;
   themeMode: AppThemeMode;
+  customerId?: string;
+  customerPhone?: string;
+  pushRole?: 'customer' | 'admin';
   onConfirmThemeMode: (mode: AppThemeMode) => void;
   onOpenLanguageCurrency: () => void;
   onSwitchAccount: () => void;
@@ -363,6 +380,9 @@ const InteractiveThemeToggleSwitch: React.FC<
 export const SettingsView: React.FC<SettingsViewProps> = ({
   language,
   themeMode,
+  customerId,
+  customerPhone,
+  pushRole = 'customer',
   onConfirmThemeMode,
   onOpenLanguageCurrency,
   onSwitchAccount,
@@ -372,6 +392,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 }) => {
   const { currency, currencyOption } = useCurrency();
   const [savedNotice, setSavedNotice] = useState(false);
+  const [pushEnabled, setPushEnabled] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushStatusMsg, setPushStatusMsg] = useState<string | null>(null);
+  const [iosNeedsInstall] = useState(() => isIosBrowserNeedsHomeScreen());
+  const [pushSupported] = useState(() => isWebPushSupported());
+
+  useEffect(() => {
+    void hasActiveDevicePushSubscription().then((active) => {
+      setPushEnabled(active);
+    });
+  }, []);
 
   const s = SETTINGS_I18N[language] || SETTINGS_I18N.lo;
   const currentLang = LANGUAGE_OPTIONS.find((l) => l.code === language);
@@ -380,6 +411,73 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     onConfirmThemeMode(nextMode);
     setSavedNotice(true);
     window.setTimeout(() => setSavedNotice(false), 2400);
+  };
+
+  const handleTogglePhonePush = async () => {
+    setPushBusy(true);
+    setPushStatusMsg(null);
+    if (pushEnabled) {
+      await unsubscribeCurrentDeviceFromWebPush();
+      setPushEnabled(false);
+      setPushStatusMsg(
+        language === 'th'
+          ? 'ปิดการแจ้งเตือนบนมือถือแล้ว'
+          : language === 'en'
+          ? 'Phone notifications disabled'
+          : 'ປິດການແຈ້ງເຕືອນເທິງມືຖືແລ້ວ'
+      );
+      setPushBusy(false);
+      return;
+    }
+
+    const res = await subscribeCurrentDeviceToWebPush({
+      customerId,
+      phone: customerPhone,
+      role: pushRole,
+    });
+    setPushBusy(false);
+    if (res.ok) {
+      setPushEnabled(true);
+      setPushStatusMsg(
+        language === 'th'
+          ? 'เปิดแจ้งเตือนบนมือถือสำเร็จ! กำลังส่งแจ้งเตือนทดสอบ...'
+          : language === 'en'
+          ? 'Phone notifications enabled! Sending test alert...'
+          : 'ເປີດແຈ້ງເຕືອນເທິງມືຖືສຳເລັດ! ກຳລັງສົ່ງແຈ້ງເຕືອນທົດສອບ...'
+      );
+      void sendTestPushToCurrentDevice(language);
+    } else if (res.permission === 'denied') {
+      setPushStatusMsg(
+        language === 'th'
+          ? 'เบราว์เซอร์บล็อกการแจ้งเตือน กรุณาอนุญาตในการตั้งค่าเบราว์เซอร์/มือถือ'
+          : language === 'en'
+          ? 'Notifications are blocked. Please allow them in your browser settings.'
+          : 'ບຣາວເຊີບລັອກການແຈ້ງເຕືອນ ກະລຸນາເປີດອະນຸຍາດໃນການຕັ້ງຄ່າບຣາວເຊີ/ມືຖື'
+      );
+    } else {
+      setPushStatusMsg(
+        language === 'th'
+          ? 'ไม่สามารถเปิดแจ้งเตือนได้ในเบราว์เซอร์นี้'
+          : 'ບໍ່ສາມາດເປີດການແຈ້ງເຕືອນໄດ້ໃນບຣາວເຊີນີ້'
+      );
+    }
+  };
+
+  const handleTestPush = async () => {
+    setPushBusy(true);
+    const ok = await sendTestPushToCurrentDevice(language);
+    setPushBusy(false);
+    setPushStatusMsg(
+      ok
+        ? language === 'th'
+          ? 'ส่งแจ้งเตือนทดสอบไปที่มือถือของคุณแล้ว!'
+          : language === 'en'
+          ? 'Test notification sent to your phone!'
+          : 'ສົ່ງແຈ້ງເຕືອນທົດສອບໄປທີ່ມືຖືຂອງທ່ານແລ້ວ!'
+        : language === 'th'
+        ? 'ยังส่งไม่ได้ กรุณาลองกดเปิดแจ้งเตือนใหม่อีกครั้ง'
+        : 'ຍັງສົ່ງບໍ່ໄດ້ ກະລຸນາລອງກົດເປີດແຈ້ງເຕືອນໃໝ່ອີກຄັ້ງ'
+    );
   };
 
   return (
@@ -455,6 +553,163 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </span>
           )}
         </div>
+      </div>
+
+      {/* 1B. Direct Phone Push Notifications (No Email Required) */}
+      <div className="glass-panel rounded-3xl p-5 sm:p-6 space-y-3.5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex items-start gap-3 min-w-0">
+            <div
+              className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                pushEnabled
+                  ? 'bg-emerald-50 border border-emerald-200 text-emerald-600'
+                  : 'bg-sky-50 border border-sky-200 text-sky-600'
+              }`}
+            >
+              {pushEnabled ? (
+                <BellRing className="w-5 h-5" />
+              ) : (
+                <Bell className="w-5 h-5" />
+              )}
+            </div>
+            <div className="min-w-0">
+              <h2 className="font-display text-sm sm:text-base font-extrabold text-[#0A2540]">
+                {language === 'th'
+                  ? 'การแจ้งเตือนบนมือถือโดยตรง (Push Notification)'
+                  : language === 'en'
+                  ? 'Direct Phone Push Notifications'
+                  : 'ການແຈ້ງເຕືອນເທິງມືຖືໂດຍກົງ (Push Notification)'}
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
+                {language === 'th'
+                  ? 'เด้งแจ้งเตือนสถานะออเดอร์ เงินคืน และข้อความแชตขึ้นหน้าจอมือถือทันที แม้ปิดเว็บไปแล้ว โดยไม่ต้องผ่านอีเมล'
+                  : language === 'en'
+                  ? 'Receive order status, refunds, and chat alerts directly on your phone screen without email.'
+                  : 'ເດັ້ງແຈ້ງເຕືອນສະຖານະອໍເດີ້, ເງິນຄືນ ແລະ ຂໍ້ຄວາມແຊັດຂຶ້ນໜ້າຈໍມືຖືທັນທີ ເຖິງປິດເວັບໄປແລ້ວ ໂດຍບໍ່ຕ້ອງຜ່ານອີເມວ'}
+              </p>
+            </div>
+          </div>
+
+          <span
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border shrink-0 ${
+              pushEnabled
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                : 'bg-slate-100 border-slate-200 text-slate-600'
+            }`}
+          >
+            <span
+              className={`w-2 h-2 rounded-full ${
+                pushEnabled ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'
+              }`}
+            />
+            <span>
+              {pushEnabled
+                ? language === 'th'
+                  ? 'เปิดใช้งานอยู่'
+                  : language === 'en'
+                  ? 'Active'
+                  : 'ເປີດໃຊ້ງານຢູ່'
+                : language === 'th'
+                ? 'ปิดอยู่'
+                : language === 'en'
+                ? 'Off'
+                : 'ປິດຢູ່'}
+            </span>
+          </span>
+        </div>
+
+        {iosNeedsInstall ? (
+          <div className="rounded-2xl bg-sky-50 border border-sky-200 p-3.5 text-xs text-sky-900 space-y-1">
+            <p className="font-bold">
+              {language === 'th'
+                ? 'วิธีเปิดแจ้งเตือนสำหรับ iPhone / iPad:'
+                : 'ວິທີເປີດແຈ້ງເຕືອນສຳລັບ iPhone / iPad:'}
+            </p>
+            <p className="flex flex-wrap items-center gap-1 text-slate-700">
+              <span>
+                {language === 'th' ? '1. แตะปุ่ม แชร์' : '1. ແຕະປຸ່ມ ແຊຣ໌'}
+              </span>
+              <Share className="w-3.5 h-3.5 text-sky-600 inline" />
+              <span>
+                {language === 'th'
+                  ? 'ด้านล่างจอ Safari → 2. เลือก "เพิ่มไปยังหน้าจอโฮม" → 3. เปิดแอป Mini Shop จากหน้าจอโฮมแล้วกดเปิดแจ้งเตือนที่นี่'
+                  : 'ດ້ານລຸ່ມຈໍ Safari → 2. ເລືອກ "ເພີ່ມໃສ່ໜ້າຈໍຫຼັກ (Add to Home Screen)" → 3. ເປີດແອັບ Mini Shop ຈາກໜ້າຈໍຫຼັກ ແລ້ວກົດເປີດແຈ້ງເຕືອນຢູ່ບ່ອນນີ້'}
+              </span>
+            </p>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center gap-2.5 pt-1">
+            <button
+              type="button"
+              disabled={pushBusy || !pushSupported}
+              onClick={handleTogglePhonePush}
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-extrabold transition-all cursor-pointer disabled:opacity-50 ${
+                pushEnabled
+                  ? 'bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-700 border border-slate-200 hover:border-rose-200'
+                  : 'btn-3d-blue text-white'
+              }`}
+            >
+              {pushEnabled ? (
+                <>
+                  <BellOff className="w-3.5 h-3.5" />
+                  <span>
+                    {language === 'th'
+                      ? 'ปิดการแจ้งเตือน'
+                      : language === 'en'
+                      ? 'Disable Notifications'
+                      : 'ປິດການແຈ້ງເຕືອນ'}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <BellRing className="w-3.5 h-3.5" />
+                  <span>
+                    {pushBusy
+                      ? language === 'th'
+                        ? 'กำลังเปิด...'
+                        : 'ກຳລັງເປີດ...'
+                      : language === 'th'
+                      ? 'เปิดแจ้งเตือนบนมือถือ'
+                      : language === 'en'
+                      ? 'Enable Phone Notifications'
+                      : 'ເປີດແຈ້ງເຕືອນເທິງມືຖື'}
+                  </span>
+                </>
+              )}
+            </button>
+
+            {pushEnabled && (
+              <button
+                type="button"
+                disabled={pushBusy}
+                onClick={handleTestPush}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+              >
+                <Send className="w-3.5 h-3.5" />
+                <span>
+                  {language === 'th'
+                    ? 'ทดสอบส่งแจ้งเตือน'
+                    : language === 'en'
+                    ? 'Send Test Alert'
+                    : 'ທົດສອບສົ່ງແຈ້ງເຕືອນ'}
+                </span>
+              </button>
+            )}
+          </div>
+        )}
+
+        {pushStatusMsg && (
+          <p className="text-xs font-semibold text-sky-700">{pushStatusMsg}</p>
+        )}
+        {!pushSupported && !iosNeedsInstall && (
+          <p className="text-[11px] text-amber-700">
+            {getWebPushPermissionStatus() === 'unsupported'
+              ? language === 'th'
+                ? 'เบราว์เซอร์นี้ยังไม่รองรับ Web Push กรุณาเปิดผ่าน Chrome หรือ Safari'
+                : 'ບຣາວເຊີນີ້ຍັງບໍ່ຮອງຮັບ Web Push ກະລຸນາເປີດຜ່ານ Chrome ຫຼື Safari'
+              : ''}
+          </p>
+        )}
       </div>
 
       {/* 2. Language & Currency, Switch Account, Logout */}

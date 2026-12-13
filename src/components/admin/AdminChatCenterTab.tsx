@@ -29,6 +29,7 @@ import { auth } from '../../services/firebaseAuth';
 import { isAppAdminUser } from '../../services/firebaseDb';
 import { ImageLightboxModal, LightboxImageItem } from '../ImageLightboxModal';
 import { ChatSpeechBubble, GradientSendIcon } from '../ChatAndPayIcons';
+import { pushToCustomerPhone } from '../../services/webPushService';
 
 interface AdminChatCenterTabProps {
   language: AppLanguage;
@@ -193,6 +194,14 @@ export const AdminChatCenterTab: React.FC<AdminChatCenterTabProps> = ({
       { unreadByAdmin: 0 }
     );
     setSessions(readSupportSessions());
+    void pushToCustomerPhone({
+      customerId: activeSession.customerId,
+      phone: activeSession.customerPhone,
+      title: `💬 ${isStore ? activeSession.storeName || 'ຮ້ານຄ້າ' : 'ແອັດມິນ Mini Shop'}`,
+      body: trimmed.slice(0, 180),
+      url: '/',
+      tag: `chat-${activeSession.sessionId}`,
+    });
   };
 
   const handleAttachAdminFile = async (
@@ -231,6 +240,17 @@ export const AdminChatCenterTab: React.FC<AdminChatCenterTabProps> = ({
         { unreadByAdmin: 0 }
       );
       setSessions(readSupportSessions());
+      void pushToCustomerPhone({
+        customerId: activeSession.customerId,
+        phone: activeSession.customerPhone,
+        title: `💬 ${isStore ? activeSession.storeName || 'ຮ້ານຄ້າ' : 'ແອັດມິນ Mini Shop'}`,
+        body:
+          prepared.attachmentType === 'image'
+            ? `ສົ່ງຮູບພາບໃຫ້ທ່ານ: ${prepared.attachmentName}`
+            : `ສົ່ງໄຟລ໌ແນບໃຫ້ທ່ານ: ${prepared.attachmentName}`,
+        url: '/',
+        tag: `chat-${activeSession.sessionId}`,
+      });
     } catch (err) {
       setUploadError(
         err instanceof Error ? err.message : 'ບໍ່ສາມາດແນບໄຟລ໌ໄດ້'
