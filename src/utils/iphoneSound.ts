@@ -1,9 +1,14 @@
-// Authentic iPhone-style Notification Chime (iOS Tri-tone / Note inspired)
-// Synthesized via Web Audio API so it works reliably offline with zero external audio assets.
+// Custom Mini Shop Notification Sound (/assets/sounds/notification_tritone.mp3)
+// Plays the exact TikTok iPhone Tri-tone audio file across all in-app notifications & status updates,
+// with preloaded AudioBuffer (instant iOS/Android playback) + HTMLAudioElement fallback.
 
 const SOUND_PREF_KEY = 'minishop_iphone_notif_sound_v1';
+export const NOTIFICATION_SOUND_URL = '/assets/sounds/notification_tritone.mp3';
 
 let sharedAudioCtx: AudioContext | null = null;
+let decodedAudioBuffer: AudioBuffer | null = null;
+let audioFetchPromise: Promise<AudioBuffer | null> | null = null;
+let fallbackAudioEl: HTMLAudioElement | null = null;
 let hasUserGestureUnlocked = false;
 
 function canStartAudioContext(): boolean {
@@ -34,6 +39,68 @@ function getAudioContext(allowCreate = true): AudioContext | null {
   return sharedAudioCtx;
 }
 
+function ensureFallbackAudioElement(): HTMLAudioElement | null {
+  if (typeof window === 'undefined' || typeof Audio === 'undefined') return null;
+  if (!fallbackAudioEl) {
+    const el = new Audio(NOTIFICATION_SOUND_URL);
+    el.preload = 'auto';
+    el.volume = 0.95;
+    fallbackAudioEl = el;
+  }
+  return fallbackAudioEl;
+}
+
+async function preloadDecodedAudioBuffer(
+  ctx: AudioContext
+): Promise<AudioBuffer | null> {
+  if (decodedAudioBuffer) return decodedAudioBuffer;
+  if (!audioFetchPromise) {
+    audioFetchPromise = fetch(NOTIFICATION_SOUND_URL)
+      .then((res) => {
+        if (!res.ok) throw new Error('Audio fetch failed');
+        return res.arrayBuffer();
+      })
+      .then((arrayBuf) => ctx.decodeAudioData(arrayBuf.slice(0)))
+      .then((buffer) => {
+        decodedAudioBuffer = buffer;
+        return buffer;
+      })
+      .catch(() => {
+        audioFetchPromise = null;
+        return null;
+      });
+  }
+  return audioFetchPromise;
+}
+
+function playDecodedBuffer(ctx: AudioContext, buffer: AudioBuffer): void {
+  const source = ctx.createBufferSource();
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(0.95, ctx.currentTime);
+  source.buffer = buffer;
+  source.connect(gain);
+  gain.connect(ctx.destination);
+  source.start(0);
+}
+
+function playFallbackHtmlAudio(): boolean {
+  try {
+    const base = ensureFallbackAudioElement();
+    if (!base) return false;
+    // Clone or reset currentTime so rapid back-to-back notifications both ring cleanly
+    const player = base.paused ? base : (base.cloneNode(true) as HTMLAudioElement);
+    player.currentTime = 0;
+    player.volume = 0.95;
+    const p = player.play();
+    if (p && typeof p.catch === 'function') {
+      p.catch(() => {});
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function isNotificationSoundEnabled(): boolean {
   try {
     const raw = localStorage.getItem(SOUND_PREF_KEY);
@@ -56,16 +123,21 @@ export function unlockNotificationAudio(): void {
   hasUserGestureUnlocked = true;
   try {
     const ctx = getAudioContext(true);
-    if (ctx && ctx.state === 'suspended') {
-      ctx.resume().catch(() => {});
+    if (ctx) {
+      if (ctx.state === 'suspended') {
+        ctx.resume().catch(() => {});
+      }
+      void preloadDecodedAudioBuffer(ctx);
     }
+    ensureFallbackAudioElement();
   } catch {
     // ignore audio unlock errors
   }
 }
 
 /**
- * Plays the custom two-note crystal notification chime (2400 Hz -> 3200 Hz with 2x overtone).
+ * Plays the custom notification sound (/assets/sounds/notification_tritone.mp3)
+ * for all order updates, status changes, chat alerts, and in-app notifications.
  */
 export function playIphoneNotificationSound(force = false): void {
   if (!force && !isNotificationSoundEnabled()) return;
@@ -74,55 +146,31 @@ export function playIphoneNotificationSound(force = false): void {
     if (force) {
       hasUserGestureUnlocked = true;
     }
-    const ctx = getAudioContext(true);
-    if (!ctx) return;
 
-    if (ctx.state === 'suspended') {
-      ctx.resume().catch(() => {});
+    const ctx = getAudioContext(true);
+    if (ctx) {
+      if (ctx.state === 'suspended') {
+        ctx.resume().catch(() => {});
+      }
+      if (decodedAudioBuffer) {
+        playDecodedBuffer(ctx, decodedAudioBuffer);
+        return;
+      }
+      // Play via HTMLAudioElement immediately while decoding AudioBuffer in parallel for next time
+      void preloadDecodedAudioBuffer(ctx);
+      if (playFallbackHtmlAudio()) {
+        return;
+      }
+      // If HTMLAudioElement couldn't start yet, play as soon as AudioBuffer decodes
+      void preloadDecodedAudioBuffer(ctx).then((buf) => {
+        if (buf) {
+          playDecodedBuffer(ctx, buf);
+        }
+      });
+      return;
     }
 
-    const playChimeNote = (
-      frequency: number,
-      startTime: number,
-      duration: number,
-      volume: number
-    ) => {
-      const oscMain = ctx.createOscillator();
-      const oscOver = ctx.createOscillator();
-      const gainMain = ctx.createGain();
-      const gainOver = ctx.createGain();
-
-      oscMain.type = 'sine';
-      oscMain.frequency.setValueAtTime(frequency, startTime);
-
-      oscOver.type = 'sine';
-      oscOver.frequency.setValueAtTime(frequency * 2, startTime);
-
-      gainMain.gain.setValueAtTime(0.001, startTime);
-      gainMain.gain.exponentialRampToValueAtTime(volume, startTime + 0.01);
-      gainMain.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
-
-      gainOver.gain.setValueAtTime(0.001, startTime);
-      gainOver.gain.exponentialRampToValueAtTime(volume * 0.6, startTime + 0.008);
-      gainOver.gain.exponentialRampToValueAtTime(
-        0.001,
-        startTime + duration * 0.4
-      );
-
-      oscMain.connect(gainMain);
-      oscOver.connect(gainOver);
-      gainMain.connect(ctx.destination);
-      gainOver.connect(ctx.destination);
-
-      oscMain.start(startTime);
-      oscOver.start(startTime);
-      oscMain.stop(startTime + duration);
-      oscOver.stop(startTime + duration);
-    };
-
-    const now = ctx.currentTime;
-    playChimeNote(2400.0, now, 0.16, 0.35);
-    playChimeNote(3200.0, now + 0.25, 0.35, 0.4);
+    playFallbackHtmlAudio();
   } catch {
     // Ignore playback errors when autoplay policy blocks before interaction
   }

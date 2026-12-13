@@ -27,6 +27,7 @@ import {
   subscribeCurrentDeviceToWebPush,
   unsubscribeCurrentDeviceFromWebPush,
 } from '../services/webPushService';
+import { playIphoneNotificationSound } from '../utils/iphoneSound';
 
 export type AppThemeMode = 'light' | 'dark';
 
@@ -465,6 +466,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const handleTestPush = async () => {
     setPushBusy(true);
+    playIphoneNotificationSound(true);
     const ok = await sendTestPushToCurrentDevice(language);
     setPushBusy(false);
     setPushStatusMsg(

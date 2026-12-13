@@ -7811,10 +7811,14 @@ export default function App() {
     });
   }, [currentCustomer?.customerId, currentCustomer?.phone, isPlatformAdmin]);
 
-  // Handle tapping a phone push notification to jump cleanly into notifications/admin view
+  // Handle tapping or receiving a phone push notification
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
     const onSwMessage = (event: MessageEvent) => {
+      if (event.data && event.data.type === 'MINISHOP_PUSH_RECEIVED') {
+        playIphoneNotificationSound();
+        return;
+      }
       if (event.data && event.data.type === 'MINISHOP_PUSH_CLICK') {
         const pushData = event.data.data || {};
         if (pushData.tab && isPlatformAdmin) {

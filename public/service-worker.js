@@ -1,9 +1,10 @@
-const CACHE_NAME = 'minishop-pwa-v4';
+const CACHE_NAME = 'minishop-pwa-v5';
 const APP_SHELL_URLS = [
   '/',
   '/manifest.json',
   '/icons/icon-192x192.png',
   '/icons/icon-512x512.png',
+  '/assets/sounds/notification_tritone.mp3',
 ];
 
 self.addEventListener('install', (event) => {
@@ -115,6 +116,7 @@ self.addEventListener('push', (event) => {
     body: payload.body,
     icon: payload.icon || '/icons/icon-192x192.png',
     badge: payload.badge || '/icons/icon-192x192.png',
+    sound: '/assets/sounds/notification_tritone.mp3',
     tag: payload.tag || `minishop-${Date.now()}`,
     renotify: true,
     requireInteraction: false,
@@ -126,7 +128,20 @@ self.addEventListener('push', (event) => {
   };
 
   event.waitUntil(
-    self.registration.showNotification(payload.title || 'Mini Shop', options)
+    Promise.all([
+      self.registration.showNotification(payload.title || 'Mini Shop', options),
+      self.clients
+        .matchAll({ type: 'window', includeUncontrolled: true })
+        .then((clientList) => {
+          for (const client of clientList) {
+            client.postMessage({
+              type: 'MINISHOP_PUSH_RECEIVED',
+              payload,
+            });
+          }
+        })
+        .catch(() => undefined),
+    ])
   );
 });
 
