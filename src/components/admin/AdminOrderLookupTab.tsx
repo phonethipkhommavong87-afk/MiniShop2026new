@@ -50,6 +50,7 @@ import {
   AdminOrderStageOptions,
   isOrderStageOptionSelectable,
 } from '../../utils/orderStageRules';
+import { pushToCustomerPhone } from '../../services/webPushService';
 
 interface AdminOrderLookupTabProps {
   language: AppLanguage;
@@ -77,6 +78,7 @@ interface AdminOrderLookupTabProps {
     note?: string
   ) => void;
   onConfirmBankPaymentReceived: (orderId: string) => void;
+  onRejectBankPayment?: (orderId: string) => void;
   onMarkOrderOutOfStockRefund?: (orderId: string) => void;
   onUploadShippingBill?: (orderId: string, billImageUrl: string) => void;
   isShopOwnerView?: boolean;
@@ -98,6 +100,7 @@ export const AdminOrderLookupTab: React.FC<AdminOrderLookupTabProps> = ({
   onAdminUpdateOrderStage,
   onAdminSetOrderOutcome,
   onConfirmBankPaymentReceived,
+  onRejectBankPayment,
   onMarkOrderOutOfStockRefund,
   onUploadShippingBill,
   isShopOwnerView = false,
@@ -338,6 +341,14 @@ export const AdminOrderLookupTab: React.FC<AdminOrderLookupTabProps> = ({
     const updated = appendStoreChatMessage(nextMsg);
     setChatMessages(updated);
     setAdminReplyText('');
+    void pushToCustomerPhone({
+      customerId: activeChatOrder.customerId,
+      phone: activeChatOrder.customerPhone,
+      title: `💬 ${primaryStore}`,
+      body: trimmed.slice(0, 180),
+      url: '/',
+      tag: `order-chat-${activeChatOrder.orderId}-${nextMsg.timestamp}`,
+    });
   };
 
   const renderStageText = (stage: OrderFulfillmentStage) => {
@@ -576,14 +587,26 @@ export const AdminOrderLookupTab: React.FC<AdminOrderLookupTabProps> = ({
                             <span>ລາຍລະອຽດ</span>
                           </button>
                           {stage === 'pending_payment' && (
-                            <button
-                              type="button"
-                              onClick={() => onConfirmBankPaymentReceived(order.orderId)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg cursor-pointer"
-                            >
-                              <CheckCircle2 className="w-3 h-3" />
-                              <span>ຢືນຢັນຍອດ</span>
-                            </button>
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => onConfirmBankPaymentReceived(order.orderId)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg cursor-pointer"
+                              >
+                                <CheckCircle2 className="w-3 h-3" />
+                                <span>ອະນຸມັດ</span>
+                              </button>
+                              {onRejectBankPayment && (
+                                <button
+                                  type="button"
+                                  onClick={() => onRejectBankPayment(order.orderId)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-rose-700 bg-rose-50 hover:bg-rose-600 hover:text-white border border-rose-200 rounded-lg cursor-pointer transition-colors"
+                                >
+                                  <XCircle className="w-3 h-3" />
+                                  <span>ປະຕິເສດ</span>
+                                </button>
+                              )}
+                            </>
                           )}
                         </div>
                       </td>
@@ -850,14 +873,26 @@ export const AdminOrderLookupTab: React.FC<AdminOrderLookupTabProps> = ({
                     </button>
 
                     {stage === 'pending_payment' && (
-                      <button
-                        type="button"
-                        onClick={() => onConfirmBankPaymentReceived(order.orderId)}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl cursor-pointer ml-auto"
-                      >
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        <span>ຢືນຢັນໄດ້ຮັບເງິນແລ້ວ</span>
-                      </button>
+                      <div className="flex items-center gap-2 ml-auto flex-wrap">
+                        <button
+                          type="button"
+                          onClick={() => onConfirmBankPaymentReceived(order.orderId)}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl cursor-pointer"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>ອະນຸມັດ / ຢືນຢັນຍອດ</span>
+                        </button>
+                        {onRejectBankPayment && (
+                          <button
+                            type="button"
+                            onClick={() => onRejectBankPayment(order.orderId)}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-600 hover:text-white border border-rose-200 rounded-xl cursor-pointer transition-colors"
+                          >
+                            <XCircle className="w-3.5 h-3.5" />
+                            <span>ປະຕິເສດ</span>
+                          </button>
+                        )}
+                      </div>
                     )}
                   </div>
 

@@ -105,6 +105,7 @@ import {
 import {
   clearInMemorySupportSessions,
   hydrateSupportSessionsFromServer,
+  readSupportSessions,
   startFirestoreChatSync,
   SUPPORT_CHAT_UPDATED_EVENT,
 } from './services/supportChatService';
@@ -1587,12 +1588,38 @@ export default function App() {
         }
         if (Array.isArray(st.notifications) && st.notifications.length > 0) {
           setNotifications((prev) => {
+            const hadInitial = prev.length > 0;
+            const prevIds = new Set(prev.map((n) => n.id));
             const byId = new Map<string, AppNotification>();
             prev.forEach((n) => byId.set(n.id, n));
             st.notifications!.forEach((n) => byId.set(n.id, n));
-            return Array.from(byId.values())
+            const sorted = Array.from(byId.values())
               .sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0))
               .slice(0, 50);
+
+            if (hadInitial && activeViewRef.current !== 'admin') {
+              const newlyArrived = st.notifications!.find(
+                (n) => !n.read && !prevIds.has(n.id)
+              );
+              if (newlyArrived) {
+                playIphoneNotificationSound();
+                setBannerNotification(newlyArrived);
+                const lang = languageRef.current;
+                void showLocalDeviceNotification({
+                  title:
+                    newlyArrived.title[lang] ||
+                    newlyArrived.title.lo ||
+                    newlyArrived.title.th,
+                  body:
+                    newlyArrived.body[lang] ||
+                    newlyArrived.body.lo ||
+                    newlyArrived.body.th,
+                  url: '/',
+                  tag: newlyArrived.groupKey || newlyArrived.id,
+                });
+              }
+            }
+            return sorted;
           });
         }
       }
@@ -1600,18 +1627,31 @@ export default function App() {
       if (Array.isArray(snapshot.orders)) {
         const cleanRemoteOrders = snapshot.orders.filter(isOrderAfterPurgeCutoff);
         setOrders((prev) => {
+          const hadPrevOrders = prev.length > 0;
           const byId = new Map<string, OrderRecord>();
           prev.filter(isOrderAfterPurgeCutoff).forEach((o) => byId.set(o.orderId, o));
+          let changedOrderAlert: { title: string; body: string; tag: string } | null = null;
           cleanRemoteOrders.forEach((remoteOrder) => {
             const existing = byId.get(remoteOrder.orderId);
             if (!existing) {
               byId.set(remoteOrder.orderId, remoteOrder);
               return;
             }
+            const stageChanged =
+              existing.fulfillmentStage !== remoteOrder.fulfillmentStage ||
+              existing.paymentStatus !== remoteOrder.paymentStatus ||
+              existing.paymentApprovalState !== remoteOrder.paymentApprovalState ||
+              existing.trackingStatus !== remoteOrder.trackingStatus;
+
             const existingRank = getOrderProgressRank(existing);
             const remoteRank = getOrderProgressRank(remoteOrder);
-            if (remoteRank >= existingRank) {
-              byId.set(remoteOrder.orderId, {
+            const isExplicitTerminalOrReject =
+              remoteOrder.fulfillmentStage === 'cancelled' ||
+              remoteOrder.fulfillmentStage === 'delivered' ||
+              remoteOrder.paymentApprovalState === 'rejected';
+
+            if (remoteRank >= existingRank || isExplicitTerminalOrReject) {
+              const mergedOrder: OrderRecord = {
                 ...existing,
                 ...remoteOrder,
                 shippingBillImageUrl:
@@ -1620,9 +1660,69 @@ export default function App() {
                   remoteOrder.packingProofImageUrl || existing.packingProofImageUrl,
                 deliveryProofImageUrl:
                   remoteOrder.deliveryProofImageUrl || existing.deliveryProofImageUrl,
-              });
+              };
+              byId.set(remoteOrder.orderId, mergedOrder);
+
+              if (
+                hadPrevOrders &&
+                stageChanged &&
+                !changedOrderAlert &&
+                activeViewRef.current !== 'admin'
+              ) {
+                const lang = languageRef.current;
+                const stageKey =
+                  remoteOrder.paymentApprovalState === 'rejected'
+                    ? 'rejected'
+                    : remoteOrder.fulfillmentStage ||
+                      (remoteOrder.paymentStatus === 'ຈ່າຍແລ້ວ' ? 'paid' : 'pending_payment');
+                const labelsTh: Record<string, string> = {
+                  paid: 'อนุมัติชำระเงินสำเร็จ',
+                  packing: 'กำลังแพ็กสินค้า',
+                  shipping: 'กำลังจัดส่งสินค้า',
+                  delivered: 'จัดส่งสำเร็จแล้ว',
+                  cancelled: 'คำสั่งซื้อถูกยกเลิก',
+                  rejected: 'กรุณาตรวจสอบการชำระเงินใหม่',
+                };
+                const labelsLo: Record<string, string> = {
+                  paid: 'ອະນຸມັດການຊຳລະເງິນສຳເລັດ',
+                  packing: 'ກຳລັງແພັກສິນຄ້າ',
+                  shipping: 'ກຳລັງຈັດສົ່ງສິນຄ້າ',
+                  delivered: 'ຈັດສົ່ງສຳເລັດແລ້ວ',
+                  cancelled: 'ຄຳສັ່ງຊື້ຖືກຍົກເລີກ',
+                  rejected: 'ກະລຸນາກວດສອບການຊຳລະເງິນໃໝ່',
+                };
+                const label =
+                  lang === 'th'
+                    ? labelsTh[stageKey] || remoteOrder.trackingStatus
+                    : labelsLo[stageKey] || remoteOrder.trackingStatus;
+                const refundExtra =
+                  stageKey === 'cancelled' && remoteOrder.cancelRefundedToCredit && (remoteOrder.cancelRefundAmount || 0) > 0
+                    ? lang === 'th'
+                      ? ` · คืนเงิน ₭${(remoteOrder.cancelRefundAmount || 0).toLocaleString('en-US')} เข้ายอดสะสมแล้ว`
+                      : ` · ຄືນເງິນ ₭${(remoteOrder.cancelRefundAmount || 0).toLocaleString('en-US')} ເຂົ້າຍອດສະສົມແລ້ວ`
+                    : '';
+                changedOrderAlert = {
+                  title:
+                    lang === 'th'
+                      ? `อัปเดตออเดอร์ #${remoteOrder.orderId}`
+                      : `ອັບເດດອໍເດີ້ #${remoteOrder.orderId}`,
+                  body: `${label}${refundExtra}`,
+                  tag: `order-stage-${remoteOrder.orderId}-${stageKey}`,
+                };
+              }
             }
           });
+          if (changedOrderAlert) {
+            const alert = changedOrderAlert as { title: string; body: string; tag: string };
+            playIphoneNotificationSound();
+            setToastMessage(`${alert.title}: ${alert.body}`);
+            void showLocalDeviceNotification({
+              title: alert.title,
+              body: alert.body,
+              url: '/',
+              tag: alert.tag,
+            });
+          }
           const merged = Array.from(byId.values()).sort(
             (a, b) => (b.orderTimestamp || 0) - (a.orderTimestamp || 0)
           );
@@ -2494,7 +2594,50 @@ export default function App() {
               }, 60);
             },
             onWorkspaceState: (ws) => {
-              if (hasServerCustomerSessionRef.current || isPushingLocalSyncRef.current) {
+              if (isPushingLocalSyncRef.current) {
+                return;
+              }
+              if (hasServerCustomerSessionRef.current) {
+                // Still deliver newly arrived real-time cloud notifications (e.g. Delivered / Cancelled / Refund)
+                if (Array.isArray(ws.notifications) && ws.notifications.length > 0) {
+                  setNotifications((prevNotifs) => {
+                    const prevIds = new Set(prevNotifs.map((n) => n.id));
+                    const newestIncoming = ws.notifications.find(
+                      (n) => !n.read && !prevIds.has(n.id)
+                    );
+                    if (
+                      prevNotifs.length > 0 &&
+                      newestIncoming &&
+                      activeViewRef.current !== 'admin'
+                    ) {
+                      playIphoneNotificationSound();
+                      setBannerNotification(newestIncoming);
+                      const lang = languageRef.current;
+                      void showLocalDeviceNotification({
+                        title:
+                          newestIncoming.title[lang] ||
+                          newestIncoming.title.lo ||
+                          newestIncoming.title.th,
+                        body:
+                          newestIncoming.body[lang] ||
+                          newestIncoming.body.lo ||
+                          newestIncoming.body.th,
+                        url: '/',
+                        tag: newestIncoming.groupKey || newestIncoming.id,
+                      });
+                    }
+                    const byId = new Map<string, AppNotification>();
+                    prevNotifs.forEach((n) => byId.set(n.id, n));
+                    ws.notifications.forEach((n) => byId.set(n.id, n));
+                    return Array.from(byId.values())
+                      .sort(
+                        (a, b) =>
+                          (b.updatedAt || b.createdAt || 0) -
+                          (a.updatedAt || a.createdAt || 0)
+                      )
+                      .slice(0, 80);
+                  });
+                }
                 return;
               }
               isHydratingRemoteRef.current = true;
@@ -2511,6 +2654,19 @@ export default function App() {
                 ) {
                   playIphoneNotificationSound();
                   setBannerNotification(newestIncoming);
+                  const lang = languageRef.current;
+                  void showLocalDeviceNotification({
+                    title:
+                      newestIncoming.title[lang] ||
+                      newestIncoming.title.lo ||
+                      newestIncoming.title.th,
+                    body:
+                      newestIncoming.body[lang] ||
+                      newestIncoming.body.lo ||
+                      newestIncoming.body.th,
+                    url: '/',
+                    tag: newestIncoming.groupKey || newestIncoming.id,
+                  });
                 }
                 return ws.notifications;
               });
@@ -2526,71 +2682,119 @@ export default function App() {
               setOrders((prev) => {
                 if (hasReceivedInitialOrders) {
                   const prevMap = new Map(prev.map((o) => [o.orderId, o]));
-                  // Notify customer instantly if Admin updated payment or fulfillment stage on another device
+                  const isOnAdminView = activeViewRef.current === 'admin';
+                  // Notify customer instantly if Admin/Shop updated payment or ANY fulfillment stage on another device
                   for (const nextOrder of sortedCloud) {
                     const oldOrder = prevMap.get(nextOrder.orderId);
                     if (
                       oldOrder &&
+                      !isOnAdminView &&
                       oldOrder.paymentStatus === 'ລໍຖ້າຊຳລະ' &&
                       nextOrder.paymentStatus === 'ຈ່າຍແລ້ວ'
                     ) {
-                      playIphoneNotificationSound();
-                      setToastMessage(
+                      const title =
+                        languageRef.current === 'th'
+                          ? `อนุมัติชำระเงินสำเร็จ #${nextOrder.orderId}`
+                          : `ອະນຸມັດການຊຳລະເງິນແລ້ວ #${nextOrder.orderId}`;
+                      const body =
                         languageRef.current === 'th'
                           ? `ออเดอร์ #${nextOrder.orderId} ได้รับการอนุมัติการชำระเงินแล้ว!`
-                          : `ອໍເດີ້ #${nextOrder.orderId} ໄດ້ຮັບການອະນຸມັດການຊຳລະເງິນແລ້ວ!`
-                      );
+                          : `ອໍເດີ້ #${nextOrder.orderId} ໄດ້ຮັບການອະນຸມັດການຊຳລະເງິນແລ້ວ!`;
+                      playIphoneNotificationSound();
+                      setToastMessage(body);
+                      void showLocalDeviceNotification({
+                        title,
+                        body,
+                        url: '/',
+                        tag: `order-paid-${nextOrder.orderId}`,
+                      });
                       break;
                     }
                     if (
                       oldOrder &&
+                      !isOnAdminView &&
                       oldOrder.paymentApprovalState !== 'rejected' &&
                       nextOrder.paymentApprovalState === 'rejected'
                     ) {
-                      playIphoneNotificationSound();
-                      setToastMessage(
+                      const title =
+                        languageRef.current === 'th'
+                          ? `ตรวจสอบการชำระเงินใหม่ #${nextOrder.orderId}`
+                          : `ກວດສອບການຊຳລະເງິນໃໝ່ #${nextOrder.orderId}`;
+                      const body =
                         languageRef.current === 'th'
                           ? `ออเดอร์ #${nextOrder.orderId} ต้องตรวจสอบการชำระเงินใหม่`
-                          : `ອໍເດີ້ #${nextOrder.orderId} ຕ້ອງກວດສອບການຊຳລະເງິນໃໝ່`
-                      );
+                          : `ອໍເດີ້ #${nextOrder.orderId} ຕ້ອງກວດສອບການຊຳລະເງິນໃໝ່`;
+                      playIphoneNotificationSound();
+                      setToastMessage(body);
+                      void showLocalDeviceNotification({
+                        title,
+                        body,
+                        url: '/',
+                        tag: `order-rejected-${nextOrder.orderId}`,
+                      });
                       break;
                     }
                     if (
                       oldOrder &&
-                      !isUserAdmin &&
+                      !isOnAdminView &&
                       (oldOrder.fulfillmentStage !== nextOrder.fulfillmentStage ||
-                        oldOrder.trackingStatus !== nextOrder.trackingStatus)
+                        oldOrder.trackingStatus !== nextOrder.trackingStatus ||
+                        oldOrder.paymentStatus !== nextOrder.paymentStatus)
                     ) {
                       playIphoneNotificationSound();
                       const stageNameTh: Record<string, string> = {
                         paid: 'ชำระเงินสำเร็จ',
                         packing: 'กำลังแพ็กสินค้า',
                         shipping: 'อยู่ระหว่างการจัดส่ง',
-                        delivered: 'จัดส่งสำเร็จ',
-                        cancelled: 'ยกเลิกแล้ว',
+                        delivered: 'จัดส่งสำเร็จแล้ว',
+                        cancelled: 'ยกเลิกคำสั่งซื้อแล้ว',
                       };
                       const stageNameLo: Record<string, string> = {
                         paid: 'ຊຳລະເງິນສຳເລັດ',
                         packing: 'ກຳລັງແພັກສິນຄ້າ',
                         shipping: 'ຢູ່ລະຫວ່າງການຈັດສົ່ງ',
-                        delivered: 'ຈັດສົ່ງສຳເລັດ',
-                        cancelled: 'ຍົກເລີກແລ້ວ',
+                        delivered: 'ຈັດສົ່ງສຳເລັດແລ້ວ',
+                        cancelled: 'ຍົກເລີກຄຳສັ່ງຊື້ແລ້ວ',
                       };
                       const stageKey = nextOrder.fulfillmentStage || 'paid';
-                      setToastMessage(
+                      const refundNote =
+                        stageKey === 'cancelled' &&
+                        nextOrder.cancelRefundedToCredit &&
+                        (nextOrder.cancelRefundAmount || 0) > 0
+                          ? languageRef.current === 'th'
+                            ? ` · คืนเงิน ₭${(nextOrder.cancelRefundAmount || 0).toLocaleString('en-US')} เข้ายอดสะสมแล้ว`
+                            : ` · ຄືນເງິນ ₭${(nextOrder.cancelRefundAmount || 0).toLocaleString('en-US')} ເຂົ້າຍອດສະສົມແລ້ວ`
+                          : '';
+                      const title =
                         languageRef.current === 'th'
-                          ? `อัปเดตออเดอร์ #${nextOrder.orderId}: ${stageNameTh[stageKey] || nextOrder.trackingStatus}`
-                          : `ອັບເດດອໍເດີ້ #${nextOrder.orderId}: ${stageNameLo[stageKey] || nextOrder.trackingStatus}`
-                      );
+                          ? `อัปเดตสถานะออเดอร์ #${nextOrder.orderId}`
+                          : `ອັບເດດສະຖານະອໍເດີ້ #${nextOrder.orderId}`;
+                      const body =
+                        languageRef.current === 'th'
+                          ? `${stageNameTh[stageKey] || nextOrder.trackingStatus}${refundNote}`
+                          : `${stageNameLo[stageKey] || nextOrder.trackingStatus}${refundNote}`;
+                      setToastMessage(`${title}: ${body}`);
+                      void showLocalDeviceNotification({
+                        title,
+                        body,
+                        url: '/',
+                        tag: `order-stage-${nextOrder.orderId}-${stageKey}`,
+                      });
                       break;
                     }
                     if (isUserAdmin && !oldOrder) {
-                      playIphoneNotificationSound();
-                      setToastMessage(
+                      const title =
                         languageRef.current === 'th'
                           ? `มีออเดอร์ใหม่เข้ามา #${nextOrder.orderId}`
-                          : `ມີອໍເດີ້ໃໝ່ເຂົ້າມາ #${nextOrder.orderId}`
-                      );
+                          : `ມີອໍເດີ້ໃໝ່ເຂົ້າມາ #${nextOrder.orderId}`;
+                      playIphoneNotificationSound();
+                      setToastMessage(title);
+                      void showLocalDeviceNotification({
+                        title,
+                        body: nextOrder.itemsSummary || nextOrder.customerName,
+                        url: '/',
+                        tag: `new-order-${nextOrder.orderId}`,
+                      });
                       break;
                     }
                   }
@@ -2909,14 +3113,20 @@ export default function App() {
 
       if (!params.silent) {
         playIphoneNotificationSound();
-        if (typeof document !== 'undefined' && document.hidden) {
-          void showLocalDeviceNotification({
-            title: params.title.lo || params.title.th || params.title.en,
-            body: params.body.lo || params.body.th || params.body.en,
-            url: '/',
-            tag: params.groupKey,
-          });
-        }
+        void showLocalDeviceNotification({
+          title:
+            params.title[languageRef.current] ||
+            params.title.lo ||
+            params.title.th ||
+            params.title.en,
+          body:
+            params.body[languageRef.current] ||
+            params.body.lo ||
+            params.body.th ||
+            params.body.en,
+          url: '/',
+          tag: `${params.groupKey}-${now}`,
+        });
         if (activeViewRef.current !== 'notifications') {
           setBannerNotification(nextEntry);
         }
@@ -4190,6 +4400,9 @@ export default function App() {
       const matchedCustomerForPush = registeredCustomersRef.current.find(
         (c) => c.customerId === updatedOrder.customerId
       );
+      void adminUpdateCustomerOnServer(updatedOrder.customerId, {
+        notification: cloudNotif,
+      }).catch(() => {});
       void pushToCustomerPhone({
         customerId: updatedOrder.customerId,
         phone: matchedCustomerForPush?.phone || updatedOrder.customerPhone,
@@ -7833,6 +8046,150 @@ export default function App() {
       navigator.serviceWorker.removeEventListener('message', onSwMessage);
     };
   }, [isPlatformAdmin]);
+
+  // Real-time Customer Incoming Chat Phone Notification Watcher
+  // Pops up phone notification + TikTok Tri-tone sound for EVERY incoming message
+  // from Store, Admin, or Support Center (including the VERY FIRST message!)
+  useEffect(() => {
+    const cid = currentCustomer?.customerId;
+    if (!cid) return;
+    const SEEN_CHAT_KEY = `minishop_seen_cust_chat_msgs_v1_${cid}`;
+    let seenIds = new Set<string>();
+    let hasPersistedSeed = false;
+    try {
+      const raw = localStorage.getItem(SEEN_CHAT_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          seenIds = new Set(parsed.filter((x): x is string => typeof x === 'string'));
+          hasPersistedSeed = true;
+        }
+      }
+    } catch {
+      // ignore
+    }
+
+    const persistSeen = () => {
+      try {
+        const arr = Array.from(seenIds).slice(-300);
+        localStorage.setItem(SEEN_CHAT_KEY, JSON.stringify(arr));
+      } catch {
+        // ignore
+      }
+    };
+
+    const checkIncomingCustomerChats = (isInitialSeed: boolean) => {
+      const sessions = readSupportSessions();
+      const uid = firebaseUserRef.current?.uid;
+      let dirty = false;
+
+      for (const session of sessions) {
+        const belongsToCustomer =
+          session.customerId === cid || (Boolean(uid) && session.ownerUid === uid);
+        if (!belongsToCustomer) continue;
+
+        for (const msg of session.messages || []) {
+          if (msg.sender !== 'store') continue;
+          if (seenIds.has(msg.id)) continue;
+
+          seenIds.add(msg.id);
+          dirty = true;
+
+          // On very first boot with no prior storage, only notify messages from the last 90 seconds
+          // so old historical chats don't spam, while brand-new first messages ALWAYS pop up!
+          const isRecent = Date.now() - (msg.timestamp || 0) <= 90_000;
+          if (isInitialSeed && !hasPersistedSeed && !isRecent) {
+            continue;
+          }
+          if (activeViewRef.current === 'admin') {
+            continue;
+          }
+
+          const senderTitle =
+            session.channel === 'store'
+              ? session.storeName || msg.storeName || 'ຮ້ານຄ້າ'
+              : msg.senderRole === 'ai'
+              ? 'ສູນບໍລິການ Mini Shop'
+              : 'ແອັດມິນ Mini Shop';
+          const previewText =
+            (msg.text || '').trim() ||
+            (msg.attachmentName ? `ສົ່ງໄຟລ໌: ${msg.attachmentName}` : 'ມີຂໍ້ຄວາມໃໝ່');
+
+          pushNotification({
+            groupKey: `incoming-chat-${session.sessionId}`,
+            type: 'store_chat',
+            title: {
+              th: `💬 ข้อความใหม่จาก ${senderTitle}`,
+              lo: `💬 ຂໍ້ຄວາມໃໝ່ຈາກ ${senderTitle}`,
+              en: `💬 New message from ${senderTitle}`,
+              zh: `💬 来自 ${senderTitle} 的新消息`,
+            },
+            body: {
+              th: previewText,
+              lo: previewText,
+              en: previewText,
+              zh: previewText,
+            },
+            target: { kind: 'support_chat' },
+          });
+        }
+      }
+
+      if (dirty) {
+        persistSeen();
+      }
+    };
+
+    checkIncomingCustomerChats(true);
+
+    const onChatsUpdated = () => checkIncomingCustomerChats(false);
+    window.addEventListener(SUPPORT_CHAT_UPDATED_EVENT, onChatsUpdated);
+
+    // Lightweight background check so phone-authenticated customers receive chat replies & order updates in real time
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible' && activeViewRef.current !== 'admin') {
+        void hydrateSupportSessionsFromServer('customer').catch(() => {});
+      }
+    }, 6000);
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void syncExistingPushSubscription({
+          customerId: currentCustomer.customerId,
+          phone: currentCustomer.phone,
+          role: isPlatformAdmin ? 'admin' : 'customer',
+        });
+        if (activeViewRef.current !== 'admin') {
+          void hydrateSupportSessionsFromServer('customer').catch(() => {});
+        }
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+
+    return () => {
+      window.removeEventListener(SUPPORT_CHAT_UPDATED_EVENT, onChatsUpdated);
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [currentCustomer?.customerId, currentCustomer?.phone, isPlatformAdmin, pushNotification]);
+
+  // Real-time two-way sync for Admin & Shop Owner dashboard (keeps Website & Gmail Approve/Reject always in sync)
+  useEffect(() => {
+    if (!adminSession.authenticated || activeView !== 'admin') return;
+    const syncAdminNow = () => {
+      if (document.visibilityState === 'visible') {
+        void hydrateAdminFullSnapshot();
+      }
+    };
+    const timer = window.setInterval(syncAdminNow, 8000);
+    window.addEventListener('focus', syncAdminNow);
+    document.addEventListener('visibilitychange', syncAdminNow);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', syncAdminNow);
+      document.removeEventListener('visibilitychange', syncAdminNow);
+    };
+  }, [adminSession.authenticated, activeView, hydrateAdminFullSnapshot]);
 
   // Keep realShopMetrics snapshot synchronized with live orders & products so zero mockup data ever renders
   syncRealShopMetricsSnapshot(orders, products);

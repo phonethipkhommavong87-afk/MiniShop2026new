@@ -1002,6 +1002,7 @@ export const AdminBackendSection: React.FC<AdminBackendSectionProps> = ({
             onAdminUpdateOrderStage={onAdminUpdateOrderStage}
             onAdminSetOrderOutcome={onAdminSetOrderOutcome}
             onConfirmBankPaymentReceived={onConfirmBankPaymentReceived}
+            onRejectBankPayment={onRejectBankPayment}
             onMarkOrderOutOfStockRefund={onMarkOrderOutOfStockRefund}
             onUploadShippingBill={onUploadShippingBill}
             isShopOwnerView={isEffectiveShopOwner}

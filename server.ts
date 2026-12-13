@@ -7179,6 +7179,7 @@ export function createApiApp(): express.Express {
       persistentDb.supportChatSessions = nextMap;
     }
     savePersistentDb();
+    broadcastRealtimeEvent('chat_updated', { sessionId });
     res.json({ ok: true, session: persistentDb.supportChatSessions[sessionId] });
   });
 
@@ -7634,8 +7635,42 @@ export function createApiApp(): express.Express {
           paymentRejectedAt: undefined,
           updatedAt: now,
         };
+        if (typeof existingOrder.customerId === 'string' && existingOrder.customerId) {
+          pushNotificationToCustomer(existingOrder.customerId, {
+            id: `email-order-paid-${safeTargetId}-${now}`,
+            groupKey: `order-paid-${safeTargetId}`,
+            type: 'payment_confirmed',
+            title: {
+              th: `✅ อนุมัติการชำระเงิน #${safeTargetId}`,
+              lo: `✅ ອະນຸມັດການຊຳລະເງິນ #${safeTargetId}`,
+              en: `✅ Payment Approved #${safeTargetId}`,
+              zh: `✅ 付款已通过 #${safeTargetId}`,
+            },
+            body: {
+              th: 'ร้านค้าอนุมัติยอดโอนแล้ว และกำลังเตรียมจัดส่งสินค้าให้คุณ',
+              lo: 'ຮ້ານຄ້າອະນຸມັດຍອດໂອນແລ້ວ ແລະ ກຳລັງກຽມຈັດສົ່ງສິນຄ້າໃຫ້ທ່ານ',
+              en: 'Your payment is approved and your order is now being prepared.',
+              zh: '商家已审核通过您的付款，正在为您备货。',
+            },
+            count: 1,
+            unreadCount: 1,
+            createdAt: now,
+            updatedAt: now,
+            timeLabel: nowLabel,
+            read: false,
+            target: { kind: 'order_detail', orderId: safeTargetId },
+          });
+        }
         savePersistentDb();
         broadcastRealtimeEvent('orders_updated');
+        void sendPushToCustomerDevices({
+          customerId: typeof existingOrder.customerId === 'string' ? existingOrder.customerId : undefined,
+          phone: typeof existingOrder.customerPhone === 'string' ? existingOrder.customerPhone : undefined,
+          title: `✅ ອະນຸມັດການຊຳລະເງິນ #${safeTargetId}`,
+          body: 'ຮ້ານຄ້າອະນຸມັດຍອດໂອນແລ້ວ ແລະ ກຳລັງກຽມຈັດສົ່ງສິນຄ້າໃຫ້ທ່ານ',
+          url: '/',
+          tag: `order-paid-${safeTargetId}-${now}`,
+        });
       } else if (parsed.action === 'reject' && existingOrder) {
         persistentDb.orders[safeTargetId] = {
           ...existingOrder,
@@ -7645,8 +7680,42 @@ export function createApiApp(): express.Express {
           fulfillmentStage: 'pending_payment',
           updatedAt: now,
         };
+        if (typeof existingOrder.customerId === 'string' && existingOrder.customerId) {
+          pushNotificationToCustomer(existingOrder.customerId, {
+            id: `email-order-rejected-${safeTargetId}-${now}`,
+            groupKey: `order-rejected-${safeTargetId}`,
+            type: 'payment_rejected',
+            title: {
+              th: `❌ กรุณาตรวจสอบการชำระเงิน #${safeTargetId}`,
+              lo: `❌ ກະລຸນາກວດສອບການຊຳລະເງິນ #${safeTargetId}`,
+              en: `❌ Payment Needs Review #${safeTargetId}`,
+              zh: `❌ 请核对付款凭证 #${safeTargetId}`,
+            },
+            body: {
+              th: 'แอดมินปฏิเสธสลิปการโอน กรุณาตรวจสอบและชำระเงินใหม่',
+              lo: 'ແອັດມິນປະຕິເສດສະລິບການໂອນ ກະລຸນາກວດສອບ ແລະ ຊຳລະໃໝ່',
+              en: 'Your transfer slip was rejected. Please review and pay again.',
+              zh: '管理员未通过您的转账凭证，请核对后重新支付。',
+            },
+            count: 1,
+            unreadCount: 1,
+            createdAt: now,
+            updatedAt: now,
+            timeLabel: nowLabel,
+            read: false,
+            target: { kind: 'order_detail', orderId: safeTargetId },
+          });
+        }
         savePersistentDb();
         broadcastRealtimeEvent('orders_updated');
+        void sendPushToCustomerDevices({
+          customerId: typeof existingOrder.customerId === 'string' ? existingOrder.customerId : undefined,
+          phone: typeof existingOrder.customerPhone === 'string' ? existingOrder.customerPhone : undefined,
+          title: `❌ ກະລຸນາກວດສອບການຊຳລະເງິນ #${safeTargetId}`,
+          body: 'ແອັດມິນປະຕິເສດສະລິບການໂອນ ກະລຸນາກວດສອບ ແລະ ຊຳລະໃໝ່',
+          url: '/',
+          tag: `order-rejected-${safeTargetId}-${now}`,
+        });
       }
     } else if (entityType === 'kyc') {
       const targetCustomer =
@@ -7662,8 +7731,40 @@ export function createApiApp(): express.Express {
             rejectionReason: undefined,
           };
           targetCustomer.updatedAt = now;
+          pushNotificationToCustomer(safeTargetId, {
+            id: `email-kyc-approved-${safeTargetId}-${now}`,
+            groupKey: `kyc-approved-${safeTargetId}`,
+            type: 'system',
+            title: {
+              th: '✅ ยืนยันตัวตน (KYC) สำเร็จแล้ว',
+              lo: '✅ ຢືນຢັນຕົວຕົນ (KYC) ສຳເລັດແລ້ວ',
+              en: '✅ KYC Verification Approved',
+              zh: '✅ 实名认证 (KYC) 已通过',
+            },
+            body: {
+              th: 'บัญชีของคุณได้รับการอนุมัติยืนยันตัวตนเรียบร้อยแล้ว',
+              lo: 'ບັນຊີຂອງທ່ານໄດ້ຮັບການອະນຸມັດຢືນຢັນຕົວຕົນຮຽບຮ້ອຍແລ້ວ',
+              en: 'Your account identity verification has been approved.',
+              zh: '您的账户实名认证已审核通过。',
+            },
+            count: 1,
+            unreadCount: 1,
+            createdAt: now,
+            updatedAt: now,
+            timeLabel: nowLabel,
+            read: false,
+            target: { kind: 'profile' },
+          });
           savePersistentDb();
           broadcastRealtimeEvent('customers_updated', { customerId: safeTargetId });
+          void sendPushToCustomerDevices({
+            customerId: safeTargetId,
+            phone: targetCustomer.phone,
+            title: '✅ ຢືນຢັນຕົວຕົນ (KYC) ສຳເລັດແລ້ວ',
+            body: 'ບັນຊີຂອງທ່ານໄດ້ຮັບການອະນຸມັດຢືນຢັນຕົວຕົນຮຽບຮ້ອຍແລ້ວ',
+            url: '/',
+            tag: `kyc-approved-${safeTargetId}-${now}`,
+          });
         } else if (parsed.action === 'reject') {
           targetCustomer.kyc = {
             ...targetCustomer.kyc,
@@ -7671,8 +7772,40 @@ export function createApiApp(): express.Express {
             rejectionReason: 'ປະຕິເສດໂດຍແອັດມິນຜ່ານອີເມວ — ກະລຸນາກວດສອບ ແລະ ສົ່ງເອກະສານໃໝ່',
           };
           targetCustomer.updatedAt = now;
+          pushNotificationToCustomer(safeTargetId, {
+            id: `email-kyc-rejected-${safeTargetId}-${now}`,
+            groupKey: `kyc-rejected-${safeTargetId}`,
+            type: 'system',
+            title: {
+              th: '❌ คำขอยืนยันตัวตน (KYC) ถูกปฏิเสธ',
+              lo: '❌ ຄຳຂໍຢືນຢັນຕົວຕົນ (KYC) ຖືກປະຕິເສດ',
+              en: '❌ KYC Verification Rejected',
+              zh: '❌ 实名认证 (KYC) 未通过',
+            },
+            body: {
+              th: 'กรุณาตรวจสอบเอกสารและส่งยืนยันตัวตนใหม่อีกครั้ง',
+              lo: 'ກະລຸນາກວດສອບເອກະສານ ແລະ ສົ່ງຢືນຢັນຕົວຕົນໃໝ່',
+              en: 'Please review your documents and resubmit KYC verification.',
+              zh: '请核对您的证件资料并重新提交认证。',
+            },
+            count: 1,
+            unreadCount: 1,
+            createdAt: now,
+            updatedAt: now,
+            timeLabel: nowLabel,
+            read: false,
+            target: { kind: 'profile' },
+          });
           savePersistentDb();
           broadcastRealtimeEvent('customers_updated', { customerId: safeTargetId });
+          void sendPushToCustomerDevices({
+            customerId: safeTargetId,
+            phone: targetCustomer.phone,
+            title: '❌ ຄຳຂໍຢືນຢັນຕົວຕົນ (KYC) ຖືກປະຕິເສດ',
+            body: 'ກະລຸນາກວດສອບເອກະສານ ແລະ ສົ່ງຢືນຢັນຕົວຕົນໃໝ່',
+            url: '/',
+            tag: `kyc-rejected-${safeTargetId}-${now}`,
+          });
         }
       }
     } else if (entityType === 'shop_application') {

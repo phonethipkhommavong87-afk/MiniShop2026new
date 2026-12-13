@@ -151,6 +151,14 @@ export const AdminChatCenterTab: React.FC<AdminChatCenterTabProps> = ({
     );
     if (updated) {
       setSessions(readSupportSessions());
+      void pushToCustomerPhone({
+        customerId: session.customerId,
+        phone: session.customerPhone,
+        title: `💬 ${adminDisplayName || 'ແອັດມິນ Mini Shop'}`,
+        body: 'ພະນັກງານບໍລິການເຂົ້າຮ່ວມຫ້ອງແຊັດແລ້ວ ພ້ອມໃຫ້ບໍລິການທ່ານ',
+        url: '/',
+        tag: `chat-accept-${session.sessionId}-${Date.now()}`,
+      });
     }
   };
 
@@ -200,7 +208,7 @@ export const AdminChatCenterTab: React.FC<AdminChatCenterTabProps> = ({
       title: `💬 ${isStore ? activeSession.storeName || 'ຮ້ານຄ້າ' : 'ແອັດມິນ Mini Shop'}`,
       body: trimmed.slice(0, 180),
       url: '/',
-      tag: `chat-${activeSession.sessionId}`,
+      tag: `chat-${activeSession.sessionId}-${now}`,
     });
   };
 
@@ -249,7 +257,7 @@ export const AdminChatCenterTab: React.FC<AdminChatCenterTabProps> = ({
             ? `ສົ່ງຮູບພາບໃຫ້ທ່ານ: ${prepared.attachmentName}`
             : `ສົ່ງໄຟລ໌ແນບໃຫ້ທ່ານ: ${prepared.attachmentName}`,
         url: '/',
-        tag: `chat-${activeSession.sessionId}`,
+        tag: `chat-${activeSession.sessionId}-${now}`,
       });
     } catch (err) {
       setUploadError(
