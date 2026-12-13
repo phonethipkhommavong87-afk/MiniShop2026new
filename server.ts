@@ -946,8 +946,8 @@ async function sendWebPushNotification(
       body: payload.body,
       url: payload.url || '/',
       tag: payload.tag || `minishop-${Date.now()}`,
-      icon: payload.icon || '/icons/icon-192x192.png',
-      badge: payload.badge || '/icons/icon-192x192.png',
+      icon: payload.icon || '/icons/icon-192x192.png?v=2027',
+      badge: payload.badge || '/icons/icon-192x192.png?v=2027',
       data: payload.data || {},
     });
     const encryptedBody = encryptWebPushPayload(subscription, jsonPayload);
@@ -9321,10 +9321,10 @@ async function startServer() {
   // Always expose uploaded public/assets and src/assets reliably across dev & production
   const publicAssetsDir = path.resolve(__dirname, 'public', 'assets');
   const srcAssetsDir = path.resolve(__dirname, 'src', 'assets');
-  const defaultFaviconPath = path.join(publicAssetsDir, 'aistudio', 'IMG_6175_8e7a3a83.png');
+  const defaultFaviconPath = path.join(publicAssetsDir, 'clean', 'minishop_logo_2027.png');
   app.get('/favicon.ico', (_req, res) => {
     if (fs.existsSync(defaultFaviconPath)) {
-      res.setHeader('Cache-Control', 'public, max-age=604800');
+      res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
       res.sendFile(defaultFaviconPath);
       return;
     }

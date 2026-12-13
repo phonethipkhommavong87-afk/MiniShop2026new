@@ -7,13 +7,15 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="Mini Shop" />
-    <link rel="manifest" href="/manifest.json" />
-    <link rel="icon" type="image/png" href="/assets/aistudio/IMG_6175_8e7a3a83.png" />
-    <link rel="apple-touch-icon" href="/assets/aistudio/IMG_6175_8e7a3a83.png" />
+    <link rel="manifest" href="/manifest.json?v=2027" />
+    <link rel="icon" type="image/png" sizes="512x512" href="/assets/clean/minishop_logo_2027.png?v=2027" />
+    <link rel="shortcut icon" type="image/png" href="/icons/icon-192x192.png?v=2027" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon-180x180.png?v=2027" />
     <title>Mini Shop — ຮ້ານຄ້າອອນລາຍສິນຄ້າໄລຟ໌ສະໄຕລ໌ໂທນສີຟ້າອ່ອນ</title>
     <meta name="description" content="Mini Shop ຮ້ານຄ້າອອນລາຍໂທນສີຟ້າອ່ອນ ສະໝັກສະມາຊິກ ເລືອກຊື້ສິນຄ້າ ຊຳລະເງິນ ບັນທຶກຂໍ້ມູນລູກຄ້າລົງ Google Sheets ແລະ ແຈ້ງເຕືອນຄຳສັ່ງຊື້ເຂົ້າ Gmail" />
     <meta property="og:title" content="Mini Shop — ຮ້ານຄ້າອອນລາຍສິນຄ້າໄລຟ໌ສະໄຕລ໌" />
     <meta property="og:description" content="ເລືອກເບິ່ງສິນຄ້າ ສະໝັກສະມາຊິກ ຊຳລະເງິນສະດວກ ພ້ອມຊິ້ງຂໍ້ມູນເຂົ້າ Google Sheets ແລະ ແຈ້ງເຕືອນເຂົ້າ Gmail" />
+    <meta property="og:image" content="/assets/clean/minishop_logo_2027.png?v=2027" />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -57,35 +59,21 @@
       #ms-logo-badge {
         position: relative;
         border-radius: 50%;
-        background-color: #A8EAF5;
+        background: transparent;
         display: flex;
         align-items: center;
         justify-content: center;
-        box-shadow:
-          0 14px 32px rgba(14, 138, 184, 0.26),
-          0 4px 12px rgba(15, 23, 42, 0.08),
-          inset 0 2px 6px rgba(255, 255, 255, 0.8);
+        filter: drop-shadow(0 12px 24px rgba(14, 138, 184, 0.32)) drop-shadow(0 4px 10px rgba(15, 23, 42, 0.14));
         transform: scale(0);
         opacity: 0;
         will-change: transform, opacity;
       }
-      #ms-logo-badge::before {
-        content: '';
-        position: absolute;
-        inset: 5px;
+      .ms-logo-img {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
         border-radius: 50%;
-        border: 1.5px solid rgba(255, 255, 255, 0.72);
-        pointer-events: none;
-      }
-      .ms-logo-svg {
-        width: 86%;
-        height: 86%;
-        filter: drop-shadow(0 4px 5px rgba(10, 114, 173, 0.34));
-        overflow: visible;
-      }
-      .ms-font {
-        font-family: 'Lobster', cursive;
-        font-weight: 700;
+        display: block;
       }
     </style>
   </head>
@@ -110,32 +98,13 @@
 
         <div id="ms-converge-ripple"></div>
 
-        <div id="ms-logo-badge" style="width:120px; height:120px;">
-          <svg viewBox="0 0 360 320" class="ms-logo-svg" aria-label="Mini Shop">
-            <defs>
-              <linearGradient id="msSurf" x1="0%" y1="0%" x2="0%" y2="100%">
-                <stop offset="0%" stop-color="#FFFFFF" />
-                <stop offset="50%" stop-color="#DCF8FE" />
-                <stop offset="100%" stop-color="#9BE5FA" />
-              </linearGradient>
-              <linearGradient id="msExtr" x1="0%" y1="0%" x2="0%" y2="100%">
-                <stop offset="0%" stop-color="#2BB5E8" />
-                <stop offset="100%" stop-color="#0D85C4" />
-              </linearGradient>
-            </defs>
-            <g>
-              <text x="180" y="142" text-anchor="middle" class="ms-font" font-size="104" fill="url(#msExtr)" stroke="url(#msExtr)" stroke-width="18" stroke-linejoin="round" transform="translate(0,7)">Mini</text>
-              <text x="180" y="142" text-anchor="middle" class="ms-font" font-size="104" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="13" stroke-linejoin="round">Mini</text>
-              <text x="180" y="142" text-anchor="middle" class="ms-font" font-size="104" fill="#66D4F5" stroke="#45C3EC" stroke-width="5" stroke-linejoin="round">Mini</text>
-              <text x="180" y="142" text-anchor="middle" class="ms-font" font-size="104" fill="url(#msSurf)">Mini</text>
-            </g>
-            <g>
-              <text x="180" y="246" text-anchor="middle" class="ms-font" font-size="108" fill="url(#msExtr)" stroke="url(#msExtr)" stroke-width="18" stroke-linejoin="round" transform="translate(0,7)">Shop</text>
-              <text x="180" y="246" text-anchor="middle" class="ms-font" font-size="108" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="13" stroke-linejoin="round">Shop</text>
-              <text x="180" y="246" text-anchor="middle" class="ms-font" font-size="108" fill="#66D4F5" stroke="#45C3EC" stroke-width="5" stroke-linejoin="round">Shop</text>
-              <text x="180" y="246" text-anchor="middle" class="ms-font" font-size="108" fill="url(#msSurf)">Shop</text>
-            </g>
-          </svg>
+        <div id="ms-logo-badge" style="width:124px; height:124px;">
+          <img
+            src="/assets/clean/minishop_logo_2027.png?v=2027"
+            alt="Mini Shop"
+            class="ms-logo-img"
+            decoding="async"
+          />
         </div>
       </div>
     </div>
@@ -263,6 +232,7 @@
           navigator.serviceWorker
             .register('/service-worker.js', { updateViaCache: 'none' })
             .then(function (reg) {
+              reg.update().catch(function () {});
               document.addEventListener('visibilitychange', function () {
                 if (document.visibilityState === 'visible') {
                   reg.update().catch(function () {});
@@ -270,6 +240,17 @@
               });
             })
             .catch(function () {});
+        });
+        var refreshingSw = false;
+        navigator.serviceWorker.addEventListener('controllerchange', function () {
+          if (refreshingSw) return;
+          refreshingSw = true;
+          try {
+            var manifestLink = document.querySelector('link[rel="manifest"]');
+            if (manifestLink) {
+              manifestLink.setAttribute('href', '/manifest.json?v=2027&t=' + Date.now());
+            }
+          } catch (e) {}
         });
       }
     </script>

@@ -39,6 +39,7 @@ export const SAMPLE_STORES: SampleStore[] = [];
 const FALLBACK_VIRTUAL_STORE: StoreProfile = {
   id: 'minishop-official',
   name: 'Mini Shop',
+  logoUrl: '/assets/clean/minishop_logo_2027.png?v=2027',
   city: {
     lo: 'ນະຄອນຫຼວງວຽງຈັນ',
     th: 'เวียงจันทน์',

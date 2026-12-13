@@ -499,7 +499,7 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
               src={STORE_LOGO_URL}
               alt="Mini Shop"
               referrerPolicy="no-referrer"
-              className="w-10 h-10 rounded-full object-cover border border-sky-200"
+              className="w-11 h-11 rounded-full object-contain bg-transparent drop-shadow-[0_3px_8px_rgba(2,132,199,0.28)]"
             />
             <div>
               <h2 className="font-display text-lg font-bold text-sky-950">

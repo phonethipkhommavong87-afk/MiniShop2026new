@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useRef } from 'react';
+import { STORE_LOGO_URL } from '../data/products';
 
 interface MiniShopPreloaderProps {
   fading?: boolean;
@@ -35,8 +36,6 @@ export const MiniShopPreloader: React.FC<MiniShopPreloaderProps> = ({
   const safeUid = rawId.replace(/[^a-zA-Z0-9_-]/g, '');
   const seedGradId = `msBlueSeed-${safeUid}`;
   const trailGradId = `msBlueTrail-${safeUid}`;
-  const surfGradId = `msSurf-${safeUid}`;
-  const extrGradId = `msExtr-${safeUid}`;
 
   const logoBadgeRef = useRef<HTMLDivElement | null>(null);
   const convergeRippleRef = useRef<HTMLDivElement | null>(null);
@@ -287,140 +286,23 @@ export const MiniShopPreloader: React.FC<MiniShopPreloaderProps> = ({
 
         <div
           ref={logoBadgeRef}
-          className="relative rounded-full flex items-center justify-center"
+          className="relative rounded-full flex items-center justify-center bg-transparent"
           style={{
             width: `${logoSize}px`,
             height: `${logoSize}px`,
-            backgroundColor: '#A8EAF5',
-            boxShadow:
-              '0 14px 32px rgba(14, 138, 184, 0.26), 0 4px 12px rgba(15, 23, 42, 0.08), inset 0 2px 6px rgba(255, 255, 255, 0.8)',
+            filter:
+              'drop-shadow(0 12px 24px rgba(14, 138, 184, 0.32)) drop-shadow(0 4px 10px rgba(15, 23, 42, 0.14))',
             transform: 'scale(0)',
             opacity: 0,
             willChange: 'transform, opacity',
           }}
         >
-          <div
-            className="absolute rounded-full pointer-events-none"
-            style={{
-              inset: '5px',
-              border: '1.5px solid rgba(255, 255, 255, 0.72)',
-            }}
+          <img
+            src={STORE_LOGO_URL}
+            alt="Mini Shop"
+            referrerPolicy="no-referrer"
+            className="w-full h-full object-contain rounded-full block"
           />
-
-          <svg
-            viewBox="0 0 360 320"
-            className="w-[86%] h-[86%] overflow-visible"
-            style={{ filter: 'drop-shadow(0px 4px 5px rgba(10, 114, 173, 0.34))' }}
-            aria-label="Mini Shop"
-          >
-            <defs>
-              <linearGradient id={surfGradId} x1="0%" y1="0%" x2="0%" y2="100%">
-                <stop offset="0%" stopColor="#FFFFFF" />
-                <stop offset="50%" stopColor="#DCF8FE" />
-                <stop offset="100%" stopColor="#9BE5FA" />
-              </linearGradient>
-              <linearGradient id={extrGradId} x1="0%" y1="0%" x2="0%" y2="100%">
-                <stop offset="0%" stopColor="#2BB5E8" />
-                <stop offset="100%" stopColor="#0D85C4" />
-              </linearGradient>
-            </defs>
-            <g style={{ fontFamily: "'Lobster', cursive", fontWeight: 700 }}>
-              <text
-                x="180"
-                y="142"
-                textAnchor="middle"
-                fontSize="104"
-                fill={`url(#${extrGradId})`}
-                stroke={`url(#${extrGradId})`}
-                strokeWidth="18"
-                strokeLinejoin="round"
-                transform="translate(0,7)"
-              >
-                Mini
-              </text>
-              <text
-                x="180"
-                y="142"
-                textAnchor="middle"
-                fontSize="104"
-                fill="#FFFFFF"
-                stroke="#FFFFFF"
-                strokeWidth="13"
-                strokeLinejoin="round"
-              >
-                Mini
-              </text>
-              <text
-                x="180"
-                y="142"
-                textAnchor="middle"
-                fontSize="104"
-                fill="#66D4F5"
-                stroke="#45C3EC"
-                strokeWidth="5"
-                strokeLinejoin="round"
-              >
-                Mini
-              </text>
-              <text
-                x="180"
-                y="142"
-                textAnchor="middle"
-                fontSize="104"
-                fill={`url(#${surfGradId})`}
-              >
-                Mini
-              </text>
-            </g>
-            <g style={{ fontFamily: "'Lobster', cursive", fontWeight: 700 }}>
-              <text
-                x="180"
-                y="246"
-                textAnchor="middle"
-                fontSize="108"
-                fill={`url(#${extrGradId})`}
-                stroke={`url(#${extrGradId})`}
-                strokeWidth="18"
-                strokeLinejoin="round"
-                transform="translate(0,7)"
-              >
-                Shop
-              </text>
-              <text
-                x="180"
-                y="246"
-                textAnchor="middle"
-                fontSize="108"
-                fill="#FFFFFF"
-                stroke="#FFFFFF"
-                strokeWidth="13"
-                strokeLinejoin="round"
-              >
-                Shop
-              </text>
-              <text
-                x="180"
-                y="246"
-                textAnchor="middle"
-                fontSize="108"
-                fill="#66D4F5"
-                stroke="#45C3EC"
-                strokeWidth="5"
-                strokeLinejoin="round"
-              >
-                Shop
-              </text>
-              <text
-                x="180"
-                y="246"
-                textAnchor="middle"
-                fontSize="108"
-                fill={`url(#${surfGradId})`}
-              >
-                Shop
-              </text>
-            </g>
-          </svg>
         </div>
       </div>
     </div>

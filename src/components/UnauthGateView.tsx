@@ -42,14 +42,12 @@ export const UnauthGateView: React.FC<UnauthGateViewProps> = ({
       <header className="sticky top-0 z-30 w-full bg-gradient-to-r from-white/82 via-[#EDF6FF]/82 to-[#DCF0FF]/82 backdrop-blur-2xl border-b border-white/90 shadow-[0_8px_28px_-10px_rgba(10,52,99,0.2)]">
         <div className="w-full max-w-none px-4 sm:px-6 lg:px-8 xl:px-10 h-16 flex items-center justify-between gap-2 sm:gap-4">
           <div className="flex items-center gap-2.5 whitespace-nowrap shrink-0">
-            <div className="p-[2px] rounded-full bg-gradient-to-br from-[#38BDF8] via-[#2563EB] to-[#BAE6FD] shadow-[0_4px_12px_-2px_rgba(2,132,199,0.45)] shrink-0">
-              <img
-                src={STORE_LOGO_URL}
-                alt="Mini Shop Logo"
-                referrerPolicy="no-referrer"
-                className="w-9 h-9 rounded-full object-cover border border-white shrink-0"
-              />
-            </div>
+            <img
+              src={STORE_LOGO_URL}
+              alt="Mini Shop Logo"
+              referrerPolicy="no-referrer"
+              className="w-10 h-10 rounded-full object-contain bg-transparent drop-shadow-[0_4px_10px_rgba(2,132,199,0.32)] shrink-0"
+            />
             <span className="font-display text-lg font-extrabold tracking-tight text-[#0A2540]">
               Mini Shop
             </span>
@@ -141,14 +139,12 @@ export const UnauthGateView: React.FC<UnauthGateViewProps> = ({
             {/* Left: Member Access Gate */}
             <section className="lg:col-span-5 glass-panel rounded-3xl p-6 sm:p-8 space-y-6">
               <div className="flex items-center gap-3.5">
-                <div className="p-[2.5px] rounded-full bg-gradient-to-br from-[#38BDF8] via-[#2563EB] to-[#BAE6FD] shadow-[0_8px_20px_-4px_rgba(2,132,199,0.45)] shrink-0">
-                  <img
-                    src={STORE_LOGO_URL}
-                    alt="Mini Shop"
-                    referrerPolicy="no-referrer"
-                    className="w-14 h-14 rounded-full object-cover border-2 border-white shrink-0"
-                  />
-                </div>
+                <img
+                  src={STORE_LOGO_URL}
+                  alt="Mini Shop"
+                  referrerPolicy="no-referrer"
+                  className="w-15 h-15 rounded-full object-contain bg-transparent drop-shadow-[0_6px_14px_rgba(2,132,199,0.34)] shrink-0"
+                />
                 <div>
                   <h1 className="font-display text-2xl font-extrabold text-[#0A2540] leading-tight">
                     Mini Shop

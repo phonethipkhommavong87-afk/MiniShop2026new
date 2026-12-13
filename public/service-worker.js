@@ -1,9 +1,12 @@
-const CACHE_NAME = 'minishop-pwa-v5';
+const CACHE_NAME = 'minishop-pwa-v6';
+const ICON_VERSION = '2027';
+const DEFAULT_PUSH_ICON = `/icons/icon-192x192.png?v=${ICON_VERSION}`;
 const APP_SHELL_URLS = [
   '/',
-  '/manifest.json',
-  '/icons/icon-192x192.png',
-  '/icons/icon-512x512.png',
+  `/manifest.json?v=${ICON_VERSION}`,
+  `/icons/icon-192x192.png?v=${ICON_VERSION}`,
+  `/icons/icon-512x512.png?v=${ICON_VERSION}`,
+  `/assets/clean/minishop_logo_2027.png?v=${ICON_VERSION}`,
   '/assets/sounds/notification_tritone.mp3',
 ];
 
@@ -58,12 +61,28 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Stale-while-revalidate for static assets & icons
+  // Network-first for manifest & app icons so Home Screen / WebAPK icon updates apply immediately
   if (
-    url.pathname.startsWith('/assets/') ||
+    url.pathname === '/manifest.json' ||
     url.pathname.startsWith('/icons/') ||
-    url.pathname === '/manifest.json'
+    url.pathname === '/favicon.ico'
   ) {
+    event.respondWith(
+      fetch(request, { cache: 'no-cache' })
+        .then((response) => {
+          if (response && response.ok) {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+          }
+          return response;
+        })
+        .catch(() => caches.match(request))
+    );
+    return;
+  }
+
+  // Stale-while-revalidate for static assets
+  if (url.pathname.startsWith('/assets/')) {
     event.respondWith(
       caches.match(request).then((cached) => {
         const networkFetch = fetch(request)
@@ -88,8 +107,8 @@ self.addEventListener('push', (event) => {
     body: 'ທ່ານມີການແຈ້ງເຕືອນໃໝ່',
     url: '/',
     tag: 'minishop-notification',
-    icon: '/icons/icon-192x192.png',
-    badge: '/icons/icon-192x192.png',
+    icon: DEFAULT_PUSH_ICON,
+    badge: DEFAULT_PUSH_ICON,
     data: {},
   };
 
@@ -114,8 +133,8 @@ self.addEventListener('push', (event) => {
 
   const options = {
     body: payload.body,
-    icon: payload.icon || '/icons/icon-192x192.png',
-    badge: payload.badge || '/icons/icon-192x192.png',
+    icon: payload.icon || DEFAULT_PUSH_ICON,
+    badge: payload.badge || DEFAULT_PUSH_ICON,
     sound: '/assets/sounds/notification_tritone.mp3',
     tag: payload.tag || `minishop-${Date.now()}`,
     renotify: true,

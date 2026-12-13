@@ -3,6 +3,7 @@ import { Menu, RefreshCw } from 'lucide-react';
 import { AppLanguage } from '../types/shop';
 import { TRANSLATIONS } from '../i18n/translations';
 import { BackReturnButton } from './BackReturnButton';
+import { STORE_LOGO_URL } from '../data/products';
 
 export type NavbarDesktopView =
   | 'home'
@@ -69,14 +70,22 @@ export const Navbar: React.FC<NavbarProps> = ({
           <button
             type="button"
             onClick={onGoHome}
-            className="text-left flex-1 lg:flex-none min-w-0 focus-visible:outline-2 focus-visible:outline-sky-600 rounded-xl px-0.5 sm:px-1 cursor-pointer group"
+            className="flex items-center gap-2 text-left flex-1 lg:flex-none min-w-0 focus-visible:outline-2 focus-visible:outline-sky-600 rounded-xl px-0.5 sm:px-1 cursor-pointer group"
           >
-            <p className="text-[11px] font-medium text-[#3B6086] leading-tight truncate sm:max-w-[230px]">
-              {customerName ? `${t.welcomeUser} · ${customerName}` : t.welcomeUser}
-            </p>
-            <p className="font-display text-[15px] sm:text-lg font-extrabold tracking-tight text-[#0A2540] group-hover:text-[#0369A1] transition-colors leading-tight whitespace-nowrap truncate">
-              Mini Shop
-            </p>
+            <img
+              src={STORE_LOGO_URL}
+              alt="Mini Shop"
+              referrerPolicy="no-referrer"
+              className="w-9 h-9 sm:w-10 sm:h-10 rounded-full object-contain bg-transparent shrink-0 drop-shadow-[0_3px_8px_rgba(2,132,199,0.28)] group-hover:scale-105 transition-transform"
+            />
+            <div className="min-w-0">
+              <p className="text-[11px] font-medium text-[#3B6086] leading-tight truncate sm:max-w-[230px]">
+                {customerName ? `${t.welcomeUser} · ${customerName}` : t.welcomeUser}
+              </p>
+              <p className="font-display text-[15px] sm:text-lg font-extrabold tracking-tight text-[#0A2540] group-hover:text-[#0369A1] transition-colors leading-tight whitespace-nowrap truncate">
+                Mini Shop
+              </p>
+            </div>
           </button>
         </div>
 
