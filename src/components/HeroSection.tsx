@@ -32,7 +32,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                     src={STORE_LOGO_URL}
                     alt="Mini Shop"
                     referrerPolicy="no-referrer"
-                    className="w-12 h-12 rounded-full object-contain bg-transparent drop-shadow-[0_3px_8px_rgba(2,132,199,0.28)]"
+                    className="w-12 h-12 object-contain bg-transparent drop-shadow-[0_3px_8px_rgba(2,132,199,0.28)]"
                   />
                   <div className="text-sm text-sky-800 font-medium">
                     <span>Mini Shop Lifestyle Store</span>

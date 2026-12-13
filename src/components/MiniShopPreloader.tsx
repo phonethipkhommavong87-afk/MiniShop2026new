@@ -286,7 +286,7 @@ export const MiniShopPreloader: React.FC<MiniShopPreloaderProps> = ({
 
         <div
           ref={logoBadgeRef}
-          className="relative rounded-full flex items-center justify-center bg-transparent"
+          className="relative flex items-center justify-center bg-transparent"
           style={{
             width: `${logoSize}px`,
             height: `${logoSize}px`,
@@ -301,7 +301,7 @@ export const MiniShopPreloader: React.FC<MiniShopPreloaderProps> = ({
             src={STORE_LOGO_URL}
             alt="Mini Shop"
             referrerPolicy="no-referrer"
-            className="w-full h-full object-contain rounded-full block"
+            className="w-full h-full object-contain block"
           />
         </div>
       </div>

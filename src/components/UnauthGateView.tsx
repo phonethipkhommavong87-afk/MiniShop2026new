@@ -46,7 +46,7 @@ export const UnauthGateView: React.FC<UnauthGateViewProps> = ({
               src={STORE_LOGO_URL}
               alt="Mini Shop Logo"
               referrerPolicy="no-referrer"
-              className="w-10 h-10 rounded-full object-contain bg-transparent drop-shadow-[0_4px_10px_rgba(2,132,199,0.32)] shrink-0"
+              className="w-11 h-11 object-contain bg-transparent drop-shadow-[0_4px_10px_rgba(2,132,199,0.32)] shrink-0"
             />
             <span className="font-display text-lg font-extrabold tracking-tight text-[#0A2540]">
               Mini Shop
@@ -143,7 +143,7 @@ export const UnauthGateView: React.FC<UnauthGateViewProps> = ({
                   src={STORE_LOGO_URL}
                   alt="Mini Shop"
                   referrerPolicy="no-referrer"
-                  className="w-15 h-15 rounded-full object-contain bg-transparent drop-shadow-[0_6px_14px_rgba(2,132,199,0.34)] shrink-0"
+                  className="w-16 h-16 object-contain bg-transparent drop-shadow-[0_6px_14px_rgba(2,132,199,0.34)] shrink-0"
                 />
                 <div>
                   <h1 className="font-display text-2xl font-extrabold text-[#0A2540] leading-tight">

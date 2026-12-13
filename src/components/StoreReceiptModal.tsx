@@ -19,7 +19,7 @@ import { SYSTEM_FEE_PER_ITEM } from '../data/pricing';
 import { PageNavBar } from './PageNavBar';
 import { useCurrency } from '../context/CurrencyContext';
 
-export const RECEIPT_STORE_LOGO_URL = '/assets/clean/minishop_logo_2027.png?v=2027';
+export const RECEIPT_STORE_LOGO_URL = '/assets/clean/minishop_logo_2027.png?v=2027b';
 export const RECEIPT_PAID_STAMP_URL = '/assets/aistudio/image_9378a63e.png';
 
 interface StoreReceiptModalProps {
@@ -265,12 +265,12 @@ export const StoreReceiptModal: React.FC<StoreReceiptModalProps> = ({
             <div className="border-2 border-sky-200 rounded-2xl p-4 sm:p-6 space-y-5 bg-white relative overflow-hidden">
               {/* Store Logo + Official Header */}
               <div className="flex flex-col items-center text-center pb-4 border-b-2 border-dashed border-sky-200 space-y-2">
-                <div className="w-20 h-20 rounded-full overflow-hidden bg-transparent p-0.5 drop-shadow-[0_4px_10px_rgba(2,132,199,0.28)]">
+                <div className="w-22 h-22 bg-transparent p-0.5 drop-shadow-[0_4px_10px_rgba(2,132,199,0.28)]">
                   <img
                     src={RECEIPT_STORE_LOGO_URL}
                     alt="Mini Shop Logo"
                     referrerPolicy="no-referrer"
-                    className="w-full h-full object-contain rounded-full"
+                    className="w-full h-full object-contain"
                   />
                 </div>
                 <div>

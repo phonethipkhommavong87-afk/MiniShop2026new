@@ -7,15 +7,15 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="Mini Shop" />
-    <link rel="manifest" href="/manifest.json?v=2027" />
-    <link rel="icon" type="image/png" sizes="512x512" href="/assets/clean/minishop_logo_2027.png?v=2027" />
-    <link rel="shortcut icon" type="image/png" href="/icons/icon-192x192.png?v=2027" />
-    <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon-180x180.png?v=2027" />
+    <link rel="manifest" href="/manifest.json?v=2027b" />
+    <link rel="icon" type="image/png" sizes="512x512" href="/assets/clean/minishop_logo_2027.png?v=2027b" />
+    <link rel="shortcut icon" type="image/png" href="/icons/icon-192x192.png?v=2027b" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon-180x180.png?v=2027b" />
     <title>Mini Shop — ຮ້ານຄ້າອອນລາຍສິນຄ້າໄລຟ໌ສະໄຕລ໌ໂທນສີຟ້າອ່ອນ</title>
     <meta name="description" content="Mini Shop ຮ້ານຄ້າອອນລາຍໂທນສີຟ້າອ່ອນ ສະໝັກສະມາຊິກ ເລືອກຊື້ສິນຄ້າ ຊຳລະເງິນ ບັນທຶກຂໍ້ມູນລູກຄ້າລົງ Google Sheets ແລະ ແຈ້ງເຕືອນຄຳສັ່ງຊື້ເຂົ້າ Gmail" />
     <meta property="og:title" content="Mini Shop — ຮ້ານຄ້າອອນລາຍສິນຄ້າໄລຟ໌ສະໄຕລ໌" />
     <meta property="og:description" content="ເລືອກເບິ່ງສິນຄ້າ ສະໝັກສະມາຊິກ ຊຳລະເງິນສະດວກ ພ້ອມຊິ້ງຂໍ້ມູນເຂົ້າ Google Sheets ແລະ ແຈ້ງເຕືອນເຂົ້າ Gmail" />
-    <meta property="og:image" content="/assets/clean/minishop_logo_2027.png?v=2027" />
+    <meta property="og:image" content="/assets/clean/minishop_logo_2027.png?v=2027b" />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -58,7 +58,6 @@
       }
       #ms-logo-badge {
         position: relative;
-        border-radius: 50%;
         background: transparent;
         display: flex;
         align-items: center;
@@ -72,7 +71,6 @@
         width: 100%;
         height: 100%;
         object-fit: contain;
-        border-radius: 50%;
         display: block;
       }
     </style>
@@ -98,9 +96,9 @@
 
         <div id="ms-converge-ripple"></div>
 
-        <div id="ms-logo-badge" style="width:124px; height:124px;">
+        <div id="ms-logo-badge" style="width:128px; height:128px;">
           <img
-            src="/assets/clean/minishop_logo_2027.png?v=2027"
+            src="/assets/clean/minishop_logo_2027.png?v=2027b"
             alt="Mini Shop"
             class="ms-logo-img"
             decoding="async"
@@ -248,7 +246,7 @@
           try {
             var manifestLink = document.querySelector('link[rel="manifest"]');
             if (manifestLink) {
-              manifestLink.setAttribute('href', '/manifest.json?v=2027&t=' + Date.now());
+              manifestLink.setAttribute('href', '/manifest.json?v=2027b&t=' + Date.now());
             }
           } catch (e) {}
         });

@@ -76,7 +76,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               src={STORE_LOGO_URL}
               alt="Mini Shop"
               referrerPolicy="no-referrer"
-              className="w-9 h-9 sm:w-10 sm:h-10 rounded-full object-contain bg-transparent shrink-0 drop-shadow-[0_3px_8px_rgba(2,132,199,0.28)] group-hover:scale-105 transition-transform"
+              className="w-10 h-10 sm:w-11 sm:h-11 object-contain bg-transparent shrink-0 drop-shadow-[0_3px_8px_rgba(2,132,199,0.28)] group-hover:scale-105 transition-transform"
             />
             <div className="min-w-0">
               <p className="text-[11px] font-medium text-[#3B6086] leading-tight truncate sm:max-w-[230px]">

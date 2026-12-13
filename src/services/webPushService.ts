@@ -362,8 +362,8 @@ export async function sendTestPushToCurrentDevice(
   try {
     await reg.showNotification(title, {
       body,
-      icon: '/icons/icon-192x192.png?v=2027',
-      badge: '/icons/icon-192x192.png?v=2027',
+      icon: '/icons/icon-192x192.png?v=2027b',
+      badge: '/icons/icon-192x192.png?v=2027b',
       tag: 'minishop-test-push',
       data: { url: '/' },
     });
@@ -420,8 +420,8 @@ export async function showLocalDeviceNotification(params: {
       : `minishop-local-${Date.now()}`;
     await reg.showNotification(params.title, {
       body: params.body,
-      icon: '/icons/icon-192x192.png?v=2027',
-      badge: '/icons/icon-192x192.png?v=2027',
+      icon: '/icons/icon-192x192.png?v=2027b',
+      badge: '/icons/icon-192x192.png?v=2027b',
       tag: cleanTag,
       data: { url: params.url || '/' },
     });
