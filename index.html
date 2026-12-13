@@ -126,43 +126,6 @@
         50% { transform: scale(1.35) rotate(45deg); opacity: 1; }
         100% { transform: scale(0) rotate(90deg); opacity: 0; }
       }
-      .ms-loader-container {
-        position: absolute;
-        bottom: calc(48px + env(safe-area-inset-bottom));
-        width: 74%;
-        max-width: 290px;
-        text-align: center;
-      }
-      .ms-loader-text {
-        font-size: 14px;
-        font-weight: 600;
-        color: #0e6082;
-        margin-bottom: 8px;
-        letter-spacing: 0.3px;
-      }
-      .ms-progress-track {
-        width: 100%;
-        height: 7px;
-        background: rgba(255, 255, 255, 0.55);
-        border-radius: 999px;
-        overflow: hidden;
-        box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.1);
-      }
-      .ms-progress-fill {
-        width: 0%;
-        height: 100%;
-        background: linear-gradient(90deg, #1b8ec2, #ffffff, #1b8ec2);
-        background-size: 200% 100%;
-        border-radius: 999px;
-        box-shadow: 0 0 10px rgba(255, 255, 255, 0.9);
-        animation: msLoadProgress 2.2s cubic-bezier(0.25, 0.8, 0.25, 1) forwards;
-      }
-      @keyframes msLoadProgress {
-        0% { width: 0%; }
-        40% { width: 45%; }
-        75% { width: 82%; }
-        100% { width: 100%; }
-      }
       @media (prefers-reduced-motion: reduce) {
         .ms-svg-piece, .ms-magic-swirl, .ms-sparkle {
           animation: none !important;
@@ -271,13 +234,6 @@
         <span class="ms-sparkle" style="bottom: 24px; left: 32px; --s-delay: 1.25s;"></span>
         <span class="ms-sparkle" style="bottom: 28px; right: 22px; --s-delay: 1.4s;"></span>
       </div>
-
-      <div class="ms-loader-container">
-        <div class="ms-loader-text" id="ms-splash-status">ກຳລັງດາວໂຫຼດຂໍ້ມູນ... 0%</div>
-        <div class="ms-progress-track">
-          <div class="ms-progress-fill"></div>
-        </div>
-      </div>
     </div>
 
     <div id="root"></div>
@@ -285,42 +241,17 @@
     <script>
       (function () {
         var splash = document.getElementById('minishop-preloader');
-        var statusText = document.getElementById('ms-splash-status');
         if (!splash) return;
 
-        var startTime = null;
         var removed = false;
-        var rafId = 0;
-
         function finishSplash() {
           if (removed) return;
           removed = true;
-          if (rafId) cancelAnimationFrame(rafId);
           if (splash && splash.parentNode) splash.remove();
         }
 
-        function tickProgress(ts) {
-          if (removed) return;
-          if (startTime === null) startTime = ts;
-          var elapsed = ts - startTime;
-          var ratio = Math.min(1, elapsed / 2200);
-          var eased = 1 - Math.pow(1 - ratio, 2.2);
-          var pct = Math.min(100, Math.round(eased * 100));
-          if (statusText) {
-            statusText.textContent =
-              pct >= 100
-                ? 'ດາວໂຫຼດສຳເລັດ... 100%'
-                : 'ກຳລັງດາວໂຫຼດຂໍ້ມູນ... ' + pct + '%';
-          }
-          if (ratio < 1) {
-            rafId = requestAnimationFrame(tickProgress);
-          }
-        }
-        rafId = requestAnimationFrame(tickProgress);
-
         setTimeout(function () {
           if (!removed && splash) {
-            if (statusText) statusText.textContent = 'ດາວໂຫຼດສຳເລັດ... 100%';
             splash.classList.add('splash-hide');
           }
         }, 2300);

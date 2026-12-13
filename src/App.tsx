@@ -636,7 +636,7 @@ export default function App() {
   }, []);
 
   const triggerPagePreloader = useCallback(
-    (holdMs = 3100) => {
+    (holdMs = 2250) => {
       if (typeof document !== 'undefined') {
         const initialBootLoader = document.getElementById('minishop-preloader');
         if (initialBootLoader) {
