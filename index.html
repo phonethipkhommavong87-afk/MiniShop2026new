@@ -20,89 +20,262 @@
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Lobster&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Lobster&family=Noto+Sans+Lao:wght@400;500;600;700&display=swap" rel="stylesheet" />
     <style>
       #minishop-preloader {
         position: fixed;
         inset: 0;
-        z-index: 99999;
-        background: transparent;
-        pointer-events: none;
+        width: 100vw;
+        height: 100dvh;
+        background: radial-gradient(circle at center, #b9edf5 0%, #a5e4ee 58%, #91dae6 100%);
+        z-index: 999999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+        padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+        font-family: 'Noto Sans Lao', sans-serif;
         user-select: none;
-        display: flex;
-        align-items: center;
-        justify-content: center;
+        transition: opacity 0.7s ease-in-out, transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
       }
-      #ms-stage {
-        position: relative;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-      }
-      #ms-droplets-svg {
-        position: absolute;
-        inset: 0;
-        width: 100%;
-        height: 100%;
-        overflow: visible;
-        filter: drop-shadow(0 3px 6px rgba(2, 132, 199, 0.38));
-      }
-      #ms-converge-ripple {
-        position: absolute;
-        width: 120px;
-        height: 120px;
-        border-radius: 50%;
-        border: 2px solid rgba(56, 189, 248, 0.72);
+      #minishop-preloader.splash-hide {
         opacity: 0;
+        transform: translateY(-28px) scale(1.03);
         pointer-events: none;
       }
-      #ms-logo-badge {
+      .ms-magic-swirl {
+        position: absolute;
+        width: 360px;
+        height: 360px;
+        border-radius: 50%;
+        background: conic-gradient(
+          from 0deg,
+          rgba(255, 255, 255, 0) 0%,
+          rgba(255, 255, 255, 0.65) 25%,
+          rgba(255, 198, 232, 0.35) 50%,
+          rgba(255, 255, 255, 0.65) 75%,
+          rgba(255, 255, 255, 0) 100%
+        );
+        filter: blur(18px);
+        animation: msSwirlSpin 2.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        pointer-events: none;
+      }
+      @keyframes msSwirlSpin {
+        0% { transform: scale(0.15) rotate(0deg); opacity: 0; }
+        35% { transform: scale(1.15) rotate(180deg); opacity: 1; }
+        80% { transform: scale(1.05) rotate(320deg); opacity: 0.75; }
+        100% { transform: scale(1.3) rotate(360deg); opacity: 0; }
+      }
+      .ms-logo-svg-stage {
         position: relative;
-        background: transparent;
+        width: min(86vw, 360px);
+        height: auto;
         display: flex;
         align-items: center;
         justify-content: center;
-        filter: drop-shadow(0 12px 24px rgba(14, 138, 184, 0.32)) drop-shadow(0 4px 10px rgba(15, 23, 42, 0.14));
-        transform: scale(0);
-        opacity: 0;
-        will-change: transform, opacity;
+        user-select: none;
+        overflow: visible;
       }
-      .ms-logo-img {
+      .ms-logo-svg-stage svg {
         width: 100%;
+        height: auto;
+        overflow: visible;
+      }
+      .ms-svg-piece {
+        opacity: 0;
+        transform-box: fill-box;
+        transform-origin: center center;
+        will-change: transform, opacity;
+        animation: msSvgFlySwirlIn 1.15s cubic-bezier(0.22, 1.32, 0.45, 1) forwards;
+        animation-delay: var(--delay);
+      }
+      @keyframes msSvgFlySwirlIn {
+        0% {
+          opacity: 0;
+          transform: translate(var(--tx), var(--ty)) rotate(var(--rot)) scale(0.25);
+          filter: blur(6px) drop-shadow(0 0 18px rgba(255, 255, 255, 0.95));
+        }
+        65% {
+          opacity: 1;
+          transform: translate(calc(var(--tx) * -0.05), calc(var(--ty) * -0.05)) rotate(calc(var(--rot) * -0.06)) scale(1.1);
+          filter: blur(0px) drop-shadow(0 0 14px rgba(255, 255, 255, 0.9));
+        }
+        85% {
+          transform: translate(0px, 0px) rotate(0deg) scale(0.97);
+        }
+        100% {
+          opacity: 1;
+          transform: translate(0px, 0px) rotate(0deg) scale(1);
+          filter: blur(0px) drop-shadow(0 0 0 rgba(255, 255, 255, 0));
+        }
+      }
+      .ms-sparkle {
+        position: absolute;
+        width: 16px;
+        height: 16px;
+        background: #ffffff;
+        clip-path: polygon(50% 0%, 63% 37%, 100% 50%, 63% 63%, 50% 100%, 37% 63%, 0% 50%, 37% 37%);
+        opacity: 0;
+        pointer-events: none;
+        animation: msTwinklePop 1.1s ease-out forwards;
+        animation-delay: var(--s-delay);
+      }
+      @keyframes msTwinklePop {
+        0% { transform: scale(0) rotate(0deg); opacity: 0; }
+        50% { transform: scale(1.35) rotate(45deg); opacity: 1; }
+        100% { transform: scale(0) rotate(90deg); opacity: 0; }
+      }
+      .ms-loader-container {
+        position: absolute;
+        bottom: calc(48px + env(safe-area-inset-bottom));
+        width: 74%;
+        max-width: 290px;
+        text-align: center;
+      }
+      .ms-loader-text {
+        font-size: 14px;
+        font-weight: 600;
+        color: #0e6082;
+        margin-bottom: 8px;
+        letter-spacing: 0.3px;
+      }
+      .ms-progress-track {
+        width: 100%;
+        height: 7px;
+        background: rgba(255, 255, 255, 0.55);
+        border-radius: 999px;
+        overflow: hidden;
+        box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.1);
+      }
+      .ms-progress-fill {
+        width: 0%;
         height: 100%;
-        object-fit: contain;
-        display: block;
+        background: linear-gradient(90deg, #1b8ec2, #ffffff, #1b8ec2);
+        background-size: 200% 100%;
+        border-radius: 999px;
+        box-shadow: 0 0 10px rgba(255, 255, 255, 0.9);
+        animation: msLoadProgress 2.2s cubic-bezier(0.25, 0.8, 0.25, 1) forwards;
+      }
+      @keyframes msLoadProgress {
+        0% { width: 0%; }
+        40% { width: 45%; }
+        75% { width: 82%; }
+        100% { width: 100%; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .ms-svg-piece, .ms-magic-swirl, .ms-sparkle {
+          animation: none !important;
+          opacity: 1 !important;
+          transform: none !important;
+        }
+        .ms-sparkle { opacity: 0 !important; }
       }
     </style>
   </head>
   <body class="bg-[#F6FBFE] text-[#0F172A] antialiased selection:bg-[#BAE6FD] selection:text-[#0C4A6E]">
-    <!-- Mini Shop — Blue Water Droplet Swirl Preloader (120px, transparent background) -->
+    <!-- Mini Shop 2027 — Exact Original Vector Logo Splash Screen (3 seconds) -->
     <div id="minishop-preloader" aria-hidden="true">
-      <div id="ms-stage" style="width:240px; height:240px;">
-        <svg viewBox="-160 -160 320 320" id="ms-droplets-svg">
+      <div class="ms-magic-swirl"></div>
+
+      <div class="ms-logo-svg-stage">
+        <svg viewBox="0 0 420 340" xmlns="http://www.w3.org/2000/svg" aria-label="Mini Shop 2027 Logo">
           <defs>
-            <linearGradient id="msBlueSeed" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stop-color="#38BDF8" />
-              <stop offset="45%" stop-color="#0284C7" />
-              <stop offset="100%" stop-color="#0369A1" />
-            </linearGradient>
-            <linearGradient id="msBlueTrail" x1="0%" y1="0%" x2="0%" y2="100%">
-              <stop offset="0%" stop-color="#0284C7" stop-opacity="0.65" />
-              <stop offset="100%" stop-color="#38BDF8" stop-opacity="0" />
+            <filter id="msLogo3dBevel" x="-60%" y="-60%" width="220%" height="220%">
+              <feMorphology in="SourceAlpha" operator="dilate" radius="3.2" result="whiteEdge" />
+              <feFlood flood-color="#ffffff" result="whiteColor" />
+              <feComposite in="whiteColor" in2="whiteEdge" operator="in" result="whiteOutline" />
+
+              <feMorphology in="SourceAlpha" operator="dilate" radius="5.2" result="cyanEdge" />
+              <feFlood flood-color="#35a7dc" result="cyanColor" />
+              <feComposite in="cyanColor" in2="cyanEdge" operator="in" result="cyanOutline" />
+
+              <feOffset in="cyanOutline" dx="0" dy="5.5" result="extrude3d" />
+              <feFlood flood-color="#1176b0" result="deepBlue" />
+              <feComposite in="deepBlue" in2="extrude3d" operator="in" result="blueExtrusion" />
+
+              <feDropShadow in="blueExtrusion" dx="0" dy="5" stdDeviation="4" flood-color="#0a4f78" flood-opacity="0.28" result="softShadow" />
+
+              <feMerge>
+                <feMergeNode in="softShadow" />
+                <feMergeNode in="blueExtrusion" />
+                <feMergeNode in="cyanOutline" />
+                <feMergeNode in="whiteOutline" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+
+            <filter id="msBadgeShadow" x="-60%" y="-60%" width="220%" height="220%">
+              <feDropShadow dx="0" dy="3" stdDeviation="2.5" flood-color="#1e293b" flood-opacity="0.22" />
+            </filter>
+
+            <linearGradient id="msGrad2027" x1="0%" y1="0%" x2="100%" y2="85%">
+              <stop offset="0%" stop-color="#3b378c" />
+              <stop offset="32%" stop-color="#8b297e" />
+              <stop offset="65%" stop-color="#e54341" />
+              <stop offset="100%" stop-color="#f7b932" />
             </linearGradient>
           </defs>
-          <g id="ms-droplets-group"></g>
+
+          <!-- แถวบน: Mini -->
+          <g filter="url(#msLogo3dBevel)">
+            <g class="ms-svg-piece" style="--tx:-170px; --ty:-140px; --rot:-145deg; --delay:0.05s;">
+              <path d="M 66 155 C 74 128, 86 92, 92 80 C 96 72, 108 72, 111 82 L 121 119 L 145 83 C 151 74, 163 76, 162 88 C 160 112, 155 135, 154 148 C 153 156, 140 157, 139 148 C 140 134, 143 116, 145 104 L 123 137 C 118 144, 110 143, 108 135 L 99 103 C 93 120, 86 141, 80 157 C 76 165, 63 162, 66 155 Z" fill="#bfeffc" />
+            </g>
+            <g class="ms-svg-piece" style="--tx:-65px; --ty:-185px; --rot:120deg; --delay:0.12s;">
+              <ellipse cx="192" cy="84" rx="7.5" ry="9" transform="rotate(12 192 84)" fill="#bfeffc" />
+              <path d="M 183 107 C 185 99, 198 100, 196 109 L 188 148 C 186 157, 173 155, 175 146 Z" fill="#bfeffc" />
+            </g>
+            <g class="ms-svg-piece" style="--tx:65px; --ty:-175px; --rot:-110deg; --delay:0.18s;">
+              <path d="M 214 107 C 216 99, 228 100, 227 108 L 225 115 C 233 104, 245 100, 255 103 C 265 106, 268 117, 265 130 L 260 149 C 258 157, 245 155, 247 146 L 251 128 C 253 120, 249 115, 243 115 C 235 115, 227 122, 224 133 L 220 149 C 218 157, 205 155, 207 146 Z" fill="#bfeffc" />
+            </g>
+            <g class="ms-svg-piece" style="--tx:160px; --ty:-120px; --rot:135deg; --delay:0.24s;">
+              <ellipse cx="295" cy="84" rx="7.5" ry="9" transform="rotate(12 295 84)" fill="#bfeffc" />
+              <path d="M 286 107 C 288 99, 301 100, 299 109 L 291 148 C 289 157, 276 155, 278 146 Z" fill="#bfeffc" />
+            </g>
+
+            <!-- แถวล่าง: Shop -->
+            <g class="ms-svg-piece" style="--tx:-180px; --ty:80px; --rot:150deg; --delay:0.10s;">
+              <path d="M 122 187 C 125 174, 108 167, 92 170 C 74 173, 65 186, 69 199 C 73 211, 91 215, 102 221 C 110 225, 111 234, 102 238 C 92 242, 79 237, 76 229 C 73 222, 60 226, 63 236 C 68 250, 88 256, 106 251 C 124 246, 131 231, 126 218 C 121 206, 104 201, 93 196 C 85 192, 84 184, 93 182 C 101 180, 109 184, 110 190 C 112 196, 120 194, 122 187 Z" fill="#bfeffc" />
+            </g>
+            <g class="ms-svg-piece" style="--tx:-105px; --ty:165px; --rot:-135deg; --delay:0.16s;">
+              <path d="M 148 175 C 150 166, 163 168, 161 177 L 154 209 C 162 200, 174 197, 183 200 C 192 203, 195 213, 192 225 L 187 245 C 185 253, 172 251, 174 242 L 178 224 C 180 216, 176 211, 170 211 C 162 211, 155 218, 152 228 L 148 245 C 146 253, 133 251, 135 242 Z" fill="#bfeffc" />
+            </g>
+            <g class="ms-svg-piece" style="--tx:40px; --ty:180px; --rot:125deg; --delay:0.22s;">
+              <path fill-rule="evenodd" d="M 234 198 C 251 198, 263 210, 261 226 C 259 242, 245 253, 228 253 C 211 253, 199 241, 201 225 C 203 209, 217 198, 234 198 Z M 232 211 C 223 211, 216 217, 215 225 C 214 233, 220 240, 229 240 C 238 240, 245 234, 246 226 C 247 218, 241 211, 232 211 Z" fill="#bfeffc" />
+            </g>
+            <g class="ms-svg-piece" style="--tx:160px; --ty:145px; --rot:-140deg; --delay:0.28s;">
+              <path fill-rule="evenodd" d="M 277 205 C 279 197, 291 198, 290 206 L 289 210 C 295 202, 304 198, 314 199 C 329 200, 339 212, 337 227 C 335 243, 321 253, 306 253 C 297 253, 290 249, 285 243 L 279 272 C 277 281, 264 279, 266 270 Z M 308 212 C 299 212, 292 218, 291 226 C 290 234, 296 240, 305 240 C 314 240, 321 234, 322 226 C 323 218, 317 212, 308 212 Z" fill="#bfeffc" />
+            </g>
+          </g>
+
+          <!-- ตัวเลข 2027 เอียงมุมขวาบน -->
+          <g filter="url(#msBadgeShadow)" transform="translate(278, 18) rotate(38)">
+            <g class="ms-svg-piece" style="--tx:140px; --ty:-160px; --rot:140deg; --delay:0.25s;">
+              <path d="M 4 14 C 12 3, 29 2, 38 11 C 47 20, 45 34, 34 42 L 19 52 L 44 52 L 44 64 L 2 64 L 2 53 L 24 36 C 30 31, 31 24, 26 19 C 21 15, 14 16, 10 22 Z" fill="url(#msGrad2027)" />
+            </g>
+            <g class="ms-svg-piece" style="--tx:180px; --ty:-90px; --rot:-120deg; --delay:0.32s;">
+              <circle cx="66" cy="36" r="18" fill="url(#msGrad2027)" />
+            </g>
+            <g class="ms-svg-piece" style="--tx:160px; --ty:40px; --rot:160deg; --delay:0.38s;">
+              <path d="M 92 14 C 100 3, 117 2, 126 11 C 135 20, 133 34, 122 42 L 107 52 L 132 52 L 132 64 L 90 64 L 90 53 L 112 36 C 118 31, 119 24, 114 19 C 109 15, 102 16, 98 22 Z" fill="url(#msGrad2027)" />
+            </g>
+            <g class="ms-svg-piece" style="--tx:120px; --ty:130px; --rot:-150deg; --delay:0.45s;">
+              <path d="M 140 8 L 180 8 L 180 19 L 156 64 L 142 64 L 164 20 L 140 20 Z" fill="url(#msGrad2027)" />
+            </g>
+          </g>
         </svg>
 
-        <div id="ms-converge-ripple"></div>
+        <span class="ms-sparkle" style="top: 18px; left: 24px; --s-delay: 1.15s;"></span>
+        <span class="ms-sparkle" style="top: -6px; right: 75px; --s-delay: 1.3s;"></span>
+        <span class="ms-sparkle" style="bottom: 24px; left: 32px; --s-delay: 1.25s;"></span>
+        <span class="ms-sparkle" style="bottom: 28px; right: 22px; --s-delay: 1.4s;"></span>
+      </div>
 
-        <div id="ms-logo-badge" style="width:128px; height:128px;">
-          <img
-            src="/assets/clean/minishop_logo_2027.png?v=2027b"
-            alt="Mini Shop"
-            class="ms-logo-img"
-            decoding="async"
-          />
+      <div class="ms-loader-container">
+        <div class="ms-loader-text" id="ms-splash-status">ກຳລັງດາວໂຫຼດຂໍ້ມູນ... 0%</div>
+        <div class="ms-progress-track">
+          <div class="ms-progress-fill"></div>
         </div>
       </div>
     </div>
@@ -111,117 +284,49 @@
     <script type="module" src="/src/main.tsx"></script>
     <script>
       (function () {
-        var preloader = document.getElementById('minishop-preloader');
-        var badge = document.getElementById('ms-logo-badge');
-        var ripple = document.getElementById('ms-converge-ripple');
-        var group = document.getElementById('ms-droplets-group');
-        if (!preloader || !badge || !group) return;
+        var splash = document.getElementById('minishop-preloader');
+        var statusText = document.getElementById('ms-splash-status');
+        if (!splash) return;
 
-        var logoSize = 120;
-        var orbitR = logoSize / 2 + 26;
-        var scaleF = logoSize / 150;
-        var count = 7;
+        var startTime = null;
+        var removed = false;
+        var rafId = 0;
 
-        var nodes = [];
-        for (var i = 0; i < count; i++) {
-          var g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-          var trail = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-          trail.setAttribute('d', 'M -3.5,4 L 0,26 L 3.5,4 Z');
-          trail.setAttribute('fill', 'url(#msBlueTrail)');
-          trail.setAttribute('opacity', '0');
-          var body = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-          body.setAttribute('d', 'M 0,-11 C 5.5,-3 7.5,2.5 7.5,6.5 C 7.5,11 4.2,14 0,14 C -4.2,14 -7.5,11 -7.5,6.5 C -7.5,2.5 -5.5,-3 0,-11 Z');
-          body.setAttribute('fill', 'url(#msBlueSeed)');
-          var shine = document.createElementNS('http://www.w3.org/2000/svg', 'ellipse');
-          shine.setAttribute('cx', '-2.2');
-          shine.setAttribute('cy', '3.5');
-          shine.setAttribute('rx', '1.6');
-          shine.setAttribute('ry', '4.2');
-          shine.setAttribute('transform', 'rotate(-16 -2.2 3.5)');
-          shine.setAttribute('fill', '#FFFFFF');
-          shine.setAttribute('opacity', '0.88');
-          g.appendChild(trail);
-          g.appendChild(body);
-          g.appendChild(shine);
-          group.appendChild(g);
-          nodes.push({ g: g, trail: trail, a: (i / count) * Math.PI * 2 });
+        function finishSplash() {
+          if (removed) return;
+          removed = true;
+          if (rafId) cancelAnimationFrame(rafId);
+          if (splash && splash.parentNode) splash.remove();
         }
 
-        function outBack(t) { return 1 + 2.70158 * Math.pow(t - 1, 3) + 1.70158 * Math.pow(t - 1, 2); }
-        function outCubic(t) { return 1 - Math.pow(1 - t, 3); }
-        function inCubic(t) { return t * t * t; }
-        function inOutCubic(t) { return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
-
-        var start = null;
-        var done = false;
-        function finish() {
-          if (done) return;
-          done = true;
-          if (preloader && preloader.parentNode) preloader.remove();
-        }
-
-        function step(ts) {
-          if (done) return;
-          if (!start) start = ts;
-          var t = (ts - start) / 1000;
-          var ls = 0, lo = 1, dr = 0, sw = 0, ds = 0, dop = 0, top = 0, tilt = 0;
-
-          if (t < 0.35) {
-            var p1 = t / 0.35;
-            ls = 0.66 * outBack(Math.min(1, p1 * 1.15));
-            lo = Math.min(1, p1 * 3);
-            var b = outCubic(p1);
-            dr = orbitR * b; sw = p1 * 1.25; ds = scaleF * (0.45 + 0.55 * b);
-            dop = Math.min(1, p1 * 2.5); top = Math.sin(p1 * Math.PI) * 0.85; tilt = 28;
-          } else if (t < 0.65) {
-            var p2 = (t - 0.35) / 0.30;
-            ls = 0.66 + Math.sin(p2 * Math.PI) * 0.02;
-            dr = orbitR + Math.sin(p2 * Math.PI) * 5; sw = 1.25 + p2 * 1.45;
-            ds = scaleF; dop = 1; top = 0.25; tilt = 82;
-          } else if (t < 0.98) {
-            var p3 = (t - 0.65) / 0.33;
-            var imp = inCubic(p3);
-            ls = 0.66 + 0.34 * outBack(p3);
-            dr = orbitR * (1 - imp); sw = 2.70 + p3 * 2.1;
-            ds = scaleF * (1 - 0.45 * imp); dop = p3 > 0.85 ? (1 - p3) / 0.15 : 1;
-            top = Math.sin(p3 * Math.PI) * 0.95; tilt = 165;
-            if (p3 > 0.72 && ripple) {
-              var rp = (p3 - 0.72) / 0.28;
-              ripple.style.opacity = String((1 - rp) * 0.75);
-              ripple.style.transform = 'scale(' + (1 + rp * 0.32).toFixed(3) + ')';
-            }
-          } else if (t < 1.75) {
-            var p4 = (t - 0.98) / 0.77;
-            ls = 1.0; lo = 1; dop = 0;
-            if (ripple) {
-              ripple.style.opacity = String(Math.max(0, 0.25 * (1 - p4 * 3)));
-              ripple.style.transform = 'scale(' + (1.32 + p4 * 0.12).toFixed(3) + ')';
-            }
-          } else if (t < 2.15) {
-            var p5 = inOutCubic((t - 1.75) / 0.40);
-            ls = 1.0 + p5 * 0.14; lo = 1 - p5; dop = 0;
-            if (ripple) ripple.style.opacity = '0';
-          } else {
-            finish();
-            return;
+        function tickProgress(ts) {
+          if (removed) return;
+          if (startTime === null) startTime = ts;
+          var elapsed = ts - startTime;
+          var ratio = Math.min(1, elapsed / 2200);
+          var eased = 1 - Math.pow(1 - ratio, 2.2);
+          var pct = Math.min(100, Math.round(eased * 100));
+          if (statusText) {
+            statusText.textContent =
+              pct >= 100
+                ? 'ດາວໂຫຼດສຳເລັດ... 100%'
+                : 'ກຳລັງດາວໂຫຼດຂໍ້ມູນ... ' + pct + '%';
           }
-
-          badge.style.transform = 'scale(' + ls.toFixed(4) + ')';
-          badge.style.opacity = lo.toFixed(3);
-          for (var j = 0; j < nodes.length; j++) {
-            var n = nodes[j];
-            var th = n.a + sw;
-            var x = Math.cos(th) * dr;
-            var y = Math.sin(th) * dr;
-            var deg = (th * 180) / Math.PI + 90 + tilt;
-            n.g.setAttribute('transform', 'translate(' + x.toFixed(2) + ',' + y.toFixed(2) + ') rotate(' + deg.toFixed(1) + ') scale(' + ds.toFixed(3) + ')');
-            n.g.setAttribute('opacity', dop.toFixed(3));
-            n.trail.setAttribute('opacity', top.toFixed(3));
+          if (ratio < 1) {
+            rafId = requestAnimationFrame(tickProgress);
           }
-          requestAnimationFrame(step);
         }
-        requestAnimationFrame(step);
-        setTimeout(finish, 3200);
+        rafId = requestAnimationFrame(tickProgress);
+
+        setTimeout(function () {
+          if (!removed && splash) {
+            if (statusText) statusText.textContent = 'ດາວໂຫຼດສຳເລັດ... 100%';
+            splash.classList.add('splash-hide');
+          }
+        }, 2300);
+
+        setTimeout(finishSplash, 3000);
+        setTimeout(finishSplash, 3600);
       })();
     </script>
     <script>
